@@ -1,0 +1,13 @@
+{
+  "description": "Direct extension: dial 1000 bridges the migrated SIP user with the FusionPBX call timeout.",
+  "call": {
+    "domain_uuid": "d1",
+    "destination": "1000"
+  },
+  "steps": [
+    {
+      "endpoint": "voice",
+      "expect": "\u003c?xml version=\"1.0\" encoding=\"UTF-8\"?\u003e\u003cResponse\u003e\u003cDial timeout=\"30\"\u003e\u003cSip\u003esip:1000@pbx.example.com\u003c/Sip\u003e\u003c/Dial\u003e\u003c/Response\u003e"
+    }
+  ]
+}
