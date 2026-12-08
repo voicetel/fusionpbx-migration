@@ -1,5 +1,5 @@
 {
-  "description": "Time condition, open branch: Tuesday 12:00 falls inside business hours, so 8100 transfers to extension 1000.",
+  "description": "Time condition, open branch: Tuesday 12:00 UTC falls inside business hours, so 8100 transfers to extension 1000.",
   "call": {
     "domain_uuid": "d1",
     "destination": "8100",
@@ -8,15 +8,15 @@
   "steps": [
     {
       "endpoint": "voice",
-      "expect": "\u003c?xml version=\"1.0\" encoding=\"UTF-8\"?\u003e\u003cResponse\u003e\u003cRedirect\u003ehttps://runtime.invalid/domain/d1/voice?context=public\u0026amp;transfer_to=1000\u003c/Redirect\u003e\u003c/Response\u003e"
+      "expect": "\u003c?xml version=\"1.0\" encoding=\"UTF-8\"?\u003e\u003cResponse\u003e\u003cRedirect\u003ehttps://runtime.invalid/domain/d1/voice?context=pbx.example.com\u0026amp;transfer_to=1000\u003c/Redirect\u003e\u003c/Response\u003e"
     },
     {
       "endpoint": "voice",
       "query": {
-        "context": "public",
+        "context": "pbx.example.com",
         "transfer_to": "1000"
       },
-      "expect": "\u003c?xml version=\"1.0\" encoding=\"UTF-8\"?\u003e\u003cResponse\u003e\u003cDial timeout=\"30\"\u003e\u003cSip\u003esip:1000@pbx.example.com\u003c/Sip\u003e\u003c/Dial\u003e\u003c/Response\u003e"
+      "expect": "\u003c?xml version=\"1.0\" encoding=\"UTF-8\"?\u003e\u003cResponse\u003e\u003cDial timeout=\"30\" action=\"https://runtime.invalid/domain/d1/dial?seq=1\" method=\"POST\"\u003e\u003cSip\u003esip:1000@pbx.example.com\u003c/Sip\u003e\u003c/Dial\u003e\u003c/Response\u003e"
     }
   ]
 }

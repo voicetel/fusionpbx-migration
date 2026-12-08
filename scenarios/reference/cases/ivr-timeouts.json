@@ -1,0 +1,53 @@
+{
+  "description": "IVR timeouts: the first pass plays greet_long once, later passes greet_short up to max_timeouts times; after max_failures passes the script returns and the dialplan's exit action (transfer to 8500) runs.",
+  "call": {
+    "domain_uuid": "d1",
+    "destination": "8200"
+  },
+  "steps": [
+    {
+      "endpoint": "voice",
+      "expect": "\u003c?xml version=\"1.0\" encoding=\"UTF-8\"?\u003e\u003cResponse\u003e\u003cGather numDigits=\"4\" timeout=\"5\" finishOnKey=\"#\" input=\"dtmf\" action=\"https://runtime.invalid/domain/d1/ivr?menu=ivr1\u0026amp;seq=1\" method=\"POST\"\u003e\u003cPlay\u003ehttp://cdn.example.com/greeting.wav\u003c/Play\u003e\u003c/Gather\u003e\u003cRedirect\u003ehttps://runtime.invalid/domain/d1/ivr?menu=ivr1\u0026amp;seq=1\u003c/Redirect\u003e\u003c/Response\u003e"
+    },
+    {
+      "endpoint": "ivr",
+      "query": {
+        "menu": "ivr1",
+        "seq": "1"
+      },
+      "expect": "\u003c?xml version=\"1.0\" encoding=\"UTF-8\"?\u003e\u003cResponse\u003e\u003cGather numDigits=\"4\" timeout=\"5\" finishOnKey=\"#\" input=\"dtmf\" action=\"https://runtime.invalid/domain/d1/ivr?menu=ivr1\u0026amp;seq=2\" method=\"POST\"\u003e\u003cPlay\u003ehttp://cdn.example.com/greeting-short.wav\u003c/Play\u003e\u003c/Gather\u003e\u003cRedirect\u003ehttps://runtime.invalid/domain/d1/ivr?menu=ivr1\u0026amp;seq=2\u003c/Redirect\u003e\u003c/Response\u003e"
+    },
+    {
+      "endpoint": "ivr",
+      "query": {
+        "menu": "ivr1",
+        "seq": "2"
+      },
+      "expect": "\u003c?xml version=\"1.0\" encoding=\"UTF-8\"?\u003e\u003cResponse\u003e\u003cGather numDigits=\"4\" timeout=\"5\" finishOnKey=\"#\" input=\"dtmf\" action=\"https://runtime.invalid/domain/d1/ivr?menu=ivr1\u0026amp;seq=3\" method=\"POST\"\u003e\u003cPlay\u003ehttp://cdn.example.com/greeting-short.wav\u003c/Play\u003e\u003c/Gather\u003e\u003cRedirect\u003ehttps://runtime.invalid/domain/d1/ivr?menu=ivr1\u0026amp;seq=3\u003c/Redirect\u003e\u003c/Response\u003e"
+    },
+    {
+      "endpoint": "ivr",
+      "query": {
+        "menu": "ivr1",
+        "seq": "3"
+      },
+      "expect": "\u003c?xml version=\"1.0\" encoding=\"UTF-8\"?\u003e\u003cResponse\u003e\u003cGather numDigits=\"4\" timeout=\"5\" finishOnKey=\"#\" input=\"dtmf\" action=\"https://runtime.invalid/domain/d1/ivr?menu=ivr1\u0026amp;seq=4\" method=\"POST\"\u003e\u003cPlay\u003ehttp://cdn.example.com/greeting-short.wav\u003c/Play\u003e\u003c/Gather\u003e\u003cRedirect\u003ehttps://runtime.invalid/domain/d1/ivr?menu=ivr1\u0026amp;seq=4\u003c/Redirect\u003e\u003c/Response\u003e"
+    },
+    {
+      "endpoint": "ivr",
+      "query": {
+        "menu": "ivr1",
+        "seq": "4"
+      },
+      "expect": "\u003c?xml version=\"1.0\" encoding=\"UTF-8\"?\u003e\u003cResponse\u003e\u003cGather numDigits=\"4\" timeout=\"5\" finishOnKey=\"#\" input=\"dtmf\" action=\"https://runtime.invalid/domain/d1/ivr?menu=ivr1\u0026amp;seq=5\" method=\"POST\"\u003e\u003cPlay\u003ehttp://cdn.example.com/greeting-short.wav\u003c/Play\u003e\u003c/Gather\u003e\u003cRedirect\u003ehttps://runtime.invalid/domain/d1/ivr?menu=ivr1\u0026amp;seq=5\u003c/Redirect\u003e\u003c/Response\u003e"
+    },
+    {
+      "endpoint": "ivr",
+      "query": {
+        "menu": "ivr1",
+        "seq": "5"
+      },
+      "expect": "\u003c?xml version=\"1.0\" encoding=\"UTF-8\"?\u003e\u003cResponse\u003e\u003cRedirect\u003ehttps://runtime.invalid/domain/d1/voice?context=pbx.example.com\u0026amp;transfer_to=8500\u003c/Redirect\u003e\u003c/Response\u003e"
+    }
+  ]
+}

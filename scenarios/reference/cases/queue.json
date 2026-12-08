@@ -1,5 +1,5 @@
 {
-  "description": "Queue: dial 8400 enqueues the caller on the migrated support queue.",
+  "description": "Call center (callcenter app, top-down): agents ring one at a time in tier order; when none answers the dialplan's queue timeout action runs.",
   "call": {
     "domain_uuid": "d1",
     "destination": "8400"
@@ -7,7 +7,23 @@
   "steps": [
     {
       "endpoint": "voice",
-      "expect": "\u003c?xml version=\"1.0\" encoding=\"UTF-8\"?\u003e\u003cResponse\u003e\u003cEnqueue\u003esupport\u003c/Enqueue\u003e\u003c/Response\u003e"
+      "expect": "\u003c?xml version=\"1.0\" encoding=\"UTF-8\"?\u003e\u003cResponse\u003e\u003cDial timeout=\"15\" action=\"https://runtime.invalid/domain/d1/dial?seq=1\" method=\"POST\"\u003e\u003cSip\u003esip:1000@pbx.example.com\u003c/Sip\u003e\u003c/Dial\u003e\u003c/Response\u003e"
+    },
+    {
+      "endpoint": "dial",
+      "query": {
+        "seq": "1"
+      },
+      "dial_call_status": "no-answer",
+      "expect": "\u003c?xml version=\"1.0\" encoding=\"UTF-8\"?\u003e\u003cResponse\u003e\u003cDial timeout=\"15\" action=\"https://runtime.invalid/domain/d1/dial?seq=2\" method=\"POST\"\u003e\u003cSip\u003esip:1001@pbx.example.com\u003c/Sip\u003e\u003c/Dial\u003e\u003c/Response\u003e"
+    },
+    {
+      "endpoint": "dial",
+      "query": {
+        "seq": "2"
+      },
+      "dial_call_status": "busy",
+      "expect": "\u003c?xml version=\"1.0\" encoding=\"UTF-8\"?\u003e\u003cResponse\u003e\u003cRedirect\u003ehttps://runtime.invalid/domain/d1/voice?context=pbx.example.com\u0026amp;transfer_to=8500\u003c/Redirect\u003e\u003c/Response\u003e"
     }
   ]
 }
