@@ -33,9 +33,10 @@ jobs:
         run: make verify
 
       - name: Lint
-        uses: golangci/golangci-lint-action@v6
+        uses: golangci/golangci-lint-action@v7
         with:
-          # Pin a version built with a Go >= the go.mod toolchain; the
-          # action's "latest" still resolves to the v1 line (go1.24), which
-          # refuses to lint a go1.26 project.
+          # Pin a version built with a Go >= the go.mod toolchain; the v6
+          # action's "latest" resolves to the v1 line (go1.24), which refuses
+          # to lint a go1.26 project, and v6 does not support golangci-lint
+          # v2 at all.
           version: v2.15.0
