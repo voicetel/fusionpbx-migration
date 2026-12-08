@@ -84,7 +84,8 @@ type Dialplan struct {
 type DialplanDetail struct {
 	UUID    string `json:"uuid"`
 	Group   string `json:"group,omitempty"`
-	Tag     string `json:"tag"` // condition, action, anti-action
+	Order   string `json:"order,omitempty"` // dialplan_detail_order within the group
+	Tag     string `json:"tag"`             // condition, action, anti-action
 	Type    string `json:"type"`
 	Data    string `json:"data"`
 	Inline  bool   `json:"inline,omitempty"`
@@ -131,7 +132,10 @@ type RingGroup struct {
 }
 
 // CallFlow (v_call_flows): keyed flow with a position and pinned/unpinned
-// destinations.
+// destinations. Status is the call_flow_status pin toggle ("true" routes to
+// the first destination, "false" to the alternate; dialing the feature code
+// flips it). The baseline schema has no enabled column — a call flow row is
+// always active, so Enabled defaults true.
 type CallFlow struct {
 	UUID          string `json:"uuid"`
 	DomainUUID    string `json:"domain_uuid"`
@@ -143,31 +147,26 @@ type CallFlow struct {
 	AltDestApp    string `json:"alternate_destination_app,omitempty"`
 	AltDestData   string `json:"alternate_destination_data,omitempty"`
 	PinNumbers    string `json:"pin_numbers,omitempty"`
+	Status        string `json:"status,omitempty"` // call_flow_status: "true"/"false"
 	Enabled       bool   `json:"enabled"`
 }
 
-// TimeCondition (v_time_conditions). The preset/raw schedule is kept verbatim
-// and evaluated by the runtime.
+// TimeCondition is a summary derived from a v_dialplans row whose condition
+// details carry FreeSWITCH datetime fields (year, mon, mday, wday, hour,
+// minute, minute-of-day, date-time, yday, week, mweek). There is no
+// v_time_conditions table in any version in range: FusionPBX's Time Conditions
+// app writes dialplan rows (time_condition_edit.php). UUID and Name are the
+// dialplan's. The schedule itself lives in the dialplan's Details (kept
+// verbatim and evaluated by the runtime); this summary carries only the
+// preset label and the true/false destinations for the map and report layers.
 type TimeCondition struct {
-	UUID          string `json:"uuid"`
+	UUID          string `json:"uuid"` // = dialplan_uuid
 	DomainUUID    string `json:"domain_uuid"`
 	Name          string `json:"name"`
-	Preset        string `json:"preset,omitempty"`
-	StartYear     string `json:"start_year,omitempty"`
-	StartMonth    string `json:"start_month,omitempty"`
-	StartDay      string `json:"start_day,omitempty"`
-	StartHour     string `json:"start_hour,omitempty"`
-	StartMin      string `json:"start_min,omitempty"`
-	StopYear      string `json:"stop_year,omitempty"`
-	StopMonth     string `json:"stop_month,omitempty"`
-	StopDay       string `json:"stop_day,omitempty"`
-	StopHour      string `json:"stop_hour,omitempty"`
-	StopMin       string `json:"stop_min,omitempty"`
-	WeekdaySel    string `json:"weekday_select,omitempty"`
-	TimeOfDayOK   string `json:"time_of_day,omitempty"`
+	Preset        string `json:"preset,omitempty"` // from a "set preset=<name>" action detail
 	TrueDestApp   string `json:"true_destination_app,omitempty"`
 	TrueDestData  string `json:"true_destination_data,omitempty"`
-	FalseDestApp  string `json:"false_destination_app,omitempty"`
+	FalseDestApp  string `json:"false_destination_app,omitempty"` // group-999 action (or anti-action tag)
 	FalseDestData string `json:"false_destination_data,omitempty"`
 	Enabled       bool   `json:"enabled"`
 }
@@ -269,14 +268,16 @@ type FollowMeDestination struct {
 	Prompt     bool   `json:"prompt,omitempty"`
 }
 
-// CallBlock (v_call_block).
+// CallBlock (v_call_block). BlockType is call_block_app, whose baseline UI
+// values are "reject", "busy" and "hold" (call_block_edit.php splits the
+// posted "app:data" select value into call_block_app/call_block_data).
 type CallBlock struct {
 	UUID       string `json:"uuid"`
 	DomainUUID string `json:"domain_uuid"`
 	Name       string `json:"name"`
 	Number     string `json:"number,omitempty"`
-	BlockType  string `json:"block_type,omitempty"` // Reject Call / Busy Signal / Hold Music
-	Action     string `json:"action,omitempty"`
+	BlockType  string `json:"block_type,omitempty"` // reject / busy / hold
+	Action     string `json:"action,omitempty"`     // call_block_data (hold destination etc.)
 	Enabled    bool   `json:"enabled"`
 }
 

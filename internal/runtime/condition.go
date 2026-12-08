@@ -6,6 +6,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"time"
 
 	"fusionpbx-migration/internal/model"
 )
@@ -102,10 +103,38 @@ func (cg condGroup) matches(c *Call, v *Vars) bool {
 }
 
 // matchCondition evaluates one condition row. field is the condition field
-// (destination_number, caller_id_number, a ${var} reference, …) and expression
-// is a FreeSWITCH regex (search semantics; most FusionPBX patterns are anchored
-// with ^…$). An empty expression matches.
+// (destination_number, caller_id_number, a ${var} reference, a FreeSWITCH
+// datetime attribute like wday/hour, …) and expression is a FreeSWITCH regex
+// (search semantics; most FusionPBX patterns are anchored with ^…$). An empty
+// expression matches.
 func matchCondition(field, expression string, c *Call, v *Vars) bool {
+	now := c.Now
+	if now.IsZero() {
+		now = time.Now()
+	}
+
+	// FreeSWITCH datetime attributes (year, mon, wday, hour, minute-of-day,
+	// …) are evaluated by switch_xml_std_datetime_check semantics, not as
+	// regexes — FusionPBX time conditions store them as condition types.
+	if isTimeField(field) {
+		return timeFieldMatch(field, expression, now)
+	}
+
+	// A ${strftime(FMT)} field expands to the formatted current time, which
+	// the expression is then regex-matched against (legacy hand-written
+	// conditions).
+	if expanded, ok := expandStrftimeField(field, now); ok {
+		if expression == "" {
+			return true
+		}
+		re, err := regexp.Compile(expression)
+		if err != nil {
+			log.Printf("[fusion-runtime] condition %q has invalid regex %q (%v); treating as no-match", field, expression, err)
+			return false
+		}
+		return re.MatchString(expanded)
+	}
+
 	// Resolve the subject value for the field.
 	var subject string
 	switch {
