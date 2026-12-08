@@ -16,10 +16,18 @@ import (
 // parser their dialplans migrate empty and silently do nothing at runtime.
 //
 // Mapping rules (mirroring the FusionPBX dialplan editor's own XML→rows
-// importer):
+// importer and mod_dialplan_xml's reading of the element):
 //   - Each <condition> element becomes one condition group, numbered
-//     sequentially from 0. A condition with no field attribute defaults to
-//     destination_number (mod_dialplan_xml's default).
+//     sequentially from 0.
+//   - A condition's field/expression pair becomes one condition row. A
+//     condition with neither a field nor any datetime attribute defaults to
+//     field destination_number (mod_dialplan_xml's default).
+//   - Every FreeSWITCH datetime attribute on the element (wday, hour,
+//     time-of-day, date-time, …) becomes its own condition row of that type;
+//     mod_dialplan_xml ANDs them with the field test, as the group does.
+//   - A <condition regex="all|any|xor"> carries its tests as <regex
+//     field=… expression=…/> children; each child becomes a condition row
+//     tagged with the group's Regex mode.
 //   - <action>/<anti-action> children keep document order within their group
 //     via order values incrementing by 10 (the editor's convention).
 //   - Attribute values (expression, break, data) are kept verbatim so the
@@ -31,7 +39,8 @@ func ParseDialplanXML(raw string) (details []DialplanDetail, continueFlag bool, 
 	dec := xml.NewDecoder(strings.NewReader(raw))
 	group := -1
 	order := 0
-	emit := func(tag, typ, data, brk string, inline bool) {
+	regexMode := ""
+	emit := func(tag, typ, data, brk, mode string, inline bool) {
 		order += 10
 		details = append(details, DialplanDetail{
 			Group:   strconv.Itoa(group),
@@ -41,6 +50,7 @@ func ParseDialplanXML(raw string) (details []DialplanDetail, continueFlag bool, 
 			Data:    data,
 			Inline:  inline,
 			BreakOn: brk,
+			Regex:   mode,
 			Enabled: true,
 		})
 	}
@@ -66,21 +76,57 @@ func ParseDialplanXML(raw string) (details []DialplanDetail, continueFlag bool, 
 		case "condition":
 			group++
 			order = 0
+			regexMode = ""
 			var field, expr, brk string
+			hasField := false
+			type attr struct{ k, v string }
+			var timeAttrs []attr
+			for _, a := range se.Attr {
+				switch a.Name.Local {
+				case "field":
+					field, hasField = a.Value, true
+				case "expression":
+					expr = a.Value
+				case "break":
+					brk = a.Value
+				case "regex":
+					regexMode = strings.ToLower(strings.TrimSpace(a.Value))
+				default:
+					if timeFieldTypes[a.Name.Local] {
+						timeAttrs = append(timeAttrs, attr{a.Name.Local, a.Value})
+					}
+				}
+			}
+			switch {
+			case regexMode != "":
+				// Tests come from <regex> children; the break rule rides
+				// on a bare marker row so it is not lost.
+				emit("condition", "", "", brk, regexMode, false)
+			case hasField || expr != "" || len(timeAttrs) == 0:
+				if strings.TrimSpace(field) == "" {
+					field = "destination_number"
+				}
+				emit("condition", field, expr, brk, "", false)
+				brk = ""
+			}
+			for _, ta := range timeAttrs {
+				emit("condition", ta.k, ta.v, brk, "", false)
+				brk = ""
+			}
+		case "regex":
+			if group < 0 || regexMode == "" {
+				return nil, false, fmt.Errorf("<regex> outside of a <condition regex=…>")
+			}
+			var field, expr string
 			for _, a := range se.Attr {
 				switch a.Name.Local {
 				case "field":
 					field = a.Value
 				case "expression":
 					expr = a.Value
-				case "break":
-					brk = a.Value
 				}
 			}
-			if strings.TrimSpace(field) == "" {
-				field = "destination_number"
-			}
-			emit("condition", field, expr, brk, false)
+			emit("condition", field, expr, "", regexMode, false)
 		case "action", "anti-action":
 			if group < 0 {
 				return nil, false, fmt.Errorf("<%s> outside of any <condition>", se.Name.Local)
@@ -97,7 +143,7 @@ func ParseDialplanXML(raw string) (details []DialplanDetail, continueFlag bool, 
 					inline = strings.EqualFold(a.Value, "true")
 				}
 			}
-			emit(se.Name.Local, app, data, "", inline)
+			emit(se.Name.Local, app, data, "", "", inline)
 		}
 	}
 	if group < 0 {
