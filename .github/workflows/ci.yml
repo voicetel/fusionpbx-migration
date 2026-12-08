@@ -35,4 +35,7 @@ jobs:
       - name: Lint
         uses: golangci/golangci-lint-action@v6
         with:
-          version: latest
+          # Pin a version built with a Go >= the go.mod toolchain; the
+          # action's "latest" still resolves to the v1 line (go1.24), which
+          # refuses to lint a go1.26 project.
+          version: v2.15.0
