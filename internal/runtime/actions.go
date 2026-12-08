@@ -71,13 +71,15 @@ func (e *exec) runAction(a model.DialplanDetail) {
 		e.actRecord(data)
 	case "voicemail":
 		e.actVoicemail(data)
+	case "lua":
+		e.actLua(data)
 	case "phrase":
 		e.note("phrase %q: phrases migrate as media; emitting best-effort <Say>", data)
 		e.add(Say(data, "", ""))
 	case "delay_echo", "echo", "displace", "displace_session", "uuid_bridge", "intercept",
 		"eavesdrop", "three_way", "page", "valet_park", "park", "unpark", "fifo",
 		"bind_digit_action", "unbind_digit_action", "socket", "redirect_socket",
-		"multicast", "system", "api", "lua", "hash", "db", "limit", "event", "info",
+		"multicast", "system", "api", "hash", "db", "limit", "event", "info",
 		"show", "expr", "curl", "esl", "presence", "record_session", "stop_record",
 		"sched_api", "sched_broadcast", "sched_hangup", "sched_transfer", "undef",
 		"break", "call_limit", "voicemail_check":
@@ -136,8 +138,10 @@ func (e *exec) actPlayback(data string) {
 //
 // Recognized leg forms:
 //
-//	user/1000@domain            → <Sip>sip:1000@<voiceml-domain>
-//	sofia/internal/1000@domain  → <Sip>sip:1000@<voiceml-domain>
+//	user/1000@domain            → <Sip>sip:1000@<voiceml-domain>, or the
+//	                                follow-me expansion when the user's rule
+//	                                is active (500_follow-me-destinations.xml)
+//	sofia/internal/1000@domain  → same as user/
 //	sofia/external/<number>[@…] → <Number><number>
 //	sofia/gateway/<gw>/<number> → <Number><number> (gateway = BYOC concern, noted)
 //	loopback/…                  → noted, skipped
@@ -176,11 +180,9 @@ func (e *exec) actBridge(data string) {
 		}
 		switch {
 		case strings.HasPrefix(leg, "user/"):
-			dial.Sip(e.sipTarget(strings.TrimPrefix(leg, "user/")), "")
-			produced++
+			produced += e.addBridgeLeg(dial, strings.TrimPrefix(leg, "user/"))
 		case strings.HasPrefix(leg, "sofia/internal/"):
-			dial.Sip(e.sipTarget(strings.TrimPrefix(leg, "sofia/internal/")), "")
-			produced++
+			produced += e.addBridgeLeg(dial, strings.TrimPrefix(leg, "sofia/internal/"))
 		case strings.HasPrefix(leg, "sofia/gateway/"):
 			rest := strings.TrimPrefix(leg, "sofia/gateway/")
 			gw, number, _ := strings.Cut(rest, "/")
@@ -233,6 +235,18 @@ func (e *exec) actBridge(data string) {
 // sipTarget converts "user@fusiondomain" to "sip:user@voicemldomain", applying
 // the domain translation recorded by the mapping layer when present.
 func (e *exec) sipTarget(userAtDomain string) string {
+	userAtDomain = strings.TrimSpace(userAtDomain)
+	userAtDomain = strings.TrimPrefix(userAtDomain, "user/")
+	if head, rest, found := strings.Cut(userAtDomain, "/"); found && head == "sofia" {
+		// sofia/<profile>/<user@domain>: neither the profile nor the sofia
+		// prefix has meaning on a SIP-URI leg, keep only the address.
+		if _, addr, hasProfile := strings.Cut(rest, "/"); hasProfile {
+			userAtDomain = addr
+		} else {
+			userAtDomain = rest
+		}
+	}
+	userAtDomain = strings.TrimPrefix(userAtDomain, "sip:")
 	user, domain, _ := strings.Cut(userAtDomain, "@")
 	if domain == "" {
 		domain = e.call.DomainName

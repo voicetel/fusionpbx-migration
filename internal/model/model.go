@@ -167,6 +167,8 @@ type CallFlow struct {
 	FirstDestData string `json:"first_destination_data,omitempty"`
 	AltDestApp    string `json:"alternate_destination_app,omitempty"`
 	AltDestData   string `json:"alternate_destination_data,omitempty"`
+	Sound         string `json:"sound,omitempty"`           // call_flow_sound: confirmation audio when toggled active
+	AltSound      string `json:"alternate_sound,omitempty"` // call_flow_alternate_sound: confirmation when toggled alternate
 	PinNumbers    string `json:"pin_numbers,omitempty"`
 	Status        string `json:"status,omitempty"` // call_flow_status: "true"/"false"
 	Enabled       bool   `json:"enabled"`
