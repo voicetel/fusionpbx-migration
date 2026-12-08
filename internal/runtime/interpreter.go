@@ -76,6 +76,15 @@ type Interpreter struct {
 	mu       sync.Mutex
 	sessions map[string]*Session
 
+	// Live toggles. FusionPBX persists the call-flow status toggle
+	// (call_flow.lua UPDATEs v_call_flows) and the *21 follow-me toggle
+	// (follow_me.lua UPDATEs v_extensions.follow_me_enabled) in the database,
+	// globally across calls. The runtime approximates this with in-memory
+	// maps guarded by mu: state survives across calls but resets on restart
+	// and is not shared between runtime instances (documented limitation).
+	callFlowStatus map[string]string // call-flow UUID → "true"/"false"
+	followMeToggle map[string]bool   // domainUUID|extension → enabled
+
 	// indexes built once at New
 	domainsByUUID map[string]*model.Domain
 	dialplans     []model.Dialplan // sorted by (context match is per call)
@@ -84,11 +93,13 @@ type Interpreter struct {
 // New builds an interpreter over a loaded IR document.
 func New(cfg *model.Config) *Interpreter {
 	in := &Interpreter{
-		Config:        cfg,
-		SIPDomains:    map[string]string{},
-		Now:           time.Now,
-		sessions:      map[string]*Session{},
-		domainsByUUID: map[string]*model.Domain{},
+		Config:         cfg,
+		SIPDomains:     map[string]string{},
+		Now:            time.Now,
+		sessions:       map[string]*Session{},
+		callFlowStatus: map[string]string{},
+		followMeToggle: map[string]bool{},
+		domainsByUUID:  map[string]*model.Domain{},
 	}
 	for i := range cfg.Domains {
 		in.domainsByUUID[cfg.Domains[i].UUID] = &cfg.Domains[i]
@@ -116,6 +127,61 @@ func orderNum(s string) int {
 }
 
 func (in *Interpreter) baseURL() string { return strings.TrimSuffix(in.BaseURL, "/") }
+
+// ---------------------------------------------------------------------------
+// Live toggle state (call flows, follow-me)
+// ---------------------------------------------------------------------------
+
+// flowStatus returns the effective call-flow status: the live toggle when the
+// flow has been switched during this runtime's lifetime, otherwise the
+// migrated call_flow_status ("true"/empty = first destination active).
+func (in *Interpreter) flowStatus(f *model.CallFlow) string {
+	in.mu.Lock()
+	defer in.mu.Unlock()
+	if s, ok := in.callFlowStatus[f.UUID]; ok {
+		return s
+	}
+	if f.Status == "" {
+		return "true"
+	}
+	return f.Status
+}
+
+func (in *Interpreter) setFlowStatus(uuid, status string) {
+	in.mu.Lock()
+	in.callFlowStatus[uuid] = status
+	in.mu.Unlock()
+}
+
+// followMeEnabled resolves the effective follow-me state for an extension:
+// the live *21 toggle wins over the migrated follow_me_enabled flag.
+func (in *Interpreter) followMeEnabled(domainUUID, ext string, fm *model.FollowMe) bool {
+	in.mu.Lock()
+	defer in.mu.Unlock()
+	if on, ok := in.followMeToggle[domainUUID+"|"+ext]; ok {
+		return on
+	}
+	return fm.Enabled
+}
+
+func (in *Interpreter) setFollowMeEnabled(domainUUID, ext string, on bool) {
+	in.mu.Lock()
+	in.followMeToggle[domainUUID+"|"+ext] = on
+	in.mu.Unlock()
+}
+
+// pinMatches reports whether the collected digits equal one of the flow's
+// comma-separated PINs (call_flow.lua compares the playAndGetDigits result
+// against call_flow_pin_number).
+func pinMatches(pins, digits string) bool {
+	digits = strings.TrimSpace(digits)
+	for _, p := range strings.Split(pins, ",") {
+		if p = strings.TrimSpace(p); p != "" && p == digits {
+			return true
+		}
+	}
+	return false
+}
 
 // ---------------------------------------------------------------------------
 // Session management
@@ -231,6 +297,36 @@ func (in *Interpreter) findConference(domainUUID, key string) *model.Conference 
 	return nil
 }
 
+// findExtension looks up a migrated extension by its number (or UUID) on a
+// domain. This is the runtime proxy for FreeSWITCH's `user_exists id <num>
+// <domain>` API, which follow-me (app/follow_me/index.lua) uses to tell local
+// users from external numbers.
+func (in *Interpreter) findExtension(domainUUID, key string) *model.Extension {
+	if key == "" {
+		return nil
+	}
+	for i := range in.Config.Extensions {
+		x := &in.Config.Extensions[i]
+		if x.DomainUUID != domainUUID {
+			continue
+		}
+		if x.Extension == key || x.UUID == key {
+			return x
+		}
+	}
+	return nil
+}
+
+// domainName resolves a domain UUID to its name ("" when unknown).
+func (in *Interpreter) domainName(domainUUID string) string {
+	for i := range in.Config.Domains {
+		if in.Config.Domains[i].UUID == domainUUID {
+			return in.Config.Domains[i].Name
+		}
+	}
+	return ""
+}
+
 // callBlocked reports whether a CallBlock row matches this caller, and how it
 // wants the call rejected.
 func (in *Interpreter) callBlocked(c *Call) (blockType string, blocked bool) {
@@ -342,6 +438,34 @@ func (in *Interpreter) RunIVRDigits(c *Call, menuUUID, digits string) []byte {
 	return in.finish(e)
 }
 
+// RunCallFlowPIN handles the <Gather> callback for a PIN-protected call-flow
+// feature code (actCallFlow redirected here via ?call_flow_pin=<uuid>). A
+// correct PIN toggles the flow and confirms; a wrong PIN plays the auth
+// failure and hangs up WITHOUT toggling — call_flow.lua semantics.
+func (in *Interpreter) RunCallFlowPIN(c *Call, flowUUID, digits string) []byte {
+	sess := in.session(c.CallSid)
+	v := in.buildVars(c, sess)
+	e := &exec{in: in, sess: sess, call: c, vars: v}
+
+	f := in.findCallFlow(c.DomainUUID, flowUUID)
+	if f == nil {
+		e.note("call-flow PIN callback for unknown flow %q; hanging up", flowUUID)
+		e.add(Hangup())
+		e.stop = true
+		return in.finish(e)
+	}
+	if !pinMatches(f.PinNumbers, digits) {
+		e.note("call flow %q: PIN mismatch; no status change", f.Name)
+		// phrase:voicemail_fail_auth approximated as <Say>.
+		e.add(Say("Authentication failed.", "", ""))
+		e.add(Hangup())
+		e.stop = true
+		return in.finish(e)
+	}
+	e.toggleCallFlow(f)
+	return in.finish(e)
+}
+
 // runIVROption executes one IVR menu option. Action/Param mirror the
 // FusionPBX option grammar: action is the application name (transfer, bridge,
 // menu, voicemail, hangup, …) and param carries its data; a legacy combined
@@ -437,7 +561,15 @@ func (in *Interpreter) runOneDialplan(e *exec, dp model.Dialplan, c *Call, v *Va
 // the TwiML document. It persists the writable variable table back onto the
 // session so the next webhook (Gather callback, transfer re-entry) sees it.
 func (in *Interpreter) finish(e *exec) []byte {
-	in.syncVars(e.sess, e.vars)
+	if e.stop {
+		// The call ends here (Hangup emitted): no Gather callback can follow,
+		// so drop per-call state instead of persisting it — a reused CallSid
+		// must never inherit stale vars like feature_code or call_flow_uuid.
+		// Mirrors the hangup-webhook DropSession path.
+		in.DropSession(e.call.CallSid)
+	} else {
+		in.syncVars(e.sess, e.vars)
+	}
 	if len(e.verbs) == 0 && !e.stop {
 		e.verbs = append(e.verbs, Hangup())
 	}

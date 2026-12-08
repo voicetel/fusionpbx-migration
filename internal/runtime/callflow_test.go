@@ -1,0 +1,510 @@
+package runtime
+
+import (
+	"testing"
+
+	"fusionpbx-migration/internal/model"
+)
+
+// ---------------------------------------------------------------------------
+// Call flows (call_flow.lua semantics)
+// ---------------------------------------------------------------------------
+
+const xmlHeader = `<?xml version="1.0" encoding="UTF-8"?>`
+
+func testCallFlow(status string) model.CallFlow {
+	return model.CallFlow{
+		UUID: "cf1", DomainUUID: "d1", Name: "After Hours Flow",
+		Extension: "9000", FeatureCode: "*7000",
+		FirstDestApp: "playback", FirstDestData: "http://cdn/first.wav",
+		AltDestApp: "playback", AltDestData: "http://cdn/alt.wav",
+		Status: status, Enabled: true,
+	}
+}
+
+func destCall(dest string) *Call {
+	c := call()
+	c.DestinationNumber = dest
+	return c
+}
+
+// A normal call routes through the status-selected destination: status
+// "true"/empty → call_flow_app/data, "false" → the alternate pair.
+func TestRunVoice_CallFlow_NormalRouting(t *testing.T) {
+	cfg := &model.Config{
+		Domains:   []model.Domain{{UUID: "d1", Name: "pbx.example.com"}},
+		CallFlows: []model.CallFlow{testCallFlow("")},
+		Dialplans: []model.Dialplan{{
+			UUID: "dp", DomainUUID: "d1", Context: "public", Order: "333", Enabled: true,
+			Details: []model.DialplanDetail{
+				detail("0", "condition", "destination_number", "^9000$", ""),
+				detail("0", "action", "set", "call_flow_uuid=cf1", ""),
+				detail("0", "action", "lua", "call_flow.lua", ""),
+			},
+		}},
+	}
+	got := string(interp(cfg).RunVoice(destCall("9000"), ""))
+	want := xmlHeader + `<Response><Play>http://cdn/first.wav</Play></Response>`
+	if got != want {
+		t.Fatalf("status true → first dest:\n got %s\nwant %s", got, want)
+	}
+
+	cfg.CallFlows[0].Status = "false"
+	got = string(interp(cfg).RunVoice(destCall("9000"), ""))
+	want = xmlHeader + `<Response><Play>http://cdn/alt.wav</Play></Response>`
+	if got != want {
+		t.Fatalf("status false → alternate dest:\n got %s\nwant %s", got, want)
+	}
+}
+
+// A feature-code call with no PIN toggles the status (confirmation tone per
+// call_flow.lua: sleep 2000 + tone_stream) and hangs up. The toggle is global
+// for the interpreter's lifetime: the next normal call takes the other branch.
+func TestRunVoice_CallFlow_ToggleGlobal(t *testing.T) {
+	f := testCallFlow("")
+	cfg := &model.Config{
+		Domains:   []model.Domain{{UUID: "d1", Name: "pbx.example.com"}},
+		CallFlows: []model.CallFlow{f},
+		Dialplans: []model.Dialplan{{
+			UUID: "dp", DomainUUID: "d1", Context: "public", Order: "333", Enabled: true,
+			Details: []model.DialplanDetail{
+				detail("0", "condition", "destination_number", `^(?:flow\+)?\*7000$`, "on-true"),
+				detail("0", "action", "answer", "", ""),
+				detail("0", "action", "sleep", "200", ""),
+				detail("0", "action", "set", "feature_code=true", ""),
+				detail("0", "action", "set", "call_flow_uuid=cf1", ""),
+				detail("0", "action", "lua", "call_flow.lua", ""),
+			},
+		}, {
+			UUID: "dp2", DomainUUID: "d1", Context: "public", Order: "334", Enabled: true,
+			Details: []model.DialplanDetail{
+				detail("0", "condition", "destination_number", "^9000$", ""),
+				detail("0", "action", "set", "call_flow_uuid=cf1", ""),
+				detail("0", "action", "lua", "call_flow.lua", ""),
+			},
+		}},
+	}
+	in := interp(cfg)
+
+	got := string(in.RunVoice(destCall("*7000"), ""))
+	want := xmlHeader + `<Response><Pause length="1"/><Pause length="2"/>` +
+		`<Play>tone_stream://%(200,0,500,600,700)</Play><Hangup/></Response>`
+	if got != want {
+		t.Fatalf("toggle:\n got %s\nwant %s", got, want)
+	}
+
+	// Same interpreter, same CallFlow row (Status still ""): the live toggle
+	// now routes normal calls to the ALTERNATE destination.
+	got = string(in.RunVoice(destCall("9000"), ""))
+	want = xmlHeader + `<Response><Play>http://cdn/alt.wav</Play></Response>`
+	if got != want {
+		t.Fatalf("post-toggle routing:\n got %s\nwant %s", got, want)
+	}
+
+	// Toggle back.
+	if got = string(in.RunVoice(destCall("*7000"), "")); got == "" {
+		t.Fatal("second toggle produced no TwiML")
+	}
+	got = string(in.RunVoice(destCall("9000"), ""))
+	want = xmlHeader + `<Response><Play>http://cdn/first.wav</Play></Response>`
+	if got != want {
+		t.Fatalf("toggle back:\n got %s\nwant %s", got, want)
+	}
+}
+
+// A PIN-protected feature code gathers digits (call_flow.lua's
+// playAndGetDigits → <Gather> re-entering with ?call_flow_pin=). A wrong PIN
+// fails auth WITHOUT toggling; the right PIN toggles.
+func TestRunVoice_CallFlow_PIN(t *testing.T) {
+	f := testCallFlow("")
+	f.PinNumbers = "1234"
+	cfg := &model.Config{
+		Domains:   []model.Domain{{UUID: "d1", Name: "pbx.example.com"}},
+		CallFlows: []model.CallFlow{f},
+		Dialplans: []model.Dialplan{{
+			UUID: "dp", DomainUUID: "d1", Context: "public", Order: "333", Enabled: true,
+			Details: []model.DialplanDetail{
+				detail("0", "condition", "destination_number", `^(?:flow\+)?\*7000$`, "on-true"),
+				detail("0", "action", "answer", "", ""),
+				detail("0", "action", "set", "feature_code=true", ""),
+				detail("0", "action", "set", "call_flow_uuid=cf1", ""),
+				detail("0", "action", "lua", "call_flow.lua", ""),
+			},
+		}, {
+			UUID: "dp2", DomainUUID: "d1", Context: "public", Order: "334", Enabled: true,
+			Details: []model.DialplanDetail{
+				detail("0", "condition", "destination_number", "^9000$", ""),
+				detail("0", "action", "set", "call_flow_uuid=cf1", ""),
+				detail("0", "action", "lua", "call_flow.lua", ""),
+			},
+		}},
+	}
+	in := interp(cfg)
+	in.BaseURL = "https://rt.example.com"
+
+	got := string(in.RunVoice(destCall("*7000"), ""))
+	want := xmlHeader + `<Response><Gather numDigits="4" timeout="5" finishOnKey="#" input="dtmf" ` +
+		`action="https://rt.example.com/domain/d1/voice?call_flow_pin=cf1" method="POST">` +
+		`<Say>Please enter your pin number, then press the pound key.</Say></Gather></Response>`
+	if got != want {
+		t.Fatalf("PIN gather:\n got %s\nwant %s", got, want)
+	}
+
+	// Wrong PIN: auth failure, no toggle.
+	got = string(in.RunCallFlowPIN(destCall("*7000"), "cf1", "9999"))
+	want = xmlHeader + `<Response><Say>Authentication failed.</Say><Hangup/></Response>`
+	if got != want {
+		t.Fatalf("wrong PIN:\n got %s\nwant %s", got, want)
+	}
+	got = string(in.RunVoice(destCall("9000"), ""))
+	want = xmlHeader + `<Response><Play>http://cdn/first.wav</Play></Response>`
+	if got != want {
+		t.Fatalf("wrong PIN must not toggle:\n got %s\nwant %s", got, want)
+	}
+
+	// Correct PIN: toggles to alternate.
+	got = string(in.RunCallFlowPIN(destCall("*7000"), "cf1", "1234"))
+	want = xmlHeader + `<Response><Pause length="2"/>` +
+		`<Play>tone_stream://%(200,0,500,600,700)</Play><Hangup/></Response>`
+	if got != want {
+		t.Fatalf("correct PIN toggle:\n got %s\nwant %s", got, want)
+	}
+	got = string(in.RunVoice(destCall("9000"), ""))
+	want = xmlHeader + `<Response><Play>http://cdn/alt.wav</Play></Response>`
+	if got != want {
+		t.Fatalf("post-PIN routing:\n got %s\nwant %s", got, want)
+	}
+
+	// Unknown flow UUID on the callback: hang up, don't crash.
+	got = string(in.RunCallFlowPIN(destCall("*7000"), "nope", "1234"))
+	want = xmlHeader + `<Response><Hangup/></Response>`
+	if got != want {
+		t.Fatalf("unknown flow:\n got %s\nwant %s", got, want)
+	}
+}
+
+// End-to-end from the raw dialplan_xml call_flow_edit.php writes: parse it the
+// way the model builder does and run both conditions.
+func TestRunVoice_CallFlow_FromRawDialplanXML(t *testing.T) {
+	raw := `<extension name="After Hours Flow" continue="" uuid="cf-dp-1">
+	<condition field="destination_number" expression="^(?:flow\+)?\*7000$" break="on-true">
+		<action application="answer" data=""/>
+		<action application="sleep" data="200"/>
+		<action application="set" data="feature_code=true"/>
+		<action application="set" data="call_flow_uuid=cf-1"/>
+		<action application="lua" data="call_flow.lua"/>
+	</condition>
+	<condition field="destination_number" expression="^9000$">
+		<action application="set" data="call_flow_uuid=cf-1"/>
+		<action application="lua" data="call_flow.lua"/>
+	</condition>
+</extension>
+`
+	details, cont, err := model.ParseDialplanXML(raw)
+	if err != nil {
+		t.Fatalf("parse: %v", err)
+	}
+	if cont {
+		t.Fatal("continue flag should be false")
+	}
+	f := testCallFlow("")
+	f.UUID = "cf-1"
+	f.FirstDestApp, f.FirstDestData = "transfer", "15559990000 XML public"
+	cfg := &model.Config{
+		Domains:   []model.Domain{{UUID: "d1", Name: "pbx.example.com"}},
+		CallFlows: []model.CallFlow{f},
+		Dialplans: []model.Dialplan{{
+			UUID: "cf-dp-1", DomainUUID: "d1", Name: "After Hours Flow",
+			Context: "pbx.example.com", Order: "333", Enabled: true,
+			Details: details,
+		}},
+	}
+	in := interp(cfg)
+	in.BaseURL = "https://rt.example.com"
+
+	// Call flows default to call_flow_context = the domain name, and inbound
+	// calls enter with that context (not "public").
+	flowCall := func(dest string) *Call {
+		c := destCall(dest)
+		c.Context = "pbx.example.com"
+		return c
+	}
+
+	// Extension condition: transfer to the first destination.
+	got := string(in.RunVoice(flowCall("9000"), ""))
+	if !contains(got, `<Redirect>`) {
+		t.Fatalf("extension leg should transfer via Redirect, got %s", got)
+	}
+
+	// Feature-code condition (also via the flow+ alias): toggle.
+	for _, dest := range []string{"*7000", "flow+*7000"} {
+		got = string(in.RunVoice(flowCall(dest), ""))
+		want := xmlHeader + `<Response><Pause length="1"/><Pause length="2"/>` +
+			`<Play>tone_stream://%(200,0,500,600,700)</Play><Hangup/></Response>`
+		if got != want {
+			t.Fatalf("feature %q:\n got %s\nwant %s", dest, got, want)
+		}
+	}
+}
+
+func contains(s, sub string) bool {
+	return len(s) >= len(sub) && (func() bool {
+		for i := 0; i+len(sub) <= len(s); i++ {
+			if s[i:i+len(sub)] == sub {
+				return true
+			}
+		}
+		return false
+	})()
+}
+
+// ---------------------------------------------------------------------------
+// Follow-me (app/follow_me/index.lua + follow_me.lua semantics)
+// ---------------------------------------------------------------------------
+
+func followMeCfg(enabled bool) *model.Config {
+	return &model.Config{
+		Domains: []model.Domain{{UUID: "d1", Name: "pbx.example.com"}},
+		Extensions: []model.Extension{
+			{UUID: "x1000", DomainUUID: "d1", Extension: "1000", Enabled: true},
+			{UUID: "x1001", DomainUUID: "d1", Extension: "1001", Enabled: true},
+		},
+		FollowMes: []model.FollowMe{{
+			UUID: "fm1", DomainUUID: "d1", Extension: "1000", Enabled: enabled,
+			Destinations: []model.FollowMeDestination{
+				{DestNumber: "1001", TimeoutSec: "20"},
+				{DestNumber: "15559876543", TimeoutSec: "30", DelaySec: "5"},
+			},
+		}},
+		Dialplans: []model.Dialplan{{
+			UUID: "dp", DomainUUID: "d1", Context: "public", Order: "10", Enabled: true,
+			Details: []model.DialplanDetail{
+				detail("0", "condition", "destination_number", "^1000$", ""),
+				detail("0", "action", "bridge", "user/1000@pbx.example.com", ""),
+			},
+		}},
+	}
+}
+
+// An active follow-me rule intercepts a user/ bridge leg (the static
+// 500_follow-me-destinations.xml dialplan, which never migrates as a row):
+// local extension destinations become <Sip> legs, outside numbers <Number>
+// legs, all ringing simultaneously with the largest destination timeout.
+func TestRunVoice_FollowMe_BridgeIntercept(t *testing.T) {
+	got := string(interp(followMeCfg(true)).RunVoice(destCall("1000"), ""))
+	want := xmlHeader + `<Response><Dial timeout="30">` +
+		`<Sip>sip:1001@pbx.example.com</Sip><Number>15559876543</Number></Dial></Response>`
+	if got != want {
+		t.Fatalf("follow-me intercept:\n got %s\nwant %s", got, want)
+	}
+}
+
+// A disabled rule leaves the plain extension bridge alone.
+func TestRunVoice_FollowMe_DisabledNoIntercept(t *testing.T) {
+	got := string(interp(followMeCfg(false)).RunVoice(destCall("1000"), ""))
+	want := xmlHeader + `<Response><Dial><Sip>sip:1000@pbx.example.com</Sip></Dial></Response>`
+	if got != want {
+		t.Fatalf("disabled follow-me:\n got %s\nwant %s", got, want)
+	}
+}
+
+// *21 (follow_me.lua) toggles the calling user's rule and confirms. The live
+// toggle then changes how the next call to that extension is routed.
+func TestRunVoice_FollowMe_Star21Toggle(t *testing.T) {
+	cfg := followMeCfg(false)
+	cfg.Dialplans = append(cfg.Dialplans, model.Dialplan{
+		UUID: "dp21", DomainUUID: "d1", Context: "public", Order: "5", Enabled: true,
+		Details: []model.DialplanDetail{
+			detail("0", "condition", "destination_number", `^\*21$`, ""),
+			detail("0", "action", "answer", "", ""),
+			detail("0", "action", "lua", "follow_me.lua", ""),
+		},
+	})
+	in := interp(cfg)
+
+	c := destCall("*21")
+	c.CallerIDNumber = "1000"
+	got := string(in.RunVoice(c, ""))
+	want := xmlHeader + `<Response><Pause length="2"/>` +
+		`<Say>Call forwarding has been set.</Say><Pause length="1"/><Hangup/></Response>`
+	if got != want {
+		t.Fatalf("*21 activate:\n got %s\nwant %s", got, want)
+	}
+
+	// The rule is now live-active: a call to 1000 gets the follow-me dial.
+	got = string(in.RunVoice(destCall("1000"), ""))
+	if got == xmlHeader+`<Response><Dial><Sip>sip:1000@pbx.example.com</Sip></Dial></Response>` {
+		t.Fatalf("*21 toggle did not activate follow-me: %s", got)
+	}
+
+	// Caller without a rule: graceful hangup.
+	got = string(in.RunVoice(destCall("*21"), ""))
+	want = xmlHeader + `<Response><Hangup/></Response>`
+	if got != want {
+		t.Fatalf("*21 without rule:\n got %s\nwant %s", got, want)
+	}
+}
+
+// The explicit "lua app.lua follow_me" action (the 500 dialplan's shape)
+// resolves the intercepted user from destination_number.
+func TestRunVoice_FollowMe_ExplicitLua(t *testing.T) {
+	cfg := followMeCfg(true)
+	cfg.Dialplans[0].Details = []model.DialplanDetail{
+		detail("0", "condition", "destination_number", "^1000$", ""),
+		detail("0", "action", "unset", "call_timeout", "inline"),
+		detail("0", "action", "lua", "app.lua follow_me", ""),
+	}
+	got := string(interp(cfg).RunVoice(destCall("1000"), ""))
+	want := xmlHeader + `<Response><Dial timeout="30">` +
+		`<Sip>sip:1001@pbx.example.com</Sip><Number>15559876543</Number></Dial></Response>`
+	if got != want {
+		t.Fatalf("explicit follow_me lua:\n got %s\nwant %s", got, want)
+	}
+}
+
+// index.lua's get_forward_all: a local destination with forward_all_enabled is
+// replaced by its forward destination before dialing.
+func TestRunVoice_FollowMe_ForwardAll(t *testing.T) {
+	cfg := followMeCfg(true)
+	cfg.Extensions[1].ForwardEnabled = true
+	cfg.Extensions[1].ForwardDest = "15552223333"
+	got := string(interp(cfg).RunVoice(destCall("1000"), ""))
+	want := xmlHeader + `<Response><Dial timeout="30">` +
+		`<Number>15552223333</Number><Number>15559876543</Number></Dial></Response>`
+	if got != want {
+		t.Fatalf("forward-all destination:\n got %s\nwant %s", got, want)
+	}
+}
+
+// A sip: destination keeps its own domain (SIP-domain mapping applied by
+// sipTarget when provisioned) and never gets a doubled scheme prefix.
+func TestRunVoice_FollowMe_SIPDestination(t *testing.T) {
+	cfg := followMeCfg(true)
+	cfg.FollowMes[0].Destinations = []model.FollowMeDestination{
+		{DestNumber: "sip:alice@remote.example.net"},
+		{DestNumber: "sofia/external/bob@remote.example.net"},
+	}
+	got := string(interp(cfg).RunVoice(destCall("1000"), ""))
+	want := xmlHeader + `<Response><Dial>` +
+		`<Sip>sip:alice@remote.example.net</Sip><Sip>sip:bob@remote.example.net</Sip></Dial></Response>`
+	if got != want {
+		t.Fatalf("sip destinations:\n got %s\nwant %s", got, want)
+	}
+}
+
+// ---------------------------------------------------------------------------
+// Other verb goldens (end-to-end through runDialplans)
+// ---------------------------------------------------------------------------
+
+func TestRunVoice_RingGroupGolden(t *testing.T) {
+	cfg := &model.Config{
+		Domains: []model.Domain{{UUID: "d1", Name: "pbx.example.com"}},
+		RingGroups: []model.RingGroup{{
+			UUID: "rg1", DomainUUID: "d1", Name: "team", Extension: "7100",
+			Strategy: "simultaneous", TimeoutSec: "25",
+			Destinations: []string{"user/1001@pbx.example.com", "15559876543"},
+		}},
+		Dialplans: []model.Dialplan{{
+			UUID: "dp", DomainUUID: "d1", Context: "public", Order: "10", Enabled: true,
+			Details: []model.DialplanDetail{
+				detail("0", "condition", "destination_number", "^7100$", ""),
+				detail("0", "action", "ring_group", "rg1", ""),
+			},
+		}},
+	}
+	got := string(interp(cfg).RunVoice(destCall("7100"), ""))
+	want := xmlHeader + `<Response><Dial timeout="25">` +
+		`<Sip>sip:1001@pbx.example.com</Sip><Number>15559876543</Number></Dial></Response>`
+	if got != want {
+		t.Fatalf("ring group:\n got %s\nwant %s", got, want)
+	}
+}
+
+func TestRunVoice_QueueGolden(t *testing.T) {
+	cfg := &model.Config{
+		Domains: []model.Domain{{UUID: "d1", Name: "pbx.example.com"}},
+		Queues: []model.Queue{{
+			UUID: "q1", DomainUUID: "d1", Name: "support", Extension: "8200",
+		}},
+		Dialplans: []model.Dialplan{{
+			UUID: "dp", DomainUUID: "d1", Context: "public", Order: "10", Enabled: true,
+			Details: []model.DialplanDetail{
+				detail("0", "condition", "destination_number", "^8200$", ""),
+				detail("0", "action", "call_center", "support@default", ""),
+			},
+		}},
+	}
+	got := string(interp(cfg).RunVoice(destCall("8200"), ""))
+	want := xmlHeader + `<Response><Enqueue>support</Enqueue></Response>`
+	if got != want {
+		t.Fatalf("queue:\n got %s\nwant %s", got, want)
+	}
+}
+
+func TestRunVoice_ConferenceGolden(t *testing.T) {
+	cfg := &model.Config{
+		Domains: []model.Domain{{UUID: "d1", Name: "pbx.example.com"}},
+		Dialplans: []model.Dialplan{{
+			UUID: "dp", DomainUUID: "d1", Context: "public", Order: "10", Enabled: true,
+			Details: []model.DialplanDetail{
+				detail("0", "condition", "destination_number", "^3000$", ""),
+				detail("0", "action", "conference", "3000@default", ""),
+			},
+		}},
+	}
+	got := string(interp(cfg).RunVoice(destCall("3000"), ""))
+	want := xmlHeader + `<Response><Dial><Conference>3000</Conference></Dial></Response>`
+	if got != want {
+		t.Fatalf("conference:\n got %s\nwant %s", got, want)
+	}
+}
+
+// A time-condition dialplan (v_dialplans rows whose conditions carry
+// FreeSWITCH datetime fields) routes by the interpreter's clock: Tue
+// 2026-12-08 12:00 UTC matches hour 9-17 + wday 1-7 but not wday 1 (Sunday).
+func TestRunVoice_TimeConditionEndToEnd(t *testing.T) {
+	open := model.Dialplan{
+		UUID: "tc-open", DomainUUID: "d1", Context: "public", Order: "10", Enabled: true,
+		Details: []model.DialplanDetail{
+			detail("0", "condition", "destination_number", "^8100$", ""),
+			detail("0", "condition", "hour", "9-17", ""),
+			detail("0", "condition", "wday", "2-6", ""),
+			detail("0", "action", "playback", "http://cdn/open.wav", ""),
+		},
+	}
+	sunday := model.Dialplan{
+		UUID: "tc-sun", DomainUUID: "d1", Context: "public", Order: "20", Enabled: true,
+		Details: []model.DialplanDetail{
+			detail("0", "condition", "destination_number", "^8100$", ""),
+			detail("0", "condition", "wday", "1", ""),
+			detail("0", "action", "playback", "http://cdn/sunday.wav", ""),
+		},
+	}
+	cfg := &model.Config{
+		Domains:   []model.Domain{{UUID: "d1", Name: "pbx.example.com"}},
+		Dialplans: []model.Dialplan{open, sunday},
+	}
+	got := string(interp(cfg).RunVoice(destCall("8100"), ""))
+	want := xmlHeader + `<Response><Play>http://cdn/open.wav</Play></Response>`
+	if got != want {
+		t.Fatalf("Tuesday noon → open branch:\n got %s\nwant %s", got, want)
+	}
+}
+
+func TestRunVoice_VoicemailGap(t *testing.T) {
+	cfg := &model.Config{
+		Domains: []model.Domain{{UUID: "d1", Name: "pbx.example.com"}},
+		Dialplans: []model.Dialplan{{
+			UUID: "dp", DomainUUID: "d1", Context: "public", Order: "10", Enabled: true,
+			Details: []model.DialplanDetail{
+				detail("0", "condition", "destination_number", "^4000$", ""),
+				detail("0", "action", "voicemail", "default 1000", ""),
+			},
+		}},
+	}
+	got := string(interp(cfg).RunVoice(destCall("4000"), ""))
+	want := xmlHeader + `<Response><Say>The mailbox you are trying to reach is not available.</Say><Hangup/></Response>`
+	if got != want {
+		t.Fatalf("voicemail gap:\n got %s\nwant %s", got, want)
+	}
+}

@@ -4,7 +4,8 @@
 //
 // Routes (all POST, application/x-www-form-urlencoded like Twilio webhooks):
 //
-//	/domain/{uuid}/voice   — initial VoiceUrl; also transfer re-entry (?transfer_to=)
+//	/domain/{uuid}/voice   — initial VoiceUrl; transfer re-entry (?transfer_to=);
+//	                         call-flow PIN callback (?call_flow_pin=<uuid>)
 //	/domain/{uuid}/ivr     — <Gather> callback carrying Digits (?menu=<uuid>)
 //	/domain/{uuid}/hangup  — call ended; drops per-call session state
 //	/healthz               — liveness
@@ -74,6 +75,12 @@ func (s *server) handleDomain(w http.ResponseWriter, r *http.Request) {
 	var out []byte
 	switch endpoint {
 	case "voice":
+		// A PIN-protected call-flow feature code gathers digits and
+		// re-enters here with ?call_flow_pin=<uuid> (RunCallFlowPIN).
+		if flow := r.URL.Query().Get("call_flow_pin"); flow != "" {
+			out = s.in.RunCallFlowPIN(call, flow, r.Form.Get("Digits"))
+			break
+		}
 		out = s.in.RunVoice(call, r.Form.Get("transfer_to"))
 	case "ivr":
 		out = s.in.RunIVRDigits(call, r.URL.Query().Get("menu"), r.Form.Get("Digits"))
