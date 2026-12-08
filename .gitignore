@@ -1,0 +1,7 @@
+/bin/
+/fusion-migrate
+/fusion-runtime
+*.db
+*.sqlite
+*.dump
+secrets.env
