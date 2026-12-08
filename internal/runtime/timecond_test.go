@@ -1,0 +1,282 @@
+package runtime
+
+import (
+	"testing"
+	"time"
+)
+
+// at builds a fixed local time for the semantic checks below.
+func at(y int, mo time.Month, d, h, mi, s int) time.Time {
+	return time.Date(y, mo, d, h, mi, s, 0, time.Local)
+}
+
+func TestIsTimeField(t *testing.T) {
+	for _, f := range []string{"year", "mon", "mday", "wday", "hour", "minute",
+		"minute-of-day", "date-time", "yday", "week", "mweek", "time-of-day",
+		"tz-offset", "dst"} {
+		if !isTimeField(f) {
+			t.Errorf("isTimeField(%q) = false, want true", f)
+		}
+	}
+	for _, f := range []string{"destination_number", "context", "caller_id_number", "weekday"} {
+		if isTimeField(f) {
+			t.Errorf("isTimeField(%q) = true, want false", f)
+		}
+	}
+}
+
+func TestNumberCmp(t *testing.T) {
+	cases := []struct {
+		exp  string
+		val  int
+		want bool
+	}{
+		{"5", 5, true},
+		{"5", 6, false},
+		{"1,3,5", 3, true},
+		{"1,3,5", 4, false},
+		{"10-20", 15, true},
+		{"10-20", 10, true},
+		{"10-20", 20, true},
+		{"10-20", 21, false},
+		// Reversed range wraps (FS switch_number_cmp).
+		{"22-6", 23, true},
+		{"22-6", 0, true},
+		{"22-6", 6, true},
+		{"22-6", 22, true},
+		{"22-6", 7, false},
+		{"22-6", 21, false},
+		// Mixed list.
+		{"3,10-12", 11, true},
+		{"3,10-12", 4, false},
+		// Malformed tokens stop matching.
+		{"abc", 1, false},
+		{"5-", 5, false},
+		{"", 5, false},
+	}
+	for _, c := range cases {
+		if got := numberCmp(c.exp, c.val); got != c.want {
+			t.Errorf("numberCmp(%q, %d) = %v, want %v", c.exp, c.val, got, c.want)
+		}
+	}
+}
+
+func TestTimeFieldMinuteOfDayQuirk(t *testing.T) {
+	// FS: test = (tm_hour * 60) + (tm_min + 1). At 09:30 that is 571, not 570.
+	now := at(2026, time.December, 8, 9, 30, 0)
+	if !timeFieldMatch("minute-of-day", "571", now) {
+		t.Error("minute-of-day 571 should match 09:30 (FS +1 quirk)")
+	}
+	if timeFieldMatch("minute-of-day", "570", now) {
+		t.Error("minute-of-day 570 should NOT match 09:30 (FS +1 quirk)")
+	}
+	// The range form used by FusionPBX presets (start/stop × 60):
+	// 08:00-17:00 stored as 480-1020 contains 571.
+	if !timeFieldMatch("minute-of-day", "480-1020", now) {
+		t.Error("minute-of-day 480-1020 should contain 09:30")
+	}
+}
+
+func TestTimeFieldSimple(t *testing.T) {
+	now := at(2026, time.March, 15, 14, 45, 30) // a Sunday; YearDay = 74
+	cases := []struct {
+		field, data string
+		want        bool
+	}{
+		{"year", "2026", true},
+		{"year", "2025", false},
+		{"mon", "3", true},
+		{"mon", "1-6", true},
+		{"mday", "15", true},
+		{"mday", "16", false},
+		{"yday", "74", true},
+		{"hour", "14", true},
+		{"hour", "9-17", true},
+		{"hour", "15-23", false},
+		{"minute", "45", true},
+		// week = (yday-1)/7 + 1 = 73/7+1 = 11.
+		{"week", "11", true},
+		{"week", "10", false},
+		// wday: Sunday → FS val 1.
+		{"wday", "1", true},
+		{"wday", "sun", true},
+		{"wday", "7", false},
+		{"wday", "mon-fri", false},
+		{"wday", "fri-mon", true}, // wrap
+		// Empty attribute → pass (FS zstr check).
+		{"mon", "", true},
+	}
+	for _, c := range cases {
+		if got := timeFieldMatch(c.field, c.data, now); got != c.want {
+			t.Errorf("timeFieldMatch(%q, %q) = %v, want %v", c.field, c.data, got, c.want)
+		}
+	}
+}
+
+func TestTimeFieldMWeek(t *testing.T) {
+	// FS: firstdow = (7 - (mday - (wday+1)) % 7) % 7; mweek = ceil((mday+firstdow)/7).
+	// 2026-12-08 is a Tuesday (wday=2), mday=8:
+	//   firstdow = (7 - (8 - 3) % 7) % 7 = (7 - 5) % 7 = 2
+	//   mweek    = ceil((8 + 2) / 7)    = ceil(1.43)   = 2
+	now := at(2026, time.December, 8, 12, 0, 0)
+	if now.Weekday() != time.Tuesday {
+		t.Fatalf("fixture drifted: 2026-12-08 is %s, want Tuesday", now.Weekday())
+	}
+	if !timeFieldMatch("mweek", "2", now) {
+		t.Error("mweek 2 should match 2026-12-08")
+	}
+	if timeFieldMatch("mweek", "1", now) {
+		t.Error("mweek 1 should not match 2026-12-08")
+	}
+}
+
+func TestDowCmp(t *testing.T) {
+	cases := []struct {
+		exp  string
+		val  int // sun=1 … sat=7
+		want bool
+	}{
+		{"1", 1, true},
+		{"1", 2, false},
+		{"sun", 1, true},
+		{"SUN", 1, true},
+		{"sat", 7, true},
+		{"2-6", 3, true},  // mon-fri
+		{"2-6", 1, false}, // sunday outside
+		{"2-6", 7, false}, // saturday outside
+		{"6-2", 7, true},  // fri-mon wraps: 6,7,1,2
+		{"6-2", 3, false},
+		{"2,4,6", 4, true},
+		{"2,4,6", 5, false},
+		{"mon-fri", 2, true},
+		{"mon-fri", 1, false},
+		{"bogus", 1, false},
+	}
+	for _, c := range cases {
+		if got := dowCmp(c.exp, c.val); got != c.want {
+			t.Errorf("dowCmp(%q, %d) = %v, want %v", c.exp, c.val, got, c.want)
+		}
+	}
+}
+
+func TestTodCmp(t *testing.T) {
+	cases := []struct {
+		exp  string
+		val  int // seconds since midnight
+		want bool
+	}{
+		{"08:00:00-17:00:00", 9 * 3600, true},
+		{"08:00:00-17:00:00", 18 * 3600, false},
+		// Inclusive on both ends.
+		{"08:00:00-17:00:00", 8 * 3600, true},
+		{"08:00:00-17:00:00", 17 * 3600, true},
+		// HH:MM without seconds.
+		{"08:00-17:00", 9*3600 + 30*60, true},
+		// Wrapping range (overnight).
+		{"22:00:00-06:00:00", 23 * 3600, true},
+		{"22:00:00-06:00:00", 2 * 3600, true},
+		{"22:00:00-06:00:00", 12 * 3600, false},
+		// Comma list; malformed parts skipped.
+		{"08:00:00-12:00:00,13:00:00-17:00:00", 14 * 3600, true},
+		{"08:00:00-12:00:00,13:00:00-17:00:00", 12*3600 + 30*60, false},
+		{"junk,08:00:00-17:00:00", 9 * 3600, true},
+		{"junk", 9 * 3600, false},
+	}
+	for _, c := range cases {
+		if got := todCmp(c.exp, c.val); got != c.want {
+			t.Errorf("todCmp(%q, %d) = %v, want %v", c.exp, c.val, got, c.want)
+		}
+	}
+}
+
+func TestFulldateCmp(t *testing.T) {
+	now := at(2026, time.December, 8, 12, 0, 0)
+	cases := []struct {
+		exp  string
+		want bool
+	}{
+		// Match iff start <= ts && end > ts.
+		{"2026-12-01 00:00:00~2026-12-31 23:59:59", true},
+		{"2026-12-08 12:00:00~2026-12-09 00:00:00", true},  // start == ts
+		{"2026-12-07 00:00:00~2026-12-08 12:00:00", false}, // end == ts (exclusive)
+		{"2027-01-01 00:00:00~2027-12-31 00:00:00", false},
+		// Comma-separated pairs; malformed skipped.
+		{"junk~junk,2026-12-08 00:00:00~2026-12-09 00:00:00", true},
+		{"junk", false},
+	}
+	for _, c := range cases {
+		if got := fulldateCmp(c.exp, now); got != c.want {
+			t.Errorf("fulldateCmp(%q) = %v, want %v", c.exp, got, c.want)
+		}
+	}
+}
+
+func TestFsTrue(t *testing.T) {
+	for _, s := range []string{"true", "TRUE", "yes", "on", "enabled", "1", "tru", "t"} {
+		if !fsTrue(s) {
+			t.Errorf("fsTrue(%q) = false, want true", s)
+		}
+	}
+	for _, s := range []string{"false", "no", "off", "0", "", "yessir"} {
+		if fsTrue(s) {
+			t.Errorf("fsTrue(%q) = true, want false", s)
+		}
+	}
+}
+
+func TestStrftimeField(t *testing.T) {
+	now := at(2026, time.December, 8, 9, 5, 7) // Tuesday, YearDay 342
+	if _, ok := expandStrftimeField("destination_number", now); ok {
+		t.Error("plain field should not expand")
+	}
+	got, ok := expandStrftimeField("${strftime(%H)}", now)
+	if !ok || got != "09" {
+		t.Errorf("strftime %%H = %q, %v; want \"09\", true", got, ok)
+	}
+	if got, _ := expandStrftimeField("${strftime(%w)}", now); got != "2" {
+		t.Errorf("strftime %%w = %q, want 2 (Tuesday)", got)
+	}
+	if got, _ := expandStrftimeField("${strftime(%Y-%m-%d)}", now); got != "2026-12-08" {
+		t.Errorf("strftime date = %q, want 2026-12-08", got)
+	}
+	if got, _ := expandStrftimeField("${strftime(%u)}", at(2026, time.December, 6, 0, 0, 0)); got != "7" {
+		t.Errorf("strftime %%u on Sunday = %q, want 7", got)
+	}
+	if got, _ := expandStrftimeField("${strftime(%j)}", now); got != "342" {
+		t.Errorf("strftime %%j = %q, want 342", got)
+	}
+	if got, _ := expandStrftimeField("${strftime(%%)}", now); got != "%" {
+		t.Errorf("strftime %%%% = %q, want %%", got)
+	}
+}
+
+func TestTimeFieldTZAndDST(t *testing.T) {
+	ny := func() *time.Location {
+		l, err := time.LoadLocation("America/New_York")
+		if err != nil {
+			t.Skipf("no tzdata: %v", err)
+		}
+		return l
+	}()
+	summer := time.Date(2026, time.July, 1, 12, 0, 0, 0, ny)
+	winter := time.Date(2026, time.January, 1, 12, 0, 0, 0, ny)
+
+	if !timeFieldMatch("tz-offset", "-4", summer) {
+		t.Error("tz-offset -4 should match NY in July")
+	}
+	if timeFieldMatch("tz-offset", "-5", summer) {
+		t.Error("tz-offset -5 should not match NY in July")
+	}
+	if !timeFieldMatch("tz-offset", "-5", winter) {
+		t.Error("tz-offset -5 should match NY in January")
+	}
+	if !timeFieldMatch("dst", "true", summer) {
+		t.Error("dst=true should match NY in July")
+	}
+	if !timeFieldMatch("dst", "false", winter) {
+		t.Error("dst=false should match NY in January")
+	}
+	if timeFieldMatch("tz-offset", "bogus", summer) {
+		t.Error("non-numeric tz-offset should not match")
+	}
+}

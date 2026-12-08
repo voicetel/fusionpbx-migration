@@ -38,6 +38,10 @@ type Call struct {
 	CallerIDName      string
 	To                string // raw To header / called number if different
 	From              string // raw From if different
+
+	// Now is the evaluation time for time conditions; the interpreter stamps
+	// it from its (overridable) clock when the call is first seen.
+	Now time.Time
 }
 
 // Session is the per-call interpreter state, keyed by CallSid.
@@ -242,9 +246,9 @@ func (in *Interpreter) callBlocked(c *Call) (blockType string, blocked bool) {
 			continue
 		}
 		switch strings.ToLower(cb.BlockType) {
-		case "busy signal":
+		case "busy", "busy signal":
 			return "busy", true
-		default: // "Reject Call" and anything else
+		default: // "reject", "hold" (hold music is not modeled yet) and anything else
 			return "declined", true
 		}
 	}
@@ -438,6 +442,9 @@ func (in *Interpreter) finish(e *exec) []byte {
 // buildVars restores the session variable table and seeds the call's
 // intrinsic variables (the names FusionPBX dialplans read).
 func (in *Interpreter) buildVars(c *Call, sess *Session) *Vars {
+	if c.Now.IsZero() {
+		c.Now = in.Now()
+	}
 	channel := map[string]string{
 		"destination_number": c.DestinationNumber,
 		"caller_id_number":   c.CallerIDNumber,
