@@ -1,0 +1,31 @@
+{
+  "description": "IVR direct dial: entering a local extension number transfers to it; an unknown number re-prompts without the invalid sound.",
+  "call": {
+    "domain_uuid": "d1",
+    "destination": "8200"
+  },
+  "steps": [
+    {
+      "endpoint": "voice",
+      "expect": "\u003c?xml version=\"1.0\" encoding=\"UTF-8\"?\u003e\u003cResponse\u003e\u003cGather numDigits=\"4\" timeout=\"5\" finishOnKey=\"#\" input=\"dtmf\" action=\"https://runtime.invalid/domain/d1/ivr?menu=ivr1\u0026amp;seq=1\" method=\"POST\"\u003e\u003cPlay\u003ehttp://cdn.example.com/greeting.wav\u003c/Play\u003e\u003c/Gather\u003e\u003cRedirect\u003ehttps://runtime.invalid/domain/d1/ivr?menu=ivr1\u0026amp;seq=1\u003c/Redirect\u003e\u003c/Response\u003e"
+    },
+    {
+      "endpoint": "ivr",
+      "query": {
+        "menu": "ivr1",
+        "seq": "1"
+      },
+      "digits": "9999",
+      "expect": "\u003c?xml version=\"1.0\" encoding=\"UTF-8\"?\u003e\u003cResponse\u003e\u003cGather numDigits=\"4\" timeout=\"5\" finishOnKey=\"#\" input=\"dtmf\" action=\"https://runtime.invalid/domain/d1/ivr?menu=ivr1\u0026amp;seq=2\" method=\"POST\"\u003e\u003cPlay\u003ehttp://cdn.example.com/greeting-short.wav\u003c/Play\u003e\u003c/Gather\u003e\u003cRedirect\u003ehttps://runtime.invalid/domain/d1/ivr?menu=ivr1\u0026amp;seq=2\u003c/Redirect\u003e\u003c/Response\u003e"
+    },
+    {
+      "endpoint": "ivr",
+      "query": {
+        "menu": "ivr1",
+        "seq": "2"
+      },
+      "digits": "1001",
+      "expect": "\u003c?xml version=\"1.0\" encoding=\"UTF-8\"?\u003e\u003cResponse\u003e\u003cRedirect\u003ehttps://runtime.invalid/domain/d1/voice?context=public\u0026amp;transfer_to=1001\u003c/Redirect\u003e\u003c/Response\u003e"
+    }
+  ]
+}

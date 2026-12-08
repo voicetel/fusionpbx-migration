@@ -20,6 +20,7 @@ package verify
 import (
 	"encoding/json"
 	"fmt"
+	"net/url"
 	"os"
 	"path/filepath"
 	"sort"
@@ -44,20 +45,29 @@ type CallSpec struct {
 	CallerIDNumber string `json:"caller_id_number,omitempty"` // default: +18029886911 (platform test number)
 	CallerIDName   string `json:"caller_id_name,omitempty"`
 	Now            string `json:"now,omitempty"` // RFC 3339; freezes the interpreter clock (time conditions)
+	// CallerExtension marks the call as placed by this migrated extension
+	// from its authenticated VoiceML SIP device (feature codes like *21).
+	CallerExtension string `json:"caller_extension,omitempty"`
+	// TimeZone is the runtime's default zone for time conditions
+	// (default UTC, so goldens do not depend on the host).
+	TimeZone string `json:"time_zone,omitempty"`
 }
 
 // Step is one webhook invocation against the scenario's shared session.
 type Step struct {
-	// Endpoint selects the runtime entry point:
-	//   voice → RunVoice (initial fetch, or ?transfer_to= re-entry)
-	//   ivr   → RunIVRDigits (a Gather posted to the /ivr route)
-	//   pin   → RunCallFlowPIN (a Gather posted with ?call_flow_pin=)
+	// Endpoint selects the runtime route, exactly as cmd/fusion-runtime
+	// dispatches it: voice (initial fetch, or ?transfer_to= re-entry), ivr,
+	// dial (a <Dial action> callback), pin (call-flow PIN), confpin
+	// (conference-center PIN) or pinnumber (pin_number.lua).
 	Endpoint string `json:"endpoint"`
-	// Query carries the route's query parameters: transfer_to and context
-	// for voice, menu for ivr, call_flow_pin for pin.
+	// Query carries the route's query parameters as the runtime put them on
+	// its callback URL (transfer_to, context, menu, seq, call_flow_pin,
+	// center).
 	Query map[string]string `json:"query,omitempty"`
-	// Digits is the posted Digits form value (ivr and pin endpoints).
+	// Digits is the posted Digits form value (Gather callbacks).
 	Digits string `json:"digits,omitempty"`
+	// DialCallStatus is the posted DialCallStatus (dial callbacks).
+	DialCallStatus string `json:"dial_call_status,omitempty"`
 	// Expect is the exact TwiML document the step must return, including
 	// the XML header. --update rewrites it from the observed output.
 	Expect string `json:"expect"`
@@ -165,7 +175,7 @@ func saveScenario(path string, sc *Scenario) error {
 	if err != nil {
 		return fmt.Errorf("verify: marshal %s: %w", path, err)
 	}
-	if err := os.WriteFile(path, append(buf, '\n'), 0o644); err != nil {
+	if err := os.WriteFile(path, append(buf, '\n'), 0o600); err != nil {
 		return fmt.Errorf("verify: write %s: %w", path, err)
 	}
 	return nil
@@ -176,8 +186,16 @@ func saveScenario(path string, sc *Scenario) error {
 func runScenario(cfg *model.Config, name string, sc *Scenario, update bool) ([]StepResult, bool) {
 	in := runtime.New(cfg)
 	in.BaseURL = DefaultBaseURL
+	in.DefaultLocation = time.UTC
+	if sc.Call.TimeZone != "" {
+		loc, err := time.LoadLocation(sc.Call.TimeZone)
+		if err != nil {
+			return []StepResult{{Scenario: name, Err: fmt.Sprintf("call.time_zone: %v", err)}}, false
+		}
+		in.DefaultLocation = loc
+	}
 
-	call := &runtime.Call{
+	call := runtime.Call{
 		CallSid:           sc.Call.CallSid,
 		DomainUUID:        sc.Call.DomainUUID,
 		Context:           sc.Call.Context,
@@ -198,13 +216,27 @@ func runScenario(cfg *model.Config, name string, sc *Scenario, update bool) ([]S
 	if d := findDomain(cfg, sc.Call.DomainUUID); d != nil {
 		call.DomainName = d.Name
 	}
+	if sc.Call.CallerExtension != "" {
+		for i := range cfg.Extensions {
+			x := &cfg.Extensions[i]
+			if x.DomainUUID == sc.Call.DomainUUID && x.Extension == sc.Call.CallerExtension {
+				call.Caller = x
+			}
+		}
+		if call.Caller == nil {
+			return []StepResult{{Scenario: name, Err: fmt.Sprintf("call.caller_extension %q not in the IR", sc.Call.CallerExtension)}}, false
+		}
+		call.CallerIDNumber = sc.Call.CallerExtension
+		if call.Context == "public" && sc.Call.Context == "" {
+			call.Context = call.DomainName
+		}
+	}
 	if sc.Call.Now != "" {
 		t, err := time.Parse(time.RFC3339, sc.Call.Now)
 		if err != nil {
 			return []StepResult{{Scenario: name, Err: fmt.Sprintf("call.now: %v", err)}}, false
 		}
 		in.Now = func() time.Time { return t }
-		call.Now = t
 	}
 
 	results := make([]StepResult, 0, len(sc.Steps))
@@ -212,22 +244,25 @@ func runScenario(cfg *model.Config, name string, sc *Scenario, update bool) ([]S
 	for i := range sc.Steps {
 		st := &sc.Steps[i]
 		r := StepResult{Scenario: name, Step: i + 1, Endpoint: st.Endpoint}
-		var got []byte
+		q := url.Values{}
+		for k, v := range st.Query {
+			q.Set(k, v)
+		}
+		c := call // each webhook builds a fresh Call, like the HTTP layer
 		switch st.Endpoint {
-		case "voice":
-			// Mirror cmd/fusion-runtime: ?context= on a transfer re-entry
-			// selects the dialplan context for this fetch.
-			vc := *call
-			if ctx := st.Query["context"]; ctx != "" {
-				vc.Context = ctx
-			}
-			got = in.RunVoice(&vc, st.Query["transfer_to"])
-		case "ivr":
-			got = in.RunIVRDigits(call, st.Query["menu"], st.Digits)
-		case "pin":
-			got = in.RunCallFlowPIN(call, st.Query["call_flow_pin"], st.Digits)
+		case runtime.EndpointVoice, runtime.EndpointIVR, runtime.EndpointDial, runtime.EndpointPIN,
+			runtime.EndpointConfPIN, runtime.EndpointPINNumber:
 		default:
-			r.Err = fmt.Sprintf("unknown endpoint %q (want voice, ivr or pin)", st.Endpoint)
+			r.Err = fmt.Sprintf("unknown endpoint %q (want voice, ivr, dial, pin, confpin or pinnumber)", st.Endpoint)
+			results = append(results, r)
+			continue
+		}
+		got, err := in.Handle(runtime.Request{
+			Endpoint: st.Endpoint, Call: &c, Query: q,
+			Digits: st.Digits, DialCallStatus: st.DialCallStatus,
+		})
+		if err != nil {
+			r.Err = err.Error()
 			results = append(results, r)
 			continue
 		}

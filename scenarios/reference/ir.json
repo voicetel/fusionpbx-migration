@@ -2,7 +2,8 @@
   "meta": {
     "fusion_version": "4.4.0-5098",
     "baseline_ok": true,
-    "source": "synthetic reference suite (scenarios/reference)"
+    "source": "synthetic reference suite (scenarios/reference)",
+    "secrets_stripped": true
   },
   "domains": [
     {
@@ -16,49 +17,54 @@
       "domain_uuid": "d1",
       "extension": "1000",
       "enabled": true,
-      "has_voicemail": true
+      "has_voicemail": true,
+      "user_context": "pbx.example.com"
     },
     {
       "uuid": "ext-1001",
       "domain_uuid": "d1",
       "extension": "1001",
+      "enabled": true,
+      "user_context": "pbx.example.com"
+    }
+  ],
+  "destinations": [
+    {
+      "uuid": "dest-1",
+      "domain_uuid": "d1",
+      "number": "8029886911",
+      "prefix": "1",
+      "context": "public",
+      "type": "inbound",
+      "dialplan_uuid": "dp-did",
       "enabled": true
     }
   ],
   "dialplans": [
     {
-      "uuid": "dp-ext",
+      "uuid": "dp-did",
       "domain_uuid": "d1",
-      "name": "local extension 1000",
+      "name": "inbound route 8029886911",
       "context": "public",
       "order": "100",
       "enabled": true,
       "details": [
         {
-          "uuid": "dp-ext-c1",
+          "uuid": "dp-did-c1",
           "group": "0",
           "order": "10",
           "tag": "condition",
           "type": "destination_number",
-          "data": "^1000$",
+          "data": "^\\+?1?(8029886911)$",
           "enabled": true
         },
         {
-          "uuid": "dp-ext-a1",
+          "uuid": "dp-did-a1",
           "group": "0",
           "order": "20",
           "tag": "action",
-          "type": "set",
-          "data": "call_timeout=30",
-          "enabled": true
-        },
-        {
-          "uuid": "dp-ext-a2",
-          "group": "0",
-          "order": "30",
-          "tag": "action",
-          "type": "bridge",
-          "data": "user/1000@pbx.example.com",
+          "type": "transfer",
+          "data": "1000 XML pbx.example.com",
           "enabled": true
         }
       ]
@@ -87,8 +93,8 @@
           "tag": "condition",
           "type": "minute-of-day",
           "data": "541-1021",
-          "break_on": "never",
-          "enabled": true
+          "enabled": true,
+          "break_on": "never"
         },
         {
           "uuid": "dp-tc-c3",
@@ -97,8 +103,8 @@
           "tag": "condition",
           "type": "wday",
           "data": "2-6",
-          "break_on": "never",
-          "enabled": true
+          "enabled": true,
+          "break_on": "never"
         },
         {
           "uuid": "dp-tc-a1",
@@ -106,7 +112,7 @@
           "order": "40",
           "tag": "action",
           "type": "transfer",
-          "data": "1000 XML public",
+          "data": "1000 XML pbx.example.com",
           "enabled": true
         },
         {
@@ -124,7 +130,7 @@
           "order": "20",
           "tag": "action",
           "type": "transfer",
-          "data": "9100 XML public",
+          "data": "8500 XML pbx.example.com",
           "enabled": true
         }
       ]
@@ -151,8 +157,44 @@
           "group": "0",
           "order": "20",
           "tag": "action",
-          "type": "ivr",
-          "data": "ivr1",
+          "type": "answer",
+          "data": "",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-ivr-a2",
+          "group": "0",
+          "order": "30",
+          "tag": "action",
+          "type": "set",
+          "data": "hangup_after_bridge=true",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-ivr-a3",
+          "group": "0",
+          "order": "40",
+          "tag": "action",
+          "type": "set",
+          "data": "ivr_menu_uuid=ivr1",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-ivr-a4",
+          "group": "0",
+          "order": "50",
+          "tag": "action",
+          "type": "lua",
+          "data": "ivr_menu.lua",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-ivr-a5",
+          "group": "0",
+          "order": "60",
+          "tag": "action",
+          "type": "transfer",
+          "data": "8500 XML pbx.example.com",
           "enabled": true
         }
       ]
@@ -179,8 +221,17 @@
           "group": "0",
           "order": "20",
           "tag": "action",
-          "type": "ring_group",
-          "data": "rg1",
+          "type": "set",
+          "data": "ring_group_uuid=rg1",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-rg-a2",
+          "group": "0",
+          "order": "30",
+          "tag": "action",
+          "type": "lua",
+          "data": "app.lua ring_groups",
           "enabled": true
         }
       ]
@@ -207,8 +258,35 @@
           "group": "0",
           "order": "20",
           "tag": "action",
-          "type": "call_center",
-          "data": "support@default",
+          "type": "answer",
+          "data": "",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-queue-a2",
+          "group": "0",
+          "order": "30",
+          "tag": "action",
+          "type": "set",
+          "data": "hangup_after_bridge=true",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-queue-a3",
+          "group": "0",
+          "order": "40",
+          "tag": "action",
+          "type": "callcenter",
+          "data": "q1",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-queue-a4",
+          "group": "0",
+          "order": "50",
+          "tag": "action",
+          "type": "transfer",
+          "data": "8500 XML pbx.example.com",
           "enabled": true
         }
       ]
@@ -216,7 +294,7 @@
     {
       "uuid": "dp-conf",
       "domain_uuid": "d1",
-      "name": "conference 3000",
+      "name": "conference center 3000",
       "context": "public",
       "order": "150",
       "enabled": true,
@@ -227,7 +305,7 @@
           "order": "10",
           "tag": "condition",
           "type": "destination_number",
-          "data": "^3000$",
+          "data": "^(3000)(\\d{0,20})$",
           "enabled": true
         },
         {
@@ -235,8 +313,35 @@
           "group": "0",
           "order": "20",
           "tag": "action",
-          "type": "conference",
-          "data": "3000@default",
+          "type": "answer",
+          "data": "",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-conf-a2",
+          "group": "0",
+          "order": "30",
+          "tag": "action",
+          "type": "set",
+          "data": "destination_number=$1",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-conf-a3",
+          "group": "0",
+          "order": "40",
+          "tag": "action",
+          "type": "set",
+          "data": "pin_number=$2",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-conf-a4",
+          "group": "0",
+          "order": "50",
+          "tag": "action",
+          "type": "lua",
+          "data": "app.lua conference_center",
           "enabled": true
         }
       ]
@@ -264,35 +369,145 @@
           "order": "20",
           "tag": "action",
           "type": "voicemail",
-          "data": "check default ${domain_name} 8500",
+          "data": "default ${domain_name} 1000",
           "enabled": true
         }
       ]
     },
     {
-      "uuid": "dp-vm-false",
+      "uuid": "dp-local",
       "domain_uuid": "d1",
-      "name": "voicemail 9100 (time condition false destination)",
-      "context": "public",
-      "order": "170",
+      "name": "local_extension",
+      "context": "pbx.example.com",
+      "order": "890",
       "enabled": true,
       "details": [
         {
-          "uuid": "dp-vm-false-c1",
+          "uuid": "dp-local-c1",
           "group": "0",
           "order": "10",
           "tag": "condition",
           "type": "destination_number",
-          "data": "^9100$",
+          "data": "^(10[01][0-9])$",
           "enabled": true
         },
         {
-          "uuid": "dp-vm-false-a1",
+          "uuid": "dp-local-a1",
+          "group": "0",
+          "order": "20",
+          "tag": "action",
+          "type": "export",
+          "data": "dialed_extension=$1",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-local-a2",
+          "group": "0",
+          "order": "30",
+          "tag": "action",
+          "type": "set",
+          "data": "call_timeout=30",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-local-a3",
+          "group": "0",
+          "order": "40",
+          "tag": "action",
+          "type": "set",
+          "data": "hangup_after_bridge=true",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-local-a4",
+          "group": "0",
+          "order": "50",
+          "tag": "action",
+          "type": "set",
+          "data": "continue_on_fail=true",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-local-a5",
+          "group": "0",
+          "order": "60",
+          "tag": "action",
+          "type": "bridge",
+          "data": "user/${destination_number}@${domain_name}",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-local-a6",
+          "group": "0",
+          "order": "70",
+          "tag": "action",
+          "type": "voicemail",
+          "data": "default ${domain_name} ${dialed_extension}",
+          "enabled": true
+        }
+      ]
+    },
+    {
+      "uuid": "dp-vm-dom",
+      "domain_uuid": "d1",
+      "name": "voicemail 8500 (domain)",
+      "context": "pbx.example.com",
+      "order": "900",
+      "enabled": true,
+      "details": [
+        {
+          "uuid": "dp-vm-dom-c1",
+          "group": "0",
+          "order": "10",
+          "tag": "condition",
+          "type": "destination_number",
+          "data": "^8500$",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-vm-dom-a1",
           "group": "0",
           "order": "20",
           "tag": "action",
           "type": "voicemail",
-          "data": "check default ${domain_name} 9100",
+          "data": "default ${domain_name} 1000",
+          "enabled": true
+        }
+      ]
+    },
+    {
+      "uuid": "dp-fm",
+      "domain_uuid": "d1",
+      "name": "follow me toggle",
+      "context": "pbx.example.com",
+      "order": "50",
+      "enabled": true,
+      "details": [
+        {
+          "uuid": "dp-fm-c1",
+          "group": "0",
+          "order": "10",
+          "tag": "condition",
+          "type": "destination_number",
+          "data": "^\\*21$",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-fm-a1",
+          "group": "0",
+          "order": "20",
+          "tag": "action",
+          "type": "answer",
+          "data": "",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-fm-a2",
+          "group": "0",
+          "order": "30",
+          "tag": "action",
+          "type": "lua",
+          "data": "follow_me.lua",
           "enabled": true
         }
       ]
@@ -305,19 +520,28 @@
       "name": "main-menu",
       "extension": "8200",
       "greet_sound": "http://cdn.example.com/greeting.wav",
+      "greet_short_sound": "http://cdn.example.com/greeting-short.wav",
+      "invalid_sound": "http://cdn.example.com/invalid.wav",
+      "exit_sound": "http://cdn.example.com/exit.wav",
+      "confirm_key": "#",
       "max_retries": "3",
+      "max_timeouts": "2",
       "timeout_ms": "5000",
+      "digit_len": "4",
+      "direct_dial": "true",
+      "exit_app": "transfer",
+      "exit_data": "8500 XML pbx.example.com",
       "options": [
         {
           "digits": "1",
-          "action": "transfer",
-          "param": "1000 XML public",
+          "action": "menu-exec-app",
+          "param": "transfer 1000 XML pbx.example.com",
           "description": "sales extension"
         },
         {
           "digits": "2",
-          "action": "hangup",
-          "param": "",
+          "action": "menu-exec-app",
+          "param": "hangup",
           "description": "goodbye"
         }
       ]
@@ -331,10 +555,34 @@
       "extension": "8300",
       "strategy": "simultaneous",
       "destinations": [
-        "user/1001@pbx.example.com",
-        "15559876543"
+        {
+          "number": "1001",
+          "delay_seconds": "0",
+          "timeout_seconds": "25"
+        },
+        {
+          "number": "12165285911",
+          "delay_seconds": "0",
+          "timeout_seconds": "20"
+        }
       ],
-      "timeout_seconds": "25"
+      "timeout_seconds": "30",
+      "timeout_app": "transfer",
+      "timeout_data": "8500 XML pbx.example.com",
+      "enabled": true
+    }
+  ],
+  "call_flows": [],
+  "time_conditions": [
+    {
+      "uuid": "dp-tc",
+      "domain_uuid": "d1",
+      "name": "time condition business hours",
+      "true_destination_app": "transfer",
+      "true_destination_data": "1000 XML pbx.example.com",
+      "false_destination_app": "transfer",
+      "false_destination_data": "8500 XML pbx.example.com",
+      "enabled": true
     }
   ],
   "queues": [
@@ -343,19 +591,51 @@
       "domain_uuid": "d1",
       "name": "support",
       "extension": "8400",
-      "strategy": "longest-idle-agent"
+      "strategy": "top-down",
+      "timeout_action": "transfer:8500 XML pbx.example.com",
+      "agents": [
+        {
+          "uuid": "ag1",
+          "name": "alice",
+          "type": "callback",
+          "contact": "user/1000@pbx.example.com",
+          "status": "Available",
+          "call_timeout_seconds": "15"
+        },
+        {
+          "uuid": "ag2",
+          "name": "bob",
+          "type": "callback",
+          "contact": "user/1001@pbx.example.com",
+          "status": "Available",
+          "call_timeout_seconds": "15"
+        }
+      ]
     }
   ],
   "conferences": [
     {
       "uuid": "conf1",
       "domain_uuid": "d1",
-      "name": "3000",
+      "name": "main",
       "extension": "3000",
-      "profile": "default",
-      "enabled": true
+      "enabled": true,
+      "rooms": [
+        {
+          "uuid": "room1",
+          "name": "standup",
+          "meeting_uuid": "meet1",
+          "moderator_pin": "4321",
+          "participant_pin": "1234",
+          "wait_mod": true,
+          "mute": true,
+          "max_members": "10",
+          "enabled": true
+        }
+      ]
     }
   ],
+  "gateways": [],
   "voicemails": [
     {
       "uuid": "vm-1000",
@@ -363,5 +643,30 @@
       "extension": "1000",
       "enabled": true
     }
-  ]
+  ],
+  "recordings": [],
+  "follow_me": [
+    {
+      "uuid": "fm-1001",
+      "domain_uuid": "d1",
+      "extension": "1001",
+      "enabled": false,
+      "destinations": [
+        {
+          "destination_number": "1000",
+          "timeout_seconds": "20"
+        },
+        {
+          "destination_number": "12165285911",
+          "delay_seconds": "5",
+          "timeout_seconds": "25"
+        }
+      ]
+    }
+  ],
+  "call_blocks": [],
+  "music_on_hold": [],
+  "pin_numbers": [],
+  "access_controls": [],
+  "provisioned": {}
 }

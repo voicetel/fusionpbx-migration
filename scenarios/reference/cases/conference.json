@@ -1,5 +1,5 @@
 {
-  "description": "Conference: dial 3000 joins the migrated conference room.",
+  "description": "Conference center (app.lua conference_center): PIN prompt, the participant PIN joins the domain-scoped room muted and waiting for the moderator.",
   "call": {
     "domain_uuid": "d1",
     "destination": "3000"
@@ -7,7 +7,16 @@
   "steps": [
     {
       "endpoint": "voice",
-      "expect": "\u003c?xml version=\"1.0\" encoding=\"UTF-8\"?\u003e\u003cResponse\u003e\u003cDial\u003e\u003cConference\u003e3000\u003c/Conference\u003e\u003c/Dial\u003e\u003c/Response\u003e"
+      "expect": "\u003c?xml version=\"1.0\" encoding=\"UTF-8\"?\u003e\u003cResponse\u003e\u003cGather numDigits=\"20\" timeout=\"5\" finishOnKey=\"#\" input=\"dtmf\" action=\"https://runtime.invalid/domain/d1/confpin?center=conf1\u0026amp;seq=1\" method=\"POST\"\u003e\u003cSay\u003ePlease enter the conference pin number, followed by the pound key.\u003c/Say\u003e\u003c/Gather\u003e\u003cRedirect\u003ehttps://runtime.invalid/domain/d1/confpin?center=conf1\u0026amp;seq=1\u003c/Redirect\u003e\u003c/Response\u003e"
+    },
+    {
+      "endpoint": "confpin",
+      "query": {
+        "center": "conf1",
+        "seq": "1"
+      },
+      "digits": "1234",
+      "expect": "\u003c?xml version=\"1.0\" encoding=\"UTF-8\"?\u003e\u003cResponse\u003e\u003cDial action=\"https://runtime.invalid/domain/d1/dial?seq=2\" method=\"POST\"\u003e\u003cConference startConferenceOnEnter=\"false\" muted=\"true\" maxParticipants=\"10\"\u003epbx-example-com--meet1\u003c/Conference\u003e\u003c/Dial\u003e\u003c/Response\u003e"
     }
   ]
 }

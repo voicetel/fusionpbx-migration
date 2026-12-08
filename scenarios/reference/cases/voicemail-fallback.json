@@ -1,5 +1,5 @@
 {
-  "description": "Voicemail fallback: dial 8500 hits the voicemail action, which the migration cannot map (platform gap) and degrades to an announcement plus hangup.",
+  "description": "Voicemail is a VoiceML gap: the call ends gracefully with an explanation.",
   "call": {
     "domain_uuid": "d1",
     "destination": "8500"

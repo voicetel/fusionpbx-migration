@@ -1,0 +1,98 @@
+package main
+
+import (
+	"database/sql"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	_ "modernc.org/sqlite"
+)
+
+func fixtureDB(t *testing.T) string {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "fusionpbx.db")
+	db, err := sql.Open("sqlite", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = db.Close() }()
+	for _, q := range []string{
+		`create table v_software (software_version text)`,
+		`insert into v_software values ('4.5.11')`,
+		`create table v_domains (domain_uuid text, domain_name text, domain_enabled text)`,
+		`insert into v_domains values ('d1','pbx.example.com','true')`,
+		`create table v_extensions (extension_uuid text, domain_uuid text, extension text, password text, enabled text)`,
+		`insert into v_extensions values ('e1','d1','1000','Strong-Pass-1','true')`,
+		`create table v_xml_cdr (xml_cdr_uuid text, caller_id_number text)`,
+		`insert into v_xml_cdr values ('c1','8029886911')`,
+	} {
+		if _, err := db.Exec(q); err != nil {
+			t.Fatalf("%s: %v", q, err)
+		}
+	}
+	return path
+}
+
+func TestPipelineDryRunWritesNothing(t *testing.T) {
+	dir := t.TempDir()
+	snap := filepath.Join(dir, "snapshot")
+	ir := filepath.Join(dir, "ir.json")
+	if err := cmdIngest([]string{"--source", fixtureDB(t), "--out", snap}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(snap, "v_xml_cdr.json")); !os.IsNotExist(err) {
+		t.Fatal("CDRs captured by default")
+	}
+	if err := cmdModel([]string{"--snapshot", snap, "--out", ir}); err != nil {
+		t.Fatal(err)
+	}
+	before, _ := os.ReadFile(ir)
+	state := filepath.Join(dir, "state.json")
+	runtimeOut := filepath.Join(dir, "runtime.json")
+	if err := cmdMap([]string{"--ir", ir, "--state", state, "--runtime-out", runtimeOut,
+		"--runtime-base-url", "https://fusion.example.com"}); err != nil {
+		t.Fatal(err)
+	}
+	after, _ := os.ReadFile(ir)
+	if string(before) != string(after) {
+		t.Fatal("dry run rewrote the IR")
+	}
+	for _, p := range []string{state, runtimeOut} {
+		if _, err := os.Stat(p); !os.IsNotExist(err) {
+			t.Errorf("dry run wrote %s", p)
+		}
+	}
+	if err := cmdReport([]string{"--ir", ir, "--out", filepath.Join(dir, "report.json")}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestMapExecuteGuards(t *testing.T) {
+	dir := t.TempDir()
+	ir := filepath.Join(dir, "ir.json")
+	if err := os.WriteFile(ir, []byte(`{"domains":[{"uuid":"d1","name":"x"}]}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cases := map[string][]string{
+		"https":       {"--ir", ir, "--execute", "--base-url", "http://api", "--account-sid", "AC1", "--runtime-base-url", "https://rt"},
+		"runtime url": {"--ir", ir, "--execute", "--base-url", "https://api", "--account-sid", "AC1"},
+		"overwrite":   {"--ir", ir, "--execute", "--base-url", "https://api", "--account-sid", "AC1", "--runtime-base-url", "https://rt", "--runtime-out", ir},
+	}
+	for name, args := range cases {
+		if err := cmdMap(args); err == nil {
+			t.Errorf("%s: want an error", name)
+		}
+	}
+}
+
+func TestParseKeyValues(t *testing.T) {
+	m, err := parseKeyValues("a=b, c=d", "x")
+	if err != nil || m["a"] != "b" || m["c"] != "d" {
+		t.Fatalf("%v %v", m, err)
+	}
+	if _, err := parseKeyValues("nokey", "x"); err == nil || !strings.Contains(err.Error(), "--x") {
+		t.Errorf("malformed: %v", err)
+	}
+}

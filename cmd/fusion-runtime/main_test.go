@@ -1,0 +1,212 @@
+package main
+
+import (
+	"crypto/hmac"
+	"crypto/sha1" // #nosec G505 -- Twilio's webhook signature is HMAC-SHA1
+	"encoding/base64"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"os"
+	"path/filepath"
+	"sort"
+	"strings"
+	"testing"
+
+	"fusionpbx-migration/internal/model"
+	"fusionpbx-migration/internal/runtime"
+)
+
+const (
+	testToken = "tenant-api-key"
+	testBase  = "https://fusion.example.com"
+)
+
+func testServer(t *testing.T) *server {
+	t.Helper()
+	cfg := &model.Config{
+		Domains: []model.Domain{{UUID: "d1", Name: "pbx.example.com"}},
+		Extensions: []model.Extension{
+			{UUID: "x1", DomainUUID: "d1", Extension: "1000", Enabled: true, UserContext: "pbx.example.com"},
+		},
+		Dialplans: []model.Dialplan{
+			{UUID: "pub", DomainUUID: "d1", Context: "public", Order: "1", Enabled: true, Details: []model.DialplanDetail{
+				{Group: "0", Tag: "condition", Type: "destination_number", Data: "^18029886911$", Enabled: true},
+				{Group: "0", Tag: "action", Type: "playback", Data: "https://cdn.example.com/public.wav", Enabled: true},
+			}},
+			{UUID: "int", DomainUUID: "d1", Context: "pbx.example.com", Order: "1", Enabled: true, Details: []model.DialplanDetail{
+				{Group: "0", Tag: "condition", Type: "destination_number", Data: `^\*97$`, Enabled: true},
+				{Group: "0", Tag: "action", Type: "playback", Data: "https://cdn.example.com/internal-${caller_id_number}.wav", Enabled: true},
+			}},
+		},
+		Provisioned: model.Provisioned{SIPDomains: map[string]string{"pbx.example.com": "pbx-example-com.vml.voice.tel"}},
+	}
+	in := runtime.New(cfg)
+	in.BaseURL = testBase
+	s := &server{in: in, token: testToken, baseURL: testBase}
+	s.ready.Store(true)
+	return s
+}
+
+func sign(token, fullURL string, form url.Values) string {
+	keys := make([]string, 0, len(form))
+	for k := range form {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	var b strings.Builder
+	b.WriteString(fullURL)
+	for _, k := range keys {
+		for _, v := range form[k] {
+			b.WriteString(k + v)
+		}
+	}
+	mac := hmac.New(sha1.New, []byte(token))
+	mac.Write([]byte(b.String()))
+	return base64.StdEncoding.EncodeToString(mac.Sum(nil))
+}
+
+func post(t *testing.T, s *server, path string, form url.Values, signed bool) *httptest.ResponseRecorder {
+	t.Helper()
+	req := httptest.NewRequest("POST", path, strings.NewReader(form.Encode()))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	if signed {
+		req.Header.Set("X-Twilio-Signature", sign(testToken, testBase+path, form))
+	}
+	rec := httptest.NewRecorder()
+	s.routes().ServeHTTP(rec, req)
+	return rec
+}
+
+func pstn() url.Values {
+	return url.Values{"CallSid": {"CA1"}, "From": {"+12165285911"}, "To": {"+18029886911"}}
+}
+
+func TestSignedPSTNCall(t *testing.T) {
+	rec := post(t, testServer(t), "/domain/d1/voice", pstn(), true)
+	if rec.Code != 200 || !strings.Contains(rec.Body.String(), "public.wav") {
+		t.Fatalf("%d %s", rec.Code, rec.Body)
+	}
+	if ct := rec.Header().Get("Content-Type"); !strings.HasPrefix(ct, "application/xml") {
+		t.Errorf("content type %q", ct)
+	}
+}
+
+func TestSignatureRequired(t *testing.T) {
+	s := testServer(t)
+	if rec := post(t, s, "/domain/d1/voice", pstn(), false); rec.Code != http.StatusForbidden {
+		t.Fatalf("unsigned: %d", rec.Code)
+	}
+	// A signature over different parameters (tampered body) fails.
+	form := pstn()
+	req := httptest.NewRequest("POST", "/domain/d1/voice", strings.NewReader(form.Encode()))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	form.Set("From", "+19999999999")
+	req.Header.Set("X-Twilio-Signature", sign(testToken, testBase+"/domain/d1/voice", form))
+	rec := httptest.NewRecorder()
+	s.routes().ServeHTTP(rec, req)
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("tampered: %d", rec.Code)
+	}
+}
+
+func TestRequestErrors(t *testing.T) {
+	s := testServer(t)
+	if rec := post(t, s, "/domain/nope/voice", pstn(), true); rec.Code != http.StatusNotFound {
+		t.Errorf("unknown domain: %d", rec.Code)
+	}
+	if rec := post(t, s, "/domain/d1/bogus", pstn(), true); rec.Code != http.StatusNotFound {
+		t.Errorf("unknown endpoint: %d", rec.Code)
+	}
+	noSid := pstn()
+	noSid.Del("CallSid")
+	if rec := post(t, s, "/domain/d1/voice", noSid, true); rec.Code != http.StatusBadRequest {
+		t.Errorf("missing CallSid: %d", rec.Code)
+	}
+	req := httptest.NewRequest("GET", "/domain/d1/voice", nil)
+	rec := httptest.NewRecorder()
+	s.routes().ServeHTTP(rec, req)
+	if rec.Code != http.StatusMethodNotAllowed {
+		t.Errorf("GET: %d", rec.Code)
+	}
+	big := pstn()
+	big.Set("Pad", strings.Repeat("x", maxBody+1))
+	if rec := post(t, s, "/domain/d1/voice", big, true); rec.Code != http.StatusBadRequest {
+		t.Errorf("oversized body: %d", rec.Code)
+	}
+}
+
+func TestSIPDeviceCallUsesUserContext(t *testing.T) {
+	form := url.Values{"CallSid": {"CA2"}, "From": {"sip:1000@pbx-example-com.vml.voice.tel"}, "To": {"sip:*97@pbx-example-com.vml.voice.tel"}}
+	rec := post(t, testServer(t), "/domain/d1/voice", form, true)
+	if rec.Code != 200 || !strings.Contains(rec.Body.String(), "internal-1000.wav") {
+		t.Fatalf("%d %s", rec.Code, rec.Body)
+	}
+}
+
+func TestHangupDropsSession(t *testing.T) {
+	s := testServer(t)
+	form := url.Values{"CallSid": {"CA1"}, "CallStatus": {"completed"}}
+	if rec := post(t, s, "/domain/d1/hangup", form, true); rec.Code != http.StatusNoContent {
+		t.Fatalf("hangup: %d", rec.Code)
+	}
+}
+
+func TestHealthAndReady(t *testing.T) {
+	s := testServer(t)
+	for _, p := range []string{"/healthz", "/readyz"} {
+		rec := httptest.NewRecorder()
+		s.routes().ServeHTTP(rec, httptest.NewRequest("GET", p, nil))
+		if rec.Code != 200 {
+			t.Errorf("%s: %d", p, rec.Code)
+		}
+	}
+	s.ready.Store(false)
+	rec := httptest.NewRecorder()
+	s.routes().ServeHTTP(rec, httptest.NewRequest("GET", "/readyz", nil))
+	if rec.Code != http.StatusServiceUnavailable {
+		t.Errorf("readyz while draining: %d", rec.Code)
+	}
+}
+
+func TestParseFlags(t *testing.T) {
+	if _, err := parseFlags([]string{"--config", "x.json"}); err == nil || !strings.Contains(err.Error(), "--base-url") {
+		t.Errorf("missing base url: %v", err)
+	}
+	if _, err := parseFlags([]string{"--config", "x.json", "--base-url", "http://x"}); err == nil {
+		t.Error("http base url must be refused")
+	}
+	if _, err := parseFlags([]string{"--config", "x.json", "--base-url", "http://x", "--allow-insecure-http"}); err != nil {
+		t.Errorf("lab override: %v", err)
+	}
+}
+
+func TestLoadConfigRefusesCredentials(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "ir.json")
+	cfg := &model.Config{
+		Domains:    []model.Domain{{UUID: "d1", Name: "x"}},
+		Extensions: []model.Extension{{UUID: "e1", Password: "Secret-Pass-1"}},
+	}
+	if err := model.Save(path, cfg); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := loadConfig(path, false); err == nil {
+		t.Fatal("a config with passwords must be refused")
+	}
+	if _, err := loadConfig(path, true); err != nil {
+		t.Fatalf("override: %v", err)
+	}
+	_ = os.Remove(path)
+}
+
+func TestMaskedLog(t *testing.T) {
+	var got string
+	old := phoneLike
+	defer func() { phoneLike = old }()
+	got = phoneLike.ReplaceAllStringFunc("dial +18029886911 pin 1234", func(m string) string {
+		return strings.Repeat("•", len(m)-4) + m[len(m)-4:]
+	})
+	if strings.Contains(got, "8029886911") || !strings.Contains(got, "6911") || !strings.Contains(got, "1234") {
+		t.Errorf("masked = %q", got)
+	}
+}

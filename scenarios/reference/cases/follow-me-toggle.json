@@ -1,0 +1,14 @@
+{
+  "description": "*21 from extension 1001's authenticated device toggles its follow-me rule on and confirms.",
+  "call": {
+    "domain_uuid": "d1",
+    "destination": "*21",
+    "caller_extension": "1001"
+  },
+  "steps": [
+    {
+      "endpoint": "voice",
+      "expect": "\u003c?xml version=\"1.0\" encoding=\"UTF-8\"?\u003e\u003cResponse\u003e\u003cPause length=\"2\"/\u003e\u003cSay\u003eCall forwarding has been set.\u003c/Say\u003e\u003cPause length=\"1\"/\u003e\u003cHangup/\u003e\u003c/Response\u003e"
+    }
+  ]
+}

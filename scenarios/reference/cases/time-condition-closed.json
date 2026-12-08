@@ -1,20 +1,20 @@
 {
-  "description": "Time condition, closed branch: Tuesday 22:00 is outside business hours, so group 0 fails (break never), the group-999 false destination transfers to 9100, which lands in the voicemail fallback.",
+  "description": "Time condition, closed branch: Sunday falls outside business hours, so 8100 transfers to the voicemail fallback.",
   "call": {
     "domain_uuid": "d1",
     "destination": "8100",
-    "now": "2026-12-08T22:00:00Z"
+    "now": "2026-12-06T12:00:00Z"
   },
   "steps": [
     {
       "endpoint": "voice",
-      "expect": "\u003c?xml version=\"1.0\" encoding=\"UTF-8\"?\u003e\u003cResponse\u003e\u003cRedirect\u003ehttps://runtime.invalid/domain/d1/voice?context=public\u0026amp;transfer_to=9100\u003c/Redirect\u003e\u003c/Response\u003e"
+      "expect": "\u003c?xml version=\"1.0\" encoding=\"UTF-8\"?\u003e\u003cResponse\u003e\u003cRedirect\u003ehttps://runtime.invalid/domain/d1/voice?context=pbx.example.com\u0026amp;transfer_to=8500\u003c/Redirect\u003e\u003c/Response\u003e"
     },
     {
       "endpoint": "voice",
       "query": {
-        "context": "public",
-        "transfer_to": "9100"
+        "context": "pbx.example.com",
+        "transfer_to": "8500"
       },
       "expect": "\u003c?xml version=\"1.0\" encoding=\"UTF-8\"?\u003e\u003cResponse\u003e\u003cSay\u003eThe mailbox you are trying to reach is not available.\u003c/Say\u003e\u003cHangup/\u003e\u003c/Response\u003e"
     }

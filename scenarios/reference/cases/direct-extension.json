@@ -1,13 +1,29 @@
 {
-  "description": "Direct extension: dial 1000 bridges the migrated SIP user with the FusionPBX call timeout.",
+  "description": "Inbound DID 8029886911 transfers to extension 1000 (domain context); the bridge rings the registered device, and on no answer the local-extension dialplan continues to voicemail (a VoiceML gap).",
   "call": {
     "domain_uuid": "d1",
-    "destination": "1000"
+    "destination": "8029886911"
   },
   "steps": [
     {
       "endpoint": "voice",
-      "expect": "\u003c?xml version=\"1.0\" encoding=\"UTF-8\"?\u003e\u003cResponse\u003e\u003cDial timeout=\"30\"\u003e\u003cSip\u003esip:1000@pbx.example.com\u003c/Sip\u003e\u003c/Dial\u003e\u003c/Response\u003e"
+      "expect": "\u003c?xml version=\"1.0\" encoding=\"UTF-8\"?\u003e\u003cResponse\u003e\u003cRedirect\u003ehttps://runtime.invalid/domain/d1/voice?context=pbx.example.com\u0026amp;transfer_to=1000\u003c/Redirect\u003e\u003c/Response\u003e"
+    },
+    {
+      "endpoint": "voice",
+      "query": {
+        "context": "pbx.example.com",
+        "transfer_to": "1000"
+      },
+      "expect": "\u003c?xml version=\"1.0\" encoding=\"UTF-8\"?\u003e\u003cResponse\u003e\u003cDial timeout=\"30\" action=\"https://runtime.invalid/domain/d1/dial?seq=1\" method=\"POST\"\u003e\u003cSip\u003esip:1000@pbx.example.com\u003c/Sip\u003e\u003c/Dial\u003e\u003c/Response\u003e"
+    },
+    {
+      "endpoint": "dial",
+      "query": {
+        "seq": "1"
+      },
+      "dial_call_status": "no-answer",
+      "expect": "\u003c?xml version=\"1.0\" encoding=\"UTF-8\"?\u003e\u003cResponse\u003e\u003cSay\u003eThe mailbox you are trying to reach is not available.\u003c/Say\u003e\u003cHangup/\u003e\u003c/Response\u003e"
     }
   ]
 }
