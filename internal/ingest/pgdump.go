@@ -1,0 +1,276 @@
+package ingest
+
+import (
+	"bufio"
+	"fmt"
+	"os"
+	"sort"
+	"strconv"
+	"strings"
+)
+
+// pgdumpSource parses a plain-text pg_dump file: CREATE TABLE statements for
+// schema and COPY … FROM stdin blocks for data. Only v_* tables are kept.
+//
+// pg_dump's COPY format is tab-separated with backslash escapes; \N is NULL.
+// See the PostgreSQL docs for pg_dump's plain-text format.
+type pgdumpSource struct {
+	path    string
+	columns map[string][]string            // table → ordered columns
+	data    map[string][]map[string]string // table → rows
+}
+
+var (
+	copyPrefix = "COPY "
+	copySuffix = " FROM stdin;"
+	ctblPrefix = "CREATE TABLE "
+	ctblSuffix = " ("
+)
+
+// parseCopyLine parses "COPY [public.]table [(col, …)] FROM stdin;".
+// ok is false for lines that are not a table COPY in this form.
+func parseCopyLine(line string) (table string, cols []string, ok bool) {
+	if !strings.HasPrefix(line, copyPrefix) || !strings.HasSuffix(line, copySuffix) {
+		return "", nil, false
+	}
+	mid := strings.TrimSuffix(strings.TrimPrefix(line, copyPrefix), copySuffix)
+	if i := strings.Index(mid, " ("); i >= 0 && strings.HasSuffix(mid, ")") {
+		for _, c := range strings.Split(mid[i+2:len(mid)-1], ", ") {
+			cols = append(cols, strings.Trim(c, `"`))
+		}
+		mid = mid[:i]
+	}
+	table = unqualify(mid)
+	return table, cols, isSafeTableName(table)
+}
+
+// parseCreateTableLine parses "CREATE TABLE [public.]v_x (".
+func parseCreateTableLine(line string) (table string, ok bool) {
+	if !strings.HasPrefix(line, ctblPrefix) || !strings.HasSuffix(line, ctblSuffix) {
+		return "", false
+	}
+	table = unqualify(strings.TrimSuffix(strings.TrimPrefix(line, ctblPrefix), ctblSuffix))
+	if !strings.HasPrefix(table, "v_") || !isSafeTableName(table) {
+		return "", false
+	}
+	return table, true
+}
+
+// unqualify strips a schema qualifier and any quoting: public."v_x" → v_x.
+func unqualify(s string) string {
+	s = strings.Trim(s, `"`)
+	if i := strings.IndexByte(s, '.'); i >= 0 {
+		s = s[i+1:]
+	}
+	return strings.Trim(s, `"`)
+}
+
+func openPGDump(path string) (Source, error) {
+	src := &pgdumpSource{
+		path:    path,
+		columns: map[string][]string{},
+		data:    map[string][]map[string]string{},
+	}
+	if err := src.parse(); err != nil {
+		return nil, err
+	}
+	if len(src.columns) == 0 && len(src.data) == 0 {
+		return nil, fmt.Errorf("ingest: %s contains no v_* CREATE TABLE or COPY blocks — not a FusionPBX plain pg_dump?", path)
+	}
+	return src, nil
+}
+
+func (p *pgdumpSource) Backend() Backend { return BackendPGDump }
+
+func (p *pgdumpSource) parse() error {
+	f, err := os.Open(p.path)
+	if err != nil {
+		return fmt.Errorf("ingest: open %s: %w", p.path, err)
+	}
+	defer f.Close()
+	sc := bufio.NewScanner(f)
+	sc.Buffer(make([]byte, 0, 64*1024), 16*1024*1024)
+
+	inCopy := false
+	var copyTable string
+	var activeCols []string // columns of the COPY block being read
+	var curTable string     // inside CREATE TABLE
+
+	for sc.Scan() {
+		line := sc.Text()
+		switch {
+		case inCopy:
+			if line == `\.` {
+				inCopy = false
+				copyTable = ""
+				activeCols = nil
+				continue
+			}
+			row, err := decodeCopyRow(line, activeCols)
+			if err != nil {
+				return fmt.Errorf("ingest: %s: COPY %s: %w", p.path, copyTable, err)
+			}
+			p.data[copyTable] = append(p.data[copyTable], row)
+		case strings.HasPrefix(line, "COPY "):
+			table, cols, ok := parseCopyLine(line)
+			if !ok {
+				continue // not a table COPY we understand
+			}
+			if !strings.HasPrefix(table, "v_") {
+				continue
+			}
+			if len(cols) == 0 {
+				cols = p.columns[table] // column order from CREATE TABLE
+			}
+			if len(cols) == 0 {
+				return fmt.Errorf("ingest: %s: COPY %s has no known column list", p.path, table)
+			}
+			if _, ok := p.columns[table]; !ok {
+				p.columns[table] = cols
+			}
+			if _, ok := p.data[table]; !ok {
+				p.data[table] = nil
+			}
+			inCopy, copyTable, activeCols = true, table, cols
+		case strings.HasPrefix(line, "CREATE TABLE "):
+			table, ok := parseCreateTableLine(line)
+			if !ok {
+				continue
+			}
+			curTable = table
+			if _, ok := p.columns[curTable]; !ok {
+				p.columns[curTable] = []string{}
+			}
+		case curTable != "" && strings.HasPrefix(line, ");"):
+			curTable = ""
+		case curTable != "":
+			// A column line starts with a tab: "\tname type …,"
+			trimmed := strings.TrimSpace(line)
+			if trimmed == "" || strings.HasPrefix(trimmed, "--") {
+				continue
+			}
+			name := trimmed
+			if i := strings.IndexAny(name, " \t"); i > 0 {
+				name = name[:i]
+			}
+			name = strings.Trim(name, `"`)
+			// Skip table constraints.
+			switch strings.ToUpper(name) {
+			case "CONSTRAINT", "PRIMARY", "UNIQUE", "FOREIGN", "CHECK", "EXCLUDE":
+				continue
+			}
+			if isSafeTableName(name) {
+				p.columns[curTable] = append(p.columns[curTable], name)
+			}
+		}
+	}
+	return sc.Err()
+}
+
+// decodeCopyRow splits one COPY data line on tabs and unescapes pg_dump's
+// backslash sequences. \N (a whole field) is NULL → "".
+func decodeCopyRow(line string, cols []string) (map[string]string, error) {
+	fields := strings.Split(line, "\t")
+	if len(fields) != len(cols) {
+		return nil, fmt.Errorf("row has %d fields, want %d columns", len(fields), len(cols))
+	}
+	row := make(map[string]string, len(cols))
+	for i, f := range fields {
+		v, err := unescapeCopyField(f)
+		if err != nil {
+			return nil, fmt.Errorf("column %s: %w", cols[i], err)
+		}
+		row[cols[i]] = v
+	}
+	return row, nil
+}
+
+func unescapeCopyField(f string) (string, error) {
+	if f == `\N` {
+		return "", nil
+	}
+	if !strings.Contains(f, `\`) {
+		return f, nil
+	}
+	var b strings.Builder
+	b.Grow(len(f))
+	for i := 0; i < len(f); i++ {
+		if f[i] != '\\' || i == len(f)-1 {
+			b.WriteByte(f[i])
+			continue
+		}
+		i++
+		switch f[i] {
+		case 'b':
+			b.WriteByte('\b')
+		case 'f':
+			b.WriteByte('\f')
+		case 'n':
+			b.WriteByte('\n')
+		case 'r':
+			b.WriteByte('\r')
+		case 't':
+			b.WriteByte('\t')
+		case 'v':
+			b.WriteByte('\v')
+		case '\\':
+			b.WriteByte('\\')
+		case 'x': // \xHH hex byte (rare)
+			if i+2 < len(f) {
+				n, err := strconv.ParseUint(f[i+1:i+3], 16, 8)
+				if err == nil {
+					b.WriteByte(byte(n))
+					i += 2
+					continue
+				}
+			}
+			b.WriteByte('\\')
+			b.WriteByte('x')
+		default: // \NNN octal
+			j := i
+			for j < len(f) && j < i+3 && f[j] >= '0' && f[j] <= '7' {
+				j++
+			}
+			if j > i {
+				n, err := strconv.ParseUint(f[i:j], 8, 8)
+				if err == nil {
+					b.WriteByte(byte(n))
+					i = j - 1
+					continue
+				}
+			}
+			b.WriteByte('\\')
+			b.WriteByte(f[i])
+		}
+	}
+	return b.String(), nil
+}
+
+func (p *pgdumpSource) Tables() ([]string, error) {
+	seen := map[string]bool{}
+	var out []string
+	for t := range p.columns {
+		seen[t] = true
+		out = append(out, t)
+	}
+	for t := range p.data {
+		if !seen[t] {
+			out = append(out, t)
+		}
+	}
+	sort.Strings(out)
+	return out, nil
+}
+
+func (p *pgdumpSource) Rows(table string) ([]map[string]string, error) {
+	if !strings.HasPrefix(table, "v_") {
+		return nil, fmt.Errorf("ingest: refusing non-v_ table %q from dump", table)
+	}
+	return p.data[table], nil
+}
+
+func (p *pgdumpSource) DetectVersion() (string, error) {
+	return detectVersionFrom(p)
+}
+
+func (p *pgdumpSource) Close() error { return nil }
