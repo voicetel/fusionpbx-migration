@@ -15,6 +15,7 @@ import (
 	"strings"
 	"time"
 
+	"fusionpbx-migration/internal/mapping"
 	"fusionpbx-migration/internal/model"
 )
 
@@ -49,12 +50,14 @@ func Build(cfg *model.Config, now time.Time) *Report {
 	b := &builder{cfg: cfg, executed: cfg.Provisioned.AccountSid != ""}
 	b.domains()
 	b.extensions()
+	b.destinations()
 	b.dialplans()
 	b.simpleFeatures()
 	b.queues()
 	b.accessControls()
 	b.phoneNumbers()
 	b.mediaFeatures()
+	b.warnings()
 	b.unmapped()
 	return b.report(now)
 }
@@ -143,27 +146,67 @@ func (b *builder) extensions() {
 	if len(b.cfg.Extensions) == 0 {
 		return
 	}
-	var withCred, noPassword, disabled int
+	var withCred, noPassword, weak, disabled int
+	stripped := b.cfg.Meta.SecretsStripped
 	for _, e := range b.cfg.Extensions {
 		switch {
 		case !e.Enabled:
 			disabled++
+		case stripped:
+			withCred++ // a runtime document carries no passwords to judge
 		case e.Password == "":
 			noPassword++
+		case !mapping.StrongPassword(e.Password):
+			weak++
 		default:
 			withCred++
 		}
 	}
 	b.add("extensions", "", StatusMigrated,
-		fmt.Sprintf("%d extension(s): %d migrate as SIP credentials%s, %d disabled (not migrated), %d without a password (no credential — see follow-up)",
-			len(b.cfg.Extensions), withCred, b.planNote(), disabled, noPassword))
+		fmt.Sprintf("%d extension(s): %d migrate as SIP credentials%s, %d disabled (not migrated), %d without a password and %d with a password too weak for VoiceML (no credential — see follow-ups)",
+			len(b.cfg.Extensions), withCred, b.planNote(), disabled, noPassword, weak))
 	b.add("extensions", "", StatusApproximated,
-		"per-extension outbound caller ID is not a VoiceML credential property; fusion-runtime presents it via <Dial callerId> (owned ∪ verified numbers only)")
+		"the calling user's directory variables (outbound_caller_id_*, toll_allow, call_timeout, …) are applied by fusion-runtime for calls from authenticated VoiceML SIP devices; VoiceML presents only owned or verified caller IDs")
+	if stripped {
+		return
+	}
 	for _, e := range b.cfg.Extensions {
-		if e.Enabled && e.Password == "" {
+		switch {
+		case !e.Enabled:
+		case e.Password == "":
 			b.add("extensions", e.Extension, StatusManualFollowUp,
 				"extension has no password in the source; set one to register a device against its VoiceML credential")
+		case !mapping.StrongPassword(e.Password):
+			b.add("extensions", e.Extension, StatusManualFollowUp,
+				"FusionPBX password is weaker than VoiceML's SIP credential rule (12+ characters, digit, upper and lower case); set a strong password on the device and in the IR, then re-run map")
 		}
+	}
+}
+
+func (b *builder) destinations() {
+	var dids, patterns []string
+	for _, d := range b.cfg.Destinations {
+		if !d.Enabled || (d.Type != "" && !strings.EqualFold(d.Type, "inbound")) {
+			continue
+		}
+		if e := d.E164(); e != "" {
+			dids = append(dids, e)
+		} else {
+			patterns = append(patterns, d.Number)
+		}
+	}
+	if len(dids)+len(patterns) == 0 {
+		return
+	}
+	sort.Strings(dids)
+	if len(dids) > 0 {
+		b.add("destinations", "", StatusManualFollowUp,
+			fmt.Sprintf("%d inbound number(s) route through their migrated dialplans once the DID is on the VoiceML tenant and pointed at fusion-runtime (map --assign-destinations): %s",
+				len(dids), strings.Join(dids, ", ")))
+	}
+	for _, p := range patterns {
+		b.add("destinations", p, StatusManualFollowUp,
+			"inbound route matches a pattern, not a single number; assign each real DID with map --assign-phone")
 	}
 }
 
@@ -181,11 +224,11 @@ func (b *builder) dialplans() {
 	}
 	sort.Strings(contexts)
 	b.add("dialplans", "", StatusApproximated,
-		fmt.Sprintf("%d dialplan(s) interpreted per call by fusion-runtime (conditions/actions kept as data, nothing compiled away): %s",
+		fmt.Sprintf("%d dialplan(s) interpreted per call by fusion-runtime (hunting with regex captures and inline actions, then resumable execution; switch-internal applications are skipped and logged): %s",
 			len(b.cfg.Dialplans), strings.Join(contexts, ", ")))
 	if len(b.cfg.TimeConds) > 0 {
 		b.add("time_conditions", "", StatusApproximated,
-			fmt.Sprintf("%d time condition(s) evaluated server-side per call (FreeSWITCH time-match semantics)", len(b.cfg.TimeConds)))
+			fmt.Sprintf("%d time condition(s) evaluated server-side per call with FreeSWITCH datetime semantics in the domain's time zone (timezone variable, then domain/time_zone/name)", len(b.cfg.TimeConds)))
 	}
 }
 
@@ -193,35 +236,35 @@ func (b *builder) dialplans() {
 func (b *builder) simpleFeatures() {
 	if n := len(b.cfg.IVRMenus); n > 0 {
 		b.add("ivr_menus", "", StatusApproximated,
-			fmt.Sprintf("%d IVR menu(s) rendered per call as <Gather>/<Play>/<Say>/<Dial>", n))
+			fmt.Sprintf("%d IVR menu(s) follow ivr_menu.lua per call: long/short greetings, digit length, timeouts and failures, regex options with $1, direct dial, exit action; confirm macros, TTS and ringback are not reproduced", n))
 	}
 	if n := len(b.cfg.RingGroups); n > 0 {
 		b.add("ring_groups", "", StatusApproximated,
-			fmt.Sprintf("%d ring group(s) rendered per call as <Dial> (delay/timeout/prompt order preserved)", n))
+			fmt.Sprintf("%d ring group(s): simultaneous/enterprise ring together, sequence/random/rollover ring one member at a time, then the timeout action runs; per-member delay, confirm prompts, distinctive ring and caller-ID prefixes are not reproduced", n))
 	}
 	if n := len(b.cfg.CallFlows); n > 0 {
 		b.add("call_flows", "", StatusApproximated,
-			fmt.Sprintf("%d call flow(s) with runtime-tracked flow position and PIN toggle", n))
+			fmt.Sprintf("%d call flow(s) with live status toggles and PINs; the toggle state persists in the runtime's --state-file (single runtime instance), presence lamps are not reproduced", n))
 	}
 	if n := len(b.cfg.FollowMes); n > 0 {
 		b.add("follow_me", "", StatusApproximated,
-			fmt.Sprintf("%d follow-me rule(s) rendered per call as sequential/simultaneous <Dial>", n))
+			fmt.Sprintf("%d follow-me rule(s) ring their destinations simultaneously (per-destination delay and confirm prompts are not reproduced); *21 is honored only from the user's authenticated VoiceML device", n))
 	}
 	if n := len(b.cfg.CallBlocks); n > 0 {
 		b.add("call_block", "", StatusApproximated,
-			fmt.Sprintf("%d call block rule(s) enforced at runtime via <Reject> (busy/declined)", n))
+			fmt.Sprintf("%d call block rule(s) enforced at runtime via <Reject> (busy/rejected); hold-music blocks reject", n))
 	}
 	if n := len(b.cfg.Conferences); n > 0 {
 		b.add("conferences", "", StatusApproximated,
-			fmt.Sprintf("%d enabled conference room(s) via <Dial><Conference> (muted/beep/start-endConferenceOnEnter/Exit, maxParticipants; profile/controls subset)", n))
+			fmt.Sprintf("%d conference center(s): PIN entry selects the room and member type (moderator starts the room, wait-mod, mute, max members, recording) via <Dial><Conference> with domain-scoped room names; announcements, profiles and conference controls are not reproduced", n))
 	}
 	if n := len(b.cfg.MusicOnHold); n > 0 {
-		b.add("music_on_hold", "", StatusApproximated,
-			fmt.Sprintf("%d MOH playlist(s) served through runtime waitUrl/<Play>; audio files need media migration", n))
+		b.add("music_on_hold", "", StatusManualFollowUp,
+			fmt.Sprintf("%d MOH playlist(s): fusion-runtime does not play hold music (VoiceML rings callers with ringback); audio files need media migration if a flow plays them", n))
 	}
 	if n := len(b.cfg.PINNumbers); n > 0 {
 		b.add("pin_numbers", "", StatusApproximated,
-			fmt.Sprintf("%d PIN number(s) validated by runtime <Gather> digit matching", n))
+			fmt.Sprintf("%d PIN number(s) checked by the runtime's pin_number.lua equivalent (database and list modes; voicemail-password mode is not supported)", n))
 	}
 	if n := len(b.cfg.Voicemails); n > 0 {
 		b.add("voicemail", "", StatusNotMigratable,
@@ -234,59 +277,27 @@ func (b *builder) simpleFeatures() {
 }
 
 func (b *builder) queues() {
-	if len(b.cfg.Queues) == 0 {
-		return
-	}
-	migrated := 0
 	for _, q := range b.cfg.Queues {
-		sid := b.cfg.Provisioned.Queues[q.UUID]
-		if sid == "" && b.executed {
-			continue // creation failed; the map output is the authority
-		}
-		migrated++
 		name := q.Name
 		if q.Extension != "" {
 			name = q.Extension + "-" + q.Name
 		}
-		detail := "VoiceML Queue"
-		if sid != "" {
-			detail += " " + sid
-		}
-		if q.Strategy != "" {
-			detail += fmt.Sprintf(" (ACD strategy %q approximated at runtime — VoiceML has no native strategies)", q.Strategy)
-		}
-		b.add("queues", name, StatusMigrated, detail+b.planNote())
-	}
-	if migrated < len(b.cfg.Queues) {
-		b.add("queues", "", StatusManualFollowUp,
-			fmt.Sprintf("%d of %d queue(s) have no VoiceML sid after --execute; check the map run output and state ledger",
-				len(b.cfg.Queues)-migrated, len(b.cfg.Queues)))
+		b.add("queues", name, StatusApproximated,
+			fmt.Sprintf("call-center queue (strategy %q, %d agent(s)): VoiceML has no ACD, so fusion-runtime rings the logged-in agents directly in tier order (ring-all together) and then runs the queue's timeout action; hold music, announcements, agent state and wrap-up are not reproduced", q.Strategy, len(q.Agents)))
 	}
 }
 
 func (b *builder) accessControls() {
-	if len(b.cfg.ACLs) == 0 {
-		return
-	}
 	for _, acl := range b.cfg.ACLs {
-		allow, deny := 0, 0
-		for _, n := range acl.Nodes {
-			if strings.HasPrefix(n, "deny ") || n == "deny" {
-				deny++
-			} else {
-				allow++
-			}
-		}
 		sid := b.cfg.Provisioned.ACLs[acl.UUID]
-		detail := fmt.Sprintf("%d allow node(s) → IpAddresses", allow)
 		if sid != "" {
-			detail += " on " + sid
+			b.add("access_controls", acl.Name, StatusMigrated,
+				"mapped by operator choice (map --map-acl) to SIP-domain IP authentication as "+sid+"; listed addresses place calls without credentials")
+			continue
 		}
-		b.add("access_controls", acl.Name, StatusMigrated, detail+b.planNote())
-		if deny > 0 {
-			b.add("access_controls", acl.Name, StatusManualFollowUp,
-				fmt.Sprintf("%d deny node(s) skipped: VoiceML IP ACLs are allow-lists with no deny entries; a default-deny posture is the platform's own edge behavior", deny))
-		}
+		b.add("access_controls", acl.Name, StatusManualFollowUp,
+			fmt.Sprintf("switch-level ACL (default %q, %d node(s)) not mapped: VoiceML IP ACLs grant credential-free calling, so only map an ACL that lists trusted SIP peers (map --map-acl %s=<domain>); enforce the rest at the network edge",
+				acl.Default, len(acl.Nodes)+len(acl.NodeDomains), acl.Name))
 	}
 }
 
@@ -315,44 +326,55 @@ func (b *builder) mediaFeatures() {
 // gapDescriptions give known unmodeled tables a matrix-accurate reason
 // instead of the generic "not modeled" line.
 var gapDescriptions = map[string]string{
-	"v_users":                "portal user accounts: VoiceML has no per-extension user model",
-	"v_user_settings":        "portal user accounts: VoiceML has no per-extension user model",
-	"v_user_groups":          "user groups: no VoiceML counterpart",
-	"v_user_group_settings":  "user groups: no VoiceML counterpart",
-	"v_devices":              "device inventory/provisioning: re-provision via VoiceML activation codes + own apps; third-party hardware brands unsupported",
-	"v_device_lines":         "device provisioning: re-provision via VoiceML activation codes",
-	"v_device_keys":          "device key layout: no VoiceML counterpart",
-	"v_device_settings":      "device settings: no VoiceML counterpart",
-	"v_device_vendors":       "vendor provisioning templates: no VoiceML counterpart",
-	"v_fax":                  "fax: no VoiceML counterpart (Twilio Fax is deprecated platform-side too)",
-	"v_fax_files":            "fax: no VoiceML counterpart",
-	"v_fax_users":            "fax: no VoiceML counterpart",
-	"v_fax_logs":             "fax: no VoiceML counterpart",
-	"v_meetings":             "video meetings (5.x): no VoiceML counterpart",
-	"v_presentity":           "presence/BLF: no VoiceML counterpart",
-	"v_watchers":             "presence/BLF: no VoiceML counterpart",
-	"v_contacts":             "server-side contacts: apps keep device contacts; optional import only",
-	"v_contact_users":        "server-side contacts: apps keep device contacts; optional import only",
-	"v_contact_groups":       "server-side contacts: apps keep device contacts; optional import only",
-	"v_email_logs":           "email logs/queue: no VoiceML counterpart",
-	"v_emails":               "email logs/queue: no VoiceML counterpart",
-	"v_emergency_logs":       "emergency/911 logs (5.6+): no VoiceML counterpart",
-	"v_number_translations":  "number translation: folded into runtime outbound normalization where present",
-	"v_sip_profiles":         "SIP profile tuning is platform-managed on VoiceML (OpenSIPS + FreeSWITCH); customer-tunable subset lives on the SIP Domain",
-	"v_sip_profile_settings": "SIP profile tuning is platform-managed on VoiceML",
-	"v_sip_profile_domains":  "SIP profile tuning is platform-managed on VoiceML",
-	"v_xml_cdr":              "CDR history: optional archive import; VoiceML keeps its own Calls/Usage/Alerts",
-	"v_xml_cdr_json":         "CDR history (5.6): optional archive import",
-	"v_notifications":        "legacy notifications: VoiceML /v1/Alerts covers new notifications only",
-	"v_call_broadcasts":      "call broadcast campaigns: drive via POST /Calls + <Play>/<Say> from the migration tooling",
-	"v_phrases":              "phrases: runtime <Say>/<Play> equivalents (approximated)",
-	"v_phrase_details":       "phrases: runtime <Say>/<Play> equivalents (approximated)",
-	"v_registrations":        "live registration state, not configuration; devices re-REGISTER against their VoiceML credentials",
-	"v_voicemail_greetings":  "voicemail greetings: media follow-up under the voicemail fallback",
-	"v_voicemail_messages":   "voicemail message history: media follow-up under the voicemail fallback",
-	"v_voicemail_options":    "voicemail options: no native voicemail on VoiceML (see the voicemail entry)",
-	"v_fifo":                 "legacy FIFO queues: covered by the call-center queue mapping",
-	"v_fifo_nodes":           "legacy FIFO queues: covered by the call-center queue mapping",
+	"v_users":                 "portal user accounts: VoiceML has no per-extension user model",
+	"v_user_settings":         "portal user accounts: VoiceML has no per-extension user model",
+	"v_user_groups":           "user groups: no VoiceML counterpart",
+	"v_user_group_settings":   "user groups: no VoiceML counterpart",
+	"v_devices":               "device inventory/provisioning: re-provision via VoiceML activation codes + own apps; third-party hardware brands unsupported",
+	"v_device_lines":          "device provisioning: re-provision via VoiceML activation codes",
+	"v_device_keys":           "device key layout: no VoiceML counterpart",
+	"v_device_settings":       "device settings: no VoiceML counterpart",
+	"v_device_vendors":        "vendor provisioning templates: no VoiceML counterpart",
+	"v_fax":                   "fax: no VoiceML counterpart (Twilio Fax is deprecated platform-side too)",
+	"v_fax_files":             "fax: no VoiceML counterpart",
+	"v_fax_users":             "fax: no VoiceML counterpart",
+	"v_fax_logs":              "fax: no VoiceML counterpart",
+	"v_meetings":              "video meetings (5.x): no VoiceML counterpart",
+	"v_presentity":            "presence/BLF: no VoiceML counterpart",
+	"v_watchers":              "presence/BLF: no VoiceML counterpart",
+	"v_contacts":              "server-side contacts: apps keep device contacts; optional import only",
+	"v_contact_users":         "server-side contacts: apps keep device contacts; optional import only",
+	"v_contact_groups":        "server-side contacts: apps keep device contacts; optional import only",
+	"v_email_logs":            "email logs/queue: no VoiceML counterpart",
+	"v_emails":                "email logs/queue: no VoiceML counterpart",
+	"v_emergency_logs":        "emergency/911 logs (5.6+): no VoiceML counterpart",
+	"v_number_translations":   "number translation: not applied by fusion-runtime; re-express the translations in the dialplans",
+	"v_sip_profiles":          "SIP profile tuning is platform-managed on VoiceML (OpenSIPS + FreeSWITCH); customer-tunable subset lives on the SIP Domain",
+	"v_sip_profile_settings":  "SIP profile tuning is platform-managed on VoiceML",
+	"v_sip_profile_domains":   "SIP profile tuning is platform-managed on VoiceML",
+	"v_xml_cdr":               "CDR history: optional archive import; VoiceML keeps its own Calls/Usage/Alerts",
+	"v_xml_cdr_json":          "CDR history (5.6): optional archive import",
+	"v_notifications":         "legacy notifications: VoiceML /v1/Alerts covers new notifications only",
+	"v_call_broadcasts":       "call broadcast campaigns: not migrated; re-create them with POST /Calls + <Play>/<Say>",
+	"v_phrases":               "phrases: runtime <Say>/<Play> equivalents (approximated)",
+	"v_phrase_details":        "phrases: runtime <Say>/<Play> equivalents (approximated)",
+	"v_registrations":         "live registration state, not configuration; devices re-REGISTER against their VoiceML credentials",
+	"v_voicemail_greetings":   "voicemail greetings: media follow-up under the voicemail fallback",
+	"v_voicemail_messages":    "voicemail message history: media follow-up under the voicemail fallback",
+	"v_voicemail_options":     "voicemail options: no native voicemail on VoiceML (see the voicemail entry)",
+	"v_fifo":                  "legacy FIFO queues: covered by the call-center queue mapping",
+	"v_fifo_nodes":            "legacy FIFO queues: covered by the call-center queue mapping",
+	"v_call_recordings":       "call recording index: media follow-up (copy the files if history is needed)",
+	"v_api_keys":              "portal API keys: not migrated (credentials)",
+	"v_database_transactions": "audit trail: not migrated",
+}
+
+// warnings lists the model-time findings (e.g. dialplan regexes RE2 cannot
+// compile) as follow-ups: each changes runtime behavior.
+func (b *builder) warnings() {
+	for _, w := range b.cfg.Warnings {
+		b.add(w.Feature, w.ObjectID, StatusManualFollowUp, w.Detail)
+	}
 }
 
 func (b *builder) unmapped() {
@@ -378,7 +400,7 @@ func (b *builder) unmapped() {
 			reason = desc + " — " + reason
 			// Approximated/partial tables are follow-ups, not dead ends.
 			if strings.Contains(desc, "approximated") || strings.Contains(desc, "optional") ||
-				strings.Contains(desc, "drive via") || strings.Contains(desc, "folded into") ||
+				strings.Contains(desc, "re-create") || strings.Contains(desc, "re-express") ||
 				strings.Contains(desc, "media follow-up") || strings.Contains(desc, "re-REGISTER") {
 				status = StatusManualFollowUp
 			}

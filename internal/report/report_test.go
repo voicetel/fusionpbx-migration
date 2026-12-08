@@ -17,9 +17,10 @@ func testConfig() *model.Config {
 			{UUID: "d1", Name: "pbx.example.com"},
 		},
 		Extensions: []model.Extension{
-			{UUID: "e1", Extension: "1000", Password: "pw", Enabled: true},
+			{UUID: "e1", Extension: "1000", Password: "Strong-Pass-1", Enabled: true},
 			{UUID: "e2", Extension: "1001", Enabled: true}, // no password
 			{UUID: "e3", Extension: "1002", Password: "pw", Enabled: false},
+			{UUID: "e4", Extension: "1003", Password: "1234", Enabled: true}, // weak
 		},
 		Dialplans: []model.Dialplan{
 			{UUID: "p1", Context: "public", Enabled: true},
@@ -34,8 +35,13 @@ func testConfig() *model.Config {
 		Gateways:   []model.Gateway{{UUID: "g1"}},
 		Recordings: []model.Recording{{UUID: "r1"}},
 		ACLs: []model.AccessControl{
-			{UUID: "a1", Name: "domains", Type: "deny", Nodes: []string{"allow 203.0.113.0/24", "deny 198.51.100.0/24"}},
+			{UUID: "a1", Name: "providers", Default: "deny", Nodes: []string{"allow 203.0.113.0/24", "deny 198.51.100.0/24"}},
 		},
+		Destinations: []model.Destination{
+			{UUID: "ds1", Number: "8029886911", Type: "inbound", Enabled: true},
+			{UUID: "ds2", Number: `^\+?1?(21652859\d\d)$`, Type: "inbound", Enabled: true},
+		},
+		Warnings: []model.Warning{{Feature: "dialplans", ObjectID: "p1", Detail: "not valid RE2"}},
 		Unmapped: []model.UnmappedRow{
 			{Table: "v_extensions", UUID: "e9", Fields: map[string]string{"extension": "broken"}, Reason: "missing extension_uuid"},
 			{Table: "v_users", Reason: "table not modeled (12 rows)"},
@@ -73,21 +79,30 @@ func TestBuildPlanned(t *testing.T) {
 		t.Errorf("extensions entry = %+v", ext)
 	}
 	fu := find(t, r, "extensions", StatusManualFollowUp)
-	if len(fu) != 1 || fu[0].ObjectID != "1001" {
-		t.Errorf("passwordless follow-up = %+v", fu)
+	if len(fu) != 2 || fu[0].ObjectID != "1001" || fu[1].ObjectID != "1003" || !strings.Contains(fu[1].Detail, "weaker") {
+		t.Errorf("credential follow-ups = %+v", fu)
 	}
-	// Queues: strategy approximation noted.
-	q := find(t, r, "queues", StatusMigrated)
+	// Queues: approximated (agents rung directly), never "migrated".
+	q := find(t, r, "queues", StatusApproximated)
 	if len(q) != 1 || !strings.Contains(q[0].Detail, "longest-idle-agent") || q[0].ObjectID != "7300-support" {
 		t.Errorf("queue entry = %+v", q)
 	}
-	// ACL: allow migrated, deny manual follow-up.
-	if len(find(t, r, "access_controls", StatusMigrated)) != 1 {
-		t.Error("missing ACL migrated entry")
+	// ACL: not mapped unless the operator opted in.
+	if len(find(t, r, "access_controls", StatusMigrated)) != 0 {
+		t.Error("an unmapped ACL must not report migrated")
 	}
-	deny := find(t, r, "access_controls", StatusManualFollowUp)
-	if len(deny) != 1 || !strings.Contains(deny[0].Detail, "1 deny node(s)") {
-		t.Errorf("ACL deny entry = %+v", deny)
+	acl := find(t, r, "access_controls", StatusManualFollowUp)
+	if len(acl) != 1 || !strings.Contains(acl[0].Detail, "--map-acl providers=") {
+		t.Errorf("ACL entry = %+v", acl)
+	}
+	// Destinations: DIDs listed, patterns flagged.
+	ds := find(t, r, "destinations", StatusManualFollowUp)
+	if len(ds) != 2 || !strings.Contains(ds[0].Detail, "+18029886911") {
+		t.Errorf("destinations = %+v", ds)
+	}
+	// Model warnings surface.
+	if w := find(t, r, "dialplans", StatusManualFollowUp); len(w) != 1 || w[0].ObjectID != "p1" {
+		t.Errorf("warnings = %+v", w)
 	}
 	// GAP features.
 	if len(find(t, r, "voicemail", StatusNotMigratable)) != 1 {
@@ -123,7 +138,6 @@ func TestBuildExecuted(t *testing.T) {
 	cfg.Provisioned = model.Provisioned{
 		AccountSid:   "AC00000000000000000000000000000001",
 		SIPDomains:   map[string]string{"pbx.example.com": "pbx-example-com.vml.voice.tel"},
-		Queues:       map[string]string{"q1": "QU00000000000000000000000000000001"},
 		ACLs:         map[string]string{"a1": "IA00000000000000000000000000000001"},
 		PhoneNumbers: map[string]string{"+16313530000": "PN00000000000000000000000000000001"},
 	}
@@ -134,9 +148,8 @@ func TestBuildExecuted(t *testing.T) {
 		!strings.Contains(dom[0].Detail, "pbx-example-com.vml.voice.tel") {
 		t.Errorf("domains entry = %+v", dom)
 	}
-	q := find(t, r, "queues", StatusMigrated)
-	if len(q) != 1 || !strings.Contains(q[0].Detail, "QU00000000000000000000000000000001") {
-		t.Errorf("queue entry = %+v", q)
+	if acl := find(t, r, "access_controls", StatusMigrated); len(acl) != 1 || !strings.Contains(acl[0].Detail, "IA00000000000000000000000000000001") {
+		t.Errorf("mapped ACL entry = %+v", acl)
 	}
 	pn := find(t, r, "phone_numbers", StatusMigrated)
 	if len(pn) != 1 || pn[0].ObjectID != "+16313530000" {
@@ -144,17 +157,11 @@ func TestBuildExecuted(t *testing.T) {
 	}
 }
 
-func TestBuildExecutedMissingQueueSid(t *testing.T) {
-	cfg := testConfig()
-	cfg.Provisioned = model.Provisioned{AccountSid: "AC00000000000000000000000000000001"}
+func TestBuildStrippedRuntimeDocument(t *testing.T) {
+	cfg := model.StripSecrets(testConfig())
 	r := Build(cfg, now)
-
-	if len(find(t, r, "queues", StatusMigrated)) != 0 {
-		t.Error("a queue with no sid after --execute must not report migrated")
-	}
-	fu := find(t, r, "queues", StatusManualFollowUp)
-	if len(fu) != 1 || !strings.Contains(fu[0].Detail, "1 of 1") {
-		t.Errorf("queue follow-up = %+v", fu)
+	for _, e := range find(t, r, "extensions", StatusManualFollowUp) {
+		t.Errorf("a stripped document cannot judge passwords: %+v", e)
 	}
 }
 
