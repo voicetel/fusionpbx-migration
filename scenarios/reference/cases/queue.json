@@ -1,0 +1,13 @@
+{
+  "description": "Queue: dial 8400 enqueues the caller on the migrated support queue.",
+  "call": {
+    "domain_uuid": "d1",
+    "destination": "8400"
+  },
+  "steps": [
+    {
+      "endpoint": "voice",
+      "expect": "\u003c?xml version=\"1.0\" encoding=\"UTF-8\"?\u003e\u003cResponse\u003e\u003cEnqueue\u003esupport\u003c/Enqueue\u003e\u003c/Response\u003e"
+    }
+  ]
+}

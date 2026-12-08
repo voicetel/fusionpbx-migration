@@ -279,13 +279,107 @@ func TestRunVoice_SIPDomainMapping(t *testing.T) {
 }
 
 func TestRunVoice_TransferReentry(t *testing.T) {
+	cfg := &model.Config{
+		Domains: []model.Domain{{UUID: "d1", Name: "pbx.example.com"}},
+		Dialplans: []model.Dialplan{{
+			UUID: "dp-conf", DomainUUID: "d1", Name: "conf", Context: "default",
+			Order: "100", Enabled: true,
+			Details: []model.DialplanDetail{
+				{Group: "0", Order: "10", Tag: "condition", Type: "destination_number", Data: "^3000$", Enabled: true},
+				{Group: "0", Order: "20", Tag: "action", Type: "conference", Data: "3000@default", Enabled: true},
+			},
+		}},
+	}
+	in := interp(cfg)
+	in.BaseURL = "https://rt.example.com"
+	// A transfer re-entry (?transfer_to=3000&context=default) re-evaluates
+	// the dialplan for the new destination instead of redirecting again.
+	c := call()
+	c.Context = "default"
+	got := string(in.RunVoice(c, "3000"))
+	want := xmlHeader + `<Response><Dial><Conference>3000</Conference></Dial></Response>`
+	if got != want {
+		t.Fatalf("transfer re-entry should dispatch the destination:\n got %s\nwant %s", got, want)
+	}
+}
+
+func TestRunVoice_TransferReentry_NoMatch(t *testing.T) {
 	cfg := &model.Config{Domains: []model.Domain{{UUID: "d1", Name: "pbx.example.com"}}}
 	in := interp(cfg)
 	in.BaseURL = "https://rt.example.com"
 	got := string(in.RunVoice(call(), "3000"))
-	// A transfer re-entry emits a Redirect back into the runtime.
-	if !strings.Contains(got, "<Redirect>") || !strings.Contains(got, "transfer_to=3000") {
-		t.Fatalf("transfer re-entry should redirect, got %s", got)
+	want := xmlHeader + `<Response><Hangup/></Response>`
+	if got != want {
+		t.Fatalf("unmatched re-entry should hang up:\n got %s\nwant %s", got, want)
+	}
+}
+
+func TestRunVoice_TransferKeepsSessionVars(t *testing.T) {
+	cfg := &model.Config{
+		Domains: []model.Domain{{UUID: "d1", Name: "pbx.example.com"}},
+		Dialplans: []model.Dialplan{
+			{
+				UUID: "dp-set", DomainUUID: "d1", Name: "set then transfer", Context: "public",
+				Order: "100", Enabled: true,
+				Details: []model.DialplanDetail{
+					detail("0", "condition", "destination_number", "^7000$", ""),
+					detail("0", "action", "set", "transfer_marker=set", ""),
+					detail("0", "action", "transfer", "1000 XML default", ""),
+				},
+			},
+			{
+				UUID: "dp-marker", DomainUUID: "d1", Name: "marker", Context: "default",
+				Order: "100", Enabled: true,
+				Details: []model.DialplanDetail{
+					detail("0", "condition", "${transfer_marker}", "^set$", ""),
+					detail("0", "action", "playback", "http://cdn.example.com/marker.wav", ""),
+				},
+			},
+		},
+	}
+	in := interp(cfg)
+	in.BaseURL = "https://rt.example.com"
+
+	// First fetch: set + transfer. The Redirect continues the call, so the
+	// session (and transfer_marker) must survive to the re-entry.
+	c1 := call()
+	c1.DestinationNumber = "7000"
+	if got := string(in.RunVoice(c1, "")); !strings.Contains(got, "transfer_to=1000") {
+		t.Fatalf("first fetch should redirect, got %s", got)
+	}
+	// Re-entry in the transfer context sees the variable set before the
+	// transfer, mirroring a FreeSWITCH channel that keeps its vars.
+	c := call()
+	c.Context = "default"
+	got := string(in.RunVoice(c, "1000"))
+	want := xmlHeader + `<Response><Play>http://cdn.example.com/marker.wav</Play></Response>`
+	if got != want {
+		t.Fatalf("transfer should keep session vars:\n got %s\nwant %s", got, want)
+	}
+}
+
+func TestRunIVRDigits_RetriesAccumulate(t *testing.T) {
+	cfg := &model.Config{
+		Domains: []model.Domain{{UUID: "d1", Name: "pbx.example.com"}},
+		IVRMenus: []model.IVRMenu{{
+			UUID: "ivr1", DomainUUID: "d1", Name: "main", Extension: "5000",
+			TimeoutMS: "5000", MaxRetries: "1", InvalidSound: "http://cdn/invalid.wav",
+			Options: []model.IVRMenuOption{{Digits: "1", Action: "hangup"}},
+		}},
+	}
+	in := interp(cfg)
+	in.BaseURL = "https://rt.example.com"
+
+	// First invalid entry: re-prompt. The re-prompt's Gather continues the
+	// call, so the retry counter must survive on the session.
+	if got := string(in.RunIVRDigits(call(), "ivr1", "9")); !strings.Contains(got, "<Gather") {
+		t.Fatalf("first invalid entry should re-prompt, got %s", got)
+	}
+	// Second invalid entry exceeds MaxRetries=1: invalid sound + hangup.
+	got := string(in.RunIVRDigits(call(), "ivr1", "9"))
+	want := xmlHeader + `<Response><Play>http://cdn/invalid.wav</Play><Hangup/></Response>`
+	if got != want {
+		t.Fatalf("retries should accumulate across callbacks:\n got %s\nwant %s", got, want)
 	}
 }
 

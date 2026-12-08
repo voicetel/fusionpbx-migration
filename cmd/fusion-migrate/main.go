@@ -17,6 +17,7 @@ import (
 	"fusionpbx-migration/internal/mapping"
 	"fusionpbx-migration/internal/model"
 	"fusionpbx-migration/internal/report"
+	"fusionpbx-migration/internal/verify"
 )
 
 const usage = `fusion-migrate — FusionPBX → VoiceML migration assistant
@@ -26,6 +27,7 @@ Usage:
   fusion-migrate model   --snapshot <dir> --out <ir.json>    build the normalized IR
   fusion-migrate map     --ir <ir.json> --state <state.json> provision VoiceML resources
   fusion-migrate report  --ir <ir.json> [--out report.json]  migration report
+  fusion-migrate verify  --suite <dir> [--update]            replay call scenarios against the runtime
 
 --source accepts a postgres:// DSN (live database), a SQLite .db file, or a
 plain-text pg_dump .sql file. The backend is detected automatically.
@@ -33,6 +35,11 @@ plain-text pg_dump .sql file. The backend is detected automatically.
 map runs as a DRY RUN by default: it prints the ordered provisioning plan and
 writes nothing to the tenant. Pass --execute with --base-url, --account-sid
 and an API key (--api-key-file or $VOICEML_API_KEY) to provision for real.
+
+verify replays a scenario suite (<suite>/ir.json + <suite>/cases/*.json)
+against the fusion-runtime interpreter and compares the emitted TwiML
+byte-for-byte. --update rewrites each case's expect from the observed output
+(review the diff before committing). Exit status is 1 on any mismatch.
 
 See PLAN.md for the phase plan and docs/mapping-matrix.md for feature coverage.
 `
@@ -57,6 +64,10 @@ func main() {
 		}
 	case "report":
 		if err := cmdReport(os.Args[2:]); err != nil {
+			fatal(err)
+		}
+	case "verify":
+		if err := cmdVerify(os.Args[2:]); err != nil {
 			fatal(err)
 		}
 	case "help", "-h", "--help":
@@ -292,6 +303,60 @@ func cmdReport(args []string) error {
 			return fmt.Errorf("report: write %s: %w", *out, err)
 		}
 		fmt.Printf("report: JSON written to %s\n", *out)
+	}
+	return nil
+}
+
+func cmdVerify(args []string) error {
+	fs := flag.NewFlagSet("verify", flag.ContinueOnError)
+	suite := fs.String("suite", "", "scenario suite directory (ir.json + cases/*.json)")
+	update := fs.Bool("update", false, "rewrite each case's expect from the observed TwiML")
+	out := fs.String("json", "", "optional path for the machine-readable result JSON")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	if *suite == "" {
+		return fmt.Errorf("verify: --suite is required\n\n%s", usage)
+	}
+
+	res, err := verify.RunSuite(*suite, *update)
+	if err != nil {
+		return err
+	}
+	for _, r := range res.Results {
+		switch {
+		case r.Err != "":
+			fmt.Printf("FAIL %s: %s\n", r.Scenario, r.Err)
+		case r.Pass:
+			fmt.Printf("PASS %s step %d (%s)\n", r.Scenario, r.Step, r.Endpoint)
+		default:
+			fmt.Printf("FAIL %s step %d (%s)\n  want: %s\n  got:  %s\n",
+				r.Scenario, r.Step, r.Endpoint, r.Want, r.Got)
+		}
+	}
+	verb := "passed"
+	if res.Failed > 0 {
+		verb = "FAILED"
+	}
+	fmt.Printf("verify: %d scenario(s), %d step(s) passed, %d %s",
+		res.Scenarios, res.Passed, res.Failed, verb)
+	if res.Updated > 0 {
+		fmt.Printf(", %d case file(s) updated", res.Updated)
+	}
+	fmt.Println()
+
+	if *out != "" {
+		buf, err := json.MarshalIndent(res, "", "  ")
+		if err != nil {
+			return fmt.Errorf("verify: marshal: %w", err)
+		}
+		if err := os.WriteFile(*out, append(buf, '\n'), 0o600); err != nil {
+			return fmt.Errorf("verify: write %s: %w", *out, err)
+		}
+		fmt.Printf("verify: JSON written to %s\n", *out)
+	}
+	if res.Failed > 0 {
+		return fmt.Errorf("%d step(s) failed", res.Failed)
 	}
 	return nil
 }

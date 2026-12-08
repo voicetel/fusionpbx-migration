@@ -1,0 +1,367 @@
+{
+  "meta": {
+    "fusion_version": "4.4.0-5098",
+    "baseline_ok": true,
+    "source": "synthetic reference suite (scenarios/reference)"
+  },
+  "domains": [
+    {
+      "uuid": "d1",
+      "name": "pbx.example.com"
+    }
+  ],
+  "extensions": [
+    {
+      "uuid": "ext-1000",
+      "domain_uuid": "d1",
+      "extension": "1000",
+      "enabled": true,
+      "has_voicemail": true
+    },
+    {
+      "uuid": "ext-1001",
+      "domain_uuid": "d1",
+      "extension": "1001",
+      "enabled": true
+    }
+  ],
+  "dialplans": [
+    {
+      "uuid": "dp-ext",
+      "domain_uuid": "d1",
+      "name": "local extension 1000",
+      "context": "public",
+      "order": "100",
+      "enabled": true,
+      "details": [
+        {
+          "uuid": "dp-ext-c1",
+          "group": "0",
+          "order": "10",
+          "tag": "condition",
+          "type": "destination_number",
+          "data": "^1000$",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-ext-a1",
+          "group": "0",
+          "order": "20",
+          "tag": "action",
+          "type": "set",
+          "data": "call_timeout=30",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-ext-a2",
+          "group": "0",
+          "order": "30",
+          "tag": "action",
+          "type": "bridge",
+          "data": "user/1000@pbx.example.com",
+          "enabled": true
+        }
+      ]
+    },
+    {
+      "uuid": "dp-tc",
+      "domain_uuid": "d1",
+      "name": "time condition business hours",
+      "context": "public",
+      "order": "110",
+      "enabled": true,
+      "details": [
+        {
+          "uuid": "dp-tc-c1",
+          "group": "0",
+          "order": "10",
+          "tag": "condition",
+          "type": "destination_number",
+          "data": "^8100$",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-tc-c2",
+          "group": "0",
+          "order": "20",
+          "tag": "condition",
+          "type": "minute-of-day",
+          "data": "541-1021",
+          "break_on": "never",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-tc-c3",
+          "group": "0",
+          "order": "30",
+          "tag": "condition",
+          "type": "wday",
+          "data": "2-6",
+          "break_on": "never",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-tc-a1",
+          "group": "0",
+          "order": "40",
+          "tag": "action",
+          "type": "transfer",
+          "data": "1000 XML public",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-tc-c999",
+          "group": "999",
+          "order": "10",
+          "tag": "condition",
+          "type": "destination_number",
+          "data": "^8100$",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-tc-a999",
+          "group": "999",
+          "order": "20",
+          "tag": "action",
+          "type": "transfer",
+          "data": "9100 XML public",
+          "enabled": true
+        }
+      ]
+    },
+    {
+      "uuid": "dp-ivr",
+      "domain_uuid": "d1",
+      "name": "ivr menu 8200",
+      "context": "public",
+      "order": "120",
+      "enabled": true,
+      "details": [
+        {
+          "uuid": "dp-ivr-c1",
+          "group": "0",
+          "order": "10",
+          "tag": "condition",
+          "type": "destination_number",
+          "data": "^8200$",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-ivr-a1",
+          "group": "0",
+          "order": "20",
+          "tag": "action",
+          "type": "ivr",
+          "data": "ivr1",
+          "enabled": true
+        }
+      ]
+    },
+    {
+      "uuid": "dp-rg",
+      "domain_uuid": "d1",
+      "name": "ring group 8300",
+      "context": "public",
+      "order": "130",
+      "enabled": true,
+      "details": [
+        {
+          "uuid": "dp-rg-c1",
+          "group": "0",
+          "order": "10",
+          "tag": "condition",
+          "type": "destination_number",
+          "data": "^8300$",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-rg-a1",
+          "group": "0",
+          "order": "20",
+          "tag": "action",
+          "type": "ring_group",
+          "data": "rg1",
+          "enabled": true
+        }
+      ]
+    },
+    {
+      "uuid": "dp-queue",
+      "domain_uuid": "d1",
+      "name": "queue support",
+      "context": "public",
+      "order": "140",
+      "enabled": true,
+      "details": [
+        {
+          "uuid": "dp-queue-c1",
+          "group": "0",
+          "order": "10",
+          "tag": "condition",
+          "type": "destination_number",
+          "data": "^8400$",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-queue-a1",
+          "group": "0",
+          "order": "20",
+          "tag": "action",
+          "type": "call_center",
+          "data": "support@default",
+          "enabled": true
+        }
+      ]
+    },
+    {
+      "uuid": "dp-conf",
+      "domain_uuid": "d1",
+      "name": "conference 3000",
+      "context": "public",
+      "order": "150",
+      "enabled": true,
+      "details": [
+        {
+          "uuid": "dp-conf-c1",
+          "group": "0",
+          "order": "10",
+          "tag": "condition",
+          "type": "destination_number",
+          "data": "^3000$",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-conf-a1",
+          "group": "0",
+          "order": "20",
+          "tag": "action",
+          "type": "conference",
+          "data": "3000@default",
+          "enabled": true
+        }
+      ]
+    },
+    {
+      "uuid": "dp-vm",
+      "domain_uuid": "d1",
+      "name": "voicemail 8500",
+      "context": "public",
+      "order": "160",
+      "enabled": true,
+      "details": [
+        {
+          "uuid": "dp-vm-c1",
+          "group": "0",
+          "order": "10",
+          "tag": "condition",
+          "type": "destination_number",
+          "data": "^8500$",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-vm-a1",
+          "group": "0",
+          "order": "20",
+          "tag": "action",
+          "type": "voicemail",
+          "data": "check default ${domain_name} 8500",
+          "enabled": true
+        }
+      ]
+    },
+    {
+      "uuid": "dp-vm-false",
+      "domain_uuid": "d1",
+      "name": "voicemail 9100 (time condition false destination)",
+      "context": "public",
+      "order": "170",
+      "enabled": true,
+      "details": [
+        {
+          "uuid": "dp-vm-false-c1",
+          "group": "0",
+          "order": "10",
+          "tag": "condition",
+          "type": "destination_number",
+          "data": "^9100$",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-vm-false-a1",
+          "group": "0",
+          "order": "20",
+          "tag": "action",
+          "type": "voicemail",
+          "data": "check default ${domain_name} 9100",
+          "enabled": true
+        }
+      ]
+    }
+  ],
+  "ivr_menus": [
+    {
+      "uuid": "ivr1",
+      "domain_uuid": "d1",
+      "name": "main-menu",
+      "extension": "8200",
+      "greet_sound": "http://cdn.example.com/greeting.wav",
+      "max_retries": "3",
+      "timeout_ms": "5000",
+      "options": [
+        {
+          "digits": "1",
+          "action": "transfer",
+          "param": "1000 XML public",
+          "description": "sales extension"
+        },
+        {
+          "digits": "2",
+          "action": "hangup",
+          "param": "",
+          "description": "goodbye"
+        }
+      ]
+    }
+  ],
+  "ring_groups": [
+    {
+      "uuid": "rg1",
+      "domain_uuid": "d1",
+      "name": "support-ring",
+      "extension": "8300",
+      "strategy": "simultaneous",
+      "destinations": [
+        "user/1001@pbx.example.com",
+        "15559876543"
+      ],
+      "timeout_seconds": "25"
+    }
+  ],
+  "queues": [
+    {
+      "uuid": "q1",
+      "domain_uuid": "d1",
+      "name": "support",
+      "extension": "8400",
+      "strategy": "longest-idle-agent"
+    }
+  ],
+  "conferences": [
+    {
+      "uuid": "conf1",
+      "domain_uuid": "d1",
+      "name": "3000",
+      "extension": "3000",
+      "profile": "default",
+      "enabled": true
+    }
+  ],
+  "voicemails": [
+    {
+      "uuid": "vm-1000",
+      "domain_uuid": "d1",
+      "extension": "1000",
+      "enabled": true
+    }
+  ]
+}
