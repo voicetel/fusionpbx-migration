@@ -7,39 +7,61 @@
 //   - Every entity keeps its original FusionPBX UUID so runtime state,
 //     idempotent re-runs and reports can round-trip.
 //   - Everything is domain-scoped; FusionPBX is multi-domain and a VoiceML
-//     tenant corresponds to one domain.
-//   - Unrecognized dialplan conditions/actions are preserved verbatim in Raw;
-//     the interpreter decides at call time what it can honor. Nothing is
-//     silently dropped at model time.
+//     tenant may host several migrated domains, so every platform-visible
+//     name derived from the IR (queues, conference rooms) is domain-scoped
+//     too (see ScopedName).
+//   - Unrecognized dialplan conditions/actions are preserved verbatim; the
+//     interpreter decides at call time what it can honor. Nothing is silently
+//     dropped at model time.
+//   - Secrets (SIP passwords, gateway passwords, voicemail PINs) live in the
+//     IR because the map phase needs them; StripSecrets removes them before
+//     the document is handed to fusion-runtime.
 package model
+
+import (
+	"encoding/json"
+	"strings"
+)
 
 // Config is the root IR document (runtime.json / ir.json).
 type Config struct {
-	Meta        Meta            `json:"meta"`
-	Domains     []Domain        `json:"domains"`
-	Extensions  []Extension     `json:"extensions"`
-	Dialplans   []Dialplan      `json:"dialplans"`
-	IVRMenus    []IVRMenu       `json:"ivr_menus"`
-	RingGroups  []RingGroup     `json:"ring_groups"`
-	CallFlows   []CallFlow      `json:"call_flows"`
-	TimeConds   []TimeCondition `json:"time_conditions"`
-	Queues      []Queue         `json:"queues"`
-	Conferences []Conference    `json:"conferences"`
-	Gateways    []Gateway       `json:"gateways"`
-	Voicemails  []Voicemail     `json:"voicemails"`
-	Recordings  []Recording     `json:"recordings"`
-	FollowMes   []FollowMe      `json:"follow_me"`
-	CallBlocks  []CallBlock     `json:"call_blocks"`
-	MusicOnHold []MusicOnHold   `json:"music_on_hold"`
-	PINNumbers  []PINNumber     `json:"pin_numbers"`
-	ACLs        []AccessControl `json:"access_controls"`
-	Unmapped    []UnmappedRow   `json:"unmapped,omitempty"`
+	Meta         Meta            `json:"meta"`
+	Domains      []Domain        `json:"domains"`
+	Extensions   []Extension     `json:"extensions"`
+	Destinations []Destination   `json:"destinations,omitempty"`
+	Dialplans    []Dialplan      `json:"dialplans"`
+	IVRMenus     []IVRMenu       `json:"ivr_menus"`
+	RingGroups   []RingGroup     `json:"ring_groups"`
+	CallFlows    []CallFlow      `json:"call_flows"`
+	TimeConds    []TimeCondition `json:"time_conditions"`
+	Queues       []Queue         `json:"queues"`
+	Conferences  []Conference    `json:"conferences"`
+	Gateways     []Gateway       `json:"gateways"`
+	Voicemails   []Voicemail     `json:"voicemails"`
+	Recordings   []Recording     `json:"recordings"`
+	FollowMes    []FollowMe      `json:"follow_me"`
+	CallBlocks   []CallBlock     `json:"call_blocks"`
+	MusicOnHold  []MusicOnHold   `json:"music_on_hold"`
+	PINNumbers   []PINNumber     `json:"pin_numbers"`
+	ACLs         []AccessControl `json:"access_controls"`
+	Unmapped     []UnmappedRow   `json:"unmapped,omitempty"`
+	// Warnings are model-time findings that change runtime behavior, e.g.
+	// a dialplan regex FreeSWITCH (PCRE) accepts but Go (RE2) cannot
+	// compile. The report lists every one.
+	Warnings []Warning `json:"warnings,omitempty"`
 
 	// Provisioned is filled by the map phase (Phase 3): the VoiceML side of
 	// the migration. fusion-runtime reads SIPDomains from it to translate
 	// bridge targets; the report reads the rest. It lives inside the IR so
 	// runtime.json is a single self-contained document.
 	Provisioned Provisioned `json:"provisioned,omitempty"`
+}
+
+// Warning is one model-time finding.
+type Warning struct {
+	Feature  string `json:"feature"`             // e.g. "dialplans"
+	ObjectID string `json:"object_id,omitempty"` // FusionPBX uuid
+	Detail   string `json:"detail"`
 }
 
 // Provisioned records the VoiceML resources the map phase created (or
@@ -52,7 +74,6 @@ type Provisioned struct {
 	Applications    map[string]string `json:"applications,omitempty"`     // domain uuid → Application sid
 	CredentialLists map[string]string `json:"credential_lists,omitempty"` // domain uuid → CredentialList sid
 	Extensions      map[string]string `json:"extensions,omitempty"`       // extension uuid → credential username
-	Queues          map[string]string `json:"queues,omitempty"`           // queue uuid → Queue sid
 	ACLs            map[string]string `json:"access_controls,omitempty"`  // access-control uuid → IpAccessControlList sid
 	PhoneNumbers    map[string]string `json:"phone_numbers,omitempty"`    // E.164 → IncomingPhoneNumber sid
 }
@@ -62,6 +83,9 @@ type Meta struct {
 	FusionVersion string `json:"fusion_version"`
 	BaselineOK    bool   `json:"baseline_ok"` // within ce872e84..master
 	Source        string `json:"source"`
+	// SecretsStripped is true on a runtime document produced by
+	// StripSecrets: it can no longer drive the map phase.
+	SecretsStripped bool `json:"secrets_stripped,omitempty"`
 }
 
 // Domain is a FusionPBX domain (v_domains).
@@ -76,6 +100,7 @@ type Extension struct {
 	UUID             string `json:"uuid"`
 	DomainUUID       string `json:"domain_uuid"`
 	Extension        string `json:"extension"`
+	NumberAlias      string `json:"number_alias,omitempty"`
 	Password         string `json:"password,omitempty"` // migrated into a VoiceML credential
 	EffectiveCIDName string `json:"effective_caller_id_name,omitempty"`
 	EffectiveCIDNum  string `json:"effective_caller_id_number,omitempty"`
@@ -85,6 +110,56 @@ type Extension struct {
 	DirectoryVisible bool   `json:"directory_visible,omitempty"`
 	HasVoicemail     bool   `json:"has_voicemail,omitempty"`
 	VoicemailUUID    string `json:"voicemail_uuid,omitempty"`
+	// UserContext is the dialplan context calls FROM this extension are
+	// evaluated in (v_extensions.user_context; FusionPBX defaults it to the
+	// domain name).
+	UserContext string `json:"user_context,omitempty"`
+	// Vars are the directory variables FusionPBX exposes for the user
+	// (outbound_caller_id_*, forward_*, do_not_disturb, toll_allow,
+	// call_timeout, user_record, …): what ${user_data(<ext>@<domain> var
+	// <name>)} returns and what the switch sets on calls the user places.
+	// Never contains passwords.
+	Vars map[string]string `json:"vars,omitempty"`
+}
+
+// Destination is an inbound route (v_destinations). The route's behaviour
+// lives in its generated dialplan (DialplanUUID); this record carries the
+// DID itself so the map phase can point the number at the runtime.
+type Destination struct {
+	UUID         string `json:"uuid"`
+	DomainUUID   string `json:"domain_uuid"`
+	Number       string `json:"number"`           // destination_number as entered
+	Prefix       string `json:"prefix,omitempty"` // destination_prefix (country code)
+	Context      string `json:"context,omitempty"`
+	Type         string `json:"type,omitempty"` // inbound / outbound / local
+	DialplanUUID string `json:"dialplan_uuid,omitempty"`
+	Enabled      bool   `json:"enabled"`
+}
+
+// E164 renders the destination as an E.164 number when it looks like one
+// (prefix + number, or an 11-digit NANP number starting with 1, or a 10-digit
+// NANP number). Returns "" when no sensible E.164 form exists.
+func (d Destination) E164() string {
+	num := strings.TrimPrefix(strings.TrimSpace(d.Number), "+")
+	if num == "" || strings.ContainsAny(num, "^$()[]\\|.*?") {
+		return "" // a regex route, not a single number
+	}
+	for _, r := range num {
+		if r < '0' || r > '9' {
+			return ""
+		}
+	}
+	prefix := strings.TrimPrefix(strings.TrimSpace(d.Prefix), "+")
+	switch {
+	case prefix != "" && !strings.HasPrefix(num, prefix):
+		num = prefix + num
+	case prefix == "" && len(num) == 10:
+		num = "1" + num // NANP national form
+	}
+	if len(num) < 8 || len(num) > 15 {
+		return ""
+	}
+	return "+" + num
 }
 
 // Dialplan is one v_dialplans row with its ordered details.
@@ -92,7 +167,7 @@ type Dialplan struct {
 	UUID       string           `json:"uuid"`
 	DomainUUID string           `json:"domain_uuid,omitempty"` // empty = global
 	Name       string           `json:"name"`
-	Context    string           `json:"context"` // public, default, outbound, …
+	Context    string           `json:"context"` // public, <domain name>, global, …
 	Order      string           `json:"order,omitempty"`
 	Continue   bool             `json:"continue,omitempty"` // keep evaluating after a match
 	Enabled    bool             `json:"enabled"`
@@ -111,6 +186,10 @@ type DialplanDetail struct {
 	Data    string `json:"data"`
 	Inline  bool   `json:"inline,omitempty"`
 	BreakOn string `json:"break_on,omitempty"` // on-true, on-false, always, never
+	// Regex is a <condition regex="all|any|xor"> group mode; the group's
+	// condition rows are then its <regex> children. Empty = AND (the plain
+	// field/expression form).
+	Regex   string `json:"regex,omitempty"`
 	Enabled bool   `json:"enabled"`
 }
 
@@ -120,17 +199,27 @@ type IVRMenu struct {
 	DomainUUID   string          `json:"domain_uuid"`
 	Name         string          `json:"name"`
 	Extension    string          `json:"extension"`
-	Greeting     string          `json:"greet_sound,omitempty"`
+	Greeting     string          `json:"greet_sound,omitempty"`       // ivr_menu_greet_long (first pass)
+	GreetShort   string          `json:"greet_short_sound,omitempty"` // ivr_menu_greet_short (re-prompts)
 	InvalidSound string          `json:"invalid_sound,omitempty"`
-	MaxRetries   string          `json:"max_retries,omitempty"`
+	ExitSound    string          `json:"exit_sound,omitempty"`
+	ConfirmKey   string          `json:"confirm_key,omitempty"` // Gather finishOnKey
+	MaxRetries   string          `json:"max_retries,omitempty"` // ivr_menu_max_failures
+	MaxTimeouts  string          `json:"max_timeouts,omitempty"`
 	TimeoutMS    string          `json:"timeout_ms,omitempty"`
+	InterDigitMS string          `json:"inter_digit_timeout_ms,omitempty"`
+	DigitLen     string          `json:"digit_len,omitempty"` // max digits collected
 	DirectDial   string          `json:"direct_dial,omitempty"`
+	ExitApp      string          `json:"exit_app,omitempty"` // runs in the dialplan after the menu gives up
+	ExitData     string          `json:"exit_data,omitempty"`
+	CIDPrefix    string          `json:"cid_prefix,omitempty"`
 	Options      []IVRMenuOption `json:"options"`
 }
 
-// IVRMenuOption is one key mapping; Action is the FusionPBX action string
-// (bridge, transfer, voicemail, menu-<uuid>, hangup, …) interpreted at
-// runtime.
+// IVRMenuOption is one key mapping. Digits is a literal key sequence or a
+// regex (ivr_menu.lua anchors purely numeric digits as ^d$); Action is the
+// option action (menu-exec-app, menu-sub, phrase, …) and Param its data
+// ("transfer 1000 XML pbx.example.com" for menu-exec-app).
 type IVRMenuOption struct {
 	Digits      string `json:"digits"`
 	Action      string `json:"action"`
@@ -138,18 +227,49 @@ type IVRMenuOption struct {
 	Description string `json:"description,omitempty"`
 }
 
-// RingGroup (v_ring_groups + destinations + users).
+// RingGroup (v_ring_groups + destinations).
 type RingGroup struct {
-	UUID           string   `json:"uuid"`
-	DomainUUID     string   `json:"domain_uuid"`
-	Name           string   `json:"name"`
-	Extension      string   `json:"extension"`
-	Strategy       string   `json:"strategy,omitempty"` // simultaneous, sequential…
-	Destinations   []string `json:"destinations"`
-	TimeoutSec     string   `json:"timeout_seconds,omitempty"`
-	CallerIDName   string   `json:"caller_id_name,omitempty"`
-	CallerIDNumber string   `json:"caller_id_number,omitempty"`
-	FollowMeRules  string   `json:"follow_me_rules,omitempty"`
+	UUID            string                 `json:"uuid"`
+	DomainUUID      string                 `json:"domain_uuid"`
+	Name            string                 `json:"name"`
+	Extension       string                 `json:"extension"`
+	Strategy        string                 `json:"strategy,omitempty"` // simultaneous, sequence, enterprise, rollover, random
+	Destinations    []RingGroupDestination `json:"destinations"`
+	TimeoutSec      string                 `json:"timeout_seconds,omitempty"` // ring_group_call_timeout
+	TimeoutApp      string                 `json:"timeout_app,omitempty"`     // runs when nobody answers
+	TimeoutData     string                 `json:"timeout_data,omitempty"`
+	ForwardEnabled  bool                   `json:"forward_enabled,omitempty"`
+	ForwardDest     string                 `json:"forward_destination,omitempty"`
+	CallerIDName    string                 `json:"caller_id_name,omitempty"`
+	CallerIDNumber  string                 `json:"caller_id_number,omitempty"`
+	CIDNamePrefix   string                 `json:"cid_name_prefix,omitempty"`
+	CIDNumberPrefix string                 `json:"cid_number_prefix,omitempty"`
+	Enabled         bool                   `json:"enabled"`
+}
+
+// RingGroupDestination is one ring-group member (v_ring_group_destinations).
+type RingGroupDestination struct {
+	Number     string `json:"number"`
+	DelaySec   string `json:"delay_seconds,omitempty"`
+	TimeoutSec string `json:"timeout_seconds,omitempty"`
+	Prompt     bool   `json:"prompt,omitempty"`
+}
+
+// UnmarshalJSON accepts the legacy bare-string member form ("1001") as well
+// as the object form.
+func (d *RingGroupDestination) UnmarshalJSON(b []byte) error {
+	var s string
+	if err := json.Unmarshal(b, &s); err == nil {
+		*d = RingGroupDestination{Number: s}
+		return nil
+	}
+	type plain RingGroupDestination
+	var p plain
+	if err := json.Unmarshal(b, &p); err != nil {
+		return err
+	}
+	*d = RingGroupDestination(p)
+	return nil
 }
 
 // CallFlow (v_call_flows): keyed flow with a position and pinned/unpinned
@@ -204,18 +324,20 @@ type Queue struct {
 	MOHSound       string       `json:"moh_sound,omitempty"`
 	MaxWaitSec     string       `json:"max_wait_seconds,omitempty"`
 	RecordTemplate string       `json:"record_template,omitempty"`
-	Agents         []QueueAgent `json:"agents,omitempty"`
+	TimeoutAction  string       `json:"timeout_action,omitempty"` // queue_timeout_action ("app:data")
+	Agents         []QueueAgent `json:"agents,omitempty"`         // tier order (level, position)
 	Tiers          []QueueTier  `json:"tiers,omitempty"`
 }
 
 // QueueAgent (v_call_center_agents) and QueueTier (v_call_center_tiers).
 type QueueAgent struct {
-	UUID        string `json:"uuid"`
-	Name        string `json:"name"`
-	Type        string `json:"type,omitempty"` // callback or extension
-	Contact     string `json:"contact,omitempty"`
-	Status      string `json:"status,omitempty"`
-	MaxNoAnswer string `json:"max_no_answer,omitempty"`
+	UUID           string `json:"uuid"`
+	Name           string `json:"name"`
+	Type           string `json:"type,omitempty"` // callback or uuid-standby
+	Contact        string `json:"contact,omitempty"`
+	Status         string `json:"status,omitempty"`
+	MaxNoAnswer    string `json:"max_no_answer,omitempty"`
+	CallTimeoutSec string `json:"call_timeout_seconds,omitempty"`
 }
 
 type QueueTier struct {
@@ -226,16 +348,39 @@ type QueueTier struct {
 	NoAnswerMs string `json:"tier_rule_no_answer,omitempty"`
 }
 
-// Conference center + rooms (v_conference_centers, v_conference_rooms).
+// Conference is a conference center (v_conference_centers) with its rooms.
 type Conference struct {
-	UUID       string `json:"uuid"`
-	DomainUUID string `json:"domain_uuid"`
-	Name       string `json:"name"`
-	Extension  string `json:"extension,omitempty"`
-	Profile    string `json:"profile,omitempty"`
-	Record     string `json:"record,omitempty"`
-	MaxMembers string `json:"max_members,omitempty"`
-	Enabled    bool   `json:"enabled"`
+	UUID       string           `json:"uuid"`
+	DomainUUID string           `json:"domain_uuid"`
+	Name       string           `json:"name"`
+	Extension  string           `json:"extension,omitempty"`
+	Greeting   string           `json:"greeting,omitempty"`
+	PinLength  string           `json:"pin_length,omitempty"`
+	Profile    string           `json:"profile,omitempty"`
+	Record     string           `json:"record,omitempty"`
+	MaxMembers string           `json:"max_members,omitempty"`
+	Rooms      []ConferenceRoom `json:"rooms,omitempty"`
+	Enabled    bool             `json:"enabled"`
+}
+
+// ConferenceRoom (v_conference_rooms, PINs from v_meetings on installs that
+// still have that table). A caller's PIN selects the room and the member
+// type (moderator or participant).
+type ConferenceRoom struct {
+	UUID           string `json:"uuid"`
+	Name           string `json:"name,omitempty"`
+	MeetingUUID    string `json:"meeting_uuid,omitempty"`
+	ModeratorPIN   string `json:"moderator_pin,omitempty"`
+	ParticipantPIN string `json:"participant_pin,omitempty"`
+	Profile        string `json:"profile,omitempty"`
+	Record         bool   `json:"record,omitempty"`
+	MaxMembers     string `json:"max_members,omitempty"`
+	WaitMod        bool   `json:"wait_mod,omitempty"`
+	Mute           bool   `json:"mute,omitempty"`
+	Announce       bool   `json:"announce,omitempty"`
+	StartDateTime  string `json:"start_datetime,omitempty"`
+	StopDateTime   string `json:"stop_datetime,omitempty"`
+	Enabled        bool   `json:"enabled"`
 }
 
 // Gateway (v_gateways) — a SIP trunk. On VoiceML this maps to BYOC (partial)
@@ -245,7 +390,7 @@ type Gateway struct {
 	DomainUUID string `json:"domain_uuid,omitempty"`
 	Name       string `json:"gateway"`
 	Username   string `json:"username,omitempty"`
-	Password   string `json:"password,omitempty"` // redact in reports
+	Password   string `json:"password,omitempty"` // stripped from runtime documents
 	Proxy      string `json:"proxy,omitempty"`
 	Realm      string `json:"realm,omitempty"`
 	Register   string `json:"register,omitempty"`
@@ -253,13 +398,12 @@ type Gateway struct {
 	Enabled    bool   `json:"enabled"`
 }
 
-// Voicemail box (v_voicemails). GAP feature on VoiceML: the runtime provides
-// a record+store+email fallback; greetings migrate as media.
+// Voicemail box (v_voicemails). GAP feature on VoiceML.
 type Voicemail struct {
 	UUID       string `json:"uuid"`
 	DomainUUID string `json:"domain_uuid"`
 	Extension  string `json:"extension"`
-	Password   string `json:"password,omitempty"`
+	Password   string `json:"password,omitempty"` // stripped from runtime documents
 	GreetingID string `json:"greeting_id,omitempty"`
 	MailTo     string `json:"mail_to,omitempty"`
 	AttachFile string `json:"attach_file,omitempty"`
@@ -313,7 +457,7 @@ type MusicOnHold struct {
 	MigratedURL string `json:"migrated_url,omitempty"`
 }
 
-// PINNumber (v_pin_numbers).
+// PINNumber (v_pin_numbers), checked by pin_number.lua (pin_number=database).
 type PINNumber struct {
 	UUID        string `json:"uuid"`
 	DomainUUID  string `json:"domain_uuid"`
@@ -322,20 +466,57 @@ type PINNumber struct {
 	Enabled     bool   `json:"enabled"`
 }
 
-// AccessControl (v_access_controls + nodes) → VoiceML SIP IpAccessControlLists.
+// AccessControl (v_access_controls + nodes). These are FreeSWITCH
+// switch-level ACLs (lan, domains, providers, …), not per-domain SIP
+// authentication: the map phase never applies them to a VoiceML SIP domain
+// unless the operator names the domain explicitly.
 type AccessControl struct {
-	UUID   string   `json:"uuid"`
-	Name   string   `json:"name"`
-	Type   string   `json:"control_type,omitempty"` // allow / deny
-	Domain string   `json:"domain,omitempty"`
-	Nodes  []string `json:"nodes"` // cidr entries
+	UUID    string   `json:"uuid"`
+	Name    string   `json:"name"`
+	Default string   `json:"default,omitempty"` // access_control_default: allow / deny
+	Nodes   []string `json:"nodes"`             // "<type> <cidr>" entries
+	// NodeDomains are node_domain values (domain-name nodes, the
+	// "domains" ACL); they have no IP form.
+	NodeDomains []string `json:"node_domains,omitempty"`
 }
 
 // UnmappedRow preserves any recognized-table row the model could not parse,
-// and is surfaced verbatim in the migration report.
+// and is surfaced in the migration report. Secret-looking columns are
+// scrubbed (see ScrubFields).
 type UnmappedRow struct {
 	Table  string            `json:"table"`
 	UUID   string            `json:"uuid,omitempty"`
 	Fields map[string]string `json:"fields"`
 	Reason string            `json:"reason"`
+}
+
+// ScopedName derives a platform-visible name for a domain-scoped object
+// (queue, conference room). VoiceML queue and conference names are
+// account-wide, so two FusionPBX domains migrated into one tenant must never
+// share a name. The result is lowercase, [a-z0-9-] only, and at most 64
+// characters (Twilio's FriendlyName bound).
+func ScopedName(domainName, name string) string {
+	clean := func(s string) string {
+		var b strings.Builder
+		dash := false
+		for _, r := range strings.ToLower(s) {
+			if r >= 'a' && r <= 'z' || r >= '0' && r <= '9' {
+				b.WriteRune(r)
+				dash = false
+			} else if !dash && b.Len() > 0 {
+				b.WriteByte('-')
+				dash = true
+			}
+		}
+		return strings.Trim(b.String(), "-")
+	}
+	d, n := clean(domainName), clean(name)
+	out := d + "--" + n
+	if d == "" {
+		out = n
+	}
+	if len(out) > 64 {
+		out = strings.Trim(out[:64], "-")
+	}
+	return out
 }

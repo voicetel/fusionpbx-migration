@@ -350,8 +350,8 @@ func TestBuildRingGroupOrdering(t *testing.T) {
 		t.Fatalf("want 3 destinations, got %d", len(got))
 	}
 	for i := range want {
-		if got[i] != want[i] {
-			t.Errorf("destinations[%d] = %s, want %s (delay order)", i, got[i], want[i])
+		if got[i].Number != want[i] {
+			t.Errorf("destinations[%d] = %s, want %s (delay order)", i, got[i].Number, want[i])
 		}
 	}
 }

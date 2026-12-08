@@ -2,6 +2,7 @@ package model
 
 import (
 	"fmt"
+	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -28,9 +29,10 @@ func Build(sd *ingest.SnapshotDir) (*Config, error) {
 		Source:        sd.Meta.Source,
 	}
 
-	b := &builder{sd: sd, cfg: cfg}
+	b := &builder{sd: sd, cfg: cfg, disabledDomains: map[string]bool{}}
 	b.domains()
 	b.extensions()
+	b.destinations()
 	b.dialplans()
 	b.ivrMenus()
 	b.ringGroups()
@@ -46,6 +48,7 @@ func Build(sd *ingest.SnapshotDir) (*Config, error) {
 	b.pinNumbers()
 	b.acls()
 	b.unmappedTables()
+	b.validateRegexes()
 	return cfg, nil
 }
 
@@ -93,6 +96,25 @@ func parseVersion(v string) []int {
 type builder struct {
 	sd  *ingest.SnapshotDir
 	cfg *Config
+	// disabledDomains holds the uuids of v_domains rows with
+	// domain_enabled=false: none of their children migrate.
+	disabledDomains map[string]bool
+}
+
+// rows returns a table's rows minus those belonging to a disabled domain.
+func (b *builder) rows(table string) []map[string]string {
+	all := b.sd.Table(table)
+	if len(b.disabledDomains) == 0 {
+		return all
+	}
+	out := make([]map[string]string, 0, len(all))
+	for _, row := range all {
+		if b.disabledDomains[s(row, "domain_uuid")] {
+			continue
+		}
+		out = append(out, row)
+	}
+	return out
 }
 
 // ---------------------------------------------------------------------------
@@ -132,8 +154,33 @@ func numLess(a, b string) bool {
 // unmapped records a row the model could not parse.
 func (b *builder) unmapped(table, uuid, reason string, fields map[string]string) {
 	b.cfg.Unmapped = append(b.cfg.Unmapped, UnmappedRow{
-		Table: table, UUID: uuid, Fields: fields, Reason: reason,
+		Table: table, UUID: uuid, Fields: ScrubFields(fields), Reason: reason,
 	})
+}
+
+// secretColumn reports whether a FusionPBX column holds a credential or
+// bulk media that must never be copied into the IR verbatim.
+func secretColumn(name string) bool {
+	n := strings.ToLower(name)
+	return strings.Contains(n, "password") || strings.Contains(n, "secret") ||
+		strings.Contains(n, "api_key") || strings.HasSuffix(n, "_pin") ||
+		strings.HasSuffix(n, "_base64") || n == "salt" || strings.HasSuffix(n, "_token")
+}
+
+// ScrubFields returns a copy of a raw row with secret columns replaced by
+// "[redacted]" (non-empty) so unparsed rows can be reported safely.
+func ScrubFields(fields map[string]string) map[string]string {
+	if fields == nil {
+		return nil
+	}
+	out := make(map[string]string, len(fields))
+	for k, v := range fields {
+		if secretColumn(k) && v != "" {
+			v = "[redacted]"
+		}
+		out[k] = v
+	}
+	return out
 }
 
 // timeFieldTypes are the condition types FreeSWITCH treats as datetime
@@ -159,7 +206,8 @@ func (b *builder) domains() {
 			continue
 		}
 		if !flag(row, "domain_enabled", true) {
-			continue // disabled domains are not migrated
+			b.disabledDomains[uuid] = true
+			continue // disabled domains (and everything in them) are not migrated
 		}
 		b.cfg.Domains = append(b.cfg.Domains, Domain{
 			UUID:     uuid,
@@ -175,7 +223,7 @@ func (b *builder) domains() {
 
 	// Domain settings are keyed "category/subcategory/name" (the FusionPBX
 	// $_SESSION lookup form); only enabled rows with a value are kept.
-	for _, row := range b.sd.Table("v_domain_settings") {
+	for _, row := range b.rows("v_domain_settings") {
 		if !flag(row, "domain_setting_enabled", true) {
 			continue
 		}
@@ -224,12 +272,12 @@ func (b *builder) domains() {
 func (b *builder) extensions() {
 	// Voicemail boxes are matched by (domain, voicemail_id == extension).
 	vmByExt := map[string]string{}
-	for _, row := range b.sd.Table("v_voicemails") {
+	for _, row := range b.rows("v_voicemails") {
 		key := s(row, "domain_uuid") + "|" + s(row, "voicemail_id")
 		vmByExt[key] = s(row, "voicemail_uuid")
 	}
 
-	for _, row := range b.sd.Table("v_extensions") {
+	for _, row := range b.rows("v_extensions") {
 		uuid := s(row, "extension_uuid")
 		if uuid == "" {
 			b.unmapped("v_extensions", "", "missing extension_uuid", row)
@@ -239,6 +287,7 @@ func (b *builder) extensions() {
 			UUID:             uuid,
 			DomainUUID:       s(row, "domain_uuid"),
 			Extension:        s(row, "extension"),
+			NumberAlias:      s(row, "number_alias"),
 			Password:         s(row, "password"),
 			EffectiveCIDName: s(row, "effective_caller_id_name"),
 			EffectiveCIDNum:  s(row, "effective_caller_id_number"),
@@ -247,9 +296,66 @@ func (b *builder) extensions() {
 			Enabled:          flag(row, "enabled", true),
 			DirectoryVisible: strings.EqualFold(s(row, "directory_visible"), "true"),
 			HasVoicemail:     flag(row, "vm_enabled", false),
+			UserContext:      s(row, "user_context"),
+			Vars:             extensionVars(row),
 		}
 		ext.VoicemailUUID = vmByExt[ext.DomainUUID+"|"+ext.Extension]
 		b.cfg.Extensions = append(b.cfg.Extensions, ext)
+	}
+}
+
+// extensionDirectoryVars are the v_extensions columns FusionPBX writes into
+// the user's directory entry as <variable> elements (and therefore what
+// ${user_data(<user>@<domain> var <name>)} returns). Passwords and
+// provisioning internals are deliberately absent.
+var extensionDirectoryVars = []string{
+	"accountcode", "call_timeout", "call_screen_enabled", "do_not_disturb",
+	"effective_caller_id_name", "effective_caller_id_number",
+	"emergency_caller_id_name", "emergency_caller_id_number",
+	"outbound_caller_id_name", "outbound_caller_id_number",
+	"forward_all_enabled", "forward_all_destination",
+	"forward_busy_enabled", "forward_busy_destination",
+	"forward_no_answer_enabled", "forward_no_answer_destination",
+	"forward_user_not_registered_enabled", "forward_user_not_registered_destination",
+	"follow_me_enabled", "hold_music", "limit_destination", "limit_max",
+	"missed_call_app", "missed_call_data", "toll_allow", "user_context",
+	"user_record", "number_alias",
+}
+
+func extensionVars(row map[string]string) map[string]string {
+	out := map[string]string{}
+	for _, k := range extensionDirectoryVars {
+		if v := s(row, k); v != "" {
+			out[k] = v
+		}
+	}
+	if len(out) == 0 {
+		return nil
+	}
+	return out
+}
+
+// ---------------------------------------------------------------------------
+// destinations (inbound routes)
+// ---------------------------------------------------------------------------
+
+func (b *builder) destinations() {
+	for _, row := range b.rows("v_destinations") {
+		uuid := s(row, "destination_uuid")
+		if uuid == "" {
+			b.unmapped("v_destinations", "", "missing destination_uuid", row)
+			continue
+		}
+		b.cfg.Destinations = append(b.cfg.Destinations, Destination{
+			UUID:         uuid,
+			DomainUUID:   s(row, "domain_uuid"),
+			Number:       s(row, "destination_number"),
+			Prefix:       s(row, "destination_prefix"),
+			Context:      s(row, "destination_context"),
+			Type:         s(row, "destination_type"),
+			DialplanUUID: s(row, "dialplan_uuid"),
+			Enabled:      flag(row, "destination_enabled", true),
+		})
 	}
 }
 
@@ -260,7 +366,7 @@ func (b *builder) extensions() {
 func (b *builder) dialplans() {
 	// Details grouped by dialplan_uuid, ordered by (group, order, snapshot).
 	detailsByDP := map[string][]DialplanDetail{}
-	for _, row := range b.sd.Table("v_dialplan_details") {
+	for _, row := range b.rows("v_dialplan_details") {
 		dpUUID := s(row, "dialplan_uuid")
 		if dpUUID == "" {
 			b.unmapped("v_dialplan_details", s(row, "dialplan_detail_uuid"), "missing dialplan_uuid", row)
@@ -288,7 +394,7 @@ func (b *builder) dialplans() {
 		})
 	}
 
-	for _, row := range b.sd.Table("v_dialplans") {
+	for _, row := range b.rows("v_dialplans") {
 		uuid := s(row, "dialplan_uuid")
 		if uuid == "" {
 			b.unmapped("v_dialplans", "", "missing dialplan_uuid", row)
@@ -378,7 +484,7 @@ func (b *builder) deriveTimeCondition(dp Dialplan) {
 
 func (b *builder) ivrMenus() {
 	optsByMenu := map[string][]ivrOption{}
-	for _, row := range b.sd.Table("v_ivr_menu_options") {
+	for _, row := range b.rows("v_ivr_menu_options") {
 		menu := s(row, "ivr_menu_uuid")
 		if menu == "" {
 			b.unmapped("v_ivr_menu_options", s(row, "ivr_menu_option_uuid"), "missing ivr_menu_uuid", row)
@@ -398,7 +504,7 @@ func (b *builder) ivrMenus() {
 		sort.SliceStable(os, func(i, j int) bool { return numLess(os[i].order, os[j].order) })
 	}
 
-	for _, row := range b.sd.Table("v_ivr_menus") {
+	for _, row := range b.rows("v_ivr_menus") {
 		uuid := s(row, "ivr_menu_uuid")
 		if uuid == "" {
 			b.unmapped("v_ivr_menus", "", "missing ivr_menu_uuid", row)
@@ -418,10 +524,19 @@ func (b *builder) ivrMenus() {
 			Name:         s(row, "ivr_menu_name"),
 			Extension:    s(row, "ivr_menu_extension"),
 			Greeting:     s(row, "ivr_menu_greet_long"),
+			GreetShort:   s(row, "ivr_menu_greet_short"),
 			InvalidSound: s(row, "ivr_menu_invalid_sound"),
+			ExitSound:    s(row, "ivr_menu_exit_sound"),
+			ConfirmKey:   s(row, "ivr_menu_confirm_key"),
 			MaxRetries:   s(row, "ivr_menu_max_failures"),
+			MaxTimeouts:  s(row, "ivr_menu_max_timeouts"),
 			TimeoutMS:    s(row, "ivr_menu_timeout"),
+			InterDigitMS: s(row, "ivr_menu_inter_digit_timeout"),
+			DigitLen:     s(row, "ivr_menu_digit_len"),
 			DirectDial:   s(row, "ivr_menu_direct_dial"),
+			ExitApp:      s(row, "ivr_menu_exit_app"),
+			ExitData:     s(row, "ivr_menu_exit_data"),
+			CIDPrefix:    s(row, "ivr_menu_cid_prefix"),
 			Options:      menuOpts,
 		})
 	}
@@ -432,20 +547,23 @@ func (b *builder) ivrMenus() {
 // ---------------------------------------------------------------------------
 
 func (b *builder) ringGroups() {
-	destsByGroup := map[string][]ringDest{}
-	for _, row := range b.sd.Table("v_ring_group_destinations") {
+	destsByGroup := map[string][]RingGroupDestination{}
+	for _, row := range b.rows("v_ring_group_destinations") {
 		rg := s(row, "ring_group_uuid")
 		if rg == "" {
 			b.unmapped("v_ring_group_destinations", s(row, "ring_group_destination_uuid"), "missing ring_group_uuid", row)
 			continue
 		}
-		destsByGroup[rg] = append(destsByGroup[rg], ringDest{
-			number: s(row, "destination_number"),
-			delay:  s(row, "destination_delay"),
+		destsByGroup[rg] = append(destsByGroup[rg], RingGroupDestination{
+			Number:     s(row, "destination_number"),
+			DelaySec:   s(row, "destination_delay"),
+			TimeoutSec: s(row, "destination_timeout"),
+			// destination_prompt "1"/"2" asks the callee to confirm.
+			Prompt: s(row, "destination_prompt") == "1" || s(row, "destination_prompt") == "2",
 		})
 	}
 
-	for _, row := range b.sd.Table("v_ring_groups") {
+	for _, row := range b.rows("v_ring_groups") {
 		uuid := s(row, "ring_group_uuid")
 		if uuid == "" {
 			b.unmapped("v_ring_groups", "", "missing ring_group_uuid", row)
@@ -455,28 +573,33 @@ func (b *builder) ringGroups() {
 			continue
 		}
 		dests := destsByGroup[uuid]
-		sort.SliceStable(dests, func(i, j int) bool { return numLess(dests[i].delay, dests[j].delay) })
-		nums := make([]string, 0, len(dests))
-		for _, d := range dests {
-			nums = append(nums, d.number)
-		}
+		// index.lua orders by destination_delay, then destination_number.
+		sort.SliceStable(dests, func(i, j int) bool {
+			if dests[i].DelaySec != dests[j].DelaySec {
+				return numLess(dests[i].DelaySec, dests[j].DelaySec)
+			}
+			return dests[i].Number < dests[j].Number
+		})
 		b.cfg.RingGroups = append(b.cfg.RingGroups, RingGroup{
-			UUID:           uuid,
-			DomainUUID:     s(row, "domain_uuid"),
-			Name:           s(row, "ring_group_name"),
-			Extension:      s(row, "ring_group_extension"),
-			Strategy:       s(row, "ring_group_strategy"),
-			Destinations:   nums,
-			TimeoutSec:     s(row, "ring_group_call_timeout"),
-			CallerIDName:   s(row, "ring_group_caller_id_name"),
-			CallerIDNumber: s(row, "ring_group_caller_id_number"),
+			UUID:            uuid,
+			DomainUUID:      s(row, "domain_uuid"),
+			Name:            s(row, "ring_group_name"),
+			Extension:       s(row, "ring_group_extension"),
+			Strategy:        s(row, "ring_group_strategy"),
+			Destinations:    dests,
+			TimeoutSec:      s(row, "ring_group_call_timeout"),
+			TimeoutApp:      s(row, "ring_group_timeout_app"),
+			TimeoutData:     s(row, "ring_group_timeout_data"),
+			ForwardEnabled:  flag(row, "ring_group_forward_enabled", false),
+			ForwardDest:     s(row, "ring_group_forward_destination"),
+			CallerIDName:    s(row, "ring_group_caller_id_name"),
+			CallerIDNumber:  s(row, "ring_group_caller_id_number"),
+			CIDNamePrefix:   s(row, "ring_group_cid_name_prefix"),
+			CIDNumberPrefix: s(row, "ring_group_cid_number_prefix"),
+			Enabled:         true,
 		})
 	}
 }
-
-// ringDest pairs a ring-group destination with its sort key
-// (destination_delay).
-type ringDest struct{ number, delay string }
 
 // ivrOption pairs a menu option with its sort key (ivr_menu_option_order).
 type ivrOption struct {
@@ -489,7 +612,7 @@ type ivrOption struct {
 // ---------------------------------------------------------------------------
 
 func (b *builder) callFlows() {
-	for _, row := range b.sd.Table("v_call_flows") {
+	for _, row := range b.rows("v_call_flows") {
 		uuid := s(row, "call_flow_uuid")
 		if uuid == "" {
 			b.unmapped("v_call_flows", "", "missing call_flow_uuid", row)
@@ -527,26 +650,25 @@ func (b *builder) callFlows() {
 
 func (b *builder) queues() {
 	agentsByUUID := map[string]QueueAgent{}
-	for _, row := range b.sd.Table("v_call_center_agents") {
+	for _, row := range b.rows("v_call_center_agents") {
 		uuid := s(row, "call_center_agent_uuid")
 		if uuid == "" {
 			b.unmapped("v_call_center_agents", "", "missing call_center_agent_uuid", row)
 			continue
 		}
 		agentsByUUID[uuid] = QueueAgent{
-			UUID:        uuid,
-			Name:        s(row, "agent_name"),
-			Type:        s(row, "agent_type"),
-			Contact:     s(row, "agent_contact"),
-			Status:      s(row, "agent_status"),
-			MaxNoAnswer: s(row, "agent_max_no_answer"),
+			UUID:           uuid,
+			Name:           s(row, "agent_name"),
+			Type:           s(row, "agent_type"),
+			Contact:        s(row, "agent_contact"),
+			Status:         s(row, "agent_status"),
+			MaxNoAnswer:    s(row, "agent_max_no_answer"),
+			CallTimeoutSec: s(row, "agent_call_timeout"),
 		}
 	}
 
 	tiersByQueue := map[string][]QueueTier{}
-	agentsByQueue := map[string][]QueueAgent{}
-	seenAgent := map[string]map[string]bool{}
-	for _, row := range b.sd.Table("v_call_center_tiers") {
+	for _, row := range b.rows("v_call_center_tiers") {
 		q := s(row, "call_center_queue_uuid")
 		a := s(row, "call_center_agent_uuid")
 		if q == "" || a == "" {
@@ -559,22 +681,29 @@ func (b *builder) queues() {
 			Level:     s(row, "tier_level"),
 			Position:  s(row, "tier_position"),
 		})
-		if ag, ok := agentsByUUID[a]; ok {
-			if seenAgent[q] == nil {
-				seenAgent[q] = map[string]bool{}
-			}
-			if !seenAgent[q][a] {
-				seenAgent[q][a] = true
-				agentsByQueue[q] = append(agentsByQueue[q], ag)
-			}
-		}
 	}
 
-	for _, row := range b.sd.Table("v_call_center_queues") {
+	for _, row := range b.rows("v_call_center_queues") {
 		uuid := s(row, "call_center_queue_uuid")
 		if uuid == "" {
 			b.unmapped("v_call_center_queues", "", "missing call_center_queue_uuid", row)
 			continue
+		}
+		// Agents in mod_callcenter tier order: level, then position.
+		tiers := tiersByQueue[uuid]
+		sort.SliceStable(tiers, func(i, j int) bool {
+			if tiers[i].Level != tiers[j].Level {
+				return numLess(tiers[i].Level, tiers[j].Level)
+			}
+			return numLess(tiers[i].Position, tiers[j].Position)
+		})
+		var agents []QueueAgent
+		seen := map[string]bool{}
+		for _, t := range tiers {
+			if ag, ok := agentsByUUID[t.AgentUUID]; ok && !seen[t.AgentUUID] {
+				seen[t.AgentUUID] = true
+				agents = append(agents, ag)
+			}
 		}
 		b.cfg.Queues = append(b.cfg.Queues, Queue{
 			UUID:           uuid,
@@ -585,8 +714,9 @@ func (b *builder) queues() {
 			MOHSound:       s(row, "queue_moh_sound"),
 			MaxWaitSec:     s(row, "queue_max_wait_time"),
 			RecordTemplate: s(row, "queue_record_template"),
-			Agents:         agentsByQueue[uuid],
-			Tiers:          tiersByQueue[uuid],
+			TimeoutAction:  s(row, "queue_timeout_action"),
+			Agents:         agents,
+			Tiers:          tiers,
 		})
 	}
 }
@@ -596,20 +726,52 @@ func (b *builder) queues() {
 // ---------------------------------------------------------------------------
 
 func (b *builder) conferences() {
-	// Static room rows (rare) supply the center's default profile/record/cap.
-	roomByCenter := map[string]map[string]string{}
-	for _, row := range b.sd.Table("v_conference_rooms") {
-		if !flag(row, "enabled", true) {
-			continue
+	// Installs at the ce872e84 baseline keep room PINs on v_meetings
+	// (joined via meeting_uuid); later versions carry them on the room row.
+	meetings := map[string]map[string]string{}
+	for _, row := range b.rows("v_meetings") {
+		if id := s(row, "meeting_uuid"); id != "" {
+			meetings[id] = row
 		}
+	}
+	roomsByCenter := map[string][]ConferenceRoom{}
+	for _, row := range b.rows("v_conference_rooms") {
 		c := s(row, "conference_center_uuid")
-		if c == "" || roomByCenter[c] != nil {
+		if c == "" {
 			continue
 		}
-		roomByCenter[c] = row
+		pick := func(key string) string {
+			if v := s(row, key); v != "" {
+				return v
+			}
+			if m := meetings[s(row, "meeting_uuid")]; m != nil {
+				return s(m, key)
+			}
+			return ""
+		}
+		enabled := flag(row, "enabled", true)
+		if m := meetings[s(row, "meeting_uuid")]; m != nil && !flag(m, "enabled", true) {
+			enabled = false
+		}
+		roomsByCenter[c] = append(roomsByCenter[c], ConferenceRoom{
+			UUID:           s(row, "conference_room_uuid"),
+			Name:           s(row, "conference_room_name"),
+			MeetingUUID:    s(row, "meeting_uuid"),
+			ModeratorPIN:   pick("moderator_pin"),
+			ParticipantPIN: pick("participant_pin"),
+			Profile:        s(row, "profile"),
+			Record:         flag(row, "record", false),
+			MaxMembers:     s(row, "max_members"),
+			WaitMod:        flag(row, "wait_mod", false),
+			Mute:           flag(row, "mute", false),
+			Announce:       flag(row, "announce", false),
+			StartDateTime:  s(row, "start_datetime"),
+			StopDateTime:   s(row, "stop_datetime"),
+			Enabled:        enabled,
+		})
 	}
 
-	for _, row := range b.sd.Table("v_conference_centers") {
+	for _, row := range b.rows("v_conference_centers") {
 		uuid := s(row, "conference_center_uuid")
 		if uuid == "" {
 			b.unmapped("v_conference_centers", "", "missing conference_center_uuid", row)
@@ -620,19 +782,27 @@ func (b *builder) conferences() {
 			DomainUUID: s(row, "domain_uuid"),
 			Name:       s(row, "conference_center_name"),
 			Extension:  s(row, "conference_center_extension"),
+			Greeting:   s(row, "conference_center_greeting"),
+			PinLength:  s(row, "conference_center_pin_length"),
+			Rooms:      roomsByCenter[uuid],
 			Enabled:    flag(row, "conference_center_enabled", true),
 		}
-		if room := roomByCenter[uuid]; room != nil {
-			conf.Profile = s(room, "profile")
-			conf.Record = s(room, "record")
-			conf.MaxMembers = s(room, "max_members")
+		for _, r := range conf.Rooms {
+			if r.Enabled {
+				conf.Profile = r.Profile
+				if r.Record {
+					conf.Record = "true"
+				}
+				conf.MaxMembers = r.MaxMembers
+				break
+			}
 		}
 		b.cfg.Conferences = append(b.cfg.Conferences, conf)
 	}
 }
 
 func (b *builder) gateways() {
-	for _, row := range b.sd.Table("v_gateways") {
+	for _, row := range b.rows("v_gateways") {
 		uuid := s(row, "gateway_uuid")
 		if uuid == "" {
 			b.unmapped("v_gateways", "", "missing gateway_uuid", row)
@@ -654,7 +824,7 @@ func (b *builder) gateways() {
 }
 
 func (b *builder) voicemails() {
-	for _, row := range b.sd.Table("v_voicemails") {
+	for _, row := range b.rows("v_voicemails") {
 		uuid := s(row, "voicemail_uuid")
 		if uuid == "" {
 			b.unmapped("v_voicemails", "", "missing voicemail_uuid", row)
@@ -674,7 +844,7 @@ func (b *builder) voicemails() {
 }
 
 func (b *builder) recordings() {
-	for _, row := range b.sd.Table("v_recordings") {
+	for _, row := range b.rows("v_recordings") {
 		uuid := s(row, "recording_uuid")
 		if uuid == "" {
 			b.unmapped("v_recordings", "", "missing recording_uuid", row)
@@ -697,14 +867,14 @@ func (b *builder) followMe() {
 	// v_follow_me has no extension column; the link lives on
 	// v_extensions.follow_me_uuid.
 	extByFM := map[string]string{}
-	for _, row := range b.sd.Table("v_extensions") {
+	for _, row := range b.rows("v_extensions") {
 		if fm := s(row, "follow_me_uuid"); fm != "" {
 			extByFM[fm] = s(row, "extension")
 		}
 	}
 
 	destsByFM := map[string][]fmDest{}
-	for _, row := range b.sd.Table("v_follow_me_destinations") {
+	for _, row := range b.rows("v_follow_me_destinations") {
 		fm := s(row, "follow_me_uuid")
 		if fm == "" {
 			b.unmapped("v_follow_me_destinations", s(row, "follow_me_destination_uuid"), "missing follow_me_uuid", row)
@@ -724,7 +894,7 @@ func (b *builder) followMe() {
 		sort.SliceStable(ds, func(i, j int) bool { return numLess(ds[i].order, ds[j].order) })
 	}
 
-	for _, row := range b.sd.Table("v_follow_me") {
+	for _, row := range b.rows("v_follow_me") {
 		uuid := s(row, "follow_me_uuid")
 		if uuid == "" {
 			b.unmapped("v_follow_me", "", "missing follow_me_uuid", row)
@@ -751,7 +921,7 @@ type fmDest struct {
 }
 
 func (b *builder) callBlocks() {
-	for _, row := range b.sd.Table("v_call_block") {
+	for _, row := range b.rows("v_call_block") {
 		uuid := s(row, "call_block_uuid")
 		if uuid == "" {
 			b.unmapped("v_call_block", "", "missing call_block_uuid", row)
@@ -770,7 +940,7 @@ func (b *builder) callBlocks() {
 }
 
 func (b *builder) musicOnHold() {
-	for _, row := range b.sd.Table("v_music_on_hold") {
+	for _, row := range b.rows("v_music_on_hold") {
 		uuid := s(row, "music_on_hold_uuid")
 		if uuid == "" {
 			b.unmapped("v_music_on_hold", "", "missing music_on_hold_uuid", row)
@@ -786,7 +956,7 @@ func (b *builder) musicOnHold() {
 }
 
 func (b *builder) pinNumbers() {
-	for _, row := range b.sd.Table("v_pin_numbers") {
+	for _, row := range b.rows("v_pin_numbers") {
 		uuid := s(row, "pin_number_uuid")
 		if uuid == "" {
 			b.unmapped("v_pin_numbers", "", "missing pin_number_uuid", row)
@@ -804,10 +974,15 @@ func (b *builder) pinNumbers() {
 
 func (b *builder) acls() {
 	nodesByACL := map[string][]string{}
+	domainsByACL := map[string][]string{}
 	for _, row := range b.sd.Table("v_access_control_nodes") {
 		acl := s(row, "access_control_uuid")
 		if acl == "" {
 			b.unmapped("v_access_control_nodes", s(row, "access_control_node_uuid"), "missing access_control_uuid", row)
+			continue
+		}
+		if d := s(row, "node_domain"); d != "" && s(row, "node_cidr") == "" {
+			domainsByACL[acl] = append(domainsByACL[acl], d)
 			continue
 		}
 		cidr := s(row, "node_cidr")
@@ -825,10 +1000,11 @@ func (b *builder) acls() {
 			continue
 		}
 		b.cfg.ACLs = append(b.cfg.ACLs, AccessControl{
-			UUID:  uuid,
-			Name:  s(row, "access_control_name"),
-			Type:  s(row, "access_control_default"),
-			Nodes: nodesByACL[uuid],
+			UUID:        uuid,
+			Name:        s(row, "access_control_name"),
+			Default:     strings.ToLower(s(row, "access_control_default")),
+			Nodes:       nodesByACL[uuid],
+			NodeDomains: domainsByACL[uuid],
 		})
 	}
 }
@@ -851,6 +1027,7 @@ var modeledTables = map[string]bool{
 	"v_follow_me": true, "v_follow_me_destinations": true,
 	"v_call_block": true, "v_music_on_hold": true, "v_pin_numbers": true,
 	"v_access_controls": true, "v_access_control_nodes": true,
+	"v_destinations": true, "v_meetings": true,
 }
 
 func (b *builder) unmappedTables() {
@@ -864,4 +1041,59 @@ func (b *builder) unmappedTables() {
 		}
 		b.unmapped(t, "", fmt.Sprintf("table not modeled (%d rows)", len(rows)), nil)
 	}
+	skipped, counts := b.sd.SkippedTables()
+	for _, t := range skipped {
+		if counts[t] == 0 {
+			continue
+		}
+		b.unmapped(t, "", fmt.Sprintf("not snapshotted by the ingest capture policy (%d rows; history/media/credentials)", counts[t]), nil)
+	}
+}
+
+// validateRegexes compiles every dialplan condition expression with Go's RE2
+// engine. FreeSWITCH uses PCRE; an expression RE2 rejects (look-around,
+// backreferences, possessive quantifiers) would silently never match at
+// runtime, so each one becomes a model warning the report surfaces.
+func (b *builder) validateRegexes() {
+	for _, dp := range b.cfg.Dialplans {
+		for _, d := range dp.Details {
+			if d.Tag != "condition" || d.Data == "" || timeFieldTypes[d.Type] {
+				continue
+			}
+			if _, err := regexp.Compile(d.Data); err != nil {
+				b.cfg.Warnings = append(b.cfg.Warnings, Warning{
+					Feature:  "dialplans",
+					ObjectID: dp.UUID,
+					Detail: fmt.Sprintf("dialplan %q condition %s=%q is not valid RE2 (%v); it will never match at runtime — rewrite it before cutover",
+						dp.Name, d.Type, d.Data, err),
+				})
+			}
+		}
+	}
+	for _, m := range b.cfg.IVRMenus {
+		for _, o := range m.Options {
+			if o.Digits == "" || isDigits(o.Digits) {
+				continue
+			}
+			if _, err := regexp.Compile(o.Digits); err != nil {
+				b.cfg.Warnings = append(b.cfg.Warnings, Warning{
+					Feature:  "ivr_menus",
+					ObjectID: m.UUID,
+					Detail:   fmt.Sprintf("IVR %q option digits %q are not valid RE2 (%v); the option can never be selected", m.Name, o.Digits, err),
+				})
+			}
+		}
+	}
+}
+
+func isDigits(v string) bool {
+	if v == "" {
+		return false
+	}
+	for _, r := range v {
+		if r < '0' || r > '9' {
+			return false
+		}
+	}
+	return true
 }

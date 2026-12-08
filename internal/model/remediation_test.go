@@ -1,0 +1,227 @@
+package model
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+func TestParseDialplanXML_TimeAttributesBecomeConditions(t *testing.T) {
+	raw := `<extension name="business-hours">
+	<condition wday="2-6" time-of-day="08:00-17:00">
+		<action application="transfer" data="8200 XML pbx.example.com"/>
+	</condition>
+</extension>`
+	details, _, err := ParseDialplanXML(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var conds []string
+	for _, d := range details {
+		if d.Tag == "condition" {
+			conds = append(conds, d.Type+"="+d.Data)
+		}
+	}
+	// The element carries no field: only the datetime attributes test,
+	// never an always-true destination_number row.
+	if strings.Join(conds, ",") != "wday=2-6,time-of-day=08:00-17:00" {
+		t.Fatalf("conditions = %v", conds)
+	}
+}
+
+func TestParseDialplanXML_FieldPlusTimeAttribute(t *testing.T) {
+	raw := `<extension name="x"><condition field="destination_number" expression="^100$" hour="9-17" break="never">
+		<action application="log" data="hi"/></condition></extension>`
+	details, _, err := ParseDialplanXML(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(details) != 3 || details[0].Type != "destination_number" || details[0].BreakOn != "never" ||
+		details[1].Type != "hour" || details[1].Data != "9-17" {
+		t.Fatalf("details = %+v", details)
+	}
+}
+
+func TestParseDialplanXML_RegexChildren(t *testing.T) {
+	raw := `<extension name="any"><condition regex="any">
+		<regex field="caller_id_number" expression="^1000$"/>
+		<regex field="caller_id_number" expression="^1001$"/>
+		<action application="hangup"/>
+	</condition></extension>`
+	details, _, err := ParseDialplanXML(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	n := 0
+	for _, d := range details {
+		if d.Tag == "condition" && d.Type != "" {
+			n++
+			if d.Regex != "any" {
+				t.Errorf("regex mode lost: %+v", d)
+			}
+		}
+	}
+	if n != 2 {
+		t.Fatalf("want 2 regex rows, got %d (%+v)", n, details)
+	}
+	if _, _, err := ParseDialplanXML(`<extension><regex field="a" expression="b"/></extension>`); err == nil {
+		t.Error("stray <regex> must be an error")
+	}
+}
+
+func TestBuild_DisabledDomainChildrenDropped(t *testing.T) {
+	sd := snapshot(t, "5.0", map[string][]map[string]string{
+		"v_domains": {
+			{"domain_uuid": "d1", "domain_name": "on.example.com", "domain_enabled": "true"},
+			{"domain_uuid": "d2", "domain_name": "off.example.com", "domain_enabled": "false"},
+		},
+		"v_extensions": {
+			{"extension_uuid": "e1", "domain_uuid": "d1", "extension": "1000"},
+			{"extension_uuid": "e2", "domain_uuid": "d2", "extension": "1000"},
+		},
+		"v_dialplans": {
+			{"dialplan_uuid": "p1", "domain_uuid": "d2", "dialplan_name": "x", "dialplan_context": "off.example.com"},
+		},
+	})
+	cfg, err := Build(sd)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(cfg.Extensions) != 1 || cfg.Extensions[0].UUID != "e1" {
+		t.Errorf("extensions = %+v", cfg.Extensions)
+	}
+	if len(cfg.Dialplans) != 0 {
+		t.Errorf("dialplans of a disabled domain migrated: %+v", cfg.Dialplans)
+	}
+}
+
+func TestBuild_ExtensionVarsNeverCarryPasswords(t *testing.T) {
+	sd := snapshot(t, "5.0", map[string][]map[string]string{
+		"v_domains": {{"domain_uuid": "d1", "domain_name": "pbx.example.com"}},
+		"v_extensions": {{
+			"extension_uuid": "e1", "domain_uuid": "d1", "extension": "1000",
+			"password": "Secret12345A", "vm_password": "1234",
+			"outbound_caller_id_number": "+18029886911", "user_context": "pbx.example.com",
+			"forward_no_answer_enabled": "true", "forward_no_answer_destination": "1001",
+		}},
+	})
+	cfg, _ := Build(sd)
+	x := cfg.Extensions[0]
+	if x.UserContext != "pbx.example.com" || x.Vars["outbound_caller_id_number"] != "+18029886911" ||
+		x.Vars["forward_no_answer_destination"] != "1001" {
+		t.Errorf("extension = %+v", x)
+	}
+	for k := range x.Vars {
+		if strings.Contains(k, "password") {
+			t.Errorf("vars carry %q", k)
+		}
+	}
+}
+
+func TestBuild_ConferenceRoomsWithMeetingPins(t *testing.T) {
+	sd := snapshot(t, "4.5.11", map[string][]map[string]string{
+		"v_domains": {{"domain_uuid": "d1", "domain_name": "pbx.example.com"}},
+		"v_conference_centers": {{"conference_center_uuid": "cc1", "domain_uuid": "d1",
+			"conference_center_name": "Main", "conference_center_extension": "3000"}},
+		"v_conference_rooms": {{"conference_room_uuid": "r1", "domain_uuid": "d1",
+			"conference_center_uuid": "cc1", "meeting_uuid": "m1", "wait_mod": "true", "mute": "true",
+			"max_members": "10", "enabled": "true"}},
+		"v_meetings": {{"meeting_uuid": "m1", "domain_uuid": "d1", "moderator_pin": "4321",
+			"participant_pin": "1234", "enabled": "true"}},
+	})
+	cfg, _ := Build(sd)
+	if len(cfg.Conferences) != 1 || len(cfg.Conferences[0].Rooms) != 1 {
+		t.Fatalf("conferences = %+v", cfg.Conferences)
+	}
+	r := cfg.Conferences[0].Rooms[0]
+	if r.ModeratorPIN != "4321" || r.ParticipantPIN != "1234" || !r.WaitMod || !r.Mute || r.MaxMembers != "10" {
+		t.Errorf("room = %+v", r)
+	}
+}
+
+func TestBuild_RegexWarnings(t *testing.T) {
+	sd := snapshot(t, "5.0", map[string][]map[string]string{
+		"v_domains": {{"domain_uuid": "d1", "domain_name": "pbx.example.com"}},
+		"v_dialplans": {{"dialplan_uuid": "p1", "domain_uuid": "d1", "dialplan_name": "lookahead",
+			"dialplan_context": "pbx.example.com"}},
+		"v_dialplan_details": {{"dialplan_uuid": "p1", "dialplan_detail_uuid": "x1",
+			"dialplan_detail_tag": "condition", "dialplan_detail_type": "destination_number",
+			"dialplan_detail_data": `^(?!911)(\d+)$`, "dialplan_detail_group": "0"}},
+	})
+	cfg, _ := Build(sd)
+	if len(cfg.Warnings) != 1 || !strings.Contains(cfg.Warnings[0].Detail, "lookahead") {
+		t.Fatalf("warnings = %+v", cfg.Warnings)
+	}
+}
+
+func TestBuild_UnmappedRowsScrubbed(t *testing.T) {
+	sd := snapshot(t, "5.0", map[string][]map[string]string{
+		"v_extensions": {{"extension": "1000", "password": "Secret12345A"}},
+	})
+	cfg, _ := Build(sd)
+	if len(cfg.Unmapped) == 0 {
+		t.Fatal("expected an unmapped row")
+	}
+	if got := cfg.Unmapped[0].Fields["password"]; got != "[redacted]" {
+		t.Errorf("password field = %q", got)
+	}
+}
+
+func TestStripSecrets(t *testing.T) {
+	cfg := &Config{
+		Extensions: []Extension{{UUID: "e1", Password: "Secret12345A"}},
+		Gateways:   []Gateway{{UUID: "g1", Password: "gwpass"}},
+		Voicemails: []Voicemail{{UUID: "v1", Password: "1234"}},
+		Unmapped:   []UnmappedRow{{Table: "v_x"}},
+	}
+	out := StripSecrets(cfg)
+	if HasSecrets(out) || out.Unmapped != nil || !out.Meta.SecretsStripped {
+		t.Errorf("stripped = %+v", out)
+	}
+	if cfg.Extensions[0].Password == "" {
+		t.Error("StripSecrets mutated its input")
+	}
+}
+
+func TestSaveIsPrivateAndAtomic(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "ir.json")
+	if err := Save(path, &Config{}); err != nil {
+		t.Fatal(err)
+	}
+	st, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if st.Mode().Perm() != 0o600 {
+		t.Errorf("mode = %v, want 0600", st.Mode().Perm())
+	}
+}
+
+func TestDestinationE164(t *testing.T) {
+	cases := map[Destination]string{
+		{Number: "8029886911"}:              "+18029886911",
+		{Number: "18029886911"}:             "+18029886911",
+		{Number: "8029886911", Prefix: "1"}: "+18029886911",
+		{Number: "+18029886911"}:            "+18029886911",
+		{Number: `^\+?1?(8029886911)$`}:     "",
+		{Number: "1000"}:                    "",
+	}
+	for d, want := range cases {
+		if got := d.E164(); got != want {
+			t.Errorf("E164(%+v) = %q, want %q", d, got, want)
+		}
+	}
+}
+
+func TestScopedName(t *testing.T) {
+	if got := ScopedName("PBX.Example.com", "Sales Queue"); got != "pbx-example-com--sales-queue" {
+		t.Errorf("ScopedName = %q", got)
+	}
+	if a, b := ScopedName("a.example.com", "sales"), ScopedName("b.example.com", "sales"); a == b {
+		t.Error("scoped names collide across domains")
+	}
+	if got := ScopedName(strings.Repeat("x", 80), "y"); len(got) > 64 {
+		t.Errorf("len = %d", len(got))
+	}
+}
