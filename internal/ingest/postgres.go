@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"regexp"
 	"sort"
 	"strings"
 	"time"
@@ -13,33 +14,58 @@ import (
 )
 
 // postgresSource reads a live FusionPBX PostgreSQL database. Table names come
-// from information_schema — never a hardcoded per-version list.
+// from information_schema — never a hardcoded per-version list. Every read
+// runs inside ONE read-only REPEATABLE READ transaction, so the snapshot is
+// a consistent point-in-time view even while the PBX keeps writing (a
+// dialplan saved mid-ingest can never leave details without their parent).
 type postgresSource struct {
 	db     *sql.DB
+	tx     *sql.Tx
+	ctx    context.Context
+	cancel context.CancelFunc
 	source string // redacted
+	policy Policy
 }
 
-func openPostgres(dsn string) (Source, error) {
+// statementTimeout bounds every query of the ingest transaction.
+const statementTimeout = "10min"
+
+func openPostgres(dsn string, policy Policy) (Source, error) {
 	cfg, err := pgx.ParseConfig(dsn)
 	if err != nil {
 		return nil, fmt.Errorf("ingest: parse postgres dsn: %w", err)
 	}
 	db := stdlib.OpenDB(*cfg)
-	db.SetMaxOpenConns(2)
-	db.SetConnMaxLifetime(10 * time.Minute)
-	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
-	defer cancel()
-	if err := db.PingContext(ctx); err != nil {
-		db.Close()
+	db.SetMaxOpenConns(1)
+	pingCtx, pingCancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer pingCancel()
+	if err := db.PingContext(pingCtx); err != nil {
+		_ = db.Close()
 		return nil, fmt.Errorf("ingest: connect postgres: %w", err)
 	}
-	return &postgresSource{db: db, source: RedactDSN(dsn)}, nil
+	// The whole ingest is bounded so a stuck query cannot hang it forever.
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Hour)
+	tx, err := db.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelRepeatableRead, ReadOnly: true})
+	if err != nil {
+		cancel()
+		_ = db.Close()
+		return nil, fmt.Errorf("ingest: begin snapshot transaction: %w", err)
+	}
+	if _, err := tx.ExecContext(ctx, "SET LOCAL statement_timeout = '"+statementTimeout+"'"); err != nil {
+		_ = tx.Rollback()
+		cancel()
+		_ = db.Close()
+		return nil, fmt.Errorf("ingest: set statement_timeout: %w", err)
+	}
+	return &postgresSource{db: db, tx: tx, ctx: ctx, cancel: cancel, source: RedactDSN(dsn), policy: policy}, nil
 }
 
 func (p *postgresSource) Backend() Backend { return BackendPostgres }
 
+func (p *postgresSource) Captures(table string) bool { return p.policy.Captures(table) }
+
 func (p *postgresSource) Tables() ([]string, error) {
-	rows, err := p.db.Query(`
+	rows, err := p.tx.QueryContext(p.ctx, `
 		select table_name from information_schema.tables
 		where table_schema = 'public' and table_type = 'BASE TABLE'
 		  and table_name like 'v\_%'
@@ -47,7 +73,7 @@ func (p *postgresSource) Tables() ([]string, error) {
 	if err != nil {
 		return nil, fmt.Errorf("ingest: list tables: %w", err)
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	var out []string
 	for rows.Next() {
 		var name string
@@ -60,64 +86,92 @@ func (p *postgresSource) Tables() ([]string, error) {
 	return out, rows.Err()
 }
 
-func (p *postgresSource) Rows(table string) ([]map[string]string, error) {
-	if !isSafeTableName(table) {
-		return nil, fmt.Errorf("ingest: refusing table name %q", table)
-	}
-	// Column order comes from information_schema so the select list and the
-	// result columns always agree regardless of physical layout.
-	colRows, err := p.db.Query(`
+func (p *postgresSource) columns(table string) ([]string, error) {
+	colRows, err := p.tx.QueryContext(p.ctx, `
 		select column_name from information_schema.columns
 		where table_schema='public' and table_name=$1
 		order by ordinal_position`, table)
 	if err != nil {
 		return nil, fmt.Errorf("ingest: columns of %s: %w", table, err)
 	}
+	defer func() { _ = colRows.Close() }()
 	var cols []string
 	for colRows.Next() {
 		var c string
 		if err := colRows.Scan(&c); err != nil {
-			colRows.Close()
 			return nil, err
 		}
 		cols = append(cols, c)
 	}
-	colRows.Close()
-	if err := colRows.Err(); err != nil {
+	return cols, colRows.Err()
+}
+
+func (p *postgresSource) Rows(table string) ([]map[string]string, error) {
+	if !isSafeTableName(table) {
+		return nil, fmt.Errorf("ingest: refusing table name %q", table)
+	}
+	// Column order comes from information_schema so the select list and the
+	// result columns always agree regardless of physical layout.
+	cols, err := p.columns(table)
+	if err != nil {
 		return nil, err
 	}
-	if len(cols) == 0 {
-		return nil, fmt.Errorf("ingest: table %s has no columns", table)
-	}
-	casted := make([]string, len(cols))
-	for i, c := range cols {
+	casted := make([]string, 0, len(cols))
+	for _, c := range cols {
 		if !isSafeTableName(c) {
 			return nil, fmt.Errorf("ingest: refusing column name %q in %s", c, table)
 		}
+		if dropColumn(c) {
+			continue
+		}
 		// Cast to ::text so every column arrives in one uniform string
 		// form (uuid, timestamptz, boolean all cast cleanly).
-		casted[i] = `"` + c + `"::text`
+		casted = append(casted, `"`+c+`"::text`)
 	}
-	q := fmt.Sprintf(`select %s from "%s"`, strings.Join(casted, ", "), table)
-	rows, err := p.db.Query(q)
+	if len(casted) == 0 {
+		return nil, fmt.Errorf("ingest: table %s has no capturable columns", table)
+	}
+	// Identifiers are validated by isSafeTableName above.
+	q := fmt.Sprintf(`select %s from "%s"`, strings.Join(casted, ", "), table) // #nosec G201
+	rows, err := p.tx.QueryContext(p.ctx, q)
 	if err != nil {
 		return nil, fmt.Errorf("ingest: query %s: %w", table, err)
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	return scanRows(rows, table)
+}
+
+func (p *postgresSource) Count(table string) (int, error) {
+	if !isSafeTableName(table) {
+		return 0, fmt.Errorf("ingest: refusing table name %q", table)
+	}
+	var n int
+	q := fmt.Sprintf(`select count(*) from "%s"`, table) // #nosec G201 -- validated identifier
+	if err := p.tx.QueryRowContext(p.ctx, q).Scan(&n); err != nil {
+		return 0, fmt.Errorf("ingest: count %s: %w", table, err)
+	}
+	return n, nil
 }
 
 func (p *postgresSource) DetectVersion() (string, error) {
 	return detectVersionFrom(p)
 }
 
-func (p *postgresSource) Close() error { return p.db.Close() }
+func (p *postgresSource) Close() error {
+	_ = p.tx.Rollback() // read-only: nothing to commit
+	p.cancel()
+	return p.db.Close()
+}
 
-// RedactDSN strips the password from a postgres DSN for meta.json/logs.
+// kvPassword matches password=… in a libpq key=value DSN (quoted or bare).
+var kvPassword = regexp.MustCompile(`(?i)(password\s*=\s*)('(?:[^'\\]|\\.)*'|\S+)`)
+
+// RedactDSN strips the password from a postgres DSN (URL or key=value) for
+// meta.json and logs.
 func RedactDSN(dsn string) string {
 	schemeEnd := strings.Index(dsn, "://")
 	if schemeEnd < 0 {
-		return dsn
+		return kvPassword.ReplaceAllString(dsn, "${1}***")
 	}
 	authority := dsn[schemeEnd+3:]
 	// The userinfo ends at the last '@' before the host part begins
@@ -128,14 +182,14 @@ func RedactDSN(dsn string) string {
 			end = j
 		}
 	}
-	at := strings.LastIndexByte(authority[:end], '@')
-	if at < 0 {
-		return dsn // no userinfo
+	out := dsn
+	if at := strings.LastIndexByte(authority[:end], '@'); at >= 0 {
+		user := authority[:at]
+		if strings.Contains(user, ":") {
+			name := user[:strings.IndexByte(user, ':')]
+			out = dsn[:schemeEnd+3] + name + ":***@" + authority[at+1:]
+		}
 	}
-	user := authority[:at]
-	if !strings.Contains(user, ":") {
-		return dsn // no password to redact
-	}
-	name := user[:strings.IndexByte(user, ':')]
-	return dsn[:schemeEnd+3] + name + ":***@" + authority[at+1:]
+	// A password may also ride in the query string (?password=…).
+	return regexp.MustCompile(`(?i)([?&]password=)[^&#]*`).ReplaceAllString(out, "${1}***")
 }
