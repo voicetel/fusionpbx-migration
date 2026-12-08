@@ -3,6 +3,8 @@ package ingest
 import (
 	"database/sql"
 	"fmt"
+	"net/url"
+	"path/filepath"
 	"sort"
 	"strings"
 
@@ -11,24 +13,35 @@ import (
 
 // sqliteSource reads a FusionPBX SQLite database file. Table names come from
 // sqlite_master (schema introspection — never a hardcoded per-version list).
+// The file is opened read-only (a URI with mode=ro), so ingest can never
+// modify a live PBX database.
 type sqliteSource struct {
-	db   *sql.DB
-	path string
+	db     *sql.DB
+	path   string
+	policy Policy
 }
 
-func openSQLite(path string) (Source, error) {
-	db, err := sql.Open("sqlite", path+"?mode=ro&_pragma=busy_timeout(5000)")
+func openSQLite(path string, policy Policy) (Source, error) {
+	abs, err := filepath.Abs(path)
+	if err != nil {
+		return nil, fmt.Errorf("ingest: sqlite path %s: %w", path, err)
+	}
+	u := url.URL{Scheme: "file", Path: abs, RawQuery: "mode=ro&_pragma=busy_timeout(5000)&_pragma=query_only(1)"}
+	db, err := sql.Open("sqlite", u.String())
 	if err != nil {
 		return nil, fmt.Errorf("ingest: open sqlite %s: %w", path, err)
 	}
+	db.SetMaxOpenConns(1)
 	if err := db.Ping(); err != nil {
-		db.Close()
+		_ = db.Close()
 		return nil, fmt.Errorf("ingest: ping sqlite %s: %w", path, err)
 	}
-	return &sqliteSource{db: db, path: path}, nil
+	return &sqliteSource{db: db, path: path, policy: policy}, nil
 }
 
 func (s *sqliteSource) Backend() Backend { return BackendSQLite }
+
+func (s *sqliteSource) Captures(table string) bool { return s.policy.Captures(table) }
 
 func (s *sqliteSource) Tables() ([]string, error) {
 	rows, err := s.db.Query(
@@ -36,7 +49,7 @@ func (s *sqliteSource) Tables() ([]string, error) {
 	if err != nil {
 		return nil, fmt.Errorf("ingest: list tables: %w", err)
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	var out []string
 	for rows.Next() {
 		var name string
@@ -53,12 +66,23 @@ func (s *sqliteSource) Rows(table string) ([]map[string]string, error) {
 	if !isSafeTableName(table) {
 		return nil, fmt.Errorf("ingest: refusing table name %q", table)
 	}
-	rows, err := s.db.Query(fmt.Sprintf(`select * from "%s"`, table))
+	rows, err := s.db.Query(fmt.Sprintf(`select * from "%s"`, table)) // #nosec G201 -- validated identifier
 	if err != nil {
 		return nil, fmt.Errorf("ingest: query %s: %w", table, err)
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	return scanRows(rows, table)
+}
+
+func (s *sqliteSource) Count(table string) (int, error) {
+	if !isSafeTableName(table) {
+		return 0, fmt.Errorf("ingest: refusing table name %q", table)
+	}
+	var n int
+	if err := s.db.QueryRow(fmt.Sprintf(`select count(*) from "%s"`, table)).Scan(&n); err != nil { // #nosec G201
+		return 0, fmt.Errorf("ingest: count %s: %w", table, err)
+	}
+	return n, nil
 }
 
 func (s *sqliteSource) DetectVersion() (string, error) {
@@ -67,7 +91,8 @@ func (s *sqliteSource) DetectVersion() (string, error) {
 
 func (s *sqliteSource) Close() error { return s.db.Close() }
 
-// scanRows reads every row into column→string maps. NULL becomes "".
+// scanRows reads every row into column→string maps. NULL becomes ""; base64
+// media columns are dropped.
 func scanRows(rows *sql.Rows, table string) ([]map[string]string, error) {
 	cols, err := rows.Columns()
 	if err != nil {
@@ -85,6 +110,9 @@ func scanRows(rows *sql.Rows, table string) ([]map[string]string, error) {
 		}
 		m := make(map[string]string, len(cols))
 		for i, c := range cols {
+			if dropColumn(c) {
+				continue
+			}
 			if raw[i] != nil {
 				m[c] = string(raw[i]) // copy: RawBytes is invalid after Next
 			} else {

@@ -21,12 +21,15 @@ const (
 
 // Meta is written to snapshot/meta.json alongside the table snapshots.
 type Meta struct {
-	Version    string    `json:"version"` // detected FusionPBX software_version
-	Backend    Backend   `json:"backend"` // postgres, sqlite or pgdump
-	Domains    int       `json:"domains"` // row count of v_domains
-	Tables     []string  `json:"tables"`  // every v_* table captured
-	CapturedAt time.Time `json:"captured_at"`
-	Source     string    `json:"source"` // dsn or file path (credentials redacted)
+	Version string   `json:"version"` // detected FusionPBX software_version
+	Backend Backend  `json:"backend"` // postgres, sqlite or pgdump
+	Domains int      `json:"domains"` // row count of v_domains
+	Tables  []string `json:"tables"`  // every v_* table captured
+	// Skipped are v_* tables the policy excluded (row data never read),
+	// with their row counts so the report can still list them.
+	Skipped    map[string]int `json:"skipped,omitempty"`
+	CapturedAt time.Time      `json:"captured_at"`
+	Source     string         `json:"source"` // dsn or file path (credentials redacted)
 }
 
 // Source yields raw rows for one table. Columns are returned as strings:
@@ -36,8 +39,13 @@ type Source interface {
 	Backend() Backend
 	// Tables lists every v_* table present in the database.
 	Tables() ([]string, error)
-	// Rows returns all rows of table as column→value maps. NULL is "".
+	// Captures reports whether the source's policy captures a table's rows.
+	Captures(table string) bool
+	// Rows returns all rows of a captured table as column→value maps
+	// (NULL is ""; base64 media columns are dropped).
 	Rows(table string) ([]map[string]string, error)
+	// Count returns a table's row count without reading its rows.
+	Count(table string) (int, error)
 	// DetectVersion reports the FusionPBX version from
 	// v_software.software_version (written by FusionPBX's upgrade script).
 	// It returns "" when the table or row is absent; callers must not
@@ -52,17 +60,48 @@ var sqliteMagic = []byte("SQLite format 3\x00")
 // pgdmpMagic is the leading bytes of a pg_dump custom/tar-format archive.
 var pgdmpMagic = []byte("PGDMP")
 
-// Open returns a Source for:
+// IsPostgresDSN reports whether source is a PostgreSQL connection string:
+// a postgres:// / postgresql:// URL or a libpq key=value string
+// ("host=… dbname=… user=…").
+func IsPostgresDSN(source string) bool {
+	s := strings.TrimSpace(source)
+	if strings.HasPrefix(s, "postgres://") || strings.HasPrefix(s, "postgresql://") {
+		return true
+	}
+	if !strings.Contains(s, "=") {
+		return false
+	}
+	if _, err := os.Stat(s); err == nil {
+		return false // an existing file whose name contains "="
+	}
+	for _, f := range strings.Fields(s) {
+		k, _, ok := strings.Cut(f, "=")
+		switch strings.ToLower(k) {
+		case "host", "hostaddr", "dbname", "user", "port", "sslmode", "service":
+			if ok {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// Open returns a Source with the default capture policy for:
 //
-//   - a DSN starting with postgres:// or postgresql://  (live PostgreSQL)
+//   - a PostgreSQL DSN (URL or key=value)                (live PostgreSQL)
 //   - a SQLite database file                            (.db / .sqlite)
 //   - a plain-text pg_dump .sql file                    (COPY … FROM stdin)
 //
 // A pg_dump custom-format archive (-Fc, "PGDMP" magic) is rejected with
 // instructions: pg_restore it into a scratch PostgreSQL, or re-dump plain.
-func Open(source string) (Source, error) {
-	if strings.HasPrefix(source, "postgres://") || strings.HasPrefix(source, "postgresql://") {
-		return openPostgres(source)
+// Passwords belong in PGPASSWORD or ~/.pgpass rather than the DSN (the DSN
+// is visible in the process list); pgx reads both.
+func Open(source string) (Source, error) { return OpenWithPolicy(source, DefaultPolicy()) }
+
+// OpenWithPolicy is Open with an explicit capture policy.
+func OpenWithPolicy(source string, policy Policy) (Source, error) {
+	if IsPostgresDSN(source) {
+		return openPostgres(source, policy)
 	}
 	head, err := readHead(source, 512)
 	if err != nil {
@@ -70,7 +109,7 @@ func Open(source string) (Source, error) {
 	}
 	switch {
 	case bytes.HasPrefix(head, sqliteMagic):
-		return openSQLite(source)
+		return openSQLite(source, policy)
 	case bytes.HasPrefix(head, pgdmpMagic):
 		return nil, fmt.Errorf("ingest: %s is a pg_dump custom-format archive; "+
 			"pg_restore it into a scratch PostgreSQL and pass that DSN, "+
@@ -78,16 +117,16 @@ func Open(source string) (Source, error) {
 	default:
 		// Plain-text SQL dump (or anything else) — the parser fails loudly
 		// on a file with no COPY blocks.
-		return openPGDump(source)
+		return openPGDump(source, policy)
 	}
 }
 
 func readHead(path string, n int) ([]byte, error) {
-	f, err := os.Open(path)
+	f, err := os.Open(path) // #nosec G304 -- operator-supplied path
 	if err != nil {
 		return nil, fmt.Errorf("ingest: open %s: %w", path, err)
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 	buf := make([]byte, n)
 	got, err := f.Read(buf)
 	if err != nil && got == 0 {

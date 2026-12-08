@@ -1,0 +1,159 @@
+package ingest
+
+import (
+	"database/sql"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+const policyDump = `CREATE TABLE public.v_domains (
+	domain_uuid uuid NOT NULL,
+	domain_name text
+);
+CREATE TABLE public.v_xml_cdr (
+	xml_cdr_uuid uuid NOT NULL,
+	caller_id_number text
+);
+CREATE TABLE public.v_recordings (
+	recording_uuid uuid NOT NULL,
+	recording_name text,
+	recording_base64 text
+);
+COPY public.v_domains (domain_uuid, domain_name) FROM stdin;
+d-1	pbx.example.com
+\.
+COPY public.v_xml_cdr (xml_cdr_uuid, caller_id_number) FROM stdin;
+c-1	8029886911
+c-2	2165285911
+c-3	2165280911
+\.
+COPY public.v_recordings (recording_uuid, recording_name, recording_base64) FROM stdin;
+r-1	greeting	` + "BIGBLOB" + `
+\.
+`
+
+func writeDump(t *testing.T, body string) string {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "dump.sql")
+	if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
+
+func TestPGDumpPolicyCountsExcludedTablesAndDropsBase64(t *testing.T) {
+	// A multi-megabyte row (beyond the old 16 MiB-capped scanner's comfort
+	// zone in spirit) must stream without error.
+	big := strings.Replace(policyDump, "BIGBLOB", strings.Repeat("A", 3<<20), 1)
+	src, err := Open(writeDump(t, big))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = src.Close() }()
+	out := t.TempDir()
+	meta, err := Snapshot(src, "dump.sql", out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if meta.Skipped["v_xml_cdr"] != 3 {
+		t.Errorf("skipped = %v, want v_xml_cdr=3", meta.Skipped)
+	}
+	for _, tb := range meta.Tables {
+		if tb == "v_xml_cdr" {
+			t.Error("CDR rows were captured")
+		}
+	}
+	if _, err := os.Stat(filepath.Join(out, "v_xml_cdr.json")); !os.IsNotExist(err) {
+		t.Error("v_xml_cdr.json written")
+	}
+	sd, err := LoadSnapshot(out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rec := sd.Table("v_recordings")
+	if len(rec) != 1 || rec[0]["recording_name"] != "greeting" {
+		t.Fatalf("recordings = %v", rec)
+	}
+	if _, ok := rec[0]["recording_base64"]; ok {
+		t.Error("base64 media column captured")
+	}
+
+	// The snapshot carries credentials: private directory and files.
+	if st, _ := os.Stat(out); st.Mode().Perm() != 0o700 {
+		t.Errorf("snapshot dir mode = %v", st.Mode().Perm())
+	}
+	if st, _ := os.Stat(filepath.Join(out, "v_domains.json")); st.Mode().Perm() != 0o600 {
+		t.Errorf("table file mode = %v", st.Mode().Perm())
+	}
+}
+
+func TestPolicyIncludeOverride(t *testing.T) {
+	src, err := OpenWithPolicy(writeDump(t, policyDump), Policy{Exclude: DefaultExclude, Include: []string{"v_xml_cdr"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = src.Close() }()
+	rows, err := src.Rows("v_xml_cdr")
+	if err != nil || len(rows) != 3 {
+		t.Fatalf("included CDR rows = %d, %v", len(rows), err)
+	}
+}
+
+func TestPGDumpRejectsInsertsAndTruncation(t *testing.T) {
+	ins := "CREATE TABLE public.v_domains (\n\tdomain_uuid uuid\n);\nINSERT INTO public.v_domains VALUES ('d-1');\n"
+	if _, err := Open(writeDump(t, ins)); err == nil || !strings.Contains(err.Error(), "--inserts") {
+		t.Fatalf("INSERT dump: %v", err)
+	}
+	trunc := strings.TrimSuffix(policyDump, "\\.\n")
+	if _, err := Open(writeDump(t, trunc)); err == nil || !strings.Contains(err.Error(), "truncated") {
+		t.Fatalf("truncated dump: %v", err)
+	}
+}
+
+func TestSQLiteOpenedReadOnly(t *testing.T) {
+	dbPath := buildSQLiteFixture(t)
+	src, err := Open(dbPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = src.Close() }()
+	db := src.(*sqliteSource).db
+	if _, err := db.Exec(`insert into v_domains (domain_uuid) values ('x')`); err == nil {
+		t.Fatal("ingest connection can write to the source database")
+	}
+	// And the file is untouched.
+	raw, err := sql.Open("sqlite", dbPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = raw.Close() }()
+	var n int
+	if err := raw.QueryRow(`select count(*) from v_domains`).Scan(&n); err != nil || n != 1 {
+		t.Fatalf("domains = %d %v", n, err)
+	}
+}
+
+func TestIsPostgresDSNAndKeyValueRedaction(t *testing.T) {
+	for dsn, want := range map[string]bool{
+		"postgres://u:p@h/db":                  true,
+		"host=db.example.com dbname=fusionpbx": true,
+		"dbname=fusionpbx user=fusionpbx":      true,
+		"/var/backups/fusionpbx.sql":           false,
+		"fusionpbx.db":                         false,
+		"weird=name.sql":                       false,
+	} {
+		if got := IsPostgresDSN(dsn); got != want {
+			t.Errorf("IsPostgresDSN(%q) = %v", dsn, got)
+		}
+	}
+	got := RedactDSN("host=h dbname=fusionpbx user=fusionpbx password='s3cr et'")
+	if strings.Contains(got, "s3cr") {
+		t.Errorf("key=value password leaked: %s", got)
+	}
+	got = RedactDSN("postgres://u@h/db?sslmode=require&password=hunter2")
+	if strings.Contains(got, "hunter2") {
+		t.Errorf("query password leaked: %s", got)
+	}
+}

@@ -21,7 +21,7 @@ func buildSQLiteFixture(t *testing.T) string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer db.Close()
+	defer func() { _ = db.Close() }()
 	stmts := []string{
 		`create table v_software (software_uuid text primary key, software_name text, software_url text, software_version text)`,
 		`insert into v_software values ('4d9dcca5-6407-41f6-b26d-f7793220cd04','FusionPBX','http://www.fusionpbx.com','4.5.11')`,
@@ -60,7 +60,7 @@ func TestSQLiteSnapshotRoundTrip(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	src.Close()
+	_ = src.Close()
 
 	if meta.Version != "4.5.11" {
 		t.Errorf("version = %q, want 4.5.11", meta.Version)
@@ -104,13 +104,13 @@ func TestSQLiteDetectVersionNoTable(t *testing.T) {
 	if _, err := db.Exec(`create table v_domains (domain_uuid text primary key, domain_name text)`); err != nil {
 		t.Fatal(err)
 	}
-	db.Close()
+	_ = db.Close()
 
 	src, err := Open(path)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer src.Close()
+	defer func() { _ = src.Close() }()
 	v, err := src.DetectVersion()
 	if err != nil {
 		t.Fatal(err)
@@ -169,7 +169,7 @@ func TestPGDumpParse(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer src.Close()
+	defer func() { _ = src.Close() }()
 	if src.Backend() != BackendPGDump {
 		t.Fatalf("backend = %s, want pgdump", src.Backend())
 	}
@@ -217,7 +217,7 @@ func TestPGDumpSnapshot(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer src.Close()
+	defer func() { _ = src.Close() }()
 	out := t.TempDir()
 	meta, err := Snapshot(src, path, out)
 	if err != nil {
@@ -268,18 +268,5 @@ func TestRedactDSN(t *testing.T) {
 	// No password: unchanged.
 	if got := RedactDSN("postgres://fusion@db.example.com/fusionpbx"); got != "postgres://fusion@db.example.com/fusionpbx" {
 		t.Fatalf("unexpected redaction: %s", got)
-	}
-}
-
-func TestValueToString(t *testing.T) {
-	uuid := [16]byte{0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0x09, 0x0a, 0x0b, 0x0c, 0x0d, 0x0e, 0x0f, 0x10}
-	if got := valueToString(uuid); got != "01020304-0506-0708-090a-0b0c0d0e0f10" {
-		t.Errorf("uuid = %q", got)
-	}
-	if got := valueToString(nil); got != "" {
-		t.Errorf("nil = %q", got)
-	}
-	if got := valueToString(true); got != "true" {
-		t.Errorf("bool = %q", got)
 	}
 }
