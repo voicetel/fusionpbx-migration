@@ -1,21 +1,21 @@
 package runtime
 
 import (
-	"log"
 	"regexp"
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"fusionpbx-migration/internal/model"
 )
 
-// condGroup is one FusionPBX condition group: the condition rows (ANDed), the
-// actions that run when they match, the anti-actions that run when they don't,
-// and the break rule that controls whether evaluation continues to the next
-// group. This mirrors FreeSWITCH mod_dialplan_xml, whose default break is
-// on-false (conditions are ANDed; the first false one stops the extension) —
+// condGroup is one FusionPBX condition group: the condition rows, the
+// actions that run when they match, the anti-actions that run when they
+// don't, and the break rule that controls whether evaluation continues to
+// the next group. This mirrors FreeSWITCH mod_dialplan_xml, whose default
+// break is on-false (the first false condition stops the extension) —
 // verified against the built-in 890_local_extension.xml, where two condition
 // groups both execute their actions.
 type condGroup struct {
@@ -23,6 +23,7 @@ type condGroup struct {
 	actions     []model.DialplanDetail
 	antiActions []model.DialplanDetail
 	breakOn     string // on-false (default), on-true, always, never
+	regexMode   string // "" (AND of rows), all, any, xor (<condition regex=…>)
 }
 
 // groupDetails orders a dialplan's details into condition groups. Details are
@@ -63,19 +64,24 @@ func groupDetails(details []model.DialplanDetail) []condGroup {
 		}
 		switch it.d.Tag {
 		case "condition":
-			cg.conditions = append(cg.conditions, it.d)
 			if it.d.BreakOn != "" {
 				cg.breakOn = it.d.BreakOn
 			}
+			if it.d.Regex != "" {
+				cg.regexMode = strings.ToLower(it.d.Regex)
+				if it.d.Type == "" {
+					continue // the <condition regex=…> marker row itself
+				}
+			}
+			cg.conditions = append(cg.conditions, it.d)
 		case "action":
 			cg.actions = append(cg.actions, it.d)
 		case "anti-action":
 			cg.antiActions = append(cg.antiActions, it.d)
 		default:
-			log.Printf("[fusion-runtime] unknown dialplan detail tag %q (type=%q) ignored", it.d.Tag, it.d.Type)
+			logf("unknown dialplan detail tag %q (type=%q) ignored", it.d.Tag, it.d.Type)
 		}
 	}
-	// rebuild in numeric group order
 	sort.Ints(order)
 	out := make([]condGroup, 0, len(order))
 	for _, g := range order {
@@ -88,97 +94,169 @@ func groupDetails(details []model.DialplanDetail) []condGroup {
 	return out
 }
 
-// matches evaluates a condition group: all condition rows must match (AND).
-// A group with no condition rows (a bare <condition>) always matches.
-func (cg condGroup) matches(c *Call, v *Vars) bool {
+// matches evaluates a condition group and returns the regex captures the
+// group's actions may reference as $0…$9. In the plain form every row must
+// match (AND) and the captures are those of the last row that ran a regex —
+// FreeSWITCH substitutes an action's $N from the <condition> element the
+// action sits in, which in FusionPBX's row model is the group's last
+// condition. regex="any" needs one row, "xor" exactly one, "all" every row.
+func (cg condGroup) matches(c *Call, v *Vars, loc *time.Location) (bool, []string) {
 	if len(cg.conditions) == 0 {
-		return true
+		return true, nil
 	}
-	for _, cond := range cg.conditions {
-		if !matchCondition(cond.Type, cond.Data, c, v) {
-			return false
+	var caps []string
+	switch cg.regexMode {
+	case "any", "xor":
+		hits := 0
+		for _, cond := range cg.conditions {
+			ok, cc := matchCondition(cond.Type, cond.Data, c, v, loc)
+			if ok {
+				hits++
+				if caps == nil {
+					caps = cc
+				}
+				if cg.regexMode == "any" {
+					return true, caps
+				}
+			}
 		}
+		if cg.regexMode == "xor" && hits == 1 {
+			return true, caps
+		}
+		return false, nil
+	default: // "", "all"
+		for _, cond := range cg.conditions {
+			ok, cc := matchCondition(cond.Type, cond.Data, c, v, loc)
+			if !ok {
+				return false, nil
+			}
+			if cc != nil {
+				caps = cc
+			}
+		}
+		return true, caps
 	}
-	return true
+}
+
+// regexCache memoizes compiled dialplan expressions (they are evaluated on
+// every call); a compile failure is cached as nil.
+var regexCache sync.Map // string → *regexp.Regexp (nil = invalid)
+
+func compileRegex(expr string) *regexp.Regexp {
+	if re, ok := regexCache.Load(expr); ok {
+		r, _ := re.(*regexp.Regexp)
+		return r
+	}
+	re, err := regexp.Compile(expr)
+	if err != nil {
+		logf("invalid regex %q (%v); treating as no-match (the migration report lists it)", expr, err)
+		regexCache.Store(expr, (*regexp.Regexp)(nil))
+		return nil
+	}
+	regexCache.Store(expr, re)
+	return re
 }
 
 // matchCondition evaluates one condition row. field is the condition field
 // (destination_number, caller_id_number, a ${var} reference, a FreeSWITCH
 // datetime attribute like wday/hour, …) and expression is a FreeSWITCH regex
 // (search semantics; most FusionPBX patterns are anchored with ^…$). An empty
-// expression matches.
-func matchCondition(field, expression string, c *Call, v *Vars) bool {
+// expression matches. The returned captures are the regex submatches
+// ($0 = whole match), nil when no regex ran.
+func matchCondition(field, expression string, c *Call, v *Vars, loc *time.Location) (bool, []string) {
 	now := c.Now
 	if now.IsZero() {
 		now = time.Now()
+	}
+	if loc != nil {
+		now = now.In(loc)
 	}
 
 	// FreeSWITCH datetime attributes (year, mon, wday, hour, minute-of-day,
 	// …) are evaluated by switch_xml_std_datetime_check semantics, not as
 	// regexes — FusionPBX time conditions store them as condition types.
 	if isTimeField(field) {
-		return timeFieldMatch(field, expression, now)
+		return timeFieldMatch(field, expression, now), nil
 	}
 
 	// A ${strftime(FMT)} field expands to the formatted current time, which
 	// the expression is then regex-matched against (legacy hand-written
 	// conditions).
-	if expanded, ok := expandStrftimeField(field, now); ok {
-		if expression == "" {
-			return true
-		}
-		re, err := regexp.Compile(expression)
-		if err != nil {
-			log.Printf("[fusion-runtime] condition %q has invalid regex %q (%v); treating as no-match", field, expression, err)
-			return false
-		}
-		return re.MatchString(expanded)
+	subject, ok := "", false
+	if expanded, isTime := expandStrftimeField(field, now); isTime {
+		subject, ok = expanded, true
 	}
-
-	// Resolve the subject value for the field.
-	var subject string
-	switch {
-	case strings.HasPrefix(field, "${") && strings.HasSuffix(field, "}"):
-		// field is itself a variable reference, e.g. ${user_exists}.
-		name := field[2 : len(field)-1]
-		subject, _ = v.Get(name)
-	default:
-		switch field {
-		case "destination_number":
-			subject = c.DestinationNumber
-		case "caller_id_number":
-			subject = c.CallerIDNumber
-		case "caller_id_name":
-			subject = c.CallerIDName
-		case "context":
-			subject = c.Context
-		case "domain_name":
-			subject = c.DomainName
-		case "domain_uuid":
-			subject = c.DomainUUID
-		case "":
-			// bare condition
-			return true
+	if !ok {
+		switch {
+		case field == "":
+			return true, nil // bare condition
+		case strings.Contains(field, "${"):
+			// field is itself a variable reference/expansion, e.g.
+			// ${user_exists} or ${sip_from_user}@${domain_name}.
+			subject = v.Expand(field)
 		default:
-			// Treat any other field as a channel/global variable name.
-			if val, ok := v.Get(field); ok {
+			switch field {
+			case "destination_number":
+				subject = c.DestinationNumber
+			case "caller_id_number", "ani":
+				subject = c.CallerIDNumber
+			case "caller_id_name":
+				subject = c.CallerIDName
+			case "context":
+				subject = c.Context
+			case "domain_name":
+				subject = c.DomainName
+			case "domain_uuid":
+				subject = c.DomainUUID
+			case "uuid", "call_uuid":
+				subject = c.CallSid
+			default:
+				// Any other field is a channel/global variable name.
+				val, found := v.Get(field)
+				if !found {
+					val = ""
+				}
 				subject = val
-			} else {
-				log.Printf("[fusion-runtime] condition field %q unknown and not a set variable; treating as no-match", field)
-				return false
 			}
 		}
 	}
 
 	if expression == "" {
-		return true
+		return true, nil
 	}
-	re, err := regexp.Compile(expression)
-	if err != nil {
-		log.Printf("[fusion-runtime] condition %q has invalid regex %q (%v); treating as no-match", field, expression, err)
-		return false
+	re := compileRegex(expression)
+	if re == nil {
+		return false, nil
 	}
-	return re.MatchString(subject)
+	m := re.FindStringSubmatch(subject)
+	if m == nil {
+		return false, nil
+	}
+	return true, m
+}
+
+// substituteCaptures replaces $0…$9 in action data with the matching
+// condition's regex captures (FreeSWITCH switch_perform_substitution). A
+// reference to a missing group becomes empty. ${…} and $${…} variable
+// references are left for expansion at execution time.
+func substituteCaptures(data string, caps []string) string {
+	if !strings.Contains(data, "$") {
+		return data
+	}
+	var b strings.Builder
+	for i := 0; i < len(data); i++ {
+		ch := data[i]
+		if ch == '$' && i+1 < len(data) && data[i+1] >= '0' && data[i+1] <= '9' {
+			n := int(data[i+1] - '0')
+			if n < len(caps) {
+				b.WriteString(caps[n])
+			}
+			i++
+			continue
+		}
+		b.WriteByte(ch)
+	}
+	return b.String()
 }
 
 // shouldStop applies the break rule after a group has been evaluated. matched
@@ -194,7 +272,29 @@ func (cg condGroup) shouldStop(matched bool) bool {
 	case "on-false", "":
 		return !matched
 	default:
-		log.Printf("[fusion-runtime] unknown break %q; using on-false", cg.breakOn)
+		logf("unknown break %q; using on-false", cg.breakOn)
 		return !matched
 	}
+}
+
+// locationCache memoizes time.LoadLocation (zoneinfo parsing is not free).
+var locationCache sync.Map // name → *time.Location (nil = unknown)
+
+func loadLocation(name string) *time.Location {
+	name = strings.TrimSpace(name)
+	if name == "" {
+		return nil
+	}
+	if l, ok := locationCache.Load(name); ok {
+		loc, _ := l.(*time.Location)
+		return loc
+	}
+	loc, err := time.LoadLocation(name)
+	if err != nil {
+		logf("unknown time zone %q (%v); using the runtime default", name, err)
+		locationCache.Store(name, (*time.Location)(nil))
+		return nil
+	}
+	locationCache.Store(name, loc)
+	return loc
 }

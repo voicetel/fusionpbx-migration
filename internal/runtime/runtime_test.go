@@ -87,7 +87,7 @@ func TestMatchCondition(t *testing.T) {
 		{"no_such_var_anywhere", "^x$", false},
 	}
 	for _, tc := range cases {
-		if got := matchCondition(tc.field, tc.expr, c, v); got != tc.want {
+		if got, _ := matchCondition(tc.field, tc.expr, c, v, time.UTC); got != tc.want {
 			t.Errorf("matchCondition(%q,%q)=%v want %v", tc.field, tc.expr, got, tc.want)
 		}
 	}
@@ -165,6 +165,7 @@ func TestShouldStop(t *testing.T) {
 func interp(cfg *model.Config) *Interpreter {
 	in := New(cfg)
 	in.Now = func() time.Time { return time.Date(2026, 12, 8, 12, 0, 0, 0, time.UTC) }
+	in.DefaultLocation = time.UTC // goldens pin wall-clock time in UTC
 	return in
 }
 
@@ -181,7 +182,7 @@ func TestRunVoice_BridgeGolden(t *testing.T) {
 		}},
 	}
 	got := string(interp(cfg).RunVoice(call(), ""))
-	want := `<?xml version="1.0" encoding="UTF-8"?><Response><Dial><Sip>sip:1000@pbx.example.com</Sip></Dial></Response>`
+	want := `<?xml version="1.0" encoding="UTF-8"?><Response><Dial timeout="60"><Sip>sip:1000@pbx.example.com</Sip></Dial><Hangup/></Response>`
 	if got != want {
 		t.Fatalf("bridge golden:\n got %s\nwant %s", got, want)
 	}
@@ -202,7 +203,7 @@ func TestRunVoice_PlaybackSleepGolden(t *testing.T) {
 	c := call()
 	c.DestinationNumber = "2000"
 	got := string(interp(cfg).RunVoice(c, ""))
-	want := `<?xml version="1.0" encoding="UTF-8"?><Response><Play>http://cdn/a.wav</Play><Pause length="2"/></Response>`
+	want := `<?xml version="1.0" encoding="UTF-8"?><Response><Play>http://cdn/a.wav</Play><Pause length="2"/><Hangup/></Response>`
 	if got != want {
 		t.Fatalf("playback/sleep golden:\n got %s\nwant %s", got, want)
 	}
@@ -238,7 +239,7 @@ func TestRunVoice_BridgeHangupAfter(t *testing.T) {
 		}},
 	}
 	got := string(interp(cfg).RunVoice(call(), ""))
-	want := `<?xml version="1.0" encoding="UTF-8"?><Response><Dial><Sip>sip:1000@pbx.example.com</Sip></Dial><Hangup/></Response>`
+	want := `<?xml version="1.0" encoding="UTF-8"?><Response><Dial timeout="60"><Sip>sip:1000@pbx.example.com</Sip></Dial><Hangup/></Response>`
 	if got != want {
 		t.Fatalf("hangup_after_bridge golden:\n got %s\nwant %s", got, want)
 	}
@@ -297,7 +298,7 @@ func TestRunVoice_TransferReentry(t *testing.T) {
 	c := call()
 	c.Context = "default"
 	got := string(in.RunVoice(c, "3000"))
-	want := xmlHeader + `<Response><Dial><Conference>3000</Conference></Dial></Response>`
+	want := xmlHeader + `<Response><Dial action="https://rt.example.com/domain/d1/dial?seq=1" method="POST"><Conference>pbx-example-com--3000</Conference></Dial></Response>`
 	if got != want {
 		t.Fatalf("transfer re-entry should dispatch the destination:\n got %s\nwant %s", got, want)
 	}
@@ -352,7 +353,7 @@ func TestRunVoice_TransferKeepsSessionVars(t *testing.T) {
 	c := call()
 	c.Context = "default"
 	got := string(in.RunVoice(c, "1000"))
-	want := xmlHeader + `<Response><Play>http://cdn.example.com/marker.wav</Play></Response>`
+	want := xmlHeader + `<Response><Play>http://cdn.example.com/marker.wav</Play><Hangup/></Response>`
 	if got != want {
 		t.Fatalf("transfer should keep session vars:\n got %s\nwant %s", got, want)
 	}
@@ -363,7 +364,7 @@ func TestRunIVRDigits_RetriesAccumulate(t *testing.T) {
 		Domains: []model.Domain{{UUID: "d1", Name: "pbx.example.com"}},
 		IVRMenus: []model.IVRMenu{{
 			UUID: "ivr1", DomainUUID: "d1", Name: "main", Extension: "5000",
-			TimeoutMS: "5000", MaxRetries: "1", InvalidSound: "http://cdn/invalid.wav",
+			TimeoutMS: "5000", MaxRetries: "2", InvalidSound: "http://cdn/invalid.wav",
 			Options: []model.IVRMenuOption{{Digits: "1", Action: "hangup"}},
 		}},
 	}
@@ -375,7 +376,8 @@ func TestRunIVRDigits_RetriesAccumulate(t *testing.T) {
 	if got := string(in.RunIVRDigits(call(), "ivr1", "9")); !strings.Contains(got, "<Gather") {
 		t.Fatalf("first invalid entry should re-prompt, got %s", got)
 	}
-	// Second invalid entry exceeds MaxRetries=1: invalid sound + hangup.
+	// Second invalid entry exhausts max_failures=2: ivr_menu.lua plays the
+	// invalid sound, gives up and returns to the (empty) dialplan.
 	got := string(in.RunIVRDigits(call(), "ivr1", "9"))
 	want := xmlHeader + `<Response><Play>http://cdn/invalid.wav</Play><Hangup/></Response>`
 	if got != want {

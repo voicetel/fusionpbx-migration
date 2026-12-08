@@ -1,0 +1,544 @@
+package runtime
+
+import (
+	"errors"
+	"fmt"
+	"net/url"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"fusionpbx-migration/internal/model"
+)
+
+const rt = "https://rt.example.com"
+
+func rcfg(dps ...model.Dialplan) *model.Config {
+	return &model.Config{
+		Domains: []model.Domain{{UUID: "d1", Name: "pbx.example.com"}},
+		Extensions: []model.Extension{
+			{UUID: "x1000", DomainUUID: "d1", Extension: "1000", Enabled: true,
+				Vars: map[string]string{"outbound_caller_id_number": "+18029886911", "forward_no_answer_enabled": "true"}},
+			{UUID: "x1001", DomainUUID: "d1", Extension: "1001", Enabled: true},
+		},
+		Dialplans: dps,
+	}
+}
+
+func dp(uuid, ctx, order string, details ...model.DialplanDetail) model.Dialplan {
+	return model.Dialplan{UUID: uuid, DomainUUID: "d1", Context: ctx, Order: order, Enabled: true, Details: details}
+}
+
+func rinterp(cfg *model.Config) *Interpreter {
+	in := interp(cfg)
+	in.BaseURL = rt
+	return in
+}
+
+func body(b []byte) string { return strings.TrimPrefix(string(b), xmlHeader) }
+
+// cb posts a runtime callback with a raw query string and Digits.
+func cb(in *Interpreter, endpoint string, c *Call, query, digits string) []byte {
+	q, err := url.ParseQuery(query)
+	if err != nil {
+		panic(err)
+	}
+	out, err := in.Handle(Request{Endpoint: endpoint, Call: c, Query: q, Digits: digits})
+	if err != nil {
+		return []byte("error: " + err.Error())
+	}
+	return out
+}
+
+func TestRegexCapturesSubstituted(t *testing.T) {
+	in := rinterp(rcfg(dp("p", "public", "10",
+		detail("0", "condition", "destination_number", `^(10\d\d)$`, ""),
+		detail("0", "action", "bridge", "user/$1@${domain_name}", ""),
+	)))
+	got := body(in.RunVoice(destCall("1001"), ""))
+	if !strings.Contains(got, "<Sip>sip:1001@pbx.example.com</Sip>") {
+		t.Fatalf("captures not substituted: %s", got)
+	}
+}
+
+func TestRegexAnyGroup(t *testing.T) {
+	cfg := rcfg(dp("p", "public", "10",
+		model.DialplanDetail{Group: "0", Tag: "condition", Regex: "any", Enabled: true},
+		model.DialplanDetail{Group: "0", Tag: "condition", Type: "destination_number", Data: "^5$", Regex: "any", Enabled: true},
+		model.DialplanDetail{Group: "0", Tag: "condition", Type: "destination_number", Data: "^6$", Regex: "any", Enabled: true},
+		detail("0", "action", "playback", "http://cdn/x.wav", ""),
+	))
+	if got := body(rinterp(cfg).RunVoice(destCall("6"), "")); !strings.Contains(got, "x.wav") {
+		t.Fatalf("regex=any should match the second row: %s", got)
+	}
+}
+
+// Hunting runs inline sets immediately (later conditions see them) but
+// defers plain sets to execution, as mod_dialplan_xml does.
+func TestInlineVersusExecutionSet(t *testing.T) {
+	cfg := rcfg(
+		dp("a", "public", "10",
+			detail("0", "condition", "destination_number", "^1$", ""),
+			model.DialplanDetail{Group: "0", Tag: "action", Type: "set", Data: "seen_inline=yes", Inline: true, Enabled: true},
+			detail("0", "action", "set", "seen_late=yes", ""),
+		),
+		model.Dialplan{UUID: "b", DomainUUID: "d1", Context: "public", Order: "20", Enabled: true, Continue: true,
+			Details: []model.DialplanDetail{
+				detail("0", "condition", "${seen_inline}", "^yes$", ""),
+				detail("0", "action", "playback", "http://cdn/inline.wav", ""),
+			}},
+		dp("c", "public", "30",
+			detail("0", "condition", "${seen_late}", "^yes$", ""),
+			detail("0", "action", "playback", "http://cdn/late.wav", ""),
+		),
+	)
+	cfg.Dialplans[0].Continue = true
+	got := body(rinterp(cfg).RunVoice(destCall("1"), ""))
+	if !strings.Contains(got, "inline.wav") || strings.Contains(got, "late.wav") {
+		t.Fatalf("inline/execution set semantics: %s", got)
+	}
+}
+
+func TestBridgeFailoverAndContinueOnFail(t *testing.T) {
+	cfg := rcfg(dp("p", "public", "10",
+		detail("0", "condition", "destination_number", "^1000$", ""),
+		detail("0", "action", "set", "continue_on_fail=true", ""),
+		detail("0", "action", "set", "hangup_after_bridge=true", ""),
+		detail("0", "action", "bridge", "user/1000@pbx.example.com|18029886911", ""),
+		detail("0", "action", "playback", "http://cdn/fallback.wav", ""),
+	))
+	in := rinterp(cfg)
+	got := body(in.RunVoice(destCall("1000"), ""))
+	want := `<Response><Dial timeout="60" action="https://rt.example.com/domain/d1/dial?seq=1" method="POST"><Sip>sip:1000@pbx.example.com</Sip></Dial></Response>`
+	if got != want {
+		t.Fatalf("first step:\n got %s\nwant %s", got, want)
+	}
+	got = body(in.RunDialResult(destCall("1000"), "no-answer"))
+	if !strings.Contains(got, "<Number>+18029886911</Number>") || !strings.Contains(got, "seq=2") {
+		t.Fatalf("failover step: %s", got)
+	}
+	got = body(in.RunDialResult(destCall("1000"), "busy"))
+	want = `<Response><Play>http://cdn/fallback.wav</Play><Hangup/></Response>`
+	if got != want {
+		t.Fatalf("continue_on_fail should run the next action:\n got %s\nwant %s", got, want)
+	}
+}
+
+func TestBridgeAnsweredHangsUpAfterBridge(t *testing.T) {
+	cfg := rcfg(dp("p", "public", "10",
+		detail("0", "condition", "destination_number", "^1000$", ""),
+		detail("0", "action", "set", "hangup_after_bridge=true", ""),
+		detail("0", "action", "bridge", "user/1000@pbx.example.com", ""),
+		detail("0", "action", "playback", "http://cdn/never.wav", ""),
+	))
+	in := rinterp(cfg)
+	in.RunVoice(destCall("1000"), "")
+	if got := body(in.RunDialResult(destCall("1000"), "completed")); got != `<Response><Hangup/></Response>` {
+		t.Fatalf("answered bridge: %s", got)
+	}
+}
+
+func TestBridgeFailureWithoutContinueOnFailHangsUp(t *testing.T) {
+	cfg := rcfg(dp("p", "public", "10",
+		detail("0", "condition", "destination_number", "^1000$", ""),
+		detail("0", "action", "bridge", "user/1000@pbx.example.com", ""),
+		detail("0", "action", "playback", "http://cdn/never.wav", ""),
+	))
+	in := rinterp(cfg)
+	in.RunVoice(destCall("1000"), "")
+	if got := body(in.RunDialResult(destCall("1000"), "no-answer")); got != `<Response><Hangup/></Response>` {
+		t.Fatalf("failed bridge without continue_on_fail: %s", got)
+	}
+}
+
+func TestStaleDialCallbackRejected(t *testing.T) {
+	cfg := rcfg(dp("p", "public", "10",
+		detail("0", "condition", "destination_number", "^1000$", ""),
+		detail("0", "action", "bridge", "user/1000@pbx.example.com", ""),
+	))
+	in := rinterp(cfg)
+	in.RunVoice(destCall("1000"), "")
+	out, err := in.Handle(Request{Endpoint: EndpointDial, Call: destCall("1000"),
+		Query: map[string][]string{"seq": {"99"}}, DialCallStatus: "completed"})
+	if err != nil || body(out) != `<Response><Hangup/></Response>` {
+		t.Fatalf("stale callback: %s %v", out, err)
+	}
+}
+
+// ---------------------------------------------------------------------------
+// IVR
+// ---------------------------------------------------------------------------
+
+func ivrCfg() *model.Config {
+	cfg := rcfg(dp("ivr", "public", "10",
+		detail("0", "condition", "destination_number", "^8200$", ""),
+		detail("0", "action", "set", "ivr_menu_uuid=m1", ""),
+		detail("0", "action", "lua", "ivr_menu.lua", ""),
+		detail("0", "action", "transfer", "1001 XML pbx.example.com", ""),
+	))
+	cfg.IVRMenus = []model.IVRMenu{{
+		UUID: "m1", DomainUUID: "d1", Name: "main", Extension: "8200",
+		Greeting: "http://cdn/long.wav", GreetShort: "http://cdn/short.wav",
+		InvalidSound: "http://cdn/invalid.wav", ExitSound: "http://cdn/exit.wav",
+		MaxRetries: "2", MaxTimeouts: "2", TimeoutMS: "3000", DigitLen: "4", DirectDial: "true",
+		Options: []model.IVRMenuOption{
+			{Digits: "1", Action: "menu-exec-app", Param: "transfer 1000 XML pbx.example.com"},
+			{Digits: `9(\d)`, Action: "menu-exec-app", Param: "transfer 100$1 XML pbx.example.com"},
+			{Digits: "5", Action: "phrase", Param: "voicemail_fail_auth"},
+		},
+	}}
+	return cfg
+}
+
+func TestIVRMenuExecApp(t *testing.T) {
+	in := rinterp(ivrCfg())
+	got := body(in.RunVoice(destCall("8200"), ""))
+	want := `<Response><Gather numDigits="4" timeout="3" finishOnKey="#" input="dtmf" action="https://rt.example.com/domain/d1/ivr?menu=m1&amp;seq=1" method="POST"><Play>http://cdn/long.wav</Play></Gather><Redirect>https://rt.example.com/domain/d1/ivr?menu=m1&amp;seq=1</Redirect></Response>`
+	if got != want {
+		t.Fatalf("menu prompt:\n got %s\nwant %s", got, want)
+	}
+	got = body(cb(in, EndpointIVR, destCall("8200"), "menu=m1&seq=1", "1"))
+	want = `<Response><Play>http://cdn/exit.wav</Play><Redirect>https://rt.example.com/domain/d1/voice?context=pbx.example.com&amp;transfer_to=1000</Redirect></Response>`
+	if got != want {
+		t.Fatalf("menu-exec-app transfer:\n got %s\nwant %s", got, want)
+	}
+}
+
+func TestIVRRegexOptionCapture(t *testing.T) {
+	in := rinterp(ivrCfg())
+	in.RunVoice(destCall("8200"), "")
+	got := body(cb(in, EndpointIVR, destCall("8200"), "menu=m1&seq=1", "91"))
+	if !strings.Contains(got, "transfer_to=1001") {
+		t.Fatalf("regex option $1: %s", got)
+	}
+}
+
+func TestIVRTimeoutsThenGiveUpRunsExitAction(t *testing.T) {
+	in := rinterp(ivrCfg())
+	in.RunVoice(destCall("8200"), "") // try 1 (long greeting, 1 attempt)
+	// Timeout on try 1 → try 2 with the short greeting.
+	got := body(cb(in, EndpointIVR, destCall("8200"), "menu=m1&seq=1", ""))
+	if !strings.Contains(got, "short.wav") || !strings.Contains(got, "seq=2") {
+		t.Fatalf("second pass should use greet_short: %s", got)
+	}
+	// Try 2 has max_timeouts=2 attempts: one more prompt, then give up.
+	got = body(cb(in, EndpointIVR, destCall("8200"), "menu=m1&seq=2", ""))
+	if !strings.Contains(got, "short.wav") || !strings.Contains(got, "seq=3") {
+		t.Fatalf("second attempt of try 2: %s", got)
+	}
+	got = body(cb(in, EndpointIVR, destCall("8200"), "menu=m1&seq=3", ""))
+	if !strings.Contains(got, "transfer_to=1001") {
+		t.Fatalf("giving up should run the dialplan's exit action: %s", got)
+	}
+}
+
+func TestIVRDirectDialAndPhraseReturn(t *testing.T) {
+	in := rinterp(ivrCfg())
+	in.RunVoice(destCall("8200"), "")
+	got := body(cb(in, EndpointIVR, destCall("8200"), "menu=m1&seq=1", "1001"))
+	if !strings.Contains(got, "transfer_to=1001") {
+		t.Fatalf("direct dial: %s", got)
+	}
+
+	in = rinterp(ivrCfg())
+	in.RunVoice(destCall("8200"), "")
+	got = body(cb(in, EndpointIVR, destCall("8200"), "menu=m1&seq=1", "5"))
+	if !strings.HasPrefix(got, "<Response><Say>Authentication failed.</Say><Gather") {
+		t.Fatalf("phrase option should return to the menu: %s", got)
+	}
+}
+
+// ---------------------------------------------------------------------------
+// ring groups, conference centers, pin_number.lua
+// ---------------------------------------------------------------------------
+
+func TestRingGroupLuaSequenceThenTimeoutApp(t *testing.T) {
+	cfg := rcfg(dp("rg", "public", "10",
+		detail("0", "condition", "destination_number", "^2000$", ""),
+		detail("0", "action", "set", "ring_group_uuid=rg1", ""),
+		detail("0", "action", "lua", "app.lua ring_groups", ""),
+	))
+	cfg.RingGroups = []model.RingGroup{{
+		UUID: "rg1", DomainUUID: "d1", Name: "sales", Extension: "2000", Strategy: "sequence",
+		Destinations: []model.RingGroupDestination{{Number: "1000", TimeoutSec: "15"}, {Number: "8029886911", TimeoutSec: "20"}},
+		TimeoutApp:   "transfer", TimeoutData: "*99100 XML pbx.example.com",
+	}}
+	in := rinterp(cfg)
+	got := body(in.RunVoice(destCall("2000"), ""))
+	if !strings.Contains(got, `<Dial timeout="15"`) || !strings.Contains(got, "<Sip>sip:1000@pbx.example.com</Sip>") {
+		t.Fatalf("first member must be the local user as SIP: %s", got)
+	}
+	got = body(in.RunDialResult(destCall("2000"), "no-answer"))
+	if !strings.Contains(got, `<Dial timeout="20"`) || !strings.Contains(got, "<Number>+18029886911</Number>") {
+		t.Fatalf("external member must be a normalized number: %s", got)
+	}
+	got = body(in.RunDialResult(destCall("2000"), "no-answer"))
+	if !strings.Contains(got, "transfer_to=%2A99100") {
+		t.Fatalf("timeout app should run: %s", got)
+	}
+}
+
+func TestConferenceCenterPIN(t *testing.T) {
+	cfg := rcfg(dp("cc", "public", "10",
+		detail("0", "condition", "destination_number", `^(3000)(\d{0,20})$`, ""),
+		detail("0", "action", "set", "destination_number=$1", ""),
+		detail("0", "action", "set", "pin_number=$2", ""),
+		detail("0", "action", "lua", "app.lua conference_center", ""),
+	))
+	cfg.Conferences = []model.Conference{{
+		UUID: "cc1", DomainUUID: "d1", Name: "main", Extension: "3000", Enabled: true,
+		Rooms: []model.ConferenceRoom{{UUID: "r1", MeetingUUID: "m1", ModeratorPIN: "4321", ParticipantPIN: "1234",
+			WaitMod: true, Mute: true, MaxMembers: "10", Enabled: true}},
+	}}
+	in := rinterp(cfg)
+	got := body(in.RunVoice(destCall("3000"), ""))
+	if !strings.Contains(got, `/confpin?center=cc1`) {
+		t.Fatalf("PIN prompt: %s", got)
+	}
+	got = body(cb(in, EndpointConfPIN, destCall("3000"), "center=cc1&seq=1", "1234"))
+	want := `<Response><Dial action="https://rt.example.com/domain/d1/dial?seq=2" method="POST"><Conference startConferenceOnEnter="false" muted="true" maxParticipants="10">pbx-example-com--m1</Conference></Dial></Response>`
+	if got != want {
+		t.Fatalf("participant join:\n got %s\nwant %s", got, want)
+	}
+
+	// The PIN dialed after the extension skips the prompt.
+	in = rinterp(cfg)
+	got = body(in.RunVoice(destCall("30004321"), ""))
+	if !strings.Contains(got, `startConferenceOnEnter="true"`) || strings.Contains(got, "muted") {
+		t.Fatalf("moderator join via dialed PIN: %s", got)
+	}
+
+	// Four bad PINs: bad-pin message and hang up.
+	in = rinterp(cfg)
+	in.RunVoice(destCall("3000"), "")
+	for seq := 1; seq <= 3; seq++ {
+		got = body(cb(in, EndpointConfPIN, destCall("3000"), fmt.Sprintf("center=cc1&seq=%d", seq), "99"))
+		if !strings.Contains(got, "<Gather") {
+			t.Fatalf("attempt %d should re-prompt: %s", seq, got)
+		}
+	}
+	got = body(cb(in, EndpointConfPIN, destCall("3000"), "center=cc1&seq=4", "99"))
+	if !strings.HasSuffix(got, "<Hangup/></Response>") {
+		t.Fatalf("fourth failure should hang up: %s", got)
+	}
+}
+
+func TestPINNumberLua(t *testing.T) {
+	cfg := rcfg(dp("pin", "public", "10",
+		detail("0", "condition", "destination_number", `^9(\d+)$`, ""),
+		detail("0", "action", "set", "pin_number=database", ""),
+		detail("0", "action", "lua", "pin_number.lua", ""),
+		detail("0", "action", "bridge", "$1", ""),
+	))
+	cfg.PINNumbers = []model.PINNumber{{UUID: "p1", DomainUUID: "d1", PIN: "2468", AccountCode: "acct7", Enabled: true}}
+	in := rinterp(cfg)
+	got := body(in.RunVoice(destCall("98029886911"), ""))
+	if !strings.Contains(got, "/pinnumber?seq=1") {
+		t.Fatalf("PIN prompt: %s", got)
+	}
+	got = body(cb(in, EndpointPINNumber, destCall("98029886911"), "seq=1", "0000"))
+	if !strings.Contains(got, "Authentication failed.") || !strings.Contains(got, "seq=2") {
+		t.Fatalf("wrong PIN should retry: %s", got)
+	}
+	got = body(cb(in, EndpointPINNumber, destCall("98029886911"), "seq=2", "2468"))
+	if !strings.Contains(got, "<Number>+18029886911</Number>") {
+		t.Fatalf("correct PIN should continue the dialplan: %s", got)
+	}
+}
+
+// ---------------------------------------------------------------------------
+// request handling, sessions, state
+// ---------------------------------------------------------------------------
+
+func TestHandleRejectsUnknownDomainAndMissingCallSid(t *testing.T) {
+	in := rinterp(rcfg(dp("g", "public", "10",
+		detail("0", "condition", "destination_number", `^9(\d+)$`, ""),
+		detail("0", "action", "bridge", "sofia/gateway/gw1/$1", ""),
+	)))
+	c := destCall("918029886911")
+	c.DomainUUID = "not-a-domain"
+	if _, err := in.Handle(Request{Endpoint: EndpointVoice, Call: c}); !errors.Is(err, ErrUnknownDomain) {
+		t.Fatalf("unknown domain: %v", err)
+	}
+	c = destCall("1")
+	c.CallSid = ""
+	if _, err := in.Handle(Request{Endpoint: EndpointVoice, Call: c}); !errors.Is(err, ErrMissingCallSid) {
+		t.Fatalf("missing CallSid: %v", err)
+	}
+}
+
+func TestConcurrentCallbacksSameCallSid(t *testing.T) {
+	in := rinterp(ivrCfg())
+	in.RunVoice(destCall("8200"), "")
+	var wg sync.WaitGroup
+	for i := 0; i < 8; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for j := 0; j < 50; j++ {
+				in.RunIVRDigits(destCall("8200"), "m1", "7")
+				in.RunVoice(destCall("8200"), "")
+			}
+		}()
+	}
+	wg.Wait()
+}
+
+func TestSessionCapAndSweep(t *testing.T) {
+	in := rinterp(ivrCfg())
+	in.SetMaxSessions(2)
+	now := time.Date(2026, 12, 8, 12, 0, 0, 0, time.UTC)
+	in.Now = func() time.Time { return now }
+	for i := 0; i < 2; i++ {
+		c := destCall("8200")
+		c.CallSid = fmt.Sprintf("CA%d", i)
+		in.RunVoice(c, "")
+	}
+	c := destCall("8200")
+	c.CallSid = "CA-over"
+	if _, err := in.Handle(Request{Endpoint: EndpointVoice, Call: c}); !errors.Is(err, ErrTooManySessions) {
+		t.Fatalf("cap: %v", err)
+	}
+	now = now.Add(5 * time.Hour)
+	if n := in.SweepSessions(); n != 2 {
+		t.Fatalf("swept %d, want 2", n)
+	}
+	if _, err := in.Handle(Request{Endpoint: EndpointVoice, Call: c}); err != nil {
+		t.Fatalf("after sweep: %v", err)
+	}
+}
+
+func TestDomainTimeZone(t *testing.T) {
+	cfg := rcfg(dp("tc", "public", "10",
+		detail("0", "condition", "destination_number", "^8100$", ""),
+		detail("0", "condition", "hour", "9-17", ""),
+		detail("0", "action", "playback", "http://cdn/open.wav", ""),
+	))
+	// 2026-12-08 12:00 UTC is 07:00 in New York: closed.
+	cfg.Domains[0].Settings = map[string]string{"domain/time_zone/name": "America/New_York"}
+	got := body(interp(cfg).RunVoice(destCall("8100"), ""))
+	if strings.Contains(got, "open.wav") {
+		t.Fatalf("time condition must use the domain zone: %s", got)
+	}
+	// An inline timezone channel variable wins.
+	cfg.Dialplans[0].Details = append([]model.DialplanDetail{
+		{Group: "-1", Tag: "condition", Enabled: true},
+		{Group: "-1", Tag: "action", Type: "set", Data: "timezone=UTC", Inline: true, Enabled: true},
+	}, cfg.Dialplans[0].Details...)
+	cfg.Dialplans[0].Details[0].BreakOn = "never"
+	got = body(interp(cfg).RunVoice(destCall("8100"), ""))
+	if !strings.Contains(got, "open.wav") {
+		t.Fatalf("timezone variable should win: %s", got)
+	}
+}
+
+func TestUserDataExpansionAndDestinationReseed(t *testing.T) {
+	cfg := rcfg(
+		dp("p", "public", "10",
+			detail("0", "condition", "destination_number", "^7000$", ""),
+			detail("0", "action", "transfer", "1000 XML pbx.example.com", ""),
+		),
+		dp("q", "pbx.example.com", "10",
+			detail("0", "condition", "${user_exists(id ${destination_number} ${domain_name})}", "^true$", ""),
+			detail("0", "action", "log", "x", ""),
+			detail("0", "action", "playback", "http://cdn/${destination_number}-${user_data(${destination_number}@${domain_name} var forward_no_answer_enabled)}.wav", ""),
+		),
+	)
+	in := rinterp(cfg)
+	in.RunVoice(destCall("7000"), "")
+	c := destCall("7000")
+	c.Context = "pbx.example.com"
+	got := body(in.RunVoice(c, "1000"))
+	if !strings.Contains(got, "http://cdn/1000-true.wav") {
+		t.Fatalf("user_data/destination after transfer: %s", got)
+	}
+}
+
+func TestResolveSIPCaller(t *testing.T) {
+	cfg := rcfg()
+	cfg.Provisioned.SIPDomains = map[string]string{"pbx.example.com": "pbx-example-com.vml.voice.tel"}
+	in := New(cfg)
+	x, dialed, ok := in.ResolveSIPCaller("d1", "sip:1000@pbx-example-com.vml.voice.tel", "sip:*21@pbx-example-com.vml.voice.tel")
+	if !ok || x.Extension != "1000" || dialed != "*21" {
+		t.Fatalf("resolve: %v %q %v", x, dialed, ok)
+	}
+	if _, _, ok := in.ResolveSIPCaller("d1", "+18029886911", "+12165285911"); ok {
+		t.Fatal("a PSTN caller must not resolve to an extension")
+	}
+	if _, _, ok := in.ResolveSIPCaller("d1", "sip:1000@evil.example.com", "sip:*21@x"); ok {
+		t.Fatal("a foreign SIP host must not resolve")
+	}
+}
+
+func TestToggleStatePersists(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "state.json")
+	f := testCallFlow("")
+	cfg := &model.Config{
+		Domains:   []model.Domain{{UUID: "d1", Name: "pbx.example.com"}},
+		CallFlows: []model.CallFlow{f},
+		Dialplans: []model.Dialplan{dp("t", "public", "1",
+			detail("0", "condition", "destination_number", `^\*7000$`, ""),
+			detail("0", "action", "set", "feature_code=true", ""),
+			detail("0", "action", "set", "call_flow_uuid=cf1", ""),
+			detail("0", "action", "lua", "call_flow.lua", ""),
+		)},
+	}
+	in := interp(cfg)
+	if err := in.UseStateFile(path); err != nil {
+		t.Fatal(err)
+	}
+	in.RunVoice(destCall("*7000"), "")
+	if _, err := os.Stat(path); err != nil {
+		t.Fatalf("state file not written: %v", err)
+	}
+	in2 := interp(cfg)
+	if err := in2.UseStateFile(path); err != nil {
+		t.Fatal(err)
+	}
+	if got := in2.flowStatus(&cfg.CallFlows[0]); got != "false" {
+		t.Fatalf("restored status = %q", got)
+	}
+}
+
+func TestReloadSwapsConfig(t *testing.T) {
+	in := rinterp(rcfg(dp("a", "public", "1",
+		detail("0", "condition", "destination_number", "^1$", ""),
+		detail("0", "action", "playback", "http://cdn/old.wav", ""),
+	)))
+	in.Reload(rcfg(dp("a", "public", "1",
+		detail("0", "condition", "destination_number", "^1$", ""),
+		detail("0", "action", "playback", "http://cdn/new.wav", ""),
+	)))
+	if got := body(in.RunVoice(destCall("1"), "")); !strings.Contains(got, "new.wav") {
+		t.Fatalf("reload: %s", got)
+	}
+}
+
+func TestRespondUsesTwilioRejectReasons(t *testing.T) {
+	in := rinterp(rcfg(dp("a", "public", "1",
+		detail("0", "condition", "destination_number", "^1$", ""),
+		detail("0", "action", "respond", "603 Decline", ""),
+	)))
+	if got := body(in.RunVoice(destCall("1"), "")); got != `<Response><Reject reason="rejected"/></Response>` {
+		t.Fatalf("respond 603: %s", got)
+	}
+}
+
+func TestNormalizeNumber(t *testing.T) {
+	cases := map[string]string{
+		"8029886911":      "+18029886911",
+		"18029886911":     "+18029886911",
+		"+18029886911":    "+18029886911",
+		"011442071234567": "+442071234567",
+		"1000":            "1000",
+		"(802) 988-6911":  "+18029886911",
+	}
+	for in, want := range cases {
+		if got := normalizeNumber(in); got != want {
+			t.Errorf("normalizeNumber(%q) = %q, want %q", in, got, want)
+		}
+	}
+}

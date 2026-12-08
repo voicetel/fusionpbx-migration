@@ -1,0 +1,270 @@
+package runtime
+
+import (
+	"net/url"
+	"strings"
+
+	"fusionpbx-migration/internal/model"
+)
+
+// IVR menus, following ivr_menu.lua at the ce872e84 baseline (the FusionPBX
+// "ivr" app path renders the same menu data):
+//
+//	menu():  tries++ (give up once tries reach max_failures);
+//	         first pass plays greet_long once, later passes greet_short with
+//	         max_timeouts attempts; playAndGetDigits(1, digit_len, …,
+//	         timeout, confirm_key).
+//	options: every row whose digits match ("^d$" for numeric digits, else
+//	         the row is a regex) is collected; menu-exec-app runs "<app>
+//	         <data>" with $1 from the regex; phrase/streamfile return to the
+//	         menu, any other action ends the menu (exit sound first).
+//	direct dial: 1–5 digits naming a local user transfer to it.
+//	invalid: invalid sound, menu() again.
+//	give up: the script returns and the dialplan continues — FusionPBX puts
+//	         the menu's exit action right after it.
+//
+// TwiML: each attempt is a <Gather> whose action posts the digits back, plus
+// a <Redirect> to the same route that fires when the Gather times out.
+
+// actIVR starts a menu (the "ivr <uuid>" app or ivr_menu.lua).
+func (e *exec) actIVR(key string) {
+	menu := e.sn.findIVRMenu(e.call.DomainUUID, strings.TrimSpace(key))
+	if menu == nil {
+		e.note("ivr %q not found in migrated config", key)
+		return
+	}
+	if menu.CIDPrefix != "" {
+		name, _ := e.vars.Get("caller_id_name")
+		e.vars.Set("effective_caller_id_name", menu.CIDPrefix+"#"+name)
+	}
+	e.sess.Pending = &pending{Kind: "ivr", Ref: menu.UUID}
+	e.ivrMenu(menu)
+}
+
+// ivrMenu is ivr_menu.lua's menu(): start the next pass or give up.
+func (e *exec) ivrMenu(menu *model.IVRMenu) {
+	p := e.sess.Pending
+	maxFailures := atoiOr(menu.MaxRetries, 3)
+	if p.Tries > 0 && p.Tries >= maxFailures {
+		e.note("ivr %q: giving up after %d tries; returning to the dialplan", menu.Name, p.Tries)
+		e.resume()
+		return
+	}
+	p.Tries++
+	p.Timeouts = 0
+	e.ivrPrompt(menu)
+}
+
+// ivrPrompt emits one Gather attempt for the current pass.
+func (e *exec) ivrPrompt(menu *model.IVRMenu) {
+	p := e.sess.Pending
+	sound := menu.Greeting
+	if p.Tries > 1 && strings.TrimSpace(menu.GreetShort) != "" {
+		sound = menu.GreetShort
+	}
+	digitLen := atoiOr(menu.DigitLen, 5)
+	if digitLen <= 0 {
+		digitLen = 5
+	}
+	timeout := (atoiOr(menu.TimeoutMS, 3000) + 999) / 1000
+	if timeout < 1 {
+		timeout = 1
+	}
+	key := menu.ConfirmKey
+	if key == "" {
+		key = "#"
+	}
+	action, seq := e.callbackURL(EndpointIVR, url.Values{"menu": {menu.UUID}})
+	g := Gather().NumDigits(digitLen).Timeout(timeout).FinishOnKey(key).Input("dtmf")
+	if action != "" {
+		g.Action(action).Method("POST")
+	}
+	e.playMedia(&g.verb.Children, sound)
+	e.add(g.Verb())
+	if action == "" {
+		e.note("ivr %q: runtime base URL not configured; digits cannot be collected", menu.Name)
+		e.stop = true
+		return
+	}
+	// A Gather that times out falls through to the next verb: post back
+	// with no digits, which is the timeout path.
+	e.add(Redirect(action))
+	p.Seq = seq
+	e.block = true
+}
+
+// resumeIVR handles the IVR <Gather> callback (digits == "" is a timeout).
+func (e *exec) resumeIVR(menuUUID, seq, digits string) {
+	p := e.sess.Pending
+	if p == nil || p.Kind != "ivr" {
+		// No live menu on this call (state expired or a replayed callback):
+		// with an explicit menu, start it fresh; otherwise nothing to do.
+		if menuUUID == "" {
+			e.note("ivr callback with no pending menu; hanging up")
+			e.hangup()
+			return
+		}
+		p = &pending{Kind: "ivr", Ref: menuUUID, Tries: 1}
+		e.sess.Pending = p
+	}
+	if menuUUID == "" {
+		menuUUID = p.Ref
+	}
+	if menuUUID != p.Ref || !e.seqOK(seq) {
+		e.note("ivr callback for menu %q (seq %q) does not match the pending prompt; ignoring it", menuUUID, seq)
+		e.hangup()
+		return
+	}
+	menu := e.sn.findIVRMenu(e.call.DomainUUID, p.Ref)
+	if menu == nil {
+		e.note("ivr callback for unknown menu %q; hanging up", p.Ref)
+		e.hangup()
+		return
+	}
+
+	digits = strings.TrimSpace(digits)
+	if digits == "" {
+		attempts := 1
+		if p.Tries > 1 {
+			attempts = atoiOr(menu.MaxTimeouts, 3)
+		}
+		p.Timeouts++
+		if p.Timeouts < attempts {
+			e.ivrPrompt(menu)
+			return
+		}
+		e.ivrMenu(menu)
+		return
+	}
+	e.ivrOptions(menu, digits)
+}
+
+// ivrMatch is one matched option with its resolved application.
+type ivrMatch struct {
+	app, data string
+}
+
+// ivrOptions is ivr_menu.lua's menu_options().
+func (e *exec) ivrOptions(menu *model.IVRMenu, digits string) {
+	var matches []ivrMatch
+	for _, opt := range menu.Options {
+		pattern := opt.Digits
+		if isDigitString(pattern) {
+			pattern = "^" + pattern + "$"
+		}
+		re := compileRegex(pattern)
+		if re == nil {
+			continue
+		}
+		m := re.FindStringSubmatch(digits)
+		if m == nil {
+			continue
+		}
+		app, data := resolveIVROption(opt)
+		if app == "" {
+			e.note("ivr %q option %q: unsupported action %q", menu.Name, opt.Digits, opt.Action)
+			continue
+		}
+		if strings.Contains(opt.Digits, "(") && len(m) > 1 {
+			data = strings.ReplaceAll(data, "$1", m[1])
+		}
+		matches = append(matches, ivrMatch{app: app, data: data})
+	}
+
+	if len(matches) > 0 {
+		for _, mt := range matches {
+			switch mt.app {
+			case "phrase", "menu-play-sound":
+				e.playMedia(&e.verbs, soundRef(mt.app, mt.data))
+			case "menu-top":
+				e.ivrMenu(menu)
+				return
+			case "menu-exit":
+				e.hangup()
+				return
+			case "menu-sub":
+				e.sess.Pending = nil
+				e.actIVR(mt.data)
+				return
+			case "lua":
+				if script, file, _ := strings.Cut(mt.data, " "); strings.EqualFold(script, "streamfile.lua") {
+					e.playMedia(&e.verbs, file) // ivr_menu.lua returns to the menu after streamfile.lua
+					continue
+				}
+				fallthrough
+			default:
+				// Run the action without returning to the menu: the script
+				// ends after it, so the dialplan continues unless the action
+				// itself transfers, bridges or hangs up.
+				if menu.ExitSound != "" {
+					e.playMedia(&e.verbs, menu.ExitSound)
+				}
+				e.sess.Pending = nil
+				e.runApp(mt.app, mt.data)
+				if !e.halted() {
+					e.run()
+				}
+				return
+			}
+		}
+		e.ivrMenu(menu)
+		return
+	}
+
+	// Direct dial: 1–5 digits naming a local user.
+	if strings.EqualFold(menu.DirectDial, "true") && len(digits) < 6 {
+		d := strings.NewReplacer("*", "", "#", "").Replace(digits)
+		if x := e.sn.findExtension(e.call.DomainUUID, d); x != nil {
+			e.sess.Pending = nil
+			ctx, _ := e.vars.Get("context")
+			e.actTransfer(d + " XML " + ctx)
+			return
+		}
+		// lua: run the menu again without the invalid sound.
+		e.ivrMenu(menu)
+		return
+	}
+
+	if menu.InvalidSound != "" {
+		e.playMedia(&e.verbs, menu.InvalidSound)
+	}
+	e.ivrMenu(menu)
+}
+
+// resolveIVROption maps an option row to (application, data). ivr_menu.lua
+// understands menu-exec-app ("<app> <data>") and phrase; the FreeSWITCH ivr
+// app (mod_dptools) adds menu-sub/top/exit/play-sound. A legacy combined
+// "app:data" action string is split.
+func resolveIVROption(opt model.IVRMenuOption) (app, data string) {
+	action := strings.ToLower(strings.TrimSpace(opt.Action))
+	param := strings.TrimSpace(opt.Param)
+	switch action {
+	case "menu-exec-app":
+		app, data, _ = strings.Cut(param, " ")
+		return strings.ToLower(strings.TrimSpace(app)), strings.TrimSpace(data)
+	case "phrase", "menu-play-sound", "menu-top", "menu-exit", "menu-sub":
+		return action, param
+	case "menu-back":
+		return "menu-top", param
+	}
+	if verb, _, ok := strings.Cut(action, ":"); ok && param == "" {
+		// Legacy rows stored "transfer:1000 XML ctx" in the action.
+		_, rest, _ := strings.Cut(opt.Action, ":")
+		return verb, strings.TrimSpace(rest)
+	}
+	switch action {
+	case "transfer", "bridge", "voicemail", "hangup", "playback", "lua", "ivr", "conference", "callcenter", "set":
+		return action, param
+	case "menu":
+		return "menu-sub", param
+	}
+	return "", ""
+}
+
+// soundRef turns an option's sound data into a playMedia reference.
+func soundRef(app, data string) string {
+	if app == "phrase" && !strings.HasPrefix(data, "phrase:") {
+		return "phrase:" + data
+	}
+	return data
+}

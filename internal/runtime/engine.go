@@ -1,0 +1,367 @@
+package runtime
+
+import (
+	"fmt"
+	"net/url"
+	"strconv"
+	"strings"
+
+	"fusionpbx-migration/internal/model"
+)
+
+// planItem is one collected dialplan action: the application and its data
+// with regex captures already substituted (variables expand at execution,
+// as in FreeSWITCH).
+type planItem struct {
+	App  string `json:"app"`
+	Data string `json:"data"`
+}
+
+// pending is what a parked plan waits for.
+type pending struct {
+	Kind string // ivr, dial, flowpin, confpin, pinnumber
+	Ref  string // menu / call-flow / conference-center uuid
+	Seq  int
+
+	// IVR prompt state (ivr_menu.lua's tries/timeouts counters).
+	Tries    int
+	Timeouts int
+
+	// Dial job state.
+	Job *dialJob
+}
+
+// exec carries the state for evaluating one webhook request.
+type exec struct {
+	in    *Interpreter
+	sn    *snapshot
+	sess  *Session
+	call  *Call
+	vars  *Vars
+	verbs []*Verb
+	// stop: the call ends in this response (Hangup/Reject emitted).
+	stop bool
+	// block: a verb that continues through a callback (Gather, Dial with
+	// action, Redirect) was emitted; nothing may follow it.
+	block bool
+	notes []string
+	// followMeTimeout is the longest follow-me timeout among the legs of
+	// the bridge step being built (0 = no follow-me intercept).
+	followMeTimeout int
+}
+
+func (e *exec) add(v ...*Verb) { e.verbs = append(e.verbs, v...) }
+
+func (e *exec) note(format string, args ...any) {
+	msg := fmt.Sprintf(format, args...)
+	e.notes = append(e.notes, msg)
+	logf("%s: %s", e.sess.CallSid, msg)
+}
+
+func (e *exec) hangup() {
+	e.add(Hangup())
+	e.stop = true
+}
+
+// halted reports whether this response is complete.
+func (e *exec) halted() bool { return e.stop || e.block }
+
+// callbackURL builds a runtime callback URL for the call's domain, issuing a
+// fresh sequence number that the callback must echo.
+func (e *exec) callbackURL(endpoint string, q url.Values) (string, int) {
+	base := e.in.baseURL()
+	if base == "" {
+		return "", 0
+	}
+	e.sess.Seq++
+	if q == nil {
+		q = url.Values{}
+	}
+	q.Set("seq", strconv.Itoa(e.sess.Seq))
+	return fmt.Sprintf("%s/domain/%s/%s?%s", base, e.call.DomainUUID, endpoint, q.Encode()), e.sess.Seq
+}
+
+// seqOK validates a callback's seq against the pending prompt. Callbacks
+// without a seq (legacy URLs, the verify harness) are accepted.
+func (e *exec) seqOK(seq string) bool {
+	if seq == "" || e.sess.Pending == nil {
+		return true
+	}
+	n, err := strconv.Atoi(seq)
+	return err == nil && n == e.sess.Pending.Seq
+}
+
+// ---------------------------------------------------------------------------
+// Hunting
+// ---------------------------------------------------------------------------
+
+// inlineApps are the applications FreeSWITCH executes during hunting when
+// marked inline="true" (SAF_ROUTING_EXEC).
+var inlineApps = map[string]bool{
+	"set": true, "export": true, "unset": true, "log": true,
+	"set_global": true, "set_profile_var": true, "eval": true,
+}
+
+// hunt evaluates every enabled dialplan in the call's context (domain rows
+// plus global rows) in numeric order and replaces the session plan with the
+// collected action list.
+func (e *exec) hunt() {
+	c := e.call
+	e.sess.Plan = nil
+	e.sess.Cursor = 0
+	e.sess.Pending = nil
+	e.sess.Context = c.Context
+	e.sess.Destination = c.DestinationNumber
+	for _, dp := range e.sn.dialplans {
+		if !dp.Enabled {
+			continue
+		}
+		if dp.Context != "" && dp.Context != c.Context && dp.Context != "global" {
+			continue
+		}
+		if dp.DomainUUID != "" && dp.DomainUUID != c.DomainUUID {
+			continue
+		}
+		matched := e.huntOne(dp)
+		if matched && !dp.Continue {
+			return
+		}
+	}
+}
+
+// huntOne evaluates a single dialplan's condition groups and reports whether
+// any group matched.
+func (e *exec) huntOne(dp model.Dialplan) bool {
+	matchedAny := false
+	for _, g := range groupDetails(dp.Details) {
+		// Resolved per group: an inline "set timezone=…" earlier in the hunt
+		// changes the zone FreeSWITCH evaluates later datetime conditions in.
+		ok, caps := g.matches(e.call, e.vars, e.location())
+		list := g.antiActions
+		if ok {
+			matchedAny = true
+			list = g.actions
+		} else {
+			caps = nil
+		}
+		for _, a := range list {
+			app := strings.ToLower(strings.TrimSpace(a.Type))
+			data := substituteCaptures(a.Data, caps)
+			if a.Inline && inlineApps[app] {
+				e.runApp(app, data)
+				continue
+			}
+			e.sess.Plan = append(e.sess.Plan, planItem{App: app, Data: data})
+		}
+		if g.shouldStop(ok) {
+			break
+		}
+	}
+	return matchedAny
+}
+
+// ---------------------------------------------------------------------------
+// Execution
+// ---------------------------------------------------------------------------
+
+// run executes the plan from the cursor until it blocks, stops or ends. An
+// exhausted plan ends the call, as FreeSWITCH hangs up when the last
+// dialplan application returns.
+func (e *exec) run() {
+	for !e.halted() && e.sess.Cursor < len(e.sess.Plan) {
+		it := e.sess.Plan[e.sess.Cursor]
+		e.sess.Cursor++
+		e.runApp(it.App, it.Data)
+	}
+	if !e.halted() {
+		e.hangup()
+	}
+}
+
+// resume continues a parked plan after a callback completed its action.
+func (e *exec) resume() {
+	e.sess.Pending = nil
+	e.run()
+}
+
+// runApp executes one dialplan application with its data (captures already
+// substituted; variables are expanded here).
+func (e *exec) runApp(app, rawData string) {
+	data := e.vars.Expand(rawData)
+	e.runAction(model.DialplanDetail{Tag: "action", Type: app, Data: data, Enabled: true})
+}
+
+// ---------------------------------------------------------------------------
+// Dial jobs: one or more <Dial> steps with a callback after each
+// ---------------------------------------------------------------------------
+
+// leg is one dial target.
+type leg struct {
+	Kind   string `json:"kind"` // sip, number
+	Target string `json:"target"`
+}
+
+// dialStep is one <Dial>: its legs ring simultaneously.
+type dialStep struct {
+	Legs    []leg `json:"legs"`
+	Timeout int   `json:"timeout,omitempty"`
+}
+
+// dialJob is a sequence of steps (FreeSWITCH's "|" failover, ring-group
+// sequence/rollover strategies, call-center agent hunting) plus what to do
+// when the callee answers or every step fails.
+type dialJob struct {
+	Kind     string     // bridge, ringgroup, callcenter, followme, conference
+	Ref      string     // ring group / queue uuid
+	Steps    []dialStep // empty for conference jobs
+	Step     int
+	CallerID string
+	// Conference jobs: the <Conference> element to join.
+	Room      string
+	RoomAttrs []Attr
+}
+
+// startDial emits the job's current step.
+func (e *exec) startDial(job *dialJob) {
+	if job.Kind != "conference" && len(job.Steps) == 0 {
+		e.note("%s produced no dialable legs", job.Kind)
+		e.dialExhausted(job)
+		return
+	}
+	d := Dial()
+	if job.Kind == "conference" {
+		d.Conference(job.Room, job.RoomAttrs...)
+	} else {
+		st := job.Steps[job.Step]
+		if st.Timeout > 0 {
+			d.Timeout(st.Timeout)
+		}
+		for _, l := range st.Legs {
+			if l.Kind == "sip" {
+				d.Sip(l.Target, "")
+			} else {
+				d.Number(l.Target, "")
+			}
+		}
+	}
+	if job.CallerID != "" {
+		d.CallerID(job.CallerID)
+	}
+	action, seq := e.callbackURL(EndpointDial, nil)
+	if action == "" {
+		// No base URL: an inline <Dial> continues with the next verb
+		// whatever the outcome — the closest TwiML can do without a
+		// callback. Only tests run this way.
+		e.add(d.Verb())
+		return
+	}
+	d.Action(action).Method("POST")
+	e.add(d.Verb())
+	e.sess.Pending = &pending{Kind: "dial", Seq: seq, Job: job}
+	e.block = true
+}
+
+// resumeDial handles a <Dial action> callback.
+func (e *exec) resumeDial(seq, status string) {
+	p := e.sess.Pending
+	if p != nil && p.Kind == "resume" && e.seqOK(seq) {
+		e.resume() // <Record>/<Conference> returned to the dialplan
+		return
+	}
+	if p == nil || p.Kind != "dial" || p.Job == nil || !e.seqOK(seq) {
+		e.note("stale or unexpected dial callback (seq %q); hanging up", seq)
+		e.hangup()
+		return
+	}
+	job := p.Job
+	status = strings.ToLower(strings.TrimSpace(status))
+	answered := status == "completed" || status == "answered"
+	cause := dialCause(status)
+	e.vars.Set("originate_disposition", cause)
+	e.vars.Set("last_bridge_hangup_cause", cause)
+	e.sess.Pending = nil
+
+	if job.Kind == "conference" {
+		e.run() // conference app returned: the dialplan continues
+		return
+	}
+	if answered {
+		e.vars.Set("bridge_hangup_cause", "NORMAL_CLEARING")
+		// ring groups, call centers and follow-me set
+		// hangup_after_bridge=true themselves.
+		hab, _ := e.vars.Get("hangup_after_bridge")
+		if job.Kind != "bridge" || isTrue(hab) {
+			e.hangup()
+			return
+		}
+		e.run()
+		return
+	}
+	if job.Step+1 < len(job.Steps) {
+		job.Step++
+		e.startDial(job)
+		return
+	}
+	e.dialExhausted(job)
+}
+
+// dialExhausted runs when every step of a job failed.
+func (e *exec) dialExhausted(job *dialJob) {
+	switch job.Kind {
+	case "bridge":
+		// FreeSWITCH: a failed bridge ends the call unless continue_on_fail
+		// is true or lists the failure cause.
+		cof, _ := e.vars.Get("continue_on_fail")
+		cause, _ := e.vars.Get("originate_disposition")
+		if !continueOnFail(cof, cause) {
+			e.hangup()
+			return
+		}
+		e.run()
+	case "ringgroup":
+		rg := e.sn.findRingGroup(e.call.DomainUUID, job.Ref)
+		if rg != nil && strings.TrimSpace(rg.TimeoutApp) != "" {
+			e.runApp(strings.ToLower(rg.TimeoutApp), rg.TimeoutData)
+		}
+		if !e.halted() {
+			e.run()
+		}
+	default: // callcenter, followme: the lua/app returns to the dialplan
+		e.run()
+	}
+}
+
+// dialCause maps a Twilio DialCallStatus to the FreeSWITCH hangup cause a
+// FusionPBX dialplan would test (originate_disposition).
+func dialCause(status string) string {
+	switch status {
+	case "completed", "answered":
+		return "SUCCESS"
+	case "busy":
+		return "USER_BUSY"
+	case "no-answer":
+		return "NO_ANSWER"
+	case "canceled":
+		return "ORIGINATOR_CANCEL"
+	default:
+		return "NORMAL_TEMPORARY_FAILURE"
+	}
+}
+
+// continueOnFail evaluates FreeSWITCH's continue_on_fail: "true" continues
+// on any failure, a comma list continues only on the listed causes.
+func continueOnFail(v, cause string) bool {
+	v = strings.TrimSpace(v)
+	if isTrue(v) {
+		return true
+	}
+	if v == "" || strings.EqualFold(v, "false") {
+		return false
+	}
+	for _, c := range strings.Split(v, ",") {
+		if strings.EqualFold(strings.TrimSpace(c), cause) {
+			return true
+		}
+	}
+	return false
+}
