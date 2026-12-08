@@ -1,7 +1,24 @@
+# Build outputs
 /bin/
 /fusion-migrate
 /fusion-runtime
+
+# Ingest snapshots and the derived migration artifacts. These hold SIP
+# credentials (extension, gateway and voicemail passwords) and the state
+# ledger, and are written 0600 — never commit or share them.
+/snapshot/
+/ir.json
+/state.json
+/runtime.json
+/report.json
+/verify-result.json
+
+# Source databases and dumps
 *.db
 *.sqlite
 *.dump
+*.pgdump
+
+# Local secrets
 secrets.env
+.pgpass
