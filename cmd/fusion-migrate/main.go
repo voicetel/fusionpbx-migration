@@ -6,10 +6,13 @@ package main
 import (
 	"flag"
 	"fmt"
+	"net/url"
 	"os"
+	"sort"
 	"strings"
 
 	"fusionpbx-migration/internal/ingest"
+	"fusionpbx-migration/internal/mapping"
 	"fusionpbx-migration/internal/model"
 )
 
@@ -23,6 +26,10 @@ Usage:
 
 --source accepts a postgres:// DSN (live database), a SQLite .db file, or a
 plain-text pg_dump .sql file. The backend is detected automatically.
+
+map runs as a DRY RUN by default: it prints the ordered provisioning plan and
+writes nothing to the tenant. Pass --execute with --base-url, --account-sid
+and an API key (--api-key-file or $VOICEML_API_KEY) to provision for real.
 
 See PLAN.md for the phase plan and docs/mapping-matrix.md for feature coverage.
 `
@@ -41,8 +48,12 @@ func main() {
 		if err := cmdModel(os.Args[2:]); err != nil {
 			fatal(err)
 		}
-	case "map", "report":
-		fmt.Fprintf(os.Stderr, "fusion-migrate %s: not implemented yet (phase pending, see PLAN.md)\n", os.Args[1])
+	case "map":
+		if err := cmdMap(os.Args[2:]); err != nil {
+			fatal(err)
+		}
+	case "report":
+		fmt.Fprintln(os.Stderr, "fusion-migrate report: not implemented yet (phase pending, see PLAN.md)")
 		os.Exit(1)
 	case "help", "-h", "--help":
 		fmt.Print(usage)
@@ -137,4 +148,206 @@ func cmdModel(args []string) error {
 		len(cfg.MusicOnHold), len(cfg.PINNumbers), len(cfg.ACLs), len(cfg.Unmapped))
 	fmt.Printf("model: IR written to %s\n", *out)
 	return nil
+}
+
+func cmdMap(args []string) error {
+	fs := flag.NewFlagSet("map", flag.ContinueOnError)
+	ir := fs.String("ir", "", "path to the IR JSON written by model")
+	statePath := fs.String("state", "state.json", "state ledger (idempotent re-runs, teardown-by-state)")
+	baseURL := fs.String("base-url", "", "VoiceML tenant REST base URL, e.g. https://node.us.voiceml.voicetel.com")
+	accountSid := fs.String("account-sid", "", "VoiceML AccountSid to provision into")
+	apiKeyFile := fs.String("api-key-file", "", "file containing the tenant API key (or set $VOICEML_API_KEY)")
+	execute := fs.Bool("execute", false, "actually provision (default: dry run, prints the plan)")
+	runtimeBase := fs.String("runtime-base-url", "", "public base URL of fusion-runtime, e.g. https://fusion.example.com:8090")
+	sipSuffix := fs.String("sip-domain-suffix", "", "VoiceML SIP domain suffix (default vml.voice.tel)")
+	domainLabels := fs.String("domain-label", "", "comma-separated name=label overrides for SIP domain labels")
+	assignPhones := fs.String("assign-phone", "", "comma-separated E164=domainUUIDorName; point existing tenant DIDs at the runtime")
+	runtimeOut := fs.String("runtime-out", "", "where to write the enriched IR for fusion-runtime (default: --ir path)")
+	showForm := fs.Bool("show-form", false, "print plan form values (Password redacted)")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	if *ir == "" {
+		return fmt.Errorf("map: --ir is required\n\n%s", usage)
+	}
+
+	cfg, err := model.Load(*ir)
+	if err != nil {
+		return err
+	}
+
+	labels, err := parseKeyValues(*domainLabels, "domain-label")
+	if err != nil {
+		return err
+	}
+	phones, err := parseKeyValues(*assignPhones, "assign-phone")
+	if err != nil {
+		return err
+	}
+	opts := mapping.Options{
+		RuntimeBaseURL:   *runtimeBase,
+		SIPDomainSuffix:  *sipSuffix,
+		DomainLabels:     labels,
+		PhoneAssignments: phones,
+	}
+
+	plan, err := mapping.Plan(cfg, opts)
+	if err != nil {
+		return err
+	}
+
+	target := mapping.Target{
+		BaseURL:    *baseURL,
+		AccountSid: *accountSid,
+		DryRun:     !*execute,
+	}
+	if *execute {
+		key, err := readAPIKey(*apiKeyFile)
+		if err != nil {
+			return err
+		}
+		if target.BaseURL == "" || target.AccountSid == "" {
+			return fmt.Errorf("map: --execute requires --base-url and --account-sid")
+		}
+		target.APIKey = key
+	}
+
+	state, err := mapping.LoadState(*statePath)
+	if err != nil {
+		return err
+	}
+
+	exec := &mapping.Executor{Target: target, State: state}
+	if *execute {
+		exec.Client = &mapping.Client{
+			BaseURL:    target.BaseURL,
+			AccountSid: target.AccountSid,
+			APIKey:     target.APIKey,
+		}
+	}
+
+	res, err := exec.Run(plan, cfg, opts)
+	if err != nil {
+		return err
+	}
+
+	mode := "DRY RUN"
+	if *execute {
+		mode = "EXECUTE"
+	}
+	fmt.Printf("map: %s — %d ops (%s)\n", mode, len(plan.Ops), describeTarget(target))
+	printPlan(plan, *showForm)
+	printResults(res)
+
+	if *execute {
+		if err := state.Save(*statePath); err != nil {
+			return err
+		}
+		fmt.Printf("map: state ledger → %s\n", *statePath)
+	}
+
+	out := *runtimeOut
+	if out == "" {
+		out = *ir
+	}
+	if err := mapping.WriteRuntimeConfig(out, cfg); err != nil {
+		return err
+	}
+	fmt.Printf("map: runtime config (IR + provisioned) → %s\n", out)
+
+	if res.Failed > 0 {
+		return fmt.Errorf("map: %d op(s) failed; fix the cause and re-run (state makes it idempotent)", res.Failed)
+	}
+	return nil
+}
+
+func describeTarget(t mapping.Target) string {
+	if t.DryRun {
+		return "no tenant contacted"
+	}
+	return t.AccountSid + " @ " + t.BaseURL
+}
+
+func printPlan(plan *mapping.PlanResult, showForm bool) {
+	for i, op := range plan.Ops {
+		if !op.Executable() {
+			fmt.Printf("  %3d. SKIP  %-16s %s\n", i+1, op.Kind, op.SkipReason)
+			continue
+		}
+		path := op.Path
+		if op.Note != "" {
+			path += "  (" + op.Note + ")"
+		}
+		fmt.Printf("  %3d. %-6s %-16s %s\n", i+1, op.Method, op.Kind, path)
+		if showForm {
+			for _, k := range sortedKeys(op.Form) {
+				v := op.Form.Get(k)
+				if strings.EqualFold(k, "Password") {
+					v = "[redacted]"
+				}
+				fmt.Printf("         %s=%s\n", k, v)
+			}
+		}
+	}
+}
+
+func printResults(res *mapping.RunResult) {
+	fmt.Printf("map: created=%d updated=%d applied=%d skipped=%d failed=%d\n",
+		res.Created, res.Updated, res.Applied, res.Skipped, res.Failed)
+	for _, r := range res.Results {
+		switch r.Status {
+		case "failed":
+			fmt.Printf("map: FAILED %s %s: %s\n", r.Op.Method, r.Op.Kind, r.Error)
+		case "skipped":
+			if r.Error != "" {
+				fmt.Printf("map: skipped %s: %s\n", r.Op.Kind, r.Error)
+			}
+		case "created", "updated":
+			fmt.Printf("map: %s %s → %s\n", r.Status, r.Op.Kind, r.Sid)
+		}
+	}
+}
+
+func readAPIKey(file string) (string, error) {
+	if file != "" {
+		raw, err := os.ReadFile(file)
+		if err != nil {
+			return "", fmt.Errorf("map: reading --api-key-file: %w", err)
+		}
+		return strings.TrimSpace(string(raw)), nil
+	}
+	if key := strings.TrimSpace(os.Getenv("VOICEML_API_KEY")); key != "" {
+		return key, nil
+	}
+	return "", fmt.Errorf("map: --execute needs an API key via --api-key-file or $VOICEML_API_KEY")
+}
+
+// parseKeyValues parses "a=b,c=d" into a map. Entries without '=' (or with
+// an empty key) are an error naming the flag.
+func parseKeyValues(s, flagName string) (map[string]string, error) {
+	if strings.TrimSpace(s) == "" {
+		return nil, nil
+	}
+	out := map[string]string{}
+	for _, part := range strings.Split(s, ",") {
+		part = strings.TrimSpace(part)
+		if part == "" {
+			continue
+		}
+		k, v, ok := strings.Cut(part, "=")
+		if !ok || k == "" {
+			return nil, fmt.Errorf("map: malformed --%s entry %q (want key=value)", flagName, part)
+		}
+		out[k] = v
+	}
+	return out, nil
+}
+
+func sortedKeys(v url.Values) []string {
+	keys := make([]string, 0, len(v))
+	for k := range v {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	return keys
 }

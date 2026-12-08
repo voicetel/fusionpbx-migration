@@ -34,6 +34,27 @@ type Config struct {
 	PINNumbers  []PINNumber     `json:"pin_numbers"`
 	ACLs        []AccessControl `json:"access_controls"`
 	Unmapped    []UnmappedRow   `json:"unmapped,omitempty"`
+
+	// Provisioned is filled by the map phase (Phase 3): the VoiceML side of
+	// the migration. fusion-runtime reads SIPDomains from it to translate
+	// bridge targets; the report reads the rest. It lives inside the IR so
+	// runtime.json is a single self-contained document.
+	Provisioned Provisioned `json:"provisioned,omitempty"`
+}
+
+// Provisioned records the VoiceML resources the map phase created (or
+// planned, in a dry run). Keys are FusionPBX UUIDs (or E.164 numbers for
+// phone assignments); values are VoiceML sids or names.
+type Provisioned struct {
+	AccountSid      string            `json:"account_sid,omitempty"`
+	RuntimeBaseURL  string            `json:"runtime_base_url,omitempty"` // public URL of fusion-runtime
+	SIPDomains      map[string]string `json:"sip_domains,omitempty"`      // FusionPBX domain name → VoiceML SIP domain name
+	Applications    map[string]string `json:"applications,omitempty"`     // domain uuid → Application sid
+	CredentialLists map[string]string `json:"credential_lists,omitempty"` // domain uuid → CredentialList sid
+	Extensions      map[string]string `json:"extensions,omitempty"`       // extension uuid → credential username
+	Queues          map[string]string `json:"queues,omitempty"`           // queue uuid → Queue sid
+	ACLs            map[string]string `json:"access_controls,omitempty"`  // access-control uuid → IpAccessControlList sid
+	PhoneNumbers    map[string]string `json:"phone_numbers,omitempty"`    // E.164 → IncomingPhoneNumber sid
 }
 
 // Meta records provenance from the ingest snapshot.

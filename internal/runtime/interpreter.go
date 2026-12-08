@@ -93,6 +93,12 @@ func New(cfg *model.Config) *Interpreter {
 	for i := range cfg.Domains {
 		in.domainsByUUID[cfg.Domains[i].UUID] = &cfg.Domains[i]
 	}
+	// The map phase records the VoiceML SIP domain for each FusionPBX domain
+	// inside the IR itself; adopt it so bridge targets resolve without extra
+	// wiring. Explicit assignments after New still take precedence.
+	for name, sip := range cfg.Provisioned.SIPDomains {
+		in.SIPDomains[name] = sip
+	}
 	// Pre-sort dialplans by numeric order; per-call we filter by context.
 	in.dialplans = append([]model.Dialplan(nil), cfg.Dialplans...)
 	sort.SliceStable(in.dialplans, func(a, b int) bool {
