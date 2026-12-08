@@ -1,5 +1,5 @@
 {
-  "description": "IVR path: dial 8200, hear the greeting, press 1, land on extension 1000.",
+  "description": "IVR (ivr_menu.lua): dial 8200, hear the long greeting, press 1 (menu-exec-app transfer), land on extension 1000.",
   "call": {
     "domain_uuid": "d1",
     "destination": "8200"
@@ -7,23 +7,24 @@
   "steps": [
     {
       "endpoint": "voice",
-      "expect": "\u003c?xml version=\"1.0\" encoding=\"UTF-8\"?\u003e\u003cResponse\u003e\u003cGather numDigits=\"1\" timeout=\"5\" finishOnKey=\"#\" input=\"dtmf\" action=\"https://runtime.invalid/domain/d1/ivr?menu=ivr1\" method=\"POST\"\u003e\u003cPlay\u003ehttp://cdn.example.com/greeting.wav\u003c/Play\u003e\u003c/Gather\u003e\u003c/Response\u003e"
+      "expect": "\u003c?xml version=\"1.0\" encoding=\"UTF-8\"?\u003e\u003cResponse\u003e\u003cGather numDigits=\"4\" timeout=\"5\" finishOnKey=\"#\" input=\"dtmf\" action=\"https://runtime.invalid/domain/d1/ivr?menu=ivr1\u0026amp;seq=1\" method=\"POST\"\u003e\u003cPlay\u003ehttp://cdn.example.com/greeting.wav\u003c/Play\u003e\u003c/Gather\u003e\u003cRedirect\u003ehttps://runtime.invalid/domain/d1/ivr?menu=ivr1\u0026amp;seq=1\u003c/Redirect\u003e\u003c/Response\u003e"
     },
     {
       "endpoint": "ivr",
       "query": {
-        "menu": "ivr1"
+        "menu": "ivr1",
+        "seq": "1"
       },
       "digits": "1",
-      "expect": "\u003c?xml version=\"1.0\" encoding=\"UTF-8\"?\u003e\u003cResponse\u003e\u003cRedirect\u003ehttps://runtime.invalid/domain/d1/voice?context=public\u0026amp;transfer_to=1000\u003c/Redirect\u003e\u003c/Response\u003e"
+      "expect": "\u003c?xml version=\"1.0\" encoding=\"UTF-8\"?\u003e\u003cResponse\u003e\u003cPlay\u003ehttp://cdn.example.com/exit.wav\u003c/Play\u003e\u003cRedirect\u003ehttps://runtime.invalid/domain/d1/voice?context=pbx.example.com\u0026amp;transfer_to=1000\u003c/Redirect\u003e\u003c/Response\u003e"
     },
     {
       "endpoint": "voice",
       "query": {
-        "context": "public",
+        "context": "pbx.example.com",
         "transfer_to": "1000"
       },
-      "expect": "\u003c?xml version=\"1.0\" encoding=\"UTF-8\"?\u003e\u003cResponse\u003e\u003cDial timeout=\"30\"\u003e\u003cSip\u003esip:1000@pbx.example.com\u003c/Sip\u003e\u003c/Dial\u003e\u003c/Response\u003e"
+      "expect": "\u003c?xml version=\"1.0\" encoding=\"UTF-8\"?\u003e\u003cResponse\u003e\u003cDial timeout=\"30\" action=\"https://runtime.invalid/domain/d1/dial?seq=2\" method=\"POST\"\u003e\u003cSip\u003esip:1000@pbx.example.com\u003c/Sip\u003e\u003c/Dial\u003e\u003c/Response\u003e"
     }
   ]
 }

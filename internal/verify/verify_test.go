@@ -17,8 +17,27 @@ func TestRunSuite_Reference(t *testing.T) {
 	if err != nil {
 		t.Fatalf("RunSuite: %v", err)
 	}
-	if res.Scenarios != 8 {
-		t.Errorf("scenarios = %d, want 8", res.Scenarios)
+	// The shipped suite is the source of truth: derive the expected shape
+	// from the case files rather than hard-coding counts that drift as
+	// scenarios are added or extended.
+	files, err := filepath.Glob(filepath.Join(referenceSuite, "cases", "*.json"))
+	if err != nil || len(files) == 0 {
+		t.Fatalf("glob cases: %v (%d files)", err, len(files))
+	}
+	wantSteps := 0
+	for _, f := range files {
+		raw, err := os.ReadFile(f)
+		if err != nil {
+			t.Fatalf("read %s: %v", f, err)
+		}
+		var sc Scenario
+		if err := json.Unmarshal(raw, &sc); err != nil {
+			t.Fatalf("parse %s: %v", f, err)
+		}
+		wantSteps += len(sc.Steps)
+	}
+	if res.Scenarios != len(files) {
+		t.Errorf("scenarios = %d, want %d", res.Scenarios, len(files))
 	}
 	if res.Failed != 0 {
 		for _, r := range res.Results {
@@ -28,8 +47,8 @@ func TestRunSuite_Reference(t *testing.T) {
 		}
 		t.Fatalf("%d step(s) failed", res.Failed)
 	}
-	if res.Passed != 12 {
-		t.Errorf("passed = %d, want 12", res.Passed)
+	if res.Passed != wantSteps {
+		t.Errorf("passed = %d, want %d", res.Passed, wantSteps)
 	}
 	if res.Updated != 0 {
 		t.Errorf("updated = %d outside update mode, want 0", res.Updated)
