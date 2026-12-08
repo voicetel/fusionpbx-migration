@@ -37,7 +37,7 @@ type Created struct {
 
 // LoadState reads a state ledger; a missing file yields an empty ledger.
 func LoadState(path string) (*State, error) {
-	raw, err := os.ReadFile(path)
+	raw, err := os.ReadFile(path) // #nosec G304 -- operator-supplied path
 	if os.IsNotExist(err) {
 		return &State{Created: map[string]Created{}}, nil
 	}
@@ -54,18 +54,13 @@ func LoadState(path string) (*State, error) {
 	return &s, nil
 }
 
-// Save writes the ledger atomically (temp file + rename).
+// Save writes the ledger atomically (temp file + fsync + rename), 0600.
 func (s *State) Save(path string) error {
 	raw, err := json.MarshalIndent(s, "", "  ")
 	if err != nil {
 		return err
 	}
-	raw = append(raw, '\n')
-	tmp := path + ".tmp"
-	if err := os.WriteFile(tmp, raw, 0o600); err != nil {
-		return err
-	}
-	return os.Rename(tmp, path)
+	return model.WriteFileAtomic(path, append(raw, '\n'), 0o600)
 }
 
 // OpResult is the outcome of one op, for the report and CLI output.
@@ -91,12 +86,16 @@ type Executor struct {
 	Target Target
 	State  *State
 	Client *Client // nil in dry runs
+	// Persist, when set, is called after every ledger change so a crash or
+	// interrupt mid-run never forgets a created resource (which would be
+	// duplicated on the next run). A persist failure aborts the run.
+	Persist func(*State) error
 }
 
 // Run executes every op in order, resolving {state:<key>} refs from the
 // ledger. A failed op is recorded and Run continues — the plan is ordered
-// so children of a failed parent fail (or skip) individually rather than
-// corrupting the ledger. Run never mutates cfg.
+// so children of a failed parent fail individually rather than corrupting
+// the ledger. Run fills cfg.Provisioned.
 func (e *Executor) Run(plan *PlanResult, cfg *model.Config, opts Options) (*RunResult, error) {
 	if plan == nil {
 		return nil, fmt.Errorf("mapping: nil plan")
@@ -114,6 +113,8 @@ func (e *Executor) Run(plan *PlanResult, cfg *model.Config, opts Options) (*RunR
 			out.Results = append(out.Results, OpResult{Op: op, Status: "planned"})
 			continue
 		}
+		before := len(e.State.Created)
+		prevSid := e.State.Created[op.Key].Sid
 		res := e.execute(op)
 		out.Results = append(out.Results, res)
 		switch res.Status {
@@ -128,10 +129,22 @@ func (e *Executor) Run(plan *PlanResult, cfg *model.Config, opts Options) (*RunR
 		case "failed":
 			out.Failed++
 		}
+		if e.Persist != nil && (len(e.State.Created) != before || e.State.Created[op.Key].Sid != prevSid) {
+			if err := e.Persist(e.State); err != nil {
+				return out, fmt.Errorf("mapping: persisting the state ledger after %s: %w (resources created so far are recorded up to the previous op)", op.Kind, err)
+			}
+		}
 	}
 
 	fillProvisioned(cfg, plan, out, e.Target, opts)
 	return out, nil
+}
+
+// updateFields lists, per kind, the form fields a Twilio-compatible update
+// accepts; others are dropped from the update POST (a credential's
+// Username, for one, is immutable).
+var updateFields = map[string][]string{
+	"credential": {"Password"},
 }
 
 // execute runs one op: phone_number ops resolve the tenant sid by lookup
@@ -146,24 +159,36 @@ func (e *Executor) execute(op Op) OpResult {
 		return e.executePhone(op)
 	}
 
-	path, err := e.resolvePath(op)
+	path, err := e.resolveRefs(op.Path)
+	if err != nil {
+		return OpResult{Op: op, Status: "failed", Error: err.Error()}
+	}
+	form, err := e.resolveForm(op.Form)
 	if err != nil {
 		return OpResult{Op: op, Status: "failed", Error: err.Error()}
 	}
 
 	if op.Key != "" {
 		if prev, ok := e.State.Created[op.Key]; ok && prev.Sid != "" {
-			// Update path: the resource's own URL (leaf sid appended), form
-			// unchanged. Mappings and other keyless ops never land here.
-			resp, err := e.Client.Post(path+"/"+prev.Sid, op.Form)
-			if err != nil {
+			if keep, ok := updateFields[op.Kind]; ok {
+				filtered := url.Values{}
+				for _, k := range keep {
+					if v, has := form[k]; has {
+						filtered[k] = v
+					}
+				}
+				form = filtered
+			}
+			// The updated resource is the one addressed: its sid does not
+			// change, whatever the response body carries.
+			if _, err := e.Client.Update(path+"/"+prev.Sid, form); err != nil {
 				return OpResult{Op: op, Status: "failed", Sid: prev.Sid, Error: err.Error()}
 			}
-			return OpResult{Op: op, Status: "updated", Sid: sidOf(resp, prev.Sid)}
+			return OpResult{Op: op, Status: "updated", Sid: prev.Sid}
 		}
 	}
 
-	resp, err := e.Client.Post(path, op.Form)
+	resp, err := e.Client.Post(path, form)
 	if err != nil {
 		return OpResult{Op: op, Status: "failed", Error: err.Error()}
 	}
@@ -196,7 +221,7 @@ func (e *Executor) executePhone(op Op) OpResult {
 		if err != nil {
 			return OpResult{Op: op, Status: "failed", Error: err.Error()}
 		}
-		sid = firstNumberSid(resp)
+		sid = numberSid(resp, number)
 		if sid == "" {
 			return OpResult{Op: op, Status: "skipped",
 				Error: number + " is not an IncomingPhoneNumber on this tenant (port/claim it first, then re-run)"}
@@ -209,22 +234,17 @@ func (e *Executor) executePhone(op Op) OpResult {
 			form[k] = v
 		}
 	}
-	resp, err := e.Client.Post("/IncomingPhoneNumbers/"+sid, form)
-	if err != nil {
+	if _, err := e.Client.Update("/IncomingPhoneNumbers/"+sid, form); err != nil {
 		return OpResult{Op: op, Status: "failed", Sid: sid, Error: err.Error()}
 	}
 	e.State.Created[op.Key] = Created{Kind: op.Kind, Sid: sid}
-	return OpResult{Op: op, Status: "updated", Sid: sidOf(resp, sid)}
+	return OpResult{Op: op, Status: "updated", Sid: sid}
 }
 
-// resolvePath substitutes every {state:<key>} with the recorded sid. An
-// unresolved ref means the parent op failed; the child is skipped rather
-// than posted to a broken path.
-func (e *Executor) resolvePath(op Op) (string, error) {
-	return e.resolveRefs(op.Path, op)
-}
-
-func (e *Executor) resolveRefs(s string, op Op) (string, error) {
+// resolveRefs substitutes every {state:<key>} with the recorded sid. An
+// unresolved ref means the parent op failed; the child fails rather than
+// being posted with a broken reference.
+func (e *Executor) resolveRefs(s string) (string, error) {
 	for {
 		start := strings.Index(s, "{state:")
 		if start < 0 {
@@ -232,7 +252,7 @@ func (e *Executor) resolveRefs(s string, op Op) (string, error) {
 		}
 		end := strings.Index(s[start:], "}")
 		if end < 0 {
-			return "", fmt.Errorf("unterminated state ref in %q", op.Path)
+			return "", fmt.Errorf("unterminated state ref in %q", s)
 		}
 		key := s[start+len("{state:") : start+end]
 		prev, ok := e.State.Created[key]
@@ -241,6 +261,22 @@ func (e *Executor) resolveRefs(s string, op Op) (string, error) {
 		}
 		s = s[:start] + prev.Sid + s[start+end+1:]
 	}
+}
+
+// resolveForm resolves {state:…} refs inside form values (mapping ops carry
+// the parent sid in the body, e.g. CredentialListSid).
+func (e *Executor) resolveForm(in url.Values) (url.Values, error) {
+	out := make(url.Values, len(in))
+	for k, vs := range in {
+		for _, v := range vs {
+			r, err := e.resolveRefs(v)
+			if err != nil {
+				return nil, fmt.Errorf("%s: %w", k, err)
+			}
+			out[k] = append(out[k], r)
+		}
+	}
+	return out, nil
 }
 
 // sidOf extracts the "sid" field from a response body, falling back to def.
@@ -254,22 +290,26 @@ func sidOf(resp map[string]any, def string) string {
 	return def
 }
 
-// firstNumberSid reads an IncomingPhoneNumbers LIST envelope.
-func firstNumberSid(resp map[string]any) string {
+// numberSid finds the IncomingPhoneNumbers list row whose phone_number is
+// exactly the requested E.164 number. The list filter is a pattern match on
+// Twilio-compatible APIs, so the first row is not necessarily the number.
+func numberSid(resp map[string]any, number string) string {
 	if resp == nil {
 		return ""
 	}
 	list, _ := resp["incoming_phone_numbers"].([]any)
-	if len(list) == 0 {
-		return ""
+	for _, item := range list {
+		row, _ := item.(map[string]any)
+		if pn, _ := row["phone_number"].(string); pn == number {
+			sid, _ := row["sid"].(string)
+			return sid
+		}
 	}
-	row, _ := list[0].(map[string]any)
-	sid, _ := row["sid"].(string)
-	return sid
+	return ""
 }
 
-// fillProvisioned records the VoiceML side of the migration on a copy of
-// the IR's Provisioned section (dry runs fill names without sids).
+// fillProvisioned records the VoiceML side of the migration on the IR's
+// Provisioned section (dry runs fill names without sids).
 func fillProvisioned(cfg *model.Config, plan *PlanResult, res *RunResult, t Target, opts Options) {
 	if cfg == nil {
 		return
@@ -301,28 +341,29 @@ func fillProvisioned(cfg *model.Config, plan *PlanResult, res *RunResult, t Targ
 		setSid(&p.CredentialLists, d.UUID, byKey["credential_list:"+d.UUID])
 	}
 	for _, e := range cfg.Extensions {
-		setSid(&p.Extensions, e.UUID, e.Extension)
-	}
-	for _, q := range cfg.Queues {
-		setSid(&p.Queues, q.UUID, byKey["queue:"+q.UUID])
+		if byKey["credential:"+e.UUID] != "" || t.DryRun {
+			if e.Enabled && StrongPassword(e.Password) {
+				setSid(&p.Extensions, e.UUID, e.Extension)
+			}
+		}
 	}
 	for _, acl := range cfg.ACLs {
 		setSid(&p.ACLs, acl.UUID, byKey["ip_acl:"+acl.UUID])
 	}
-	for number := range opts.PhoneAssignments {
+	for number := range plan.Phones {
 		setSid(&p.PhoneNumbers, number, byKey["phone:"+number])
 	}
 }
 
-// RuntimeConfig is the fusion-runtime document: the IR with Provisioned
-// filled in. It is written by WriteRuntimeConfig via model.Save (same
-// format fusion-runtime loads).
+// WriteRuntimeConfig writes the fusion-runtime document: the IR with
+// Provisioned filled in and every credential the runtime does not need
+// stripped (model.StripSecrets). The file is 0600 and written atomically.
 func WriteRuntimeConfig(path string, cfg *model.Config) error {
 	dir := filepath.Dir(path)
 	if dir != "" && dir != "." {
-		if err := os.MkdirAll(dir, 0o755); err != nil {
+		if err := os.MkdirAll(dir, 0o700); err != nil {
 			return err
 		}
 	}
-	return model.Save(path, cfg)
+	return model.Save(path, model.StripSecrets(cfg))
 }
