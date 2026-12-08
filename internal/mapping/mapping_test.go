@@ -10,9 +10,10 @@ import (
 	"fusionpbx-migration/internal/model"
 )
 
-// testConfig is a minimal synthetic IR: one domain, two extensions (one
-// without a password), an ACL with allow + deny nodes, a queue, and phone
-// assignments (one valid, one for an unknown domain).
+// testConfig is a minimal synthetic IR: one domain, extensions (one strong
+// password, one without a password, one with a weak password, one
+// disabled), a default-deny ACL with allow + deny nodes, and a queue (which
+// the plan no longer provisions: the runtime rings agents directly).
 func testConfig() *model.Config {
 	return &model.Config{
 		Domains: []model.Domain{{
@@ -20,17 +21,21 @@ func testConfig() *model.Config {
 			Name: "pbx.example.com",
 		}},
 		Extensions: []model.Extension{
-			{UUID: "e-uuid-1", DomainUUID: "d-uuid-1", Extension: "1000", Password: "secret-1", Enabled: true},
+			{UUID: "e-uuid-1", DomainUUID: "d-uuid-1", Extension: "1000", Password: "Secret-Pass-1", Enabled: true},
 			{UUID: "e-uuid-2", DomainUUID: "d-uuid-1", Extension: "1001", Enabled: true}, // no password
 			{UUID: "e-uuid-3", DomainUUID: "d-uuid-1", Extension: "1002", Password: "x", Enabled: false},
+			{UUID: "e-uuid-4", DomainUUID: "d-uuid-1", Extension: "1003", Password: "1234", Enabled: true}, // weak
 		},
 		Queues: []model.Queue{{UUID: "q-uuid-1", DomainUUID: "d-uuid-1", Name: "support", Extension: "7300", Strategy: "longest-idle-agent"}},
-		ACLs: []model.AccessControl{{
-			UUID:   "acl-uuid-1",
-			Name:   "domains",
-			Domain: "pbx.example.com",
-			Nodes:  []string{"allow 10.0.0.0/8", "deny 10.1.2.3", "203.0.113.5"},
-		}},
+		ACLs: []model.AccessControl{
+			{
+				UUID:    "acl-uuid-1",
+				Name:    "providers",
+				Default: "deny",
+				Nodes:   []string{"allow 10.0.0.0/8", "deny 10.1.2.3", "203.0.113.5"},
+			},
+			{UUID: "acl-uuid-2", Name: "lan", Default: "allow", Nodes: []string{"deny 192.168.0.0/16"}},
+		},
 	}
 }
 
@@ -38,6 +43,7 @@ func opts() Options {
 	return Options{
 		RuntimeBaseURL:   "https://fusion.example.com:8090/",
 		PhoneAssignments: map[string]string{"+16313530000": "d-uuid-1", "+12165285911": "no-such-domain"},
+		ACLDomains:       map[string]string{"providers": "pbx.example.com"},
 	}
 }
 
@@ -62,7 +68,7 @@ func TestPlanShape(t *testing.T) {
 		"sip_domain", "credential_list", "credential",
 		"domain_mapping", "domain_mapping", "domain_mapping",
 		"application", "ip_acl", "ip_address", "ip_address",
-		"domain_mapping", "queue", "phone_number",
+		"domain_mapping", "phone_number",
 	}
 	if strings.Join(kinds, ",") != strings.Join(want, ",") {
 		t.Errorf("op order:\n got %v\nwant %v", kinds, want)
@@ -93,7 +99,7 @@ func TestPlanShape(t *testing.T) {
 		t.Fatalf("credentials = %d, want 1", len(creds))
 	}
 	cred := creds[0]
-	if cred.Form.Get("Username") != "1000" || cred.Form.Get("Password") != "secret-1" {
+	if cred.Form.Get("Username") != "1000" || cred.Form.Get("Password") != "Secret-Pass-1" {
 		t.Errorf("credential form = %v", cred.Form)
 	}
 	if !strings.Contains(cred.Path, "{state:credential_list:d-uuid-1}") {
@@ -127,26 +133,29 @@ func TestPlanShape(t *testing.T) {
 		t.Errorf("ip addresses = %v", ips)
 	}
 
-	// Queue friendly name prefers "<extension>-<name>".
-	if got := byKind["queue"][0].Form.Get("FriendlyName"); got != "7300-support" {
-		t.Errorf("queue FriendlyName = %q", got)
+	if len(byKind["queue"]) != 0 {
+		t.Errorf("queues must not be provisioned: %v", byKind["queue"])
 	}
 
-	// Skips: passwordless extension and unknown phone domain.
+	// Skips: passwordless extension, weak password, deny node, unknown
+	// phone domain. The unselected default-allow "lan" ACL is not planned.
 	var skips []string
 	for _, op := range plan.Ops {
 		if !op.Executable() {
 			skips = append(skips, op.SkipReason)
 		}
 	}
-	if len(skips) != 3 {
-		t.Fatalf("skips = %v, want 3", skips)
+	if len(skips) != 4 {
+		t.Fatalf("skips = %v, want 4", skips)
 	}
 	if !strings.Contains(skips[0], "1001") || !strings.Contains(skips[0], "no password") {
 		t.Errorf("skip[0] = %q", skips[0])
 	}
-	if !strings.Contains(skips[2], "+12165285911") {
-		t.Errorf("skip[2] = %q", skips[2])
+	if !strings.Contains(skips[1], "1003") || !strings.Contains(skips[1], "12+ characters") {
+		t.Errorf("skip[1] = %q", skips[1])
+	}
+	if !strings.Contains(skips[3], "+12165285911") {
+		t.Errorf("skip[3] = %q", skips[3])
 	}
 }
 
@@ -264,30 +273,30 @@ func (f *fakeTenant) handler() http.Handler {
 			if sid != "" {
 				body["incoming_phone_numbers"] = []any{map[string]any{"sid": sid, "phone_number": number}}
 			}
-			json.NewEncoder(w).Encode(body)
+			_ = json.NewEncoder(w).Encode(body)
 		case strings.HasSuffix(path, "/IncomingPhoneNumbers"):
 			// POST claim — the migration never claims; fail loudly if asked.
 			w.WriteHeader(405)
-			json.NewEncoder(w).Encode(map[string]any{"code": 20001, "message": "test: unexpected claim"})
+			_ = json.NewEncoder(w).Encode(map[string]any{"code": 20001, "message": "test: unexpected claim"})
 		default:
 			switch {
 			case strings.HasSuffix(path, "/SIP/Domains"):
-				json.NewEncoder(w).Encode(map[string]any{"sid": f.nextSid("SD")})
+				_ = json.NewEncoder(w).Encode(map[string]any{"sid": f.nextSid("SD")})
 			case strings.HasSuffix(path, "/SIP/CredentialLists"):
-				json.NewEncoder(w).Encode(map[string]any{"sid": f.nextSid("CL")})
+				_ = json.NewEncoder(w).Encode(map[string]any{"sid": f.nextSid("CL")})
 			case strings.HasSuffix(path, "/Credentials"):
-				json.NewEncoder(w).Encode(map[string]any{"sid": f.nextSid("CR")})
+				_ = json.NewEncoder(w).Encode(map[string]any{"sid": f.nextSid("CR")})
 			case strings.HasSuffix(path, "/Applications"):
-				json.NewEncoder(w).Encode(map[string]any{"sid": f.nextSid("AP")})
+				_ = json.NewEncoder(w).Encode(map[string]any{"sid": f.nextSid("AP")})
 			case strings.HasSuffix(path, "/Queues"):
-				json.NewEncoder(w).Encode(map[string]any{"sid": f.nextSid("QU")})
+				_ = json.NewEncoder(w).Encode(map[string]any{"sid": f.nextSid("QU")})
 			case strings.HasSuffix(path, "/IpAccessControlLists"):
-				json.NewEncoder(w).Encode(map[string]any{"sid": f.nextSid("AL")})
+				_ = json.NewEncoder(w).Encode(map[string]any{"sid": f.nextSid("AL")})
 			case strings.HasSuffix(path, "/IpAddresses"):
-				json.NewEncoder(w).Encode(map[string]any{"sid": f.nextSid("IP")})
+				_ = json.NewEncoder(w).Encode(map[string]any{"sid": f.nextSid("IP")})
 			default:
 				// Mappings and update POSTs: an sid-less success envelope.
-				json.NewEncoder(w).Encode(map[string]any{})
+				_ = json.NewEncoder(w).Encode(map[string]any{})
 			}
 		}
 	})
@@ -327,14 +336,14 @@ func TestExecutorLiveAndIdempotent(t *testing.T) {
 	if res.Created == 0 {
 		t.Error("nothing created")
 	}
-	if res.Applied != 4 { // three credential-list surfaces + one IP ACL mapping
+	if res.Applied != 4 { // three credential-list surfaces + one IP ACL mapping (opted in)
 		t.Errorf("applied = %d, want 4", res.Applied)
 	}
 
 	// State ledger keys.
 	for _, key := range []string{
 		"sip_domain:d-uuid-1", "credential_list:d-uuid-1", "credential:e-uuid-1",
-		"application:d-uuid-1", "queue:q-uuid-1", "ip_acl:acl-uuid-1", "phone:+16313530000",
+		"application:d-uuid-1", "ip_acl:acl-uuid-1", "phone:+16313530000",
 	} {
 		if _, ok := state.Created[key]; !ok {
 			t.Errorf("state missing %q", key)
@@ -359,9 +368,6 @@ func TestExecutorLiveAndIdempotent(t *testing.T) {
 	// Provisioned on the IR.
 	if got := cfg.Provisioned.Applications["d-uuid-1"]; !strings.HasPrefix(got, "AP") {
 		t.Errorf("Provisioned.Applications = %v", cfg.Provisioned.Applications)
-	}
-	if got := cfg.Provisioned.Queues["q-uuid-1"]; !strings.HasPrefix(got, "QU") {
-		t.Errorf("Provisioned.Queues = %v", cfg.Provisioned.Queues)
 	}
 	if got := cfg.Provisioned.PhoneNumbers["+16313530000"]; got != "PN0000000000000000000000001" {
 		t.Errorf("Provisioned.PhoneNumbers = %v", cfg.Provisioned.PhoneNumbers)
@@ -442,10 +448,10 @@ func TestExecutorUnresolvedParentSkipsChild(t *testing.T) {
 		w.Header().Set("Content-Type", "application/json")
 		if strings.HasSuffix(r.URL.Path, "/SIP/CredentialLists") {
 			w.WriteHeader(400)
-			json.NewEncoder(w).Encode(map[string]any{"code": 20001, "message": "nope"})
+			_ = json.NewEncoder(w).Encode(map[string]any{"code": 20001, "message": "nope"})
 			return
 		}
-		json.NewEncoder(w).Encode(map[string]any{"sid": "SD0000000000000000000000001"})
+		_ = json.NewEncoder(w).Encode(map[string]any{"sid": "SD0000000000000000000000001"})
 	}))
 	defer srv.Close()
 

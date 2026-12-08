@@ -3,18 +3,21 @@ package mapping
 import (
 	"fmt"
 	"net/url"
+	"sort"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 
 	"fusionpbx-migration/internal/model"
 )
 
 // Op is one VoiceML REST call the executor will make (or record, in a dry
-// run). Path is relative to /2010-04-01/Accounts/{AccountSid} and may
-// contain {state:<key>} references, resolved from the state ledger at
-// execution time (parent sids of child resources). Key is the state-ledger
-// entry the created sid is recorded under; empty for ops that are
-// server-side idempotent (domain mappings). SkipReason marks an op that is
-// never executed and only reported (e.g. a deny ACL node).
+// run). Path is relative to /2010-04-01/Accounts/{AccountSid}; Path and Form
+// values may contain {state:<key>} references, resolved from the state
+// ledger at execution time (parent sids of child resources). Key is the
+// state-ledger entry the created sid is recorded under; empty for ops that
+// are server-side idempotent (domain mappings). SkipReason marks an op that
+// is never executed and only reported.
 type Op struct {
 	Key        string     `json:"key"`
 	Kind       string     `json:"kind"`
@@ -39,10 +42,19 @@ type Options struct {
 	// DomainLabels overrides the derived SIP domain label for a FusionPBX
 	// domain name (key: FusionPBX domain name).
 	DomainLabels map[string]string
-	// PhoneAssignments maps an E.164 number to the FusionPBX domain UUID
-	// whose runtime voice URL should serve it. The number must already be
-	// an IncomingPhoneNumber on the tenant (migration never claims DIDs).
+	// PhoneAssignments maps an E.164 number to the FusionPBX domain (uuid or
+	// name) whose runtime voice URL should serve it. The number must already
+	// be an IncomingPhoneNumber on the tenant (migration never claims DIDs).
 	PhoneAssignments map[string]string
+	// AssignDestinations adds every enabled inbound destination
+	// (v_destinations) with an E.164 form to PhoneAssignments.
+	AssignDestinations bool
+	// ACLDomains opts FusionPBX access-control lists into VoiceML SIP-domain
+	// IP authentication: ACL name → FusionPBX domain name. FusionPBX ACLs
+	// are switch-wide (lan, domains, providers, …); an IP ACL on a VoiceML
+	// SIP domain lets every listed address place calls WITHOUT credentials,
+	// so nothing is mapped unless the operator names it here.
+	ACLDomains map[string]string
 }
 
 func (o *Options) withDefaults() {
@@ -57,25 +69,31 @@ func (o *Options) withDefaults() {
 type PlanResult struct {
 	Ops        []Op
 	SIPDomains map[string]string // FusionPBX domain name → VoiceML SIP domain name
+	// Phones is the resolved, sorted phone assignment list (E.164 → domain uuid).
+	Phones map[string]string
 }
 
 // Plan turns the IR into a deterministic, ordered provisioning plan:
 // per domain the SIP Domain, its credential list + credentials, the three
-// credential-list mapping surfaces, and the Application; then ACLs,
-// queues, and phone-number voice-routing updates.
+// credential-list mapping surfaces, and the Application; then the
+// operator-selected ACLs and phone-number voice-routing updates.
 func Plan(cfg *model.Config, opts Options) (*PlanResult, error) {
 	if cfg == nil {
 		return nil, fmt.Errorf("mapping: nil config")
 	}
+	if cfg.Meta.SecretsStripped {
+		return nil, fmt.Errorf("mapping: this document is a stripped runtime config (no credentials); run map on the IR written by the model phase")
+	}
 	opts.withDefaults()
 
-	res := &PlanResult{SIPDomains: map[string]string{}}
+	res := &PlanResult{SIPDomains: map[string]string{}, Phones: map[string]string{}}
 	domainByUUID := map[string]*model.Domain{}
+	domainByName := map[string]*model.Domain{}
 	for i := range cfg.Domains {
 		domainByUUID[cfg.Domains[i].UUID] = &cfg.Domains[i]
+		domainByName[strings.ToLower(cfg.Domains[i].Name)] = &cfg.Domains[i]
 	}
 
-	labels := map[string]string{} // domain uuid → SIP domain full name
 	for i := range cfg.Domains {
 		d := &cfg.Domains[i]
 		label := opts.DomainLabels[d.Name]
@@ -83,24 +101,26 @@ func Plan(cfg *model.Config, opts Options) (*PlanResult, error) {
 			label = sanitizeLabel(d.Name)
 		}
 		sipName := label + "." + opts.SIPDomainSuffix
-		labels[d.UUID] = sipName
 		res.SIPDomains[d.Name] = sipName
 		voiceURL := runtimeVoiceURL(opts.RuntimeBaseURL, d.UUID)
+		hangupURL := runtimeURL(opts.RuntimeBaseURL, d.UUID, "hangup")
 
 		// SIP Domain — registrations enabled so extensions can REGISTER
 		// through OpenSIPS (Auth/Registrations mapping below). VoiceUrl on
-		// the domain catches calls addressed to the domain directly.
+		// the domain catches calls from registered devices.
 		res.Ops = append(res.Ops, Op{
 			Key:    "sip_domain:" + d.UUID,
 			Kind:   "sip_domain",
 			Method: "POST",
 			Path:   "/SIP/Domains",
 			Form: url.Values{
-				"DomainName":      {sipName},
-				"FriendlyName":    {"fusion-" + d.Name},
-				"SipRegistration": {"true"},
-				"VoiceUrl":        {voiceURL},
-				"VoiceMethod":     {"POST"},
+				"DomainName":                {sipName},
+				"FriendlyName":              {friendly("fusion-" + d.Name)},
+				"SipRegistration":           {"true"},
+				"VoiceUrl":                  {voiceURL},
+				"VoiceMethod":               {"POST"},
+				"VoiceStatusCallbackUrl":    {hangupURL},
+				"VoiceStatusCallbackMethod": {"POST"},
 			},
 			Note: "FusionPBX domain " + d.Name,
 		})
@@ -112,9 +132,7 @@ func Plan(cfg *model.Config, opts Options) (*PlanResult, error) {
 			Kind:   "credential_list",
 			Method: "POST",
 			Path:   "/SIP/CredentialLists",
-			Form: url.Values{
-				"FriendlyName": {"fusion-" + d.Name},
-			},
+			Form:   url.Values{"FriendlyName": {friendly("fusion-" + d.Name)}},
 		})
 
 		for j := range cfg.Extensions {
@@ -127,6 +145,15 @@ func Plan(cfg *model.Config, opts Options) (*PlanResult, error) {
 					Kind:       "credential",
 					SkipReason: fmt.Sprintf("extension %s has no password in the source; set one and re-run", e.Extension),
 					Note:       "extension " + e.Extension,
+				})
+				continue
+			}
+			if !StrongPassword(e.Password) {
+				res.Ops = append(res.Ops, Op{
+					Kind: "credential",
+					SkipReason: fmt.Sprintf("extension %s: its FusionPBX password does not meet VoiceML's SIP credential rule "+
+						"(12+ characters with a digit, an upper- and a lower-case letter); set a strong password on the device and in the IR, then re-run", e.Extension),
+					Note: "extension " + e.Extension,
 				})
 				continue
 			}
@@ -168,31 +195,114 @@ func Plan(cfg *model.Config, opts Options) (*PlanResult, error) {
 			Method: "POST",
 			Path:   "/Applications",
 			Form: url.Values{
-				"FriendlyName": {"fusion-" + d.Name},
-				"VoiceUrl":     {voiceURL},
-				"VoiceMethod":  {"POST"},
+				"FriendlyName":         {friendly("fusion-" + d.Name)},
+				"VoiceUrl":             {voiceURL},
+				"VoiceMethod":          {"POST"},
+				"StatusCallback":       {hangupURL},
+				"StatusCallbackMethod": {"POST"},
 			},
 		})
 	}
 
-	// Access controls → IpAccessControlLists + IpAddresses (+ domain
-	// mappings where the ACL names a domain).
-	for i := range cfg.ACLs {
-		acl := &cfg.ACLs[i]
+	planACLs(cfg, opts, domainByName, res)
+
+	// Phone numbers — point existing tenant DIDs at the domain runtime.
+	phones := map[string]string{}
+	if opts.AssignDestinations {
+		for _, dst := range cfg.Destinations {
+			if !dst.Enabled || (dst.Type != "" && !strings.EqualFold(dst.Type, "inbound")) {
+				continue
+			}
+			if e164 := dst.E164(); e164 != "" {
+				phones[e164] = dst.DomainUUID
+			}
+		}
+	}
+	for number, dom := range opts.PhoneAssignments {
+		phones[number] = dom // explicit assignments win
+	}
+	numbers := make([]string, 0, len(phones))
+	for n := range phones {
+		numbers = append(numbers, n)
+	}
+	sort.Strings(numbers)
+	for _, number := range numbers {
+		ref := phones[number]
+		d := domainByUUID[ref]
+		if d == nil {
+			d = domainByName[strings.ToLower(ref)]
+		}
+		if d == nil {
+			res.Ops = append(res.Ops, Op{
+				Kind:       "phone_number",
+				SkipReason: fmt.Sprintf("%s: no such domain %q in the IR", number, ref),
+			})
+			continue
+		}
+		res.Phones[number] = d.UUID
+		res.Ops = append(res.Ops, Op{
+			Key:    "phone:" + number,
+			Kind:   "phone_number",
+			Method: "POST",
+			Path:   "/IncomingPhoneNumbers",
+			Form: url.Values{
+				"PhoneNumber":          {number},
+				"VoiceUrl":             {runtimeVoiceURL(opts.RuntimeBaseURL, d.UUID)},
+				"VoiceMethod":          {"POST"},
+				"StatusCallback":       {runtimeURL(opts.RuntimeBaseURL, d.UUID, "hangup")},
+				"StatusCallbackMethod": {"POST"},
+			},
+			Note: "voice routing → fusion-runtime domain " + d.Name,
+		})
+	}
+
+	return res, nil
+}
+
+// planACLs maps operator-selected ACLs onto SIP domains. FusionPBX ACL
+// semantics: access_control_default decides unlisted addresses and each
+// node allows or denies its CIDR. A VoiceML IP ACL is a pure allow-list
+// (listed addresses skip credential auth), which is only equivalent to a
+// default-deny FusionPBX ACL's allow nodes.
+func planACLs(cfg *model.Config, opts Options, domainByName map[string]*model.Domain, res *PlanResult) {
+	names := make([]string, 0, len(opts.ACLDomains))
+	for n := range opts.ACLDomains {
+		names = append(names, n)
+	}
+	sort.Strings(names)
+	for _, name := range names {
+		domainName := opts.ACLDomains[name]
+		var acl *model.AccessControl
+		for i := range cfg.ACLs {
+			if strings.EqualFold(cfg.ACLs[i].Name, name) {
+				acl = &cfg.ACLs[i]
+			}
+		}
+		d := domainByName[strings.ToLower(domainName)]
+		switch {
+		case acl == nil:
+			res.Ops = append(res.Ops, Op{Kind: "ip_acl", SkipReason: fmt.Sprintf("--map-acl %s: no such access-control list in the IR", name)})
+			continue
+		case d == nil:
+			res.Ops = append(res.Ops, Op{Kind: "ip_acl", SkipReason: fmt.Sprintf("--map-acl %s=%s: no such domain in the IR", name, domainName)})
+			continue
+		case acl.Default != "" && acl.Default != "deny":
+			res.Ops = append(res.Ops, Op{Kind: "ip_acl", SkipReason: fmt.Sprintf(
+				"ACL %s has default %q: a VoiceML IP ACL is an allow-list and cannot express default-allow; enforce it at the network edge", acl.Name, acl.Default)})
+			continue
+		}
 		aclKey := "ip_acl:" + acl.UUID
 		res.Ops = append(res.Ops, Op{
 			Key:    aclKey,
 			Kind:   "ip_acl",
 			Method: "POST",
 			Path:   "/SIP/IpAccessControlLists",
-			Form:   url.Values{"FriendlyName": {"fusion-" + acl.Name}},
+			Form:   url.Values{"FriendlyName": {friendly("fusion-" + acl.Name)}},
+			Note:   "credential-free calls from these addresses into " + d.Name,
 		})
 		for k, node := range acl.Nodes {
 			nodeType, cidr := splitACLNode(node)
 			if nodeType != "" && nodeType != "allow" {
-				// VoiceML IpAccessControlLists are allow-lists; a deny node
-				// has no counterpart and must be re-expressed upstream
-				// (firewall) — report only.
 				res.Ops = append(res.Ops, Op{
 					Kind:       "ip_address",
 					SkipReason: fmt.Sprintf("deny node %s: VoiceML IP ACLs are allow-lists; enforce via firewall", cidr),
@@ -213,88 +323,64 @@ func Plan(cfg *model.Config, opts Options) (*PlanResult, error) {
 				Method: "POST",
 				Path:   "/SIP/IpAccessControlLists/{state:" + aclKey + "}/IpAddresses",
 				Form: url.Values{
-					"FriendlyName":     {fmt.Sprintf("%s-%d", acl.Name, k)},
+					"FriendlyName":     {friendly(fmt.Sprintf("%s-%d", acl.Name, k))},
 					"IpAddress":        {ip},
 					"CidrPrefixLength": {prefix},
 				},
 				Note: "node " + node,
 			})
 		}
-		// Map the ACL onto matching domains (ACL domain empty = all).
-		for j := range cfg.Domains {
-			d := &cfg.Domains[j]
-			if acl.Domain != "" && !strings.EqualFold(acl.Domain, d.Name) {
-				continue
-			}
+		for _, nd := range acl.NodeDomains {
 			res.Ops = append(res.Ops, Op{
-				Kind:   "domain_mapping",
-				Method: "POST",
-				Path:   "/SIP/Domains/{state:sip_domain:" + d.UUID + "}/IpAccessControlListMappings",
-				Form:   url.Values{"IpAccessControlListSid": {"{state:" + aclKey + "}"}},
-				Note:   "IpAccessControlListMappings " + acl.Name + " → " + d.Name,
+				Kind:       "ip_address",
+				SkipReason: fmt.Sprintf("ACL %s node_domain %q has no IP form; VoiceML authenticates domain users by credential", acl.Name, nd),
 			})
 		}
-	}
-
-	// Queues — VoiceML Queue resources; agent/tier strategy stays runtime.
-	for i := range cfg.Queues {
-		q := &cfg.Queues[i]
-		friendly := q.Name
-		if q.Extension != "" {
-			friendly = q.Extension + "-" + q.Name
-		}
 		res.Ops = append(res.Ops, Op{
-			Key:    "queue:" + q.UUID,
-			Kind:   "queue",
+			Kind:   "domain_mapping",
 			Method: "POST",
-			Path:   "/Queues",
-			Form:   url.Values{"FriendlyName": {friendly}},
-			Note:   fmt.Sprintf("strategy %q approximated at runtime", q.Strategy),
+			Path:   "/SIP/Domains/{state:sip_domain:" + d.UUID + "}/IpAccessControlListMappings",
+			Form:   url.Values{"IpAccessControlListSid": {"{state:" + aclKey + "}"}},
+			Note:   "IpAccessControlListMappings " + acl.Name + " → " + d.Name,
 		})
 	}
+}
 
-	// Phone numbers — point existing tenant DIDs at the domain runtime.
-	for number, domainUUID := range opts.PhoneAssignments {
-		d := domainByUUID[domainUUID]
-		if d == nil {
-			// Try by name too (CLI convenience).
-			for uuid := range labels {
-				if dn := domainByUUID[uuid]; dn != nil && strings.EqualFold(dn.Name, domainUUID) {
-					d, domainUUID = dn, uuid
-					break
-				}
-			}
+// StrongPassword applies VoiceML's (Twilio's) SIP credential rule: at least
+// 12 characters with a digit, an upper-case and a lower-case letter. The
+// platform refuses weaker passwords with 21240.
+func StrongPassword(p string) bool {
+	var digit, upper, lower bool
+	for _, r := range p {
+		switch {
+		case unicode.IsDigit(r):
+			digit = true
+		case unicode.IsUpper(r):
+			upper = true
+		case unicode.IsLower(r):
+			lower = true
 		}
-		if d == nil {
-			res.Ops = append(res.Ops, Op{
-				Kind:       "phone_number",
-				SkipReason: fmt.Sprintf("%s: no such domain %q in the IR", number, domainUUID),
-			})
-			continue
-		}
-		res.Ops = append(res.Ops, Op{
-			Key:    "phone:" + number,
-			Kind:   "phone_number",
-			Method: "POST",
-			Path:   "/IncomingPhoneNumbers",
-			Form: url.Values{
-				"PhoneNumber": {number},
-				"VoiceUrl":    {runtimeVoiceURL(opts.RuntimeBaseURL, domainUUID)},
-				"VoiceMethod": {"POST"},
-			},
-			Note: "voice routing → fusion-runtime domain " + d.Name,
-		})
 	}
+	return utf8.RuneCountInString(p) >= 12 && digit && upper && lower
+}
 
-	return res, nil
+// friendly bounds a FriendlyName to Twilio's 64 characters.
+func friendly(s string) string {
+	if len(s) <= 64 {
+		return s
+	}
+	return s[:64]
 }
 
 // runtimeVoiceURL is the fusion-runtime initial-webhook URL for a domain.
-func runtimeVoiceURL(base, domainUUID string) string {
+func runtimeVoiceURL(base, domainUUID string) string { return runtimeURL(base, domainUUID, "voice") }
+
+// runtimeURL is a fusion-runtime route for a domain ("" without a base).
+func runtimeURL(base, domainUUID, endpoint string) string {
 	if base == "" {
 		return ""
 	}
-	return base + "/domain/" + domainUUID + "/voice"
+	return base + "/domain/" + url.PathEscape(domainUUID) + "/" + endpoint
 }
 
 // sanitizeLabel derives a SIP domain label from a FusionPBX domain name:

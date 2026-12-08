@@ -1,0 +1,252 @@
+package mapping
+
+import (
+	"encoding/json"
+	"errors"
+	"net/http"
+	"net/http/httptest"
+	"path/filepath"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"fusionpbx-migration/internal/model"
+)
+
+// wireTenant records every request with its decoded form.
+type wireTenant struct {
+	mu   sync.Mutex
+	reqs []string
+	seq  int
+}
+
+func (w *wireTenant) handler(t *testing.T) http.Handler {
+	return http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
+		_ = r.ParseForm()
+		w.mu.Lock()
+		w.reqs = append(w.reqs, r.Method+" "+r.URL.Path+" "+r.PostForm.Encode())
+		w.seq++
+		n := w.seq
+		w.mu.Unlock()
+		rw.Header().Set("Content-Type", "application/json")
+		if r.Method == "GET" {
+			_ = json.NewEncoder(rw).Encode(map[string]any{"incoming_phone_numbers": []any{
+				// The list filter is a pattern match: a different number
+				// comes first.
+				map[string]any{"sid": "PNwrong", "phone_number": "+163135300001"},
+				map[string]any{"sid": "PNright", "phone_number": "+16313530000"},
+			}})
+			return
+		}
+		_ = json.NewEncoder(rw).Encode(map[string]any{"sid": "XX" + strings.Repeat("0", 3) + string(rune('A'+n%26))})
+	})
+}
+
+func liveRun(t *testing.T, srvURL string, state *State, persist func(*State) error) (*RunResult, *model.Config) {
+	t.Helper()
+	cfg := testConfig()
+	o := opts()
+	o.PhoneAssignments = map[string]string{"+16313530000": "pbx.example.com"}
+	plan, err := Plan(cfg, o)
+	if err != nil {
+		t.Fatal(err)
+	}
+	e := &Executor{
+		Target:  Target{BaseURL: srvURL, AccountSid: "ACtest"},
+		State:   state,
+		Client:  &Client{BaseURL: srvURL, AccountSid: "ACtest", APIKey: "k", Sleep: func(time.Duration) {}},
+		Persist: persist,
+	}
+	res, err := e.Run(plan, cfg, o)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return res, cfg
+}
+
+func TestMappingRefsResolvedInFormBodies(t *testing.T) {
+	w := &wireTenant{}
+	srv := httptest.NewServer(w.handler(t))
+	defer srv.Close()
+	res, _ := liveRun(t, srv.URL, &State{Created: map[string]Created{}}, nil)
+	if res.Failed != 0 {
+		t.Fatalf("failed = %d: %+v", res.Failed, res.Results)
+	}
+	for _, r := range w.reqs {
+		if strings.Contains(r, "%7Bstate") || strings.Contains(r, "{state") {
+			t.Errorf("unresolved state ref on the wire: %s", r)
+		}
+	}
+	joined := strings.Join(w.reqs, "\n")
+	if !strings.Contains(joined, "CredentialListSid=XX") || !strings.Contains(joined, "IpAccessControlListSid=XX") {
+		t.Errorf("mapping bodies lack resolved sids:\n%s", joined)
+	}
+}
+
+func TestPhoneLookupMatchesExactNumber(t *testing.T) {
+	w := &wireTenant{}
+	srv := httptest.NewServer(w.handler(t))
+	defer srv.Close()
+	_, cfg := liveRun(t, srv.URL, &State{Created: map[string]Created{}}, nil)
+	if got := cfg.Provisioned.PhoneNumbers["+16313530000"]; got != "PNright" {
+		t.Fatalf("phone sid = %q, want PNright", got)
+	}
+}
+
+func TestStatePersistedAfterEveryCreate(t *testing.T) {
+	w := &wireTenant{}
+	srv := httptest.NewServer(w.handler(t))
+	defer srv.Close()
+	path := filepath.Join(t.TempDir(), "state.json")
+	saves := 0
+	_, _ = liveRun(t, srv.URL, &State{Created: map[string]Created{}}, func(s *State) error {
+		saves++
+		return s.Save(path)
+	})
+	if saves < 5 {
+		t.Fatalf("ledger saved %d times; want one save per created resource", saves)
+	}
+	st, err := LoadState(path)
+	if err != nil || len(st.Created) == 0 {
+		t.Fatalf("state on disk: %+v %v", st, err)
+	}
+}
+
+func TestPersistFailureAbortsRun(t *testing.T) {
+	w := &wireTenant{}
+	srv := httptest.NewServer(w.handler(t))
+	defer srv.Close()
+	cfg := testConfig()
+	plan, _ := Plan(cfg, opts())
+	e := &Executor{
+		Target:  Target{BaseURL: srv.URL, AccountSid: "ACtest"},
+		State:   &State{Created: map[string]Created{}},
+		Client:  &Client{BaseURL: srv.URL, AccountSid: "ACtest"},
+		Persist: func(*State) error { return errors.New("disk full") },
+	}
+	if _, err := e.Run(plan, cfg, opts()); err == nil || !strings.Contains(err.Error(), "disk full") {
+		t.Fatalf("err = %v", err)
+	}
+	if len(w.reqs) != 1 {
+		t.Fatalf("run continued after the ledger could not be saved: %d requests", len(w.reqs))
+	}
+}
+
+func TestCredentialUpdateSendsPasswordOnly(t *testing.T) {
+	w := &wireTenant{}
+	srv := httptest.NewServer(w.handler(t))
+	defer srv.Close()
+	state := &State{Created: map[string]Created{}}
+	liveRun(t, srv.URL, state, nil)
+	w.reqs = nil
+	liveRun(t, srv.URL, state, nil)
+	for _, r := range w.reqs {
+		if strings.Contains(r, "/Credentials/") && strings.Contains(r, "Username=") {
+			t.Errorf("credential update carries Username: %s", r)
+		}
+	}
+}
+
+func TestClientRetries(t *testing.T) {
+	var calls int
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls++
+		switch {
+		case strings.HasSuffix(r.URL.Path, "/Throttled") && calls < 3:
+			w.Header().Set("Retry-After", "1")
+			w.WriteHeader(429)
+		case strings.HasSuffix(r.URL.Path, "/Flaky"):
+			w.WriteHeader(503)
+		default:
+			_, _ = w.Write([]byte(`{"sid":"OK"}`))
+		}
+	}))
+	defer srv.Close()
+	var slept []time.Duration
+	c := &Client{BaseURL: srv.URL, AccountSid: "AC", Sleep: func(d time.Duration) { slept = append(slept, d) }}
+
+	if _, err := c.Post("/Throttled", nil); err != nil || calls != 3 {
+		t.Fatalf("429 should be retried: calls=%d err=%v", calls, err)
+	}
+	if len(slept) != 2 || slept[0] != time.Second {
+		t.Errorf("Retry-After not honored: %v", slept)
+	}
+
+	calls = 0
+	if _, err := c.Post("/Flaky", nil); err == nil || calls != 1 {
+		t.Fatalf("a create must not be retried on 5xx (it may have succeeded): calls=%d err=%v", calls, err)
+	}
+	calls = 0
+	if _, err := c.Update("/Flaky", nil); err == nil || calls != 4 {
+		t.Fatalf("an update is idempotent and retried on 5xx: calls=%d err=%v", calls, err)
+	}
+}
+
+func TestPlanRefusesStrippedDocument(t *testing.T) {
+	cfg := testConfig()
+	cfg.Meta.SecretsStripped = true
+	if _, err := Plan(cfg, opts()); err == nil {
+		t.Fatal("planning from a stripped runtime document must fail")
+	}
+}
+
+func TestPlanAssignDestinationsAndACLDefaults(t *testing.T) {
+	cfg := testConfig()
+	cfg.Destinations = []model.Destination{
+		{UUID: "ds1", DomainUUID: "d-uuid-1", Number: "8029886911", Type: "inbound", Enabled: true},
+		{UUID: "ds2", DomainUUID: "d-uuid-1", Number: `^\+?1?(2165285911)$`, Type: "inbound", Enabled: true},
+	}
+	o := opts()
+	o.PhoneAssignments = nil
+	o.AssignDestinations = true
+	o.ACLDomains = map[string]string{"lan": "pbx.example.com"}
+	plan, err := Plan(cfg, o)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var phones, skips []string
+	for _, op := range plan.Ops {
+		if op.Kind == "phone_number" && op.Executable() {
+			phones = append(phones, op.Form.Get("PhoneNumber"))
+		}
+		if !op.Executable() {
+			skips = append(skips, op.SkipReason)
+		}
+	}
+	if strings.Join(phones, ",") != "+18029886911" {
+		t.Errorf("assigned phones = %v", phones)
+	}
+	if !strings.Contains(strings.Join(skips, "\n"), `default "allow"`) {
+		t.Errorf("default-allow ACL must be refused: %v", skips)
+	}
+}
+
+func TestStrongPassword(t *testing.T) {
+	for p, want := range map[string]bool{
+		"Secret-Pass-1": true, "short1A": false, "alllowercase12": false,
+		"ALLUPPERCASE12": false, "NoDigitsHereAtAll": false,
+	} {
+		if got := StrongPassword(p); got != want {
+			t.Errorf("StrongPassword(%q) = %v", p, got)
+		}
+	}
+}
+
+func TestWriteRuntimeConfigStripsSecrets(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "runtime.json")
+	cfg := testConfig()
+	if err := WriteRuntimeConfig(path, cfg); err != nil {
+		t.Fatal(err)
+	}
+	got, err := model.Load(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if model.HasSecrets(got) || !got.Meta.SecretsStripped {
+		t.Fatalf("runtime config carries secrets: %+v", got.Extensions)
+	}
+	if cfg.Extensions[0].Password == "" {
+		t.Fatal("WriteRuntimeConfig mutated the IR")
+	}
+}
