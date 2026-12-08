@@ -25,7 +25,7 @@ func Save(path string, cfg *Config) error {
 	if err != nil {
 		return fmt.Errorf("model: marshal: %w", err)
 	}
-	if err := os.WriteFile(path, b, 0o644); err != nil {
+	if err := os.WriteFile(path, append(b, '\n'), 0o644); err != nil {
 		return fmt.Errorf("model: write %s: %w", path, err)
 	}
 	return nil
