@@ -3,6 +3,7 @@ package ingest
 import (
 	"bufio"
 	"fmt"
+	"io"
 	"os"
 	"sort"
 	"strconv"
@@ -16,8 +17,10 @@ import (
 // See the PostgreSQL docs for pg_dump's plain-text format.
 type pgdumpSource struct {
 	path    string
+	policy  Policy
 	columns map[string][]string            // table → ordered columns
-	data    map[string][]map[string]string // table → rows
+	data    map[string][]map[string]string // table → rows (captured tables only)
+	counts  map[string]int                 // table → row count (every table)
 }
 
 var (
@@ -65,16 +68,18 @@ func unqualify(s string) string {
 	return strings.Trim(s, `"`)
 }
 
-func openPGDump(path string) (Source, error) {
+func openPGDump(path string, policy Policy) (Source, error) {
 	src := &pgdumpSource{
 		path:    path,
+		policy:  policy,
 		columns: map[string][]string{},
 		data:    map[string][]map[string]string{},
+		counts:  map[string]int{},
 	}
 	if err := src.parse(); err != nil {
 		return nil, err
 	}
-	if len(src.columns) == 0 && len(src.data) == 0 {
+	if len(src.columns) == 0 && len(src.counts) == 0 {
 		return nil, fmt.Errorf("ingest: %s contains no v_* CREATE TABLE or COPY blocks — not a FusionPBX plain pg_dump?", path)
 	}
 	return src, nil
@@ -83,21 +88,31 @@ func openPGDump(path string) (Source, error) {
 func (p *pgdumpSource) Backend() Backend { return BackendPGDump }
 
 func (p *pgdumpSource) parse() error {
-	f, err := os.Open(p.path)
+	f, err := os.Open(p.path) // #nosec G304 -- operator-supplied path
 	if err != nil {
 		return fmt.Errorf("ingest: open %s: %w", p.path, err)
 	}
-	defer f.Close()
-	sc := bufio.NewScanner(f)
-	sc.Buffer(make([]byte, 0, 64*1024), 16*1024*1024)
+	defer func() { _ = f.Close() }()
+	// No line-length cap: a COPY row may carry megabytes of base64 media.
+	// Rows of excluded tables are counted and discarded line by line.
+	rd := bufio.NewReaderSize(f, 1<<20)
 
 	inCopy := false
+	capture := false
 	var copyTable string
 	var activeCols []string // columns of the COPY block being read
 	var curTable string     // inside CREATE TABLE
+	lineNo := 0
 
-	for sc.Scan() {
-		line := sc.Text()
+	for {
+		line, err := readLine(rd)
+		if err == io.EOF {
+			break
+		}
+		if err != nil {
+			return fmt.Errorf("ingest: read %s: %w", p.path, err)
+		}
+		lineNo++
 		switch {
 		case inCopy:
 			if line == `\.` {
@@ -106,11 +121,15 @@ func (p *pgdumpSource) parse() error {
 				activeCols = nil
 				continue
 			}
+			p.counts[copyTable]++
+			if !capture {
+				continue
+			}
 			row, err := decodeCopyRow(line, activeCols)
 			if err != nil {
-				return fmt.Errorf("ingest: %s: COPY %s: %w", p.path, copyTable, err)
+				return fmt.Errorf("ingest: %s:%d: COPY %s: %w", p.path, lineNo, copyTable, err)
 			}
-			p.data[copyTable] = append(p.data[copyTable], row)
+			p.data[copyTable] = append(p.data[copyTable], pruneColumns(row))
 		case strings.HasPrefix(line, "COPY "):
 			table, cols, ok := parseCopyLine(line)
 			if !ok {
@@ -128,10 +147,17 @@ func (p *pgdumpSource) parse() error {
 			if _, ok := p.columns[table]; !ok {
 				p.columns[table] = cols
 			}
-			if _, ok := p.data[table]; !ok {
+			capture = p.policy.Captures(table)
+			if _, ok := p.data[table]; !ok && capture {
 				p.data[table] = nil
 			}
+			p.counts[table] += 0
 			inCopy, copyTable, activeCols = true, table, cols
+		case strings.HasPrefix(line, "INSERT INTO "):
+			if t := unqualify(strings.Fields(line)[2]); strings.HasPrefix(t, "v_") {
+				return fmt.Errorf("ingest: %s uses INSERT statements (pg_dump --inserts / --column-inserts); "+
+					"re-dump with the default COPY format (pg_dump -Fp without --inserts)", p.path)
+			}
 		case strings.HasPrefix(line, "CREATE TABLE "):
 			table, ok := parseCreateTableLine(line)
 			if !ok {
@@ -164,7 +190,23 @@ func (p *pgdumpSource) parse() error {
 			}
 		}
 	}
-	return sc.Err()
+	if inCopy {
+		return fmt.Errorf("ingest: %s: COPY %s is truncated (no terminating \\.) — the dump file is incomplete", p.path, copyTable)
+	}
+	return nil
+}
+
+// readLine reads one line of any length without its trailing newline.
+func readLine(rd *bufio.Reader) (string, error) {
+	line, err := rd.ReadString('\n')
+	if err == io.EOF && line != "" {
+		err = nil
+	}
+	if err != nil {
+		return "", err
+	}
+	line = strings.TrimSuffix(line, "\n")
+	return strings.TrimSuffix(line, "\r"), nil
 }
 
 // decodeCopyRow splits one COPY data line on tabs and unescapes pg_dump's
@@ -253,8 +295,9 @@ func (p *pgdumpSource) Tables() ([]string, error) {
 		seen[t] = true
 		out = append(out, t)
 	}
-	for t := range p.data {
+	for t := range p.counts {
 		if !seen[t] {
+			seen[t] = true
 			out = append(out, t)
 		}
 	}
@@ -262,12 +305,19 @@ func (p *pgdumpSource) Tables() ([]string, error) {
 	return out, nil
 }
 
+func (p *pgdumpSource) Captures(table string) bool { return p.policy.Captures(table) }
+
 func (p *pgdumpSource) Rows(table string) ([]map[string]string, error) {
 	if !strings.HasPrefix(table, "v_") {
 		return nil, fmt.Errorf("ingest: refusing non-v_ table %q from dump", table)
 	}
+	if !p.policy.Captures(table) {
+		return nil, fmt.Errorf("ingest: table %s is excluded by the capture policy", table)
+	}
 	return p.data[table], nil
 }
+
+func (p *pgdumpSource) Count(table string) (int, error) { return p.counts[table], nil }
 
 func (p *pgdumpSource) DetectVersion() (string, error) {
 	return detectVersionFrom(p)
