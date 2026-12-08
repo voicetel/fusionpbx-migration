@@ -4,16 +4,19 @@
 package main
 
 import (
+	"encoding/json"
 	"flag"
 	"fmt"
 	"net/url"
 	"os"
 	"sort"
 	"strings"
+	"time"
 
 	"fusionpbx-migration/internal/ingest"
 	"fusionpbx-migration/internal/mapping"
 	"fusionpbx-migration/internal/model"
+	"fusionpbx-migration/internal/report"
 )
 
 const usage = `fusion-migrate — FusionPBX → VoiceML migration assistant
@@ -22,7 +25,7 @@ Usage:
   fusion-migrate ingest  --source <dsn|file> --out <dir>     snapshot every v_* table to JSON
   fusion-migrate model   --snapshot <dir> --out <ir.json>    build the normalized IR
   fusion-migrate map     --ir <ir.json> --state <state.json> provision VoiceML resources
-  fusion-migrate report  --state <state.json>                migration report
+  fusion-migrate report  --ir <ir.json> [--out report.json]  migration report
 
 --source accepts a postgres:// DSN (live database), a SQLite .db file, or a
 plain-text pg_dump .sql file. The backend is detected automatically.
@@ -53,8 +56,9 @@ func main() {
 			fatal(err)
 		}
 	case "report":
-		fmt.Fprintln(os.Stderr, "fusion-migrate report: not implemented yet (phase pending, see PLAN.md)")
-		os.Exit(1)
+		if err := cmdReport(os.Args[2:]); err != nil {
+			fatal(err)
+		}
 	case "help", "-h", "--help":
 		fmt.Print(usage)
 	default:
@@ -257,6 +261,37 @@ func cmdMap(args []string) error {
 
 	if res.Failed > 0 {
 		return fmt.Errorf("map: %d op(s) failed; fix the cause and re-run (state makes it idempotent)", res.Failed)
+	}
+	return nil
+}
+
+func cmdReport(args []string) error {
+	fs := flag.NewFlagSet("report", flag.ContinueOnError)
+	ir := fs.String("ir", "", "IR JSON path (the map phase's enriched output)")
+	out := fs.String("out", "", "optional path for the machine-readable JSON report")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	if *ir == "" {
+		return fmt.Errorf("report: --ir is required\n\n%s", usage)
+	}
+
+	cfg, err := model.Load(*ir)
+	if err != nil {
+		return err
+	}
+	rep := report.Build(cfg, time.Now())
+	fmt.Print(rep.Text())
+
+	if *out != "" {
+		buf, err := json.MarshalIndent(rep, "", "  ")
+		if err != nil {
+			return fmt.Errorf("report: marshal: %w", err)
+		}
+		if err := os.WriteFile(*out, append(buf, '\n'), 0o600); err != nil {
+			return fmt.Errorf("report: write %s: %w", *out, err)
+		}
+		fmt.Printf("report: JSON written to %s\n", *out)
 	}
 	return nil
 }
