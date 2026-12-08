@@ -1,0 +1,13 @@
+{
+  "description": "Conference: dial 3000 joins the migrated conference room.",
+  "call": {
+    "domain_uuid": "d1",
+    "destination": "3000"
+  },
+  "steps": [
+    {
+      "endpoint": "voice",
+      "expect": "\u003c?xml version=\"1.0\" encoding=\"UTF-8\"?\u003e\u003cResponse\u003e\u003cDial\u003e\u003cConference\u003e3000\u003c/Conference\u003e\u003c/Dial\u003e\u003c/Response\u003e"
+    }
+  ]
+}

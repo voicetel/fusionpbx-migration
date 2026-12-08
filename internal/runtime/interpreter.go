@@ -364,17 +364,22 @@ func (in *Interpreter) callBlocked(c *Call) (blockType string, blocked bool) {
 // RunVoice handles the initial voice webhook (and transfer re-entries) for a
 // call and returns the TwiML document to answer with.
 func (in *Interpreter) RunVoice(c *Call, transferTo string) []byte {
+	// Transfer re-entry: actTransfer redirected the webhook here with the
+	// destination in ?transfer_to= (and the dialplan context in ?context=,
+	// which the HTTP layer already folded into c.Context). Re-evaluate the
+	// dialplan for that destination, mirroring FreeSWITCH's transfer
+	// semantics; session variables persist across the hop, as they do on a
+	// real channel.
+	if transferTo != "" {
+		reentered := *c
+		reentered.DestinationNumber = transferTo
+		c = &reentered
+	}
+
 	sess := in.session(c.CallSid)
 	v := in.buildVars(c, sess)
 
 	e := &exec{in: in, sess: sess, call: c, vars: v}
-
-	// Transfer re-entry: skip dialplan matching and dispatch the destination
-	// directly (actTransfer redirected here).
-	if transferTo != "" {
-		e.runAction(model.DialplanDetail{Tag: "action", Type: "transfer", Data: transferTo, Enabled: true})
-		return in.finish(e)
-	}
 
 	// Call blocking (v_call_block) runs before the dialplan, mirroring the
 	// built-in 040_call_block.xml.
@@ -560,18 +565,30 @@ func (in *Interpreter) runOneDialplan(e *exec, dp model.Dialplan, c *Call, v *Va
 // finish renders the accumulated verbs (or an empty-response fallback) into
 // the TwiML document. It persists the writable variable table back onto the
 // session so the next webhook (Gather callback, transfer re-entry) sees it.
+// callEnded reports whether the emitted TwiML ends the call. Gather and
+// Redirect stops continue the call through a callback webhook, so the session
+// must survive them (PendingIVR, IVRTries, FlowPos, transfer vars).
+func callEnded(verbs []*Verb) bool {
+	for _, v := range verbs {
+		if v.Name == "Hangup" || v.Name == "Reject" {
+			return true
+		}
+	}
+	return false
+}
+
 func (in *Interpreter) finish(e *exec) []byte {
-	if e.stop {
-		// The call ends here (Hangup emitted): no Gather callback can follow,
+	if len(e.verbs) == 0 && !e.stop {
+		e.verbs = append(e.verbs, Hangup())
+	}
+	if callEnded(e.verbs) {
+		// The call ends here (Hangup/Reject emitted): no callback can follow,
 		// so drop per-call state instead of persisting it — a reused CallSid
 		// must never inherit stale vars like feature_code or call_flow_uuid.
 		// Mirrors the hangup-webhook DropSession path.
 		in.DropSession(e.call.CallSid)
 	} else {
 		in.syncVars(e.sess, e.vars)
-	}
-	if len(e.verbs) == 0 && !e.stop {
-		e.verbs = append(e.verbs, Hangup())
 	}
 	root := Response(e.verbs...)
 	return Render(root)

@@ -120,5 +120,11 @@ func (s *server) buildCall(domainUUID string, r *http.Request) *runtime.Call {
 	if c.DestinationNumber == "" {
 		c.DestinationNumber = c.To
 	}
+	// A transfer re-entry carries ?context=<dialplan context> in the redirect
+	// URL; ParseForm merges query values into r.Form, so it wins over the
+	// inbound default.
+	if ctx := f.Get("context"); ctx != "" {
+		c.Context = ctx
+	}
 	return c
 }
