@@ -304,6 +304,23 @@ func (b *builder) dialplans() {
 			Enabled:    flag(row, "dialplan_enabled", true),
 			Details:    detailsByDP[uuid],
 		}
+		// Several apps (call flows, destinations) reach the switch ONLY via the
+		// raw dialplan_xml column with no v_dialplan_details rows; parse it into
+		// the same detail shape so the runtime can evaluate them. When details
+		// exist they win: the editor regenerates dialplan_xml from them.
+		if len(dp.Details) == 0 {
+			if raw := strings.TrimSpace(s(row, "dialplan_xml")); raw != "" {
+				xmlDetails, cont, err := ParseDialplanXML(raw)
+				if err != nil {
+					b.unmapped("v_dialplans", uuid, "dialplan_xml parse error: "+err.Error(), row)
+					continue
+				}
+				dp.Details = xmlDetails
+				if cont {
+					dp.Continue = true
+				}
+			}
+		}
 		// Snapshot rows carry no order column of their own beyond group; the
 		// stable sort above preserved the ingest order within (group, order).
 		b.cfg.Dialplans = append(b.cfg.Dialplans, dp)
@@ -495,6 +512,8 @@ func (b *builder) callFlows() {
 			FirstDestData: s(row, "call_flow_data"),
 			AltDestApp:    s(row, "call_flow_alternate_app"),
 			AltDestData:   s(row, "call_flow_alternate_data"),
+			Sound:         s(row, "call_flow_sound"),
+			AltSound:      s(row, "call_flow_alternate_sound"),
 			PinNumbers:    s(row, "call_flow_pin_number"),
 			Status:        status,
 			Enabled:       true,
