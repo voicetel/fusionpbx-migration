@@ -45,20 +45,23 @@ var DefaultExclude = []string{
 	"v_notifications",
 }
 
-// DefaultVoicemailMedia lists the base64 audio columns copied to files by
-// the default policy. Voicemail messages and greetings are the irreplaceable
-// part of a migration: their audio must leave the database, never be dropped
-// and never be inlined into the IR.
-var DefaultVoicemailMedia = map[string][]string{
+// DefaultMedia lists the base64 audio columns copied to files by the default
+// policy. Voicemail messages and greetings, the recording library and the
+// mailbox owner's recorded name are the irreplaceable part of a migration:
+// their audio must leave the database, never be dropped and never be inlined
+// into the IR.
+var DefaultMedia = map[string][]string{
 	"v_voicemail_messages":  {"message_base64", "message_intro_base64"},
 	"v_voicemail_greetings": {"greeting_base64"},
+	"v_voicemails":          {"voicemail_name_base64"},
+	"v_recordings":          {"recording_base64"},
 }
 
 // DefaultPolicy is the policy fusion-migrate ingest uses unless overridden.
 func DefaultPolicy() Policy {
 	return Policy{
 		Exclude: append([]string(nil), DefaultExclude...),
-		Media:   DefaultVoicemailMedia,
+		Media:   DefaultMedia,
 	}
 }
 

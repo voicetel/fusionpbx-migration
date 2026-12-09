@@ -77,8 +77,14 @@ func TestPGDumpPolicyCountsExcludedTablesAndDropsBase64(t *testing.T) {
 	if len(rec) != 1 || rec[0]["recording_name"] != "greeting" {
 		t.Fatalf("recordings = %v", rec)
 	}
-	if _, ok := rec[0]["recording_base64"]; ok {
-		t.Error("base64 media column captured")
+	// recording_base64 is in the media set now: its bytes are extracted to a
+	// file and the column carries the relative path, never the base64.
+	path := rec[0]["recording_base64"]
+	if path == "" || strings.HasPrefix(path, "media/v_recordings/") == false {
+		t.Errorf("recording_base64 not extracted to a media path: %q", path)
+	}
+	if strings.Contains(path, "AAAA") || strings.Contains(path, "==") {
+		t.Errorf("recording_base64 still holds base64, not a path: %q", path)
 	}
 
 	// The snapshot carries credentials: private directory and files.
@@ -231,5 +237,47 @@ g1	d1	greeting.wav	` + wav + `
 	}
 	if gr[0]["greeting_filename"] != "greeting.wav" {
 		t.Errorf("greeting filename = %q", gr[0]["greeting_filename"])
+	}
+}
+
+func TestRecordingAndMailboxNameExtracted(t *testing.T) {
+	wav := base64.StdEncoding.EncodeToString([]byte("RIFF\x24\x00\x00\x00WAVEfmt "))
+	dump := `CREATE TABLE public.v_recordings (
+	recording_uuid uuid NOT NULL,
+	recording_name text,
+	recording_base64 text
+);
+CREATE TABLE public.v_voicemails (
+	voicemail_uuid uuid NOT NULL,
+	voicemail_id text,
+	voicemail_name_base64 text
+);
+COPY public.v_recordings (recording_uuid, recording_name, recording_base64) FROM stdin;
+r1	announcement	` + wav + `
+\.
+COPY public.v_voicemails (voicemail_uuid, voicemail_id, voicemail_name_base64) FROM stdin;
+v1	1000	` + wav + `
+\.
+`
+	src, err := Open(writeDump(t, dump))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = src.Close() }()
+	out := t.TempDir()
+	if _, err := Snapshot(src, "dump.sql", out); err != nil {
+		t.Fatal(err)
+	}
+	sd, err := LoadSnapshot(out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rec := sd.Table("v_recordings")
+	if len(rec) != 1 || !strings.HasPrefix(rec[0]["recording_base64"], "media/v_recordings/") {
+		t.Errorf("recording_base64 not extracted to a media path: %v", rec)
+	}
+	vm := sd.Table("v_voicemails")
+	if len(vm) != 1 || !strings.HasPrefix(vm[0]["voicemail_name_base64"], "media/v_voicemails/") {
+		t.Errorf("voicemail_name_base64 not extracted to a media path: %v", vm)
 	}
 }

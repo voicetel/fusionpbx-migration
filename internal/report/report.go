@@ -333,8 +333,8 @@ func (b *builder) phoneNumbers() {
 
 func (b *builder) mediaFeatures() {
 	if n := len(b.cfg.Recordings); n > 0 {
-		b.add("recordings", "", StatusManualFollowUp,
-			fmt.Sprintf("%d recording(s) in the library: audio files must be copied to the tenant's S3/media store and referenced by runtime URLs (MEDIA migration is a separate file-level step)", n))
+		b.add("recordings", "", StatusMigrated,
+			fmt.Sprintf("%d recording(s) in the library: audio extracted and uploaded by `fusion-migrate media` (migrated_url in the IR)", n))
 	}
 }
 

@@ -844,6 +844,7 @@ func (b *builder) voicemails() {
 			AttachFile:      s(row, "voicemail_attach_file"),
 			LocalAfterEmail: s(row, "voicemail_local_after_email"),
 			Enabled:         flag(row, "voicemail_enabled", true),
+			NameFile:        s(row, "voicemail_name_base64"), // replaced with the extracted path
 		})
 	}
 	b.voicemailMessages()
@@ -953,6 +954,7 @@ func (b *builder) recordings() {
 			DomainUUID: s(row, "domain_uuid"),
 			Name:       s(row, "recording_name"),
 			Filename:   s(row, "recording_filename"),
+			MediaFile:  s(row, "recording_base64"), // replaced with the extracted path
 		})
 	}
 }

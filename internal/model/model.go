@@ -404,20 +404,24 @@ type Gateway struct {
 // VoiceML feature, so the migration copies the mailbox config, greetings and
 // existing messages as data and the runtime emits the TwiML.
 type Voicemail struct {
-	UUID            string             `json:"uuid"`
-	DomainUUID      string             `json:"domain_uuid"`
-	Extension       string             `json:"extension"`
-	Password        string             `json:"password,omitempty"` // stripped from runtime documents
-	GreetingID      string             `json:"greeting_id,omitempty"`
-	AltGreetingID   string             `json:"alternate_greeting_id,omitempty"`
-	MailTo          string             `json:"mail_to,omitempty"`
-	SMSTo           string             `json:"sms_to,omitempty"`
-	Transcription   bool               `json:"transcription_enabled,omitempty"`
-	AttachFile      string             `json:"attach_file,omitempty"`
-	LocalAfterEmail string             `json:"local_after_email,omitempty"`
-	Enabled         bool               `json:"enabled"`
-	Messages        []VoicemailMessage `json:"messages,omitempty"`
-	Options         []VoicemailOption  `json:"options,omitempty"`
+	UUID            string `json:"uuid"`
+	DomainUUID      string `json:"domain_uuid"`
+	Extension       string `json:"extension"`
+	Password        string `json:"password,omitempty"` // stripped from runtime documents
+	GreetingID      string `json:"greeting_id,omitempty"`
+	AltGreetingID   string `json:"alternate_greeting_id,omitempty"`
+	MailTo          string `json:"mail_to,omitempty"`
+	SMSTo           string `json:"sms_to,omitempty"`
+	Transcription   bool   `json:"transcription_enabled,omitempty"`
+	AttachFile      string `json:"attach_file,omitempty"`
+	LocalAfterEmail string `json:"local_after_email,omitempty"`
+	Enabled         bool   `json:"enabled"`
+	// NameFile is the mailbox owner's recorded name (voicemail_name_base64),
+	// extracted to a file during ingest.
+	NameFile string             `json:"name_file,omitempty"`
+	NameURL  string             `json:"name_url,omitempty"` // media-store URL after upload
+	Messages []VoicemailMessage `json:"messages,omitempty"`
+	Options  []VoicemailOption  `json:"options,omitempty"`
 	// Copies are the voicemail_uuid values this box forwards messages to
 	// (v_voicemail_destinations), for distribution lists.
 	Copies []string `json:"copies,omitempty"`
@@ -460,13 +464,16 @@ type VoicemailGreeting struct {
 	MigratedURL string `json:"migrated_url,omitempty"` // media-store URL after upload (Phase 5)
 }
 
-// Recording library entry (v_recordings); audio migrates in Phase 5.
+// Recording library entry (v_recordings). The audio (recording_base64) is
+// copied out of the database to MediaFile during ingest; the IR never holds
+// the bytes.
 type Recording struct {
 	UUID        string `json:"uuid"`
 	DomainUUID  string `json:"domain_uuid,omitempty"`
 	Name        string `json:"name"`
 	Filename    string `json:"filename"`
-	MigratedURL string `json:"migrated_url,omitempty"`
+	MediaFile   string `json:"media_file,omitempty"`   // relative path to extracted audio
+	MigratedURL string `json:"migrated_url,omitempty"` // media-store URL after upload
 }
 
 // FollowMe (v_follow_me + v_follow_me_destinations).
