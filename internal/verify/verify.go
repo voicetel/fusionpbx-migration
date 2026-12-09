@@ -251,9 +251,9 @@ func runScenario(cfg *model.Config, name string, sc *Scenario, update bool) ([]S
 		c := call // each webhook builds a fresh Call, like the HTTP layer
 		switch st.Endpoint {
 		case runtime.EndpointVoice, runtime.EndpointIVR, runtime.EndpointDial, runtime.EndpointPIN,
-			runtime.EndpointConfPIN, runtime.EndpointPINNumber:
+			runtime.EndpointConfPIN, runtime.EndpointPINNumber, runtime.EndpointVM:
 		default:
-			r.Err = fmt.Sprintf("unknown endpoint %q (want voice, ivr, dial, pin, confpin or pinnumber)", st.Endpoint)
+			r.Err = fmt.Sprintf("unknown endpoint %q (want voice, ivr, dial, pin, confpin, pinnumber or vm)", st.Endpoint)
 			results = append(results, r)
 			continue
 		}

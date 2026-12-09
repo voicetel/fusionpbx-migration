@@ -179,6 +179,14 @@ func TestStripSecrets(t *testing.T) {
 	if HasSecrets(out) || out.Unmapped != nil || !out.Meta.SecretsStripped {
 		t.Errorf("stripped = %+v", out)
 	}
+	if out.Extensions[0].Password != "" || out.Gateways[0].Password != "" {
+		t.Error("extension and gateway passwords must be stripped")
+	}
+	// Voicemail PINs are kept: the *97 retrieval path checks them, exactly
+	// like conference/call-flow PINs.
+	if out.Voicemails[0].Password != "1234" {
+		t.Errorf("voicemail PIN must be kept for retrieval, got %q", out.Voicemails[0].Password)
+	}
 	if cfg.Extensions[0].Password == "" {
 		t.Error("StripSecrets mutated its input")
 	}
