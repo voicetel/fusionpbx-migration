@@ -29,7 +29,7 @@ func extractMedia(outDir, table string, media []string, rows []map[string]string
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return nil, fmt.Errorf("ingest: mkdir %s: %w", dir, err)
 	}
-	if err := os.Chmod(dir, 0o700); err != nil {
+	if err := os.Chmod(dir, 0o700); err != nil { // #nosec G302 -- directory: 0700 intended, files inside are 0600
 		return nil, fmt.Errorf("ingest: chmod %s: %w", dir, err)
 	}
 	for _, row := range rows {

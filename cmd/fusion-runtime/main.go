@@ -121,7 +121,7 @@ func readToken(o *options) (string, error) {
 		return "", nil
 	}
 	if o.authTokenFile != "" {
-		raw, err := os.ReadFile(o.authTokenFile) // #nosec G304 -- operator-supplied path
+		raw, err := os.ReadFile(o.authTokenFile) // #nosec G304 G703 -- operator-supplied path
 		if err != nil {
 			return "", fmt.Errorf("reading --auth-token-file: %w", err)
 		}
@@ -219,8 +219,8 @@ func run() error {
 
 	errc := make(chan error, 1)
 	go func() {
-		log.Printf("fusion-runtime listening on %s (config %s, %d domains, %d dialplans, base %s)",
-			o.addr, o.config, len(cfg.Domains), len(cfg.Dialplans), o.baseURL)
+		log.Printf("fusion-runtime listening on %s (config %s, %d domains, %d dialplans, base %s)", // #nosec G706 -- flag-derived values, CR/LF-escaped via logSafe
+			logSafe(o.addr), logSafe(o.config), len(cfg.Domains), len(cfg.Dialplans), logSafe(o.baseURL))
 		if o.tlsCert != "" {
 			errc <- httpSrv.ListenAndServeTLS(o.tlsCert, o.tlsKey)
 			return
@@ -273,6 +273,12 @@ var endpoints = map[string]bool{
 	runtime.EndpointVM: true, runtime.EndpointHangup: true,
 }
 
+// logSafe escapes CR/LF so request- and flag-derived values cannot forge
+// log lines (gosec G706).
+var logEscaper = strings.NewReplacer("\n", "\\n", "\r", "\\r")
+
+func logSafe(s string) string { return logEscaper.Replace(s) }
+
 // handleDomain serves /domain/{uuid}/{endpoint}.
 func (s *server) handleDomain(w http.ResponseWriter, r *http.Request) {
 	start := time.Now()
@@ -280,7 +286,8 @@ func (s *server) handleDomain(w http.ResponseWriter, r *http.Request) {
 	status := http.StatusOK
 	callSid := ""
 	defer func() {
-		log.Printf("%s %s → %d (%s, CallSid %s)", r.Method, r.URL.Path, status, time.Since(start).Round(time.Millisecond), callSid)
+		log.Printf("%s %s → %d (%s, CallSid %s)", // #nosec G706 -- request-derived values are CR/LF-escaped via logSafe
+			logSafe(r.Method), logSafe(r.URL.Path), status, time.Since(start).Round(time.Millisecond), logSafe(callSid))
 	}()
 	fail := func(code int, msg string) {
 		status = code
@@ -334,7 +341,7 @@ func (s *server) handleDomain(w http.ResponseWriter, r *http.Request) {
 		fail(http.StatusServiceUnavailable, "session limit reached")
 		return
 	case err != nil:
-		log.Printf("fusion-runtime: %s: %v", endpoint, err)
+		log.Printf("fusion-runtime: %s: %v", logSafe(endpoint), logSafe(err.Error())) // #nosec G706 -- endpoint is validated against a fixed set; err is CR/LF-escaped
 		fail(http.StatusInternalServerError, "internal error")
 		return
 	}
