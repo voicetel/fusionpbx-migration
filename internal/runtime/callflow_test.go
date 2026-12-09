@@ -530,7 +530,7 @@ func TestRunVoice_TimeConditionEndToEnd(t *testing.T) {
 	}
 }
 
-func TestRunVoice_VoicemailGap(t *testing.T) {
+func TestRunVoice_VoicemailRecord(t *testing.T) {
 	cfg := &model.Config{
 		Domains: []model.Domain{{UUID: "d1", Name: "pbx.example.com"}},
 		Dialplans: []model.Dialplan{{
@@ -542,8 +542,33 @@ func TestRunVoice_VoicemailGap(t *testing.T) {
 		}},
 	}
 	got := string(interp(cfg).RunVoice(destCall("4000"), ""))
-	want := xmlHeader + `<Response><Say>The mailbox you are trying to reach is not available.</Say><Hangup/></Response>`
+	want := xmlHeader + `<Response><Say>Please leave a message at the beep. Press the pound key when finished.</Say><Record maxLength="300" timeout="3" playBeep="true"/><Hangup/></Response>`
 	if got != want {
-		t.Fatalf("voicemail gap:\n got %s\nwant %s", got, want)
+		t.Fatalf("voicemail record:\n got %s\nwant %s", got, want)
+	}
+}
+
+func TestRunVoice_VoicemailGreetingAndTranscription(t *testing.T) {
+	cfg := &model.Config{
+		Domains: []model.Domain{{UUID: "d1", Name: "pbx.example.com"}},
+		Voicemails: []model.Voicemail{{
+			UUID: "v1", DomainUUID: "d1", Extension: "1000",
+			GreetingID: "g1", Transcription: true, Enabled: true,
+		}},
+		VoicemailGreetings: []model.VoicemailGreeting{{
+			UUID: "g1", DomainUUID: "d1", MigratedURL: "https://media.example.com/greeting.wav",
+		}},
+		Dialplans: []model.Dialplan{{
+			UUID: "dp", DomainUUID: "d1", Context: "public", Order: "10", Enabled: true,
+			Details: []model.DialplanDetail{
+				detail("0", "condition", "destination_number", "^4000$", ""),
+				detail("0", "action", "voicemail", "default pbx.example.com 1000", ""),
+			},
+		}},
+	}
+	got := string(interp(cfg).RunVoice(destCall("4000"), ""))
+	want := xmlHeader + `<Response><Play>https://media.example.com/greeting.wav</Play><Record maxLength="300" timeout="3" playBeep="true" transcribe="true"/><Hangup/></Response>`
+	if got != want {
+		t.Fatalf("voicemail greeting+transcribe:\n got %s\nwant %s", got, want)
 	}
 }
