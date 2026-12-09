@@ -56,10 +56,10 @@ func main() {
 
 type options struct {
 	addr, config, baseURL, authTokenFile, stateFile string
-	tlsCert, tlsKey, defaultTZ                       string
-	maxSessions                                      int
-	insecureSkipSignature, allowHTTP, logPII         bool
-	allowCredentials                                 bool
+	tlsCert, tlsKey, defaultTZ                      string
+	maxSessions                                     int
+	insecureSkipSignature, allowHTTP, logPII        bool
+	allowCredentials                                bool
 }
 
 func parseFlags(args []string) (*options, error) {
