@@ -150,7 +150,7 @@ func RunSuite(dir string, update bool) (*SuiteResult, error) {
 }
 
 func loadScenario(path string) (*Scenario, error) {
-	b, err := os.ReadFile(path)
+	b, err := os.ReadFile(path) // #nosec G304 -- operator-supplied suite path
 	if err != nil {
 		return nil, err
 	}
