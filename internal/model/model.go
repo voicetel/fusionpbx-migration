@@ -25,26 +25,27 @@ import (
 
 // Config is the root IR document (runtime.json / ir.json).
 type Config struct {
-	Meta         Meta            `json:"meta"`
-	Domains      []Domain        `json:"domains"`
-	Extensions   []Extension     `json:"extensions"`
-	Destinations []Destination   `json:"destinations,omitempty"`
-	Dialplans    []Dialplan      `json:"dialplans"`
-	IVRMenus     []IVRMenu       `json:"ivr_menus"`
-	RingGroups   []RingGroup     `json:"ring_groups"`
-	CallFlows    []CallFlow      `json:"call_flows"`
-	TimeConds    []TimeCondition `json:"time_conditions"`
-	Queues       []Queue         `json:"queues"`
-	Conferences  []Conference    `json:"conferences"`
-	Gateways     []Gateway       `json:"gateways"`
-	Voicemails   []Voicemail     `json:"voicemails"`
-	Recordings   []Recording     `json:"recordings"`
-	FollowMes    []FollowMe      `json:"follow_me"`
-	CallBlocks   []CallBlock     `json:"call_blocks"`
-	MusicOnHold  []MusicOnHold   `json:"music_on_hold"`
-	PINNumbers   []PINNumber     `json:"pin_numbers"`
-	ACLs         []AccessControl `json:"access_controls"`
-	Unmapped     []UnmappedRow   `json:"unmapped,omitempty"`
+	Meta               Meta                `json:"meta"`
+	Domains            []Domain            `json:"domains"`
+	Extensions         []Extension         `json:"extensions"`
+	Destinations       []Destination       `json:"destinations,omitempty"`
+	Dialplans          []Dialplan          `json:"dialplans"`
+	IVRMenus           []IVRMenu           `json:"ivr_menus"`
+	RingGroups         []RingGroup         `json:"ring_groups"`
+	CallFlows          []CallFlow          `json:"call_flows"`
+	TimeConds          []TimeCondition     `json:"time_conditions"`
+	Queues             []Queue             `json:"queues"`
+	Conferences        []Conference        `json:"conferences"`
+	Gateways           []Gateway           `json:"gateways"`
+	Voicemails         []Voicemail         `json:"voicemails"`
+	VoicemailGreetings []VoicemailGreeting `json:"voicemail_greetings,omitempty"`
+	Recordings         []Recording         `json:"recordings"`
+	FollowMes          []FollowMe          `json:"follow_me"`
+	CallBlocks         []CallBlock         `json:"call_blocks"`
+	MusicOnHold        []MusicOnHold       `json:"music_on_hold"`
+	PINNumbers         []PINNumber         `json:"pin_numbers"`
+	ACLs               []AccessControl     `json:"access_controls"`
+	Unmapped           []UnmappedRow       `json:"unmapped,omitempty"`
 	// Warnings are model-time findings that change runtime behavior, e.g.
 	// a dialplan regex FreeSWITCH (PCRE) accepts but Go (RE2) cannot
 	// compile. The report lists every one.
@@ -398,16 +399,63 @@ type Gateway struct {
 	Enabled    bool   `json:"enabled"`
 }
 
-// Voicemail box (v_voicemails). GAP feature on VoiceML.
+// Voicemail box (v_voicemails). Going-forward voicemail is Twilio's TwiML
+// composition (greeting + <Record> + recording storage), not a native
+// VoiceML feature, so the migration copies the mailbox config, greetings and
+// existing messages as data and the runtime emits the TwiML.
 type Voicemail struct {
-	UUID       string `json:"uuid"`
+	UUID            string             `json:"uuid"`
+	DomainUUID      string             `json:"domain_uuid"`
+	Extension       string             `json:"extension"`
+	Password        string             `json:"password,omitempty"` // stripped from runtime documents
+	GreetingID      string             `json:"greeting_id,omitempty"`
+	AltGreetingID   string             `json:"alternate_greeting_id,omitempty"`
+	MailTo          string             `json:"mail_to,omitempty"`
+	SMSTo           string             `json:"sms_to,omitempty"`
+	Transcription   bool               `json:"transcription_enabled,omitempty"`
+	AttachFile      string             `json:"attach_file,omitempty"`
+	LocalAfterEmail string             `json:"local_after_email,omitempty"`
+	Enabled         bool               `json:"enabled"`
+	Messages        []VoicemailMessage `json:"messages,omitempty"`
+	Options         []VoicemailOption  `json:"options,omitempty"`
+	// Copies are the voicemail_uuid values this box forwards messages to
+	// (v_voicemail_destinations), for distribution lists.
+	Copies []string `json:"copies,omitempty"`
+}
+
+// VoicemailMessage is one recorded message (v_voicemail_messages). The audio
+// is copied out of the database to MediaFile during ingest; the IR never
+// holds the bytes.
+type VoicemailMessage struct {
+	UUID          string `json:"uuid"`
+	CreatedEpoch  string `json:"created_epoch,omitempty"`
+	ReadEpoch     string `json:"read_epoch,omitempty"`
+	CallerName    string `json:"caller_id_name,omitempty"`
+	CallerNumber  string `json:"caller_id_number,omitempty"`
+	Length        string `json:"message_length,omitempty"`
+	Status        string `json:"message_status,omitempty"` // saved / new / deleted
+	Priority      string `json:"message_priority,omitempty"`
+	Transcription string `json:"message_transcription,omitempty"`
+	MediaFile     string `json:"media_file,omitempty"` // relative path to extracted audio
+	IntroFile     string `json:"intro_file,omitempty"` // caller's recorded name intro
+}
+
+// VoicemailOption is a mailbox DTMF option (v_voicemail_options).
+type VoicemailOption struct {
+	Digits      string `json:"digits"`
+	Action      string `json:"action"`
+	Param       string `json:"param,omitempty"`
+	Order       string `json:"order,omitempty"`
+	Description string `json:"description,omitempty"`
+}
+
+// VoicemailGreeting is one greeting audio file (v_voicemail_greetings).
+type VoicemailGreeting struct {
+	UUID       string `json:"uuid"` // greeting_id
 	DomainUUID string `json:"domain_uuid"`
-	Extension  string `json:"extension"`
-	Password   string `json:"password,omitempty"` // stripped from runtime documents
-	GreetingID string `json:"greeting_id,omitempty"`
-	MailTo     string `json:"mail_to,omitempty"`
-	AttachFile string `json:"attach_file,omitempty"`
-	Enabled    bool   `json:"enabled"`
+	Name       string `json:"name,omitempty"`
+	Filename   string `json:"filename,omitempty"`
+	MediaFile  string `json:"media_file,omitempty"` // relative path to extracted audio
 }
 
 // Recording library entry (v_recordings); audio migrates in Phase 5.

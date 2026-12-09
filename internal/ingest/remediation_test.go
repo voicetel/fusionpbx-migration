@@ -2,6 +2,7 @@ package ingest
 
 import (
 	"database/sql"
+	"encoding/base64"
 	"os"
 	"path/filepath"
 	"strings"
@@ -155,5 +156,80 @@ func TestIsPostgresDSNAndKeyValueRedaction(t *testing.T) {
 	got = RedactDSN("postgres://u@h/db?sslmode=require&password=hunter2")
 	if strings.Contains(got, "hunter2") {
 		t.Errorf("query password leaked: %s", got)
+	}
+}
+
+func TestVoicemailMediaExtractedToFiles(t *testing.T) {
+	wav := base64.StdEncoding.EncodeToString([]byte("RIFF\x24\x00\x00\x00WAVEfmt "))
+	dump := `CREATE TABLE public.v_voicemails (
+	voicemail_uuid uuid NOT NULL,
+	domain_uuid uuid,
+	voicemail_id text
+);
+CREATE TABLE public.v_voicemail_messages (
+	voicemail_message_uuid uuid NOT NULL,
+	voicemail_uuid uuid,
+	caller_id_number text,
+	message_base64 text
+);
+CREATE TABLE public.v_voicemail_greetings (
+	greeting_id uuid NOT NULL,
+	domain_uuid uuid,
+	greeting_filename text,
+	greeting_base64 text
+);
+COPY public.v_voicemails (voicemail_uuid, domain_uuid, voicemail_id) FROM stdin;
+v1	d1	1000
+\.
+COPY public.v_voicemail_messages (voicemail_message_uuid, voicemail_uuid, caller_id_number, message_base64) FROM stdin;
+m1	v1	+12165285911	` + wav + `
+\.
+COPY public.v_voicemail_greetings (greeting_id, domain_uuid, greeting_filename, greeting_base64) FROM stdin;
+g1	d1	greeting.wav	` + wav + `
+\.
+`
+	src, err := Open(writeDump(t, dump))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = src.Close() }()
+	out := t.TempDir()
+	meta, err := Snapshot(src, "dump.sql", out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if meta.Skipped["v_voicemail_messages"] != 0 {
+		t.Fatal("voicemail messages were excluded by the default policy")
+	}
+
+	sd, err := LoadSnapshot(out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	msg := sd.Table("v_voicemail_messages")
+	if len(msg) != 1 {
+		t.Fatalf("messages = %v", msg)
+	}
+	path := msg[0]["message_base64"]
+	if path == "" || strings.Contains(path, "RIFF") || strings.HasSuffix(path, "==") {
+		t.Fatalf("message_base64 not replaced by a media path: %q", path)
+	}
+	if !strings.HasPrefix(path, "media/v_voicemail_messages/") || !strings.HasSuffix(path, ".wav") {
+		t.Errorf("media path shape = %q", path)
+	}
+	b, err := os.ReadFile(filepath.Join(out, filepath.FromSlash(path)))
+	if err != nil {
+		t.Fatalf("read extracted media: %v", err)
+	}
+	if string(b) != "RIFF\x24\x00\x00\x00WAVEfmt " {
+		t.Errorf("extracted bytes = %q", b)
+	}
+
+	gr := sd.Table("v_voicemail_greetings")
+	if len(gr) != 1 || !strings.HasSuffix(gr[0]["greeting_base64"], ".wav") {
+		t.Errorf("greetings = %v", gr)
+	}
+	if gr[0]["greeting_filename"] != "greeting.wav" {
+		t.Errorf("greeting filename = %q", gr[0]["greeting_filename"])
 	}
 }

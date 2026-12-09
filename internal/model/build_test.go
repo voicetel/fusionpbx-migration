@@ -522,3 +522,61 @@ func TestSaveLoadRoundTrip(t *testing.T) {
 		t.Errorf("round-trip lost meta: %+v", got.Meta)
 	}
 }
+
+func TestBuildVoicemailDataCopy(t *testing.T) {
+	sd := snapshot(t, "5.0", map[string][]map[string]string{
+		"v_domains": {{"domain_uuid": "d1", "domain_name": "example.com"}},
+		"v_voicemails": {{
+			"voicemail_uuid": "v1", "domain_uuid": "d1", "voicemail_id": "1000",
+			"voicemail_password": "1234", "greeting_id": "g1",
+			"voicemail_mail_to":               "alice@example.com",
+			"voicemail_transcription_enabled": "true",
+			"voicemail_attach_file":           "true",
+			"voicemail_alternate_greet_id":    "g2",
+		}},
+		"v_voicemail_messages": {{
+			"voicemail_message_uuid": "m1", "voicemail_uuid": "v1",
+			"created_epoch": "1700000000", "caller_id_number": "+12165285911",
+			"message_status": "saved", "message_base64": "media/v_voicemail_messages/ab.wav",
+			"message_transcription": "hi this is a test",
+		}},
+		"v_voicemail_greetings": {{
+			"greeting_id": "g1", "domain_uuid": "d1", "greeting_name": "default",
+			"greeting_filename": "greeting.wav", "greeting_base64": "media/v_voicemail_greetings/cd.wav",
+		}},
+		"v_voicemail_options": {{
+			"voicemail_uuid": "v1", "voicemail_option_digits": "0",
+			"voicemail_option_action": "menu", "voicemail_option_param": "main",
+		}},
+		"v_voicemail_destinations": {{
+			"voicemail_uuid": "v1", "voicemail_uuid_copy": "v2",
+		}},
+	})
+	cfg, _ := Build(sd)
+	if len(cfg.Voicemails) != 1 {
+		t.Fatalf("voicemails = %d", len(cfg.Voicemails))
+	}
+	v := cfg.Voicemails[0]
+	if v.Extension != "1000" || v.MailTo != "alice@example.com" || !v.Transcription || v.AttachFile != "true" {
+		t.Errorf("mailbox = %+v", v)
+	}
+	if v.GreetingID != "g1" || v.AltGreetingID != "g2" {
+		t.Errorf("greetings = %+v", v)
+	}
+	if len(v.Messages) != 1 {
+		t.Fatalf("messages = %+v", v.Messages)
+	}
+	m := v.Messages[0]
+	if m.CallerNumber != "+12165285911" || m.Status != "saved" || m.MediaFile != "media/v_voicemail_messages/ab.wav" || m.Transcription != "hi this is a test" {
+		t.Errorf("message = %+v", m)
+	}
+	if len(v.Options) != 1 || v.Options[0].Digits != "0" || v.Options[0].Action != "menu" {
+		t.Errorf("options = %+v", v.Options)
+	}
+	if len(v.Copies) != 1 || v.Copies[0] != "v2" {
+		t.Errorf("copies = %+v", v.Copies)
+	}
+	if len(cfg.VoicemailGreetings) != 1 || cfg.VoicemailGreetings[0].MediaFile != "media/v_voicemail_greetings/cd.wav" {
+		t.Errorf("greetings = %+v", cfg.VoicemailGreetings)
+	}
+}

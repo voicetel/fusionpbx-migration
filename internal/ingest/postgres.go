@@ -64,6 +64,8 @@ func (p *postgresSource) Backend() Backend { return BackendPostgres }
 
 func (p *postgresSource) Captures(table string) bool { return p.policy.Captures(table) }
 
+func (p *postgresSource) MediaColumns(table string) []string { return p.policy.mediaColumns(table) }
+
 func (p *postgresSource) Tables() ([]string, error) {
 	rows, err := p.tx.QueryContext(p.ctx, `
 		select table_name from information_schema.tables
@@ -121,7 +123,7 @@ func (p *postgresSource) Rows(table string) ([]map[string]string, error) {
 		if !isSafeTableName(c) {
 			return nil, fmt.Errorf("ingest: refusing column name %q in %s", c, table)
 		}
-		if dropColumn(c) {
+		if dropColumn(p.policy.mediaColumns(table), c) {
 			continue
 		}
 		// Cast to ::text so every column arrives in one uniform string
@@ -138,7 +140,7 @@ func (p *postgresSource) Rows(table string) ([]map[string]string, error) {
 		return nil, fmt.Errorf("ingest: query %s: %w", table, err)
 	}
 	defer func() { _ = rows.Close() }()
-	return scanRows(rows, table)
+	return scanRows(rows, table, p.policy.mediaColumns(table))
 }
 
 func (p *postgresSource) Count(table string) (int, error) {

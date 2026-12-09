@@ -129,7 +129,7 @@ func (p *pgdumpSource) parse() error {
 			if err != nil {
 				return fmt.Errorf("ingest: %s:%d: COPY %s: %w", p.path, lineNo, copyTable, err)
 			}
-			p.data[copyTable] = append(p.data[copyTable], pruneColumns(row))
+			p.data[copyTable] = append(p.data[copyTable], pruneColumns(p.policy.mediaColumns(copyTable), row))
 		case strings.HasPrefix(line, "COPY "):
 			table, cols, ok := parseCopyLine(line)
 			if !ok {
@@ -306,6 +306,8 @@ func (p *pgdumpSource) Tables() ([]string, error) {
 }
 
 func (p *pgdumpSource) Captures(table string) bool { return p.policy.Captures(table) }
+
+func (p *pgdumpSource) MediaColumns(table string) []string { return p.policy.mediaColumns(table) }
 
 func (p *pgdumpSource) Rows(table string) ([]map[string]string, error) {
 	if !strings.HasPrefix(table, "v_") {

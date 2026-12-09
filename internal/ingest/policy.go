@@ -18,6 +18,12 @@ type Policy struct {
 	Exclude []string
 	// Include overrides Exclude for specific table names.
 	Include []string
+	// Media lists, per table, the base64 columns whose audio must be
+	// extracted to files during the snapshot instead of dropped. The
+	// snapshot then records a media file path, never the bytes; the bytes
+	// are copied out of the database so existing recordings survive a
+	// migration even after the source is retired.
+	Media map[string][]string
 }
 
 // DefaultExclude is the default list of tables that are counted but not
@@ -25,9 +31,8 @@ type Policy struct {
 // identities/contacts (PII and credentials). Override per table with
 // Policy.Include (fusion-migrate ingest --include-table).
 var DefaultExclude = []string{
-	"v_xml_cdr*",           // call detail records (5.6: v_xml_cdr_json, _flow, _logs)
-	"v_call_recordings",    // recording index of call audio
-	"v_voicemail_messages", // voicemail audio (message_base64)
+	"v_xml_cdr*",        // call detail records (5.6: v_xml_cdr_json, _flow, _logs)
+	"v_call_recordings", // recording index of call audio
 	"v_fax_files", "v_fax_logs", "v_fax_tasks", "v_fax_queue",
 	"v_email*",                // outbound mail queues / logs
 	"v_database_transactions", // full audit trail (row snapshots incl. secrets)
@@ -40,8 +45,22 @@ var DefaultExclude = []string{
 	"v_notifications",
 }
 
+// DefaultVoicemailMedia lists the base64 audio columns copied to files by
+// the default policy. Voicemail messages and greetings are the irreplaceable
+// part of a migration: their audio must leave the database, never be dropped
+// and never be inlined into the IR.
+var DefaultVoicemailMedia = map[string][]string{
+	"v_voicemail_messages":  {"message_base64", "message_intro_base64"},
+	"v_voicemail_greetings": {"greeting_base64"},
+}
+
 // DefaultPolicy is the policy fusion-migrate ingest uses unless overridden.
-func DefaultPolicy() Policy { return Policy{Exclude: append([]string(nil), DefaultExclude...)} }
+func DefaultPolicy() Policy {
+	return Policy{
+		Exclude: append([]string(nil), DefaultExclude...),
+		Media:   DefaultVoicemailMedia,
+	}
+}
 
 // Captures reports whether the table's rows are captured.
 func (p Policy) Captures(table string) bool {
@@ -62,18 +81,37 @@ func (p Policy) Captures(table string) bool {
 	return true
 }
 
-// dropColumn reports whether a column is never captured, whatever the
-// table: base64-encoded media blobs (recording_base64, greeting_base64,
-// message_base64, …). They are megabytes per row and media migration
-// copies the files instead.
-func dropColumn(name string) bool {
-	return strings.HasSuffix(strings.ToLower(name), "_base64")
+// mediaColumns returns the base64 columns of table that must be extracted
+// to files rather than dropped (nil for most tables).
+func (p Policy) mediaColumns(table string) []string {
+	if p.Media == nil {
+		return nil
+	}
+	return p.Media[table]
 }
 
-// pruneColumns removes dropped columns from a row in place.
-func pruneColumns(row map[string]string) map[string]string {
+// dropColumn reports whether a column is never captured as text: base64
+// media blobs (recording_base64, greeting_base64, message_base64, …). They
+// are megabytes per row. A base64 column in the table's media set is NOT
+// dropped — its bytes are extracted to a file and the column becomes the
+// file path.
+func dropColumn(media []string, name string) bool {
+	if !strings.HasSuffix(strings.ToLower(name), "_base64") {
+		return false
+	}
+	for _, m := range media {
+		if strings.EqualFold(m, name) {
+			return false
+		}
+	}
+	return true
+}
+
+// pruneColumns removes dropped columns from a row in place. media lists the
+// table's extract-to-file base64 columns, which are kept.
+func pruneColumns(media []string, row map[string]string) map[string]string {
 	for k := range row {
-		if dropColumn(k) {
+		if dropColumn(media, k) {
 			delete(row, k)
 		}
 	}

@@ -267,8 +267,16 @@ func (b *builder) simpleFeatures() {
 			fmt.Sprintf("%d PIN number(s) checked by the runtime's pin_number.lua equivalent (database and list modes; voicemail-password mode is not supported)", n))
 	}
 	if n := len(b.cfg.Voicemails); n > 0 {
-		b.add("voicemail", "", StatusNotMigratable,
-			fmt.Sprintf("%d voicemail box(es): VoiceML has no native voicemail; runtime <Record> + app-hosted message store + email delivery is the fallback. Greetings and message history are media follow-ups. Top candidate for a VoiceML feature request", n))
+		var msgs, greets int
+		for _, v := range b.cfg.Voicemails {
+			msgs += len(v.Messages)
+		}
+		greets = len(b.cfg.VoicemailGreetings)
+		detail := fmt.Sprintf("%d voicemail box(es), %d existing message(s) and %d greeting(s) copied: audio is extracted to media files and referenced in the IR. Going-forward voicemail is Twilio's TwiML composition (greeting + <Record> + the account's recording storage)", n, msgs, greets)
+		if greets == 0 {
+			detail += "; no greeting audio found — a default <Say> greeting is used until one is recorded"
+		}
+		b.add("voicemail", "", StatusMigrated, detail)
 	}
 	if n := len(b.cfg.Gateways); n > 0 {
 		b.add("gateways", "", StatusManualFollowUp,
@@ -359,9 +367,6 @@ var gapDescriptions = map[string]string{
 	"v_phrases":               "phrases: runtime <Say>/<Play> equivalents (approximated)",
 	"v_phrase_details":        "phrases: runtime <Say>/<Play> equivalents (approximated)",
 	"v_registrations":         "live registration state, not configuration; devices re-REGISTER against their VoiceML credentials",
-	"v_voicemail_greetings":   "voicemail greetings: media follow-up under the voicemail fallback",
-	"v_voicemail_messages":    "voicemail message history: media follow-up under the voicemail fallback",
-	"v_voicemail_options":     "voicemail options: no native voicemail on VoiceML (see the voicemail entry)",
 	"v_fifo":                  "legacy FIFO queues: covered by the call-center queue mapping",
 	"v_fifo_nodes":            "legacy FIFO queues: covered by the call-center queue mapping",
 	"v_call_recordings":       "call recording index: media follow-up (copy the files if history is needed)",

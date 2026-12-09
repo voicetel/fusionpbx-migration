@@ -54,6 +54,10 @@ func Snapshot(src Source, sourceDesc, outDir string) (*Meta, error) {
 		if rows == nil {
 			rows = []map[string]string{}
 		}
+		rows, err = extractMedia(outDir, t, src.MediaColumns(t), rows)
+		if err != nil {
+			return nil, err
+		}
 		b, err := json.MarshalIndent(rows, "", " ")
 		if err != nil {
 			return nil, fmt.Errorf("ingest: marshal %s: %w", t, err)
