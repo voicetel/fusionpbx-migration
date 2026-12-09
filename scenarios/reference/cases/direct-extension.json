@@ -1,5 +1,5 @@
 {
-  "description": "Inbound DID 8029886911 transfers to extension 1000 (domain context); the bridge rings the registered device, and on no answer the local-extension dialplan continues to voicemail (a VoiceML gap).",
+  "description": "Inbound DID 8029886911 transfers to extension 1000 (domain context); the bridge rings the registered device, and on no answer the local-extension dialplan continues to voicemail (greeting + <Record>).",
   "call": {
     "domain_uuid": "d1",
     "destination": "8029886911"
@@ -23,7 +23,7 @@
         "seq": "1"
       },
       "dial_call_status": "no-answer",
-      "expect": "\u003c?xml version=\"1.0\" encoding=\"UTF-8\"?\u003e\u003cResponse\u003e\u003cSay\u003eThe mailbox you are trying to reach is not available.\u003c/Say\u003e\u003cHangup/\u003e\u003c/Response\u003e"
+      "expect": "\u003c?xml version=\"1.0\" encoding=\"UTF-8\"?\u003e\u003cResponse\u003e\u003cSay\u003ePlease leave a message at the beep. Press the pound key when finished.\u003c/Say\u003e\u003cRecord maxLength=\"300\" timeout=\"3\" playBeep=\"true\" action=\"https://runtime.invalid/domain/d1/dial?seq=2\" method=\"POST\"/\u003e\u003c/Response\u003e"
     }
   ]
 }

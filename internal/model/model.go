@@ -451,11 +451,12 @@ type VoicemailOption struct {
 
 // VoicemailGreeting is one greeting audio file (v_voicemail_greetings).
 type VoicemailGreeting struct {
-	UUID       string `json:"uuid"` // greeting_id
-	DomainUUID string `json:"domain_uuid"`
-	Name       string `json:"name,omitempty"`
-	Filename   string `json:"filename,omitempty"`
-	MediaFile  string `json:"media_file,omitempty"` // relative path to extracted audio
+	UUID        string `json:"uuid"` // greeting_id
+	DomainUUID  string `json:"domain_uuid"`
+	Name        string `json:"name,omitempty"`
+	Filename    string `json:"filename,omitempty"`
+	MediaFile   string `json:"media_file,omitempty"`   // relative path to extracted audio
+	MigratedURL string `json:"migrated_url,omitempty"` // media-store URL after upload (Phase 5)
 }
 
 // Recording library entry (v_recordings); audio migrates in Phase 5.

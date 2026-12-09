@@ -579,12 +579,58 @@ var phraseText = map[string]string{
 	"ivr-call_forwarding_has_been_cancelled": "Call forwarding has been cancelled.",
 }
 
-// actVoicemail is the GAP path: VoiceML has no native voicemail. The call
-// ends gracefully and the report lists the boxes.
+// actVoicemail emits Twilio's voicemail composition (the runtime has no
+// native mailbox — that would break parity): a greeting then <Record>. The
+// recording lands in the platform's recording storage exactly as a Twilio
+// <Record> does. FusionPBX's `voicemail <profile> <domain> <extension>`
+// names the mailbox in the last field.
 func (e *exec) actVoicemail(data string) {
-	e.note("voicemail %q: no native VoiceML voicemail (GAP); call ended gracefully — see migration report", data)
-	e.add(Say("The mailbox you are trying to reach is not available.", "", ""))
-	e.hangup()
+	fields := strings.Fields(data)
+	var ext string
+	if len(fields) > 0 {
+		ext = fields[len(fields)-1]
+	}
+	box := e.sn.findVoicemail(e.call.DomainUUID, ext)
+	if box != nil && !box.Enabled {
+		box = nil
+	}
+
+	// Greeting: the mailbox's recorded greeting when its audio has been
+	// uploaded to the media store; otherwise the default prompt.
+	if box != nil {
+		if g := e.sn.findVoicemailGreeting(e.call.DomainUUID, box.GreetingID); g != nil && g.MigratedURL != "" {
+			e.add(Play(g.MigratedURL))
+			e.emitVoicemailRecord(box)
+			return
+		}
+	}
+	e.add(Say("Please leave a message at the beep. Press the pound key when finished.", "", ""))
+	e.emitVoicemailRecord(box)
+}
+
+// emitVoicemailRecord emits the <Record> for a voicemail: FusionPBX's
+// message_max_length (300s) and message_silence_seconds (3s), a beep, and
+// transcription when the mailbox enables it. The recording callback resumes
+// the dialplan (the action after `voicemail`, usually hangup).
+func (e *exec) emitVoicemailRecord(box *model.Voicemail) {
+	attrs := []Attr{
+		{"maxLength", "300"},
+		{"timeout", "3"},
+		{"playBeep", "true"},
+	}
+	if box != nil && box.Transcription {
+		attrs = append(attrs, Attr{"transcribe", "true"})
+	}
+	e.note("voicemail: greeting + <Record> (recording stored by the platform)")
+	action, seq := e.callbackURL(EndpointDial, nil)
+	if action == "" {
+		e.add(Record(attrs...))
+		return
+	}
+	attrs = append(attrs, Attr{"action", action}, Attr{"method", "POST"})
+	e.add(Record(attrs...))
+	e.sess.Pending = &pending{Kind: "resume", Seq: seq}
+	e.block = true
 }
 
 // actLua dispatches a "lua" dialplan action on its script name. Unknown
