@@ -571,6 +571,7 @@ func (e *exec) actRecord(data string) {
 var phraseText = map[string]string{
 	"voicemail_enter_pass":                   "Please enter your pin number, followed by the pound key.",
 	"voicemail_fail_auth":                    "Authentication failed.",
+	"goodbye":                                "Goodbye.",
 	"pin_number_start":                       "",
 	"pin_number_enter_extension":             "Please enter your extension number, followed by the pound key.",
 	"voicemail_invalid_extension":            "That extension is not valid.",
@@ -654,6 +655,8 @@ func (e *exec) actLua(data string) {
 		e.actIVR(uuid)
 	case strings.Contains(script, "pin_number.lua"):
 		e.actPINNumber()
+	case strings.Contains(script, "voicemail.lua"), strings.Contains(script, "voicemail/index.lua"):
+		e.actVoicemailRetrieval()
 	default:
 		e.note("lua script %q is not interpreted by the runtime; skipped", data)
 	}

@@ -436,8 +436,9 @@ type VoicemailMessage struct {
 	Status        string `json:"message_status,omitempty"` // saved / new / deleted
 	Priority      string `json:"message_priority,omitempty"`
 	Transcription string `json:"message_transcription,omitempty"`
-	MediaFile     string `json:"media_file,omitempty"` // relative path to extracted audio
-	IntroFile     string `json:"intro_file,omitempty"` // caller's recorded name intro
+	MediaFile     string `json:"media_file,omitempty"`   // relative path to extracted audio
+	IntroFile     string `json:"intro_file,omitempty"`   // caller's recorded name intro
+	MigratedURL   string `json:"migrated_url,omitempty"` // media-store URL after upload (Phase 5)
 }
 
 // VoicemailOption is a mailbox DTMF option (v_voicemail_options).

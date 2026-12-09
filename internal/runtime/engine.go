@@ -29,6 +29,12 @@ type pending struct {
 
 	// Dial job state.
 	Job *dialJob
+
+	// Voicemail retrieval state (*97 / voicemail.lua).
+	VMStage string   // id, pin, menu, message
+	VMList  []string // message uuids of the current list (new/saved)
+	VMIndex int
+	VMTries int
 }
 
 // exec carries the state for evaluating one webhook request.

@@ -270,7 +270,7 @@ func (s *server) routes() http.Handler {
 var endpoints = map[string]bool{
 	runtime.EndpointVoice: true, runtime.EndpointIVR: true, runtime.EndpointDial: true,
 	runtime.EndpointPIN: true, runtime.EndpointConfPIN: true, runtime.EndpointPINNumber: true,
-	runtime.EndpointHangup: true,
+	runtime.EndpointVM: true, runtime.EndpointHangup: true,
 }
 
 // handleDomain serves /domain/{uuid}/{endpoint}.
