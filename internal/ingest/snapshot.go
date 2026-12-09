@@ -24,7 +24,7 @@ func Snapshot(src Source, sourceDesc, outDir string) (*Meta, error) {
 	if err := os.MkdirAll(outDir, 0o700); err != nil {
 		return nil, fmt.Errorf("ingest: mkdir %s: %w", outDir, err)
 	}
-	if err := os.Chmod(outDir, 0o700); err != nil {
+	if err := os.Chmod(outDir, 0o700); err != nil { // #nosec G302 -- directory: 0700 intended, files inside are 0600
 		return nil, fmt.Errorf("ingest: chmod %s: %w", outDir, err)
 	}
 	meta := &Meta{
