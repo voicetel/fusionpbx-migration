@@ -105,8 +105,8 @@ func TestBuildPlanned(t *testing.T) {
 		t.Errorf("warnings = %+v", w)
 	}
 	// GAP features.
-	if len(find(t, r, "voicemail", StatusNotMigratable)) != 1 {
-		t.Error("voicemail must be not-migratable")
+	if len(find(t, r, "voicemail", StatusMigrated)) != 1 {
+		t.Error("voicemail must be migrated (TwiML <Record> + copied messages/greetings)")
 	}
 	if len(find(t, r, "gateways", StatusManualFollowUp)) != 1 {
 		t.Error("gateways must be manual follow-up")

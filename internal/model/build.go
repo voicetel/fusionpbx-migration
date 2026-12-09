@@ -41,6 +41,7 @@ func Build(sd *ingest.SnapshotDir) (*Config, error) {
 	b.conferences()
 	b.gateways()
 	b.voicemails()
+	b.voicemailGreetings()
 	b.recordings()
 	b.followMe()
 	b.callBlocks()
@@ -831,14 +832,111 @@ func (b *builder) voicemails() {
 			continue
 		}
 		b.cfg.Voicemails = append(b.cfg.Voicemails, Voicemail{
-			UUID:       uuid,
+			UUID:            uuid,
+			DomainUUID:      s(row, "domain_uuid"),
+			Extension:       s(row, "voicemail_id"),
+			Password:        s(row, "voicemail_password"),
+			GreetingID:      s(row, "greeting_id"),
+			AltGreetingID:   s(row, "voicemail_alternate_greet_id"),
+			MailTo:          s(row, "voicemail_mail_to"),
+			SMSTo:           s(row, "voicemail_sms_to"),
+			Transcription:   flag(row, "voicemail_transcription_enabled", false),
+			AttachFile:      s(row, "voicemail_attach_file"),
+			LocalAfterEmail: s(row, "voicemail_local_after_email"),
+			Enabled:         flag(row, "voicemail_enabled", true),
+		})
+	}
+	b.voicemailMessages()
+	b.voicemailOptions()
+	b.voicemailDestinations()
+}
+
+// voicemailMessages attaches each v_voicemail_messages row to its mailbox.
+// The audio was extracted to media_file during ingest (message_base64), so
+// the message carries a file path, never the bytes.
+func (b *builder) voicemailMessages() {
+	byMailbox := map[string]int{}
+	for i := range b.cfg.Voicemails {
+		byMailbox[b.cfg.Voicemails[i].UUID] = i
+	}
+	for _, row := range b.rows("v_voicemail_messages") {
+		box := s(row, "voicemail_uuid")
+		i, ok := byMailbox[box]
+		if !ok {
+			b.unmapped("v_voicemail_messages", "", "message for unknown mailbox", row)
+			continue
+		}
+		b.cfg.Voicemails[i].Messages = append(b.cfg.Voicemails[i].Messages, VoicemailMessage{
+			UUID:          s(row, "voicemail_message_uuid"),
+			CreatedEpoch:  s(row, "created_epoch"),
+			ReadEpoch:     s(row, "read_epoch"),
+			CallerName:    s(row, "caller_id_name"),
+			CallerNumber:  s(row, "caller_id_number"),
+			Length:        s(row, "message_length"),
+			Status:        s(row, "message_status"),
+			Priority:      s(row, "message_priority"),
+			Transcription: s(row, "message_transcription"),
+			MediaFile:     s(row, "message_base64"), // replaced with the extracted path
+			IntroFile:     s(row, "message_intro_base64"),
+		})
+	}
+}
+
+// voicemailOptions attaches each mailbox's DTMF options.
+func (b *builder) voicemailOptions() {
+	byMailbox := map[string]int{}
+	for i := range b.cfg.Voicemails {
+		byMailbox[b.cfg.Voicemails[i].UUID] = i
+	}
+	for _, row := range b.rows("v_voicemail_options") {
+		box := s(row, "voicemail_uuid")
+		i, ok := byMailbox[box]
+		if !ok {
+			b.unmapped("v_voicemail_options", "", "option for unknown mailbox", row)
+			continue
+		}
+		b.cfg.Voicemails[i].Options = append(b.cfg.Voicemails[i].Options, VoicemailOption{
+			Digits:      s(row, "voicemail_option_digits"),
+			Action:      s(row, "voicemail_option_action"),
+			Param:       s(row, "voicemail_option_param"),
+			Order:       s(row, "voicemail_option_order"),
+			Description: s(row, "voicemail_option_description"),
+		})
+	}
+}
+
+// voicemailDestinations resolves distribution lists (copy-to mailboxes).
+func (b *builder) voicemailDestinations() {
+	byMailbox := map[string]int{}
+	for i := range b.cfg.Voicemails {
+		byMailbox[b.cfg.Voicemails[i].UUID] = i
+	}
+	for _, row := range b.rows("v_voicemail_destinations") {
+		box := s(row, "voicemail_uuid")
+		i, ok := byMailbox[box]
+		if !ok {
+			continue // a copy target without a source mailbox is inert
+		}
+		if copy := s(row, "voicemail_uuid_copy"); copy != "" {
+			b.cfg.Voicemails[i].Copies = append(b.cfg.Voicemails[i].Copies, copy)
+		}
+	}
+}
+
+// voicemailGreetings captures each greeting audio file (v_voicemail_greetings).
+func (b *builder) voicemailGreetings() {
+	for _, row := range b.rows("v_voicemail_greetings") {
+		id := s(row, "greeting_id")
+		if id == "" {
+			b.unmapped("v_voicemail_greetings", "", "missing greeting_id", row)
+			continue
+		}
+		b.cfg.VoicemailGreetings = append(b.cfg.VoicemailGreetings, VoicemailGreeting{
+			UUID:       id,
 			DomainUUID: s(row, "domain_uuid"),
-			Extension:  s(row, "voicemail_id"),
-			Password:   s(row, "voicemail_password"),
-			GreetingID: s(row, "greeting_id"),
-			MailTo:     s(row, "voicemail_mail_to"),
-			AttachFile: s(row, "voicemail_attach_file"),
-			Enabled:    flag(row, "voicemail_enabled", true),
+			Name:       s(row, "greeting_name"),
+			Filename:   s(row, "greeting_filename"),
+			MediaFile:  s(row, "greeting_base64"), // replaced with the extracted path
 		})
 	}
 }
@@ -1024,6 +1122,8 @@ var modeledTables = map[string]bool{
 	"v_call_center_queues": true, "v_call_center_agents": true, "v_call_center_tiers": true,
 	"v_conference_centers": true, "v_conference_rooms": true,
 	"v_gateways": true, "v_voicemails": true, "v_recordings": true,
+	"v_voicemail_messages": true, "v_voicemail_options": true,
+	"v_voicemail_destinations": true, "v_voicemail_greetings": true,
 	"v_follow_me": true, "v_follow_me_destinations": true,
 	"v_call_block": true, "v_music_on_hold": true, "v_pin_numbers": true,
 	"v_access_controls": true, "v_access_control_nodes": true,

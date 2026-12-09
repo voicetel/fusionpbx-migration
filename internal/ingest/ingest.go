@@ -42,8 +42,12 @@ type Source interface {
 	// Captures reports whether the source's policy captures a table's rows.
 	Captures(table string) bool
 	// Rows returns all rows of a captured table as column→value maps
-	// (NULL is ""; base64 media columns are dropped).
+	// (NULL is ""; base64 media columns are dropped except those listed by
+	// MediaColumns, which are kept as base64 for extraction by Snapshot).
 	Rows(table string) ([]map[string]string, error)
+	// MediaColumns lists the base64 columns of a table that must be
+	// extracted to files rather than dropped (nil for most tables).
+	MediaColumns(table string) []string
 	// Count returns a table's row count without reading its rows.
 	Count(table string) (int, error)
 	// DetectVersion reports the FusionPBX version from
