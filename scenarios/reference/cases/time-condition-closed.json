@@ -16,7 +16,7 @@
         "context": "pbx.example.com",
         "transfer_to": "8500"
       },
-      "expect": "\u003c?xml version=\"1.0\" encoding=\"UTF-8\"?\u003e\u003cResponse\u003e\u003cSay\u003eThe mailbox you are trying to reach is not available.\u003c/Say\u003e\u003cHangup/\u003e\u003c/Response\u003e"
+      "expect": "\u003c?xml version=\"1.0\" encoding=\"UTF-8\"?\u003e\u003cResponse\u003e\u003cSay\u003ePlease leave a message at the beep. Press the pound key when finished.\u003c/Say\u003e\u003cRecord maxLength=\"300\" timeout=\"3\" playBeep=\"true\" action=\"https://runtime.invalid/domain/d1/dial?seq=1\" method=\"POST\"/\u003e\u003c/Response\u003e"
     }
   ]
 }

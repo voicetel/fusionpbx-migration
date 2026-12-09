@@ -643,6 +643,35 @@ func (sn *snapshot) findExtension(domainUUID, key string) *model.Extension {
 	return nil
 }
 
+// findVoicemail looks up a migrated mailbox by extension (voicemail_id) or
+// uuid on a domain.
+func (sn *snapshot) findVoicemail(domainUUID, key string) *model.Voicemail {
+	if key == "" {
+		return nil
+	}
+	for i := range sn.cfg.Voicemails {
+		v := &sn.cfg.Voicemails[i]
+		if v.DomainUUID == domainUUID && (v.Extension == key || v.UUID == key) {
+			return v
+		}
+	}
+	return nil
+}
+
+// findVoicemailGreeting looks up a greeting by id on a domain.
+func (sn *snapshot) findVoicemailGreeting(domainUUID, greetingID string) *model.VoicemailGreeting {
+	if greetingID == "" {
+		return nil
+	}
+	for i := range sn.cfg.VoicemailGreetings {
+		g := &sn.cfg.VoicemailGreetings[i]
+		if g.DomainUUID == domainUUID && g.UUID == greetingID {
+			return g
+		}
+	}
+	return nil
+}
+
 // callBlocked reports whether a CallBlock row matches this caller, and how it
 // wants the call rejected.
 func (in *Interpreter) callBlocked(sn *snapshot, c *Call) (blockType string, blocked bool) {
