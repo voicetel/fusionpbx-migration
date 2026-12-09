@@ -4,6 +4,7 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"flag"
 	"fmt"
@@ -16,6 +17,7 @@ import (
 
 	"fusionpbx-migration/internal/ingest"
 	"fusionpbx-migration/internal/mapping"
+	"fusionpbx-migration/internal/media"
 	"fusionpbx-migration/internal/model"
 	"fusionpbx-migration/internal/report"
 	"fusionpbx-migration/internal/verify"
@@ -27,16 +29,19 @@ Usage:
   fusion-migrate ingest  --source <dsn|file> --out <dir>     snapshot the v_* configuration tables to JSON
   fusion-migrate model   --snapshot <dir> --out <ir.json>    build the normalized IR
   fusion-migrate map     --ir <ir.json> --state <state.json> provision VoiceML resources
+  fusion-migrate media   --ir <ir.json> --snapshot <dir>     upload extracted audio (voicemail) to S3
   fusion-migrate report  --ir <ir.json> [--out report.json]  migration report
   fusion-migrate verify  --suite <dir> [--update]            replay call scenarios against the runtime
 
 --source accepts a PostgreSQL DSN (postgres://… or "host=… dbname=…"; keep
 the password in PGPASSWORD or ~/.pgpass, not on the command line), a SQLite
 .db file, or a plain-text pg_dump .sql file. The backend is detected
-automatically. History, media and portal-credential tables (CDRs, voicemail
-messages, fax, mail queues, v_users, …) are counted but not captured; see
---include-table. Snapshots, the IR and the state ledger hold SIP
-credentials: they are written 0600 and must not be committed or shared.
+automatically. History, logs, media blobs and portal-credential tables
+(CDRs, fax, mail queues, v_users, …) are counted but not captured; voicemail
+message and greeting audio is extracted to files instead of inlined — see
+--include-table and the media command. Snapshots, the IR and the state
+ledger hold SIP credentials: they are written 0600 and must not be committed
+or shared.
 
 map runs as a DRY RUN by default: it prints the ordered provisioning plan and
 writes nothing anywhere. Pass --execute with --base-url (https),
@@ -44,6 +49,11 @@ writes nothing anywhere. Pass --execute with --base-url (https),
 $VOICEML_API_KEY) to provision for real; it then writes the state ledger
 after every created resource and the credential-free fusion-runtime
 document to --runtime-out.
+
+media uploads the extracted voicemail audio to an S3 bucket and records each
+file's URL (migrated_url) in the IR, so the runtime can <Play> greetings and
+messages. It needs --bucket, --region and the snapshot directory the audio
+was extracted into.
 
 verify replays a scenario suite (<suite>/ir.json + <suite>/cases/*.json)
 against the fusion-runtime interpreter and compares the emitted TwiML
@@ -69,6 +79,10 @@ func main() {
 		}
 	case "map":
 		if err := cmdMap(os.Args[2:]); err != nil {
+			fatal(err)
+		}
+	case "media":
+		if err := cmdMedia(os.Args[2:]); err != nil {
 			fatal(err)
 		}
 	case "report":
@@ -185,6 +199,45 @@ func cmdModel(args []string) error {
 	fmt.Printf("model: %d MOH playlists, %d PIN numbers, %d ACLs, %d unmapped rows/tables\n",
 		len(cfg.MusicOnHold), len(cfg.PINNumbers), len(cfg.ACLs), len(cfg.Unmapped))
 	fmt.Printf("model: IR written to %s\n", *out)
+	return nil
+}
+
+func cmdMedia(args []string) error {
+	fs := flag.NewFlagSet("media", flag.ContinueOnError)
+	ir := fs.String("ir", "ir.json", "IR JSON path (the model phase's output)")
+	snapshot := fs.String("snapshot", "", "snapshot directory the audio was extracted into")
+	bucket := fs.String("bucket", "", "S3 bucket to upload voicemail audio into")
+	region := fs.String("region", "", "S3 region of the bucket")
+	prefix := fs.String("prefix", "", "optional key prefix inside the bucket")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	if *bucket == "" || *region == "" || *snapshot == "" {
+		return fmt.Errorf("media: --bucket, --region and --snapshot are required\n\n%s", usage)
+	}
+
+	cfg, err := model.Load(*ir)
+	if err != nil {
+		return err
+	}
+
+	ctx := context.Background()
+	putter, err := media.NewS3Putter(ctx, *bucket, *region)
+	if err != nil {
+		return err
+	}
+	n, err := media.Upload(ctx, cfg, *snapshot, putter, *prefix)
+	if err != nil {
+		return err
+	}
+	if n == 0 {
+		fmt.Println("media: no unreferenced audio to upload (every file already has a migrated_url)")
+		return nil
+	}
+	if err := model.Save(*ir, cfg); err != nil {
+		return err
+	}
+	fmt.Printf("media: uploaded %d object(s) to s3://%s and wrote migrated_url back to %s\n", n, *bucket, *ir)
 	return nil
 }
 
