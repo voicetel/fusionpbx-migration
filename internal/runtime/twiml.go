@@ -59,11 +59,6 @@ func Reject(reason string) *Verb {
 // Redirect renders <Redirect>url</Redirect>.
 func Redirect(url string) *Verb { return &Verb{Name: "Redirect", Text: url} }
 
-// Enqueue renders <Enqueue …>name</Enqueue> (caller enters a queue).
-func Enqueue(name string, attrs ...Attr) *Verb {
-	return &Verb{Name: "Enqueue", Text: name, Attrs: attrs}
-}
-
 // Record renders <Record …/>.
 func Record(attrs ...Attr) *Verb {
 	return &Verb{Name: "Record", Attrs: attrs}
@@ -154,12 +149,6 @@ func (d *DialBuilder) CallerID(cid string) *DialBuilder {
 	return d
 }
 
-// Record enables call recording (record-from-answer, record-from-answer-dual, …).
-func (d *DialBuilder) Record(mode string) *DialBuilder {
-	d.set("record", mode)
-	return d
-}
-
 // Action sets the post-Dial callback URL.
 func (d *DialBuilder) Action(url string) *DialBuilder {
 	d.set("action", url)
@@ -169,12 +158,6 @@ func (d *DialBuilder) Action(url string) *DialBuilder {
 // Method sets the action callback method.
 func (d *DialBuilder) Method(m string) *DialBuilder {
 	d.set("method", m)
-	return d
-}
-
-// TimeLimit caps the bridged call duration (seconds).
-func (d *DialBuilder) TimeLimit(sec int) *DialBuilder {
-	d.set("timeLimit", strconv.Itoa(sec))
 	return d
 }
 
@@ -215,16 +198,6 @@ func (d *DialBuilder) Sip(target, url string) *DialBuilder {
 func (d *DialBuilder) Conference(room string, attrs ...Attr) *DialBuilder {
 	c := &Verb{Name: "Conference", Text: room, Attrs: attrs}
 	d.verb.Children = append(d.verb.Children, c)
-	return d
-}
-
-// Queue nests a <Queue url="…">name</Queue>.
-func (d *DialBuilder) Queue(name, url string) *DialBuilder {
-	q := &Verb{Name: "Queue", Text: name}
-	if url != "" {
-		q.Attrs = append(q.Attrs, Attr{"url", url})
-	}
-	d.verb.Children = append(d.verb.Children, q)
 	return d
 }
 
