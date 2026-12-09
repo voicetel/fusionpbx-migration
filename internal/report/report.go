@@ -267,16 +267,23 @@ func (b *builder) simpleFeatures() {
 			fmt.Sprintf("%d PIN number(s) checked by the runtime's pin_number.lua equivalent (database and list modes; voicemail-password mode is not supported)", n))
 	}
 	if n := len(b.cfg.Voicemails); n > 0 {
-		var msgs, greets int
+		var msgs, greets, withEmail int
 		for _, v := range b.cfg.Voicemails {
 			msgs += len(v.Messages)
+			if strings.TrimSpace(v.MailTo) != "" {
+				withEmail++
+			}
 		}
 		greets = len(b.cfg.VoicemailGreetings)
-		detail := fmt.Sprintf("%d voicemail box(es), %d existing message(s) and %d greeting(s) copied: audio is extracted to media files and referenced in the IR. Going-forward voicemail is Twilio's TwiML composition (greeting + <Record> + the account's recording storage)", n, msgs, greets)
+		detail := fmt.Sprintf("%d voicemail box(es), %d existing message(s) and %d greeting(s) copied: audio is extracted to media files and uploaded by `fusion-migrate media`. Going-forward voicemail is Twilio's TwiML composition (greeting + <Record> + the account's recording storage)", n, msgs, greets)
 		if greets == 0 {
 			detail += "; no greeting audio found — a default <Say> greeting is used until one is recorded"
 		}
 		b.add("voicemail", "", StatusMigrated, detail)
+		if withEmail > 0 {
+			b.add("voicemail", "", StatusManualFollowUp,
+				fmt.Sprintf("%d mailbox(es) have a voicemail_mail_to address: email delivery is the customer's own recording-callback wiring (as on Twilio, the migration does not send mail)", withEmail))
+		}
 	}
 	if n := len(b.cfg.Gateways); n > 0 {
 		b.add("gateways", "", StatusManualFollowUp,
