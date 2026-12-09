@@ -183,9 +183,6 @@ func (in *Interpreter) Reload(cfg *model.Config) {
 	}
 }
 
-// Config returns the currently loaded configuration.
-func (in *Interpreter) Config() *model.Config { return in.snap().cfg }
-
 // SetMaxSessions bounds the number of live call sessions.
 func (in *Interpreter) SetMaxSessions(n int) { in.sessions = newSessionStore(n) }
 
