@@ -96,3 +96,15 @@ func TestParseKeyValues(t *testing.T) {
 		t.Errorf("malformed: %v", err)
 	}
 }
+
+func TestMediaRequiresBucketRegionSnapshot(t *testing.T) {
+	for name, args := range map[string][]string{
+		"no bucket":   {"--ir", "ir.json", "--snapshot", "snap", "--region", "us-east-1"},
+		"no region":   {"--ir", "ir.json", "--snapshot", "snap", "--bucket", "b"},
+		"no snapshot": {"--ir", "ir.json", "--bucket", "b", "--region", "us-east-1"},
+	} {
+		if err := cmdMedia(args); err == nil {
+			t.Errorf("%s: want an error", name)
+		}
+	}
+}
