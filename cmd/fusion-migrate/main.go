@@ -29,7 +29,7 @@ Usage:
   fusion-migrate ingest  --source <dsn|file> --out <dir>     snapshot the v_* configuration tables to JSON
   fusion-migrate model   --snapshot <dir> --out <ir.json>    build the normalized IR
   fusion-migrate map     --ir <ir.json> --state <state.json> provision VoiceML resources
-  fusion-migrate media   --ir <ir.json> --snapshot <dir>     upload extracted audio (voicemail) to S3
+  fusion-migrate media   --ir <ir.json> --snapshot <dir>     upload extracted audio (voicemail, recordings) to S3
   fusion-migrate report  --ir <ir.json> [--out report.json]  migration report
   fusion-migrate verify  --suite <dir> [--update]            replay call scenarios against the runtime
 
@@ -50,10 +50,11 @@ $VOICEML_API_KEY) to provision for real; it then writes the state ledger
 after every created resource and the credential-free fusion-runtime
 document to --runtime-out.
 
-media uploads the extracted voicemail audio to an S3 bucket and records each
-file's URL (migrated_url) in the IR, so the runtime can <Play> greetings and
-messages. It needs --bucket, --region and the snapshot directory the audio
-was extracted into.
+media uploads the extracted audio (voicemail messages and greetings, the
+recording library, mailbox names) to an S3 bucket and records each file's URL
+(migrated_url) in the IR, so the runtime can <Play> greetings and messages.
+It needs --bucket, --region and the snapshot directory the audio was
+extracted into.
 
 verify replays a scenario suite (<suite>/ir.json + <suite>/cases/*.json)
 against the fusion-runtime interpreter and compares the emitted TwiML
