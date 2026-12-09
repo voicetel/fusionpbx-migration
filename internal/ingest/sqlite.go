@@ -43,6 +43,8 @@ func (s *sqliteSource) Backend() Backend { return BackendSQLite }
 
 func (s *sqliteSource) Captures(table string) bool { return s.policy.Captures(table) }
 
+func (s *sqliteSource) MediaColumns(table string) []string { return s.policy.mediaColumns(table) }
+
 func (s *sqliteSource) Tables() ([]string, error) {
 	rows, err := s.db.Query(
 		`select name from sqlite_master where type='table' and name like 'v\_%' escape '\' order by name`)
@@ -71,7 +73,7 @@ func (s *sqliteSource) Rows(table string) ([]map[string]string, error) {
 		return nil, fmt.Errorf("ingest: query %s: %w", table, err)
 	}
 	defer func() { _ = rows.Close() }()
-	return scanRows(rows, table)
+	return scanRows(rows, table, s.policy.mediaColumns(table))
 }
 
 func (s *sqliteSource) Count(table string) (int, error) {
@@ -92,8 +94,9 @@ func (s *sqliteSource) DetectVersion() (string, error) {
 func (s *sqliteSource) Close() error { return s.db.Close() }
 
 // scanRows reads every row into column→string maps. NULL becomes ""; base64
-// media columns are dropped.
-func scanRows(rows *sql.Rows, table string) ([]map[string]string, error) {
+// media columns are dropped, except the table's media columns (kept as
+// base64 for Snapshot to extract to files).
+func scanRows(rows *sql.Rows, table string, media []string) ([]map[string]string, error) {
 	cols, err := rows.Columns()
 	if err != nil {
 		return nil, fmt.Errorf("ingest: columns of %s: %w", table, err)
@@ -110,7 +113,7 @@ func scanRows(rows *sql.Rows, table string) ([]map[string]string, error) {
 		}
 		m := make(map[string]string, len(cols))
 		for i, c := range cols {
-			if dropColumn(c) {
+			if dropColumn(media, c) {
 				continue
 			}
 			if raw[i] != nil {
