@@ -1,0 +1,24 @@
+{
+  "description": "Voicemail retrieval (*97): extension 1000 checks its mailbox — PIN prompt, the main menu with the message count, then plays the migrated message and its options.",
+  "call": {
+    "domain_uuid": "d1",
+    "destination": "*97",
+    "caller_extension": "1000"
+  },
+  "steps": [
+    {
+      "endpoint": "voice",
+      "expect": "\u003c?xml version=\"1.0\" encoding=\"UTF-8\"?\u003e\u003cResponse\u003e\u003cGather numDigits=\"20\" timeout=\"5\" finishOnKey=\"#\" input=\"dtmf\" action=\"https://runtime.invalid/domain/d1/vm?seq=1\" method=\"POST\"\u003e\u003cSay\u003ePlease enter your pin number, followed by the pound key.\u003c/Say\u003e\u003c/Gather\u003e\u003cRedirect\u003ehttps://runtime.invalid/domain/d1/vm?seq=1\u003c/Redirect\u003e\u003c/Response\u003e"
+    },
+    {
+      "endpoint": "vm",
+      "digits": "1234",
+      "expect": "\u003c?xml version=\"1.0\" encoding=\"UTF-8\"?\u003e\u003cResponse\u003e\u003cGather numDigits=\"20\" timeout=\"5\" finishOnKey=\"#\" input=\"dtmf\" action=\"https://runtime.invalid/domain/d1/vm?seq=2\" method=\"POST\"\u003e\u003cSay\u003eYou have 1 new messages.\u003c/Say\u003e\u003cSay\u003eTo listen to your new messages, press 1.\u003c/Say\u003e\u003cSay\u003eTo exit, press star.\u003c/Say\u003e\u003c/Gather\u003e\u003cRedirect\u003ehttps://runtime.invalid/domain/d1/vm?seq=2\u003c/Redirect\u003e\u003c/Response\u003e"
+    },
+    {
+      "endpoint": "vm",
+      "digits": "1",
+      "expect": "\u003c?xml version=\"1.0\" encoding=\"UTF-8\"?\u003e\u003cResponse\u003e\u003cSay\u003eMessage received Monday December 9 at 1:13 PM.\u003c/Say\u003e\u003cSay\u003efrom +12165285911.\u003c/Say\u003e\u003cSay\u003eThis message has no audio.\u003c/Say\u003e\u003cGather numDigits=\"20\" timeout=\"5\" finishOnKey=\"#\" input=\"dtmf\" action=\"https://runtime.invalid/domain/d1/vm?seq=3\" method=\"POST\"\u003e\u003cSay\u003eTo listen to the message again, press 1.\u003c/Say\u003e\u003cSay\u003eTo save this message, press 2.\u003c/Say\u003e\u003cSay\u003eTo delete this message, press 3.\u003c/Say\u003e\u003cSay\u003eFor the next message, press 7.\u003c/Say\u003e\u003cSay\u003eTo exit, press star.\u003c/Say\u003e\u003c/Gather\u003e\u003cRedirect\u003ehttps://runtime.invalid/domain/d1/vm?seq=3\u003c/Redirect\u003e\u003c/Response\u003e"
+    }
+  ]
+}

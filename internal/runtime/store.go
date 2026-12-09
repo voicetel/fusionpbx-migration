@@ -152,10 +152,15 @@ type toggleState struct {
 	path     string
 	CallFlow map[string]string `json:"call_flow_status"`  // call-flow uuid → "true"/"false"
 	FollowMe map[string]bool   `json:"follow_me_enabled"` // domainUUID|extension → enabled
+	// Voicemail is voicemail_message_uuid → "saved"|"deleted": the *97
+	// retrieval toggles a migrated message's status, overriding the IR's
+	// static message_status. Deleted messages are hidden; absent means the
+	// IR's status wins.
+	Voicemail map[string]string `json:"voicemail_messages"`
 }
 
 func newToggleState() *toggleState {
-	return &toggleState{CallFlow: map[string]string{}, FollowMe: map[string]bool{}}
+	return &toggleState{CallFlow: map[string]string{}, FollowMe: map[string]bool{}, Voicemail: map[string]string{}}
 }
 
 // load reads path (a missing file is an empty state) and enables
@@ -178,6 +183,9 @@ func (t *toggleState) load(path string) error {
 		}
 		if disk.FollowMe != nil {
 			t.FollowMe = disk.FollowMe
+		}
+		if disk.Voicemail != nil {
+			t.Voicemail = disk.Voicemail
 		}
 	}
 	t.path = path

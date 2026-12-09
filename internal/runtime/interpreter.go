@@ -282,6 +282,7 @@ const (
 	EndpointPIN       = "pin"       // call-flow PIN <Gather> callback
 	EndpointConfPIN   = "confpin"   // conference-center PIN <Gather> callback
 	EndpointPINNumber = "pinnumber" // pin_number.lua <Gather> callback
+	EndpointVM        = "vm"        // voicemail retrieval <Gather> callback (*97)
 	EndpointHangup    = "hangup"    // status callback: call ended
 )
 
@@ -349,6 +350,8 @@ func (in *Interpreter) Handle(r Request) ([]byte, error) {
 		return in.callback(sn, sess, c, func(e *exec) { e.resumeConferencePIN(q.Get("center"), q.Get("seq"), r.Digits) }), nil
 	case EndpointPINNumber:
 		return in.callback(sn, sess, c, func(e *exec) { e.resumePINNumber(q.Get("seq"), r.Digits) }), nil
+	case EndpointVM:
+		return in.callback(sn, sess, c, func(e *exec) { e.resumeVoicemail(r.Digits) }), nil
 	}
 	return nil, fmt.Errorf("runtime: unknown endpoint %q", r.Endpoint)
 }
@@ -377,6 +380,12 @@ func (in *Interpreter) RunDialResult(c *Call, dialCallStatus string) []byte {
 // semantics.
 func (in *Interpreter) RunCallFlowPIN(c *Call, flowUUID, digits string) []byte {
 	return in.must(Request{Endpoint: EndpointPIN, Call: c, Query: url.Values{"call_flow_pin": {flowUUID}}, Digits: digits})
+}
+
+// RunVoicemailDigits handles the <Gather> callback for the *97 voicemail
+// retrieval flow ("" digits = a Gather timeout).
+func (in *Interpreter) RunVoicemailDigits(c *Call, digits string) []byte {
+	return in.must(Request{Endpoint: EndpointVM, Call: c, Digits: digits})
 }
 
 func (in *Interpreter) must(r Request) []byte {

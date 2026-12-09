@@ -511,6 +511,34 @@
           "enabled": true
         }
       ]
+    },
+    {
+      "uuid": "dp-vmret",
+      "domain_uuid": "d1",
+      "name": "voicemail retrieval",
+      "context": "pbx.example.com",
+      "order": "60",
+      "enabled": true,
+      "details": [
+        {
+          "uuid": "dp-vmret-c1",
+          "group": "0",
+          "order": "10",
+          "tag": "condition",
+          "type": "destination_number",
+          "data": "^\\*97$",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-vmret-a1",
+          "group": "0",
+          "order": "20",
+          "tag": "action",
+          "type": "lua",
+          "data": "voicemail.lua",
+          "enabled": true
+        }
+      ]
     }
   ],
   "ivr_menus": [
@@ -641,7 +669,17 @@
       "uuid": "vm-1000",
       "domain_uuid": "d1",
       "extension": "1000",
-      "enabled": true
+      "password": "1234",
+      "enabled": true,
+      "messages": [
+        {
+          "uuid": "vm-msg-1",
+          "created_epoch": "1733750000",
+          "caller_id_number": "+12165285911",
+          "message_status": "",
+          "media_file": "media/v_voicemail_messages/vm-msg-1.wav"
+        }
+      ]
     }
   ],
   "recordings": [],
