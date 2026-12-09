@@ -94,6 +94,11 @@ func Upload(ctx context.Context, cfg *model.Config, snapshotDir string, putter P
 	}
 	for i := range cfg.Voicemails {
 		box := &cfg.Voicemails[i]
+		if box.NameFile != "" && box.NameURL == "" {
+			if err := put(box.NameFile, func(u string) { box.NameURL = u }); err != nil {
+				return n, err
+			}
+		}
 		for j := range box.Messages {
 			m := &box.Messages[j]
 			if m.MigratedURL != "" {
@@ -102,6 +107,15 @@ func Upload(ctx context.Context, cfg *model.Config, snapshotDir string, putter P
 			if err := put(m.MediaFile, func(u string) { m.MigratedURL = u }); err != nil {
 				return n, err
 			}
+		}
+	}
+	for i := range cfg.Recordings {
+		r := &cfg.Recordings[i]
+		if r.MigratedURL != "" {
+			continue
+		}
+		if err := put(r.MediaFile, func(u string) { r.MigratedURL = u }); err != nil {
+			return n, err
 		}
 	}
 	return n, nil

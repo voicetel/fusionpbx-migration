@@ -95,3 +95,32 @@ func writeMedia(t *testing.T, dir, rel string, data []byte) {
 		t.Fatal(err)
 	}
 }
+
+func TestUploadCoversRecordingsAndMailboxNames(t *testing.T) {
+	dir := t.TempDir()
+	writeMedia(t, dir, "media/v_recordings/rec.wav", []byte("RIFF-rec"))
+	writeMedia(t, dir, "media/v_voicemails/name.wav", []byte("RIFF-name"))
+
+	cfg := &model.Config{
+		Voicemails: []model.Voicemail{{
+			UUID: "v1", NameFile: "media/v_voicemails/name.wav",
+		}},
+		Recordings: []model.Recording{{
+			UUID: "r1", MediaFile: "media/v_recordings/rec.wav",
+		}},
+	}
+	f := &fakePutter{}
+	n, err := Upload(context.Background(), cfg, dir, f, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n != 2 {
+		t.Fatalf("uploaded %d, want 2 (name + recording)", n)
+	}
+	if cfg.Voicemails[0].NameURL == "" {
+		t.Error("mailbox name URL not set")
+	}
+	if cfg.Recordings[0].MigratedURL == "" {
+		t.Error("recording URL not set")
+	}
+}

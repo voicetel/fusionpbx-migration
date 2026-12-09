@@ -10,8 +10,9 @@ import (
 )
 
 // mediaDir is the subdirectory of a snapshot where extracted base64 audio is
-// written. Files under it are the customer's voicemail recordings: private,
-// 0600, and referenced by relative path from the table JSON.
+// written. Files under it are the customer's recordings (voicemail messages
+// and greetings, the recording library, mailbox names): private, 0600, and
+// referenced by relative path from the table JSON.
 const mediaDir = "media"
 
 // extractMedia decodes each media column of a table's rows and writes the
