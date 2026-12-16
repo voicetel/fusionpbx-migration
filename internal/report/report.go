@@ -287,7 +287,7 @@ func (b *builder) simpleFeatures() {
 	}
 	if n := len(b.cfg.Gateways); n > 0 {
 		b.add("gateways", "", StatusManualFollowUp,
-			fmt.Sprintf("%d SIP gateway(s): site decision required — route through VoiceML's carrier (default) or model as v1 ByocTrunks + ConnectionPolicies (enforcement incomplete upstream, callBroadcast #337/#363)", n))
+			fmt.Sprintf("%d SIP gateway(s): site decision required — route through VoiceML's carrier (default) or model as v1 ByocTrunks + ConnectionPolicies (enforcement incomplete upstream)", n))
 	}
 }
 

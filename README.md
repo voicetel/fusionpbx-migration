@@ -2,7 +2,7 @@
 
 Migration assistant that reads a FusionPBX installation's full configuration and
 recreates the same features and functionality on the VoiceML platform
-(callBroadcast — Twilio-compatible voice on FreeSWITCH/OpenSIPS).
+(Twilio-compatible voice on FreeSWITCH/OpenSIPS).
 
 ## Scope (operator decisions, 2026-12-08)
 
@@ -69,7 +69,7 @@ See `docs/mapping-matrix.md` for the full matrix. Headlines:
   re-provisioning decisions per site.
 - **Fax**, **operator panel / BLF / presence**, **meetings (video)**.
 - **Gateways/BYO trunks** — VoiceML models ByocTrunks/ConnectionPolicies
-  (v1 API) but enforcement is incomplete (callBroadcast tasks #337/#363).
+  (v1 API) but enforcement is incomplete (platform tasks 337 and 363).
 
 ## Reference install
 
