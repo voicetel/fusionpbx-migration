@@ -131,6 +131,6 @@ operator-side dependency.
 - FusionPBX older than `ce872e84` (2020-02-10), the reference install's floor.
 - Number porting / carrier migration mechanics.
 - Reimplementing fax, presence/BLF, operator panel, meetings on VoiceML.
-- callBroadcast platform changes — if gaps justify new platform features
-  (voicemail being the obvious candidate), those become separate callBroadcast
+- VoiceML platform changes — if gaps justify new platform features
+  (voicemail being the obvious candidate), those become separate VoiceML
   MCP tasks.
