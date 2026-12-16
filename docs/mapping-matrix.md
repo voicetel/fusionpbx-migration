@@ -11,7 +11,7 @@ Status legend:
   not-migratable (or as a candidate VoiceML feature request).
 - **MEDIA** — file/audio migration (to S3 / the platform media store).
 
-VoiceML side verified against callBroadcast HEAD (2026-12-08):
+VoiceML side verified against the platform of 2026-12-08:
 route registration in `internal/httpapi/handler.go`, TwiML dispatch in
 `internal/twiml/twiml.go`. FusionPBX side verified against the reference
 baseline `ce872e84` (2020-02-10, the install at www.pbx.voicetel.com) and
@@ -65,7 +65,7 @@ tags 5.0.1/5.6.5/master of `~/Sync/fusionpbx` (table drift baseline→master:
 
 | FusionPBX (tables) | VoiceML mechanism | Status |
 |---|---|---|
-| Gateways (`v_gateways`) | v1 ByocTrunks + ConnectionPolicies modeled; enforcement incomplete upstream (callBroadcast #337/#363); default path = VoiceML's own carrier | PARTIAL — site decision: VoiceML carrier vs BYOC |
+| Gateways (`v_gateways`) | v1 ByocTrunks + ConnectionPolicies modeled; enforcement incomplete upstream (platform tasks 337 and 363); default path = VoiceML's own carrier | PARTIAL — site decision: VoiceML carrier vs BYOC |
 | SIP profiles (`v_sip_profiles`, `v_sip_profile_settings`, `v_sip_profile_domains`) | Platform-managed (OpenSIPS + FreeSWITCH); customer-tunable subset → SIP Domain settings | PARTIAL — most profile tuning is not customer-facing on VoiceML |
 | Recordings — library (`v_recordings`) | Recordings resource + S3; audio files migrated | MEDIA |
 | Recordings — per call (`v_call_recordings`, `v_xml_cdr` recording links) | `<Dial record=…>` / `<Record>` / StartCallRecording REST | FULL |
