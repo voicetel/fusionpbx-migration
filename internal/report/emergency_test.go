@@ -9,8 +9,8 @@ import (
 
 func TestEmergencyCallsAreReported(t *testing.T) {
 	route := model.Dialplan{Name: "911", Enabled: true, Details: []model.DialplanDetail{
-		{Tag: "condition", Type: "destination_number", Data: "(^911$|^933$)"},
-		{Tag: "action", Type: "bridge", Data: "sofia/gateway/g1/$1"}}}
+		{Tag: "condition", Type: "destination_number", Data: "(^911$|^933$)", Enabled: true},
+		{Tag: "action", Type: "bridge", Data: "sofia/gateway/g1/$1", Enabled: true}}}
 	cfg := &model.Config{
 		Extensions: []model.Extension{
 			{UUID: "a", Extension: "1000", Enabled: true, Vars: map[string]string{"emergency_caller_id_number": "8025550102"}},
@@ -62,6 +62,33 @@ func TestEmergencyCallsAreReported(t *testing.T) {
 	cfg.Extensions = nil
 	if got := details(); got != "" {
 		t.Errorf("no phones: %s", got)
+	}
+}
+
+func TestRoutesEmergencyNeedsEnabledDetailsInTheSameGroup(t *testing.T) {
+	route := func(details ...model.DialplanDetail) []model.Dialplan {
+		return []model.Dialplan{{Name: "911", Enabled: true, Details: details}}
+	}
+	cond := func(group string, enabled bool) model.DialplanDetail {
+		return model.DialplanDetail{Group: group, Tag: "condition", Type: "destination_number", Data: "^911$", Enabled: enabled}
+	}
+	bridge := func(group string, enabled bool) model.DialplanDetail {
+		return model.DialplanDetail{Group: group, Tag: "action", Type: "bridge", Data: "sofia/gateway/g1/$1", Enabled: enabled}
+	}
+	for name, tc := range map[string]struct {
+		dialplans []model.Dialplan
+		want      bool
+	}{
+		"enabled route":         {route(cond("0", true), bridge("0", true)), true},
+		"disabled bridge":       {route(cond("0", true), bridge("0", false)), false},
+		"disabled condition":    {route(cond("0", false), bridge("0", true)), false},
+		"unrelated groups":      {route(cond("0", true), bridge("1", true)), false},
+		"disabled dialplan":     {[]model.Dialplan{{Name: "911", Enabled: false, Details: []model.DialplanDetail{cond("0", true), bridge("0", true)}}}, false},
+		"another enabled route": {route(cond("0", true), bridge("0", false), cond("1", true), bridge("1", true)), true},
+	} {
+		if got := routesEmergency(tc.dialplans); got != tc.want {
+			t.Errorf("%s: routesEmergency = %v, want %v", name, got, tc.want)
+		}
 	}
 }
 
