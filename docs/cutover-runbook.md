@@ -63,6 +63,14 @@ at the reference install's commit (`ce872e84`, 4.4.0-5098). Older installs may
 have missing or renamed columns; the ingester fails loudly rather than
 guessing.
 
+For a site outside North America, check the switch variable
+`default_countrycode` (Advanced > Variables in FusionPBX). FusionPBX's installer
+writes 1. `fusion-runtime` adds this code to dialed numbers and caller IDs that
+have none, so with the 1 left in place ten-digit national numbers are dialed as
+North American ones. Set it to the site's country code, `default_exitcode` to
+what users dial before an international number, and run `ingest` and `model`
+again. The report warns when the variable does not fit the inbound numbers.
+
 ## 3. Map (dry run first, always)
 
 ```bash
@@ -227,7 +235,9 @@ conference, voicemail fallback). Build a **per-site suite** from that install's
 IR: copy `scenarios/reference`, replace `ir.json` with the site's enriched IR,
 and write one case file per real dialed number the customer cares about
 (`cases/<name>.json`: a call spec plus ordered webhook steps with exact TwiML
-expects). Generate expects deliberately:
+expects). For a step of the called party's leg (`confirm`), give the step a
+`call` of its own and the caller's `call_sid` as `parent_call_sid`;
+`cases/follow-me-rejected.json` is an example. Generate expects deliberately:
 
 ```bash
 fusion-migrate verify --suite scenarios/<site> --update   # rewrites expects
