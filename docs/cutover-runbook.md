@@ -75,6 +75,13 @@ name held by another account only shows when the domain is created: that domain
 then fails before anything else of it is created, and needs another
 `--domain-label`. `--max-rps` paces a large site.
 
+Extensions without a password, or with one VoiceML refuses, get no credential.
+`--generate-passwords=weak` chooses new ones for both (`missing` for the first
+kind only, `all` for every extension). They are kept in `state.json` under
+`passwords`, by extension, and later runs reuse them even without the flag, so
+keep that file. Provisioned desk phones and the VoiceML apps read the password
+from the credential; a device configured by hand has to be given the new one.
+
 `--execute` writes the enriched IR with provisioned SIDs folded in and every
 credential stripped to `--runtime-out` (default `runtime.json`; it must
 differ from `--ir`). Keep the credential-bearing `ir.json` for later re-runs
@@ -109,7 +116,7 @@ is lab-only). Optional: `--default-tz <IANA zone>`, `--max-sessions`, `--log-pii
 ## 5. Report
 
 ```bash
-fusion-migrate report --ir runtime.json --out report.json
+fusion-migrate report --ir runtime.json --state state.json --out report.json
 ```
 
 Walk the report with the operator: `migrated` rows need no action;
