@@ -331,7 +331,7 @@ func run() error {
 					live += tn.in.LiveSessions()
 				}
 				if swept > 0 {
-					log.Printf("fusion-runtime: swept %d idle session(s); %d live", swept, live)
+					log.Printf("fusion-runtime: swept %d idle session(s); %d live", swept, live) // #nosec G706 -- counts only
 				}
 			}
 		}
