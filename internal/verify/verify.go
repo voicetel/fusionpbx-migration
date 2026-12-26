@@ -60,7 +60,8 @@ type Step struct {
 	// dial (a <Dial action> callback), pin (call-flow PIN), confpin
 	// (conference-center PIN), pinnumber (pin_number.lua), vm (*97
 	// retrieval), vmtrans (voicemail <Record> transcribeCallback), refer (a
-	// called phone transfers the caller) or hangup.
+	// called phone transfers the caller), confirm (the called party is asked
+	// before being connected) or hangup.
 	Endpoint string `json:"endpoint"`
 	// Query carries the route's query parameters as the runtime put them on
 	// its callback URL (transfer_to, context, menu, seq, call_flow_pin,
@@ -70,6 +71,8 @@ type Step struct {
 	Digits string `json:"digits,omitempty"`
 	// DialCallStatus is the posted DialCallStatus (dial callbacks).
 	DialCallStatus string `json:"dial_call_status,omitempty"`
+	// DialBridged is the posted DialBridged.
+	DialBridged string `json:"dial_bridged,omitempty"`
 	// DialSipResponseCode is the posted DialSipResponseCode.
 	DialSipResponseCode string `json:"dial_sip_response_code,omitempty"`
 	// RecordingSid/URL/Duration are the <Record> action callback's form
@@ -230,9 +233,9 @@ func runScenario(cfg *model.Config, name string, sc *Scenario, update bool) ([]S
 		switch st.Endpoint {
 		case runtime.EndpointVoice, runtime.EndpointIVR, runtime.EndpointDial, runtime.EndpointPIN,
 			runtime.EndpointConfPIN, runtime.EndpointPINNumber, runtime.EndpointRead, runtime.EndpointVM,
-			runtime.EndpointVMTrans, runtime.EndpointRefer, runtime.EndpointHangup:
+			runtime.EndpointVMTrans, runtime.EndpointRefer, runtime.EndpointConfirm, runtime.EndpointHangup:
 		default:
-			r.Err = fmt.Sprintf("unknown endpoint %q (want voice, ivr, dial, pin, confpin, pinnumber, vm, vmtrans, refer or hangup)", st.Endpoint)
+			r.Err = fmt.Sprintf("unknown endpoint %q (want voice, ivr, dial, pin, confpin, pinnumber, vm, vmtrans, refer, confirm or hangup)", st.Endpoint)
 			results = append(results, r)
 			continue
 		}
@@ -328,8 +331,8 @@ func request(in *runtime.Interpreter, cfg *model.Config, spec CallSpec, st *Step
 	for k, v := range map[string]string{
 		"CallSid": spec.CallSid, "From": from, "To": to, "CallerName": spec.CallerIDName,
 		"Digits": st.Digits, "DialCallStatus": st.DialCallStatus,
-		"DialSipResponseCode": st.DialSipResponseCode,
-		"RecordingSid":        st.RecordingSid, "RecordingUrl": st.RecordingURL, "RecordingDuration": st.RecordingDuration,
+		"DialBridged": st.DialBridged, "DialSipResponseCode": st.DialSipResponseCode,
+		"RecordingSid": st.RecordingSid, "RecordingUrl": st.RecordingURL, "RecordingDuration": st.RecordingDuration,
 		"TranscriptionText": st.TranscriptionText, "TranscriptionStatus": st.TranscriptionStatus,
 		"ReferTransferTarget": st.ReferTransferTarget,
 	} {

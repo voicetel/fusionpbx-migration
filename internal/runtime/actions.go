@@ -150,7 +150,11 @@ func (e *exec) actBridge(data string) {
 			if t := atoiOr(legVars["leg_timeout"], 0); t > timeout {
 				timeout = t
 			}
-			st.Legs = append(st.Legs, e.legsFor(legStr)...)
+			legs := e.legsFor(legStr)
+			if q := e.confirmFor(func(name string) string { return legVars[name] }); q != nil {
+				ask(legs, q)
+			}
+			st.Legs = append(st.Legs, legs...)
 		}
 		if len(st.Legs) == 0 {
 			continue
@@ -631,9 +635,13 @@ func (e *exec) actRecord(data string) {
 		return
 	}
 	attrs = append(attrs, Attr{"action", action}, Attr{"method", "POST"})
-	e.add(Record(attrs...))
-	// The record app returns to the dialplan when recording ends.
+	// The record app returns to the dialplan when recording ends, also when
+	// there was nothing to record and the action is not requested.
+	e.add(Record(attrs...), Redirect(action))
 	e.sess.Pending = &pending{Kind: "resume", Seq: seq}
+	if len(f) > 0 {
+		e.sess.Pending.Ref = f[0]
+	}
 	e.block = true
 }
 
@@ -647,6 +655,7 @@ var phraseText = map[string]string{
 	"voicemail_enter_pass":                   "Please enter your pin number, followed by the pound key.",
 	"voicemail_fail_auth":                    "Authentication failed.",
 	"goodbye":                                "Goodbye.",
+	"voicemail_record_name":                  "At the tone please record your name, press any key or stop talking to end the recording.",
 	"voicemail_goodbye":                      "Goodbye.",
 	"pin_number_start":                       "",
 	"pin_number_enter_extension":             "Please enter your extension number, followed by the pound key.",
