@@ -224,7 +224,18 @@ func matchCondition(field, expression string, c *Call, v *Vars, loc *time.Locati
 	if expression == "" {
 		return true, nil
 	}
-	re := compileRegex(expression)
+	var re *regexp.Regexp
+	if strings.Contains(expression, "${") {
+		// Variables in the expression (^\Q${caller_id_number}\E$) are expanded
+		// too. The result differs per call, so it stays out of the cache.
+		expression = v.Expand(expression)
+		var err error
+		if re, err = regexp.Compile(expression); err != nil {
+			logf("invalid regex %q (%v); treating as no-match", expression, err)
+		}
+	} else {
+		re = compileRegex(expression)
+	}
 	if re == nil {
 		return false, nil
 	}
