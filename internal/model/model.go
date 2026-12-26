@@ -43,6 +43,7 @@ type Config struct {
 	Voicemails         []Voicemail         `json:"voicemails"`
 	VoicemailGreetings []VoicemailGreeting `json:"voicemail_greetings,omitempty"`
 	Recordings         []Recording         `json:"recordings"`
+	Phrases            []Phrase            `json:"phrases,omitempty"`
 	FollowMes          []FollowMe          `json:"follow_me"`
 	CallBlocks         []CallBlock         `json:"call_blocks"`
 	MusicOnHold        []MusicOnHold       `json:"music_on_hold"`
@@ -607,6 +608,21 @@ type Recording struct {
 	Filename    string `json:"filename"`
 	MediaFile   string `json:"media_file,omitempty"`   // relative path to extracted audio
 	MigratedURL string `json:"migrated_url,omitempty"` // media-store URL after upload
+}
+
+// Phrase (v_phrases + v_phrase_details) is a list of sounds and pauses made by
+// the user, which menus and dialplans play as "phrase:<uuid>".
+type Phrase struct {
+	UUID       string         `json:"uuid"`
+	DomainUUID string         `json:"domain_uuid,omitempty"`
+	Name       string         `json:"name"`
+	Actions    []PhraseAction `json:"actions,omitempty"` // in order
+}
+
+// PhraseAction is one step: play-file with a file, execute with sleep(<ms>).
+type PhraseAction struct {
+	Function string `json:"function"`
+	Data     string `json:"data,omitempty"`
 }
 
 // FollowMe (v_follow_me + v_follow_me_destinations).
