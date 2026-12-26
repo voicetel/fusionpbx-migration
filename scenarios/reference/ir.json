@@ -50,6 +50,16 @@
         "forward_busy_enabled": "true",
         "forward_busy_destination": "1001"
       }
+    },
+    {
+      "uuid": "ext-1004",
+      "domain_uuid": "d1",
+      "extension": "1004",
+      "enabled": true,
+      "user_context": "pbx.example.com",
+      "vars": {
+        "follow_me_enabled": "true"
+      }
     }
   ],
   "destinations": [
@@ -1985,6 +1995,34 @@
           "enabled": true
         }
       ]
+    },
+    {
+      "uuid": "dp-follow",
+      "domain_uuid": "d1",
+      "name": "follow-me destinations",
+      "context": "pbx.example.com",
+      "order": "520",
+      "enabled": true,
+      "details": [
+        {
+          "uuid": "dp-follow-1",
+          "group": "0",
+          "order": "10",
+          "tag": "condition",
+          "type": "destination_number",
+          "data": "^1004$",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-follow-2",
+          "group": "0",
+          "order": "20",
+          "tag": "action",
+          "type": "lua",
+          "data": "app.lua follow_me",
+          "enabled": true
+        }
+      ]
     }
   ],
   "ivr_menus": [
@@ -2185,6 +2223,19 @@
           "destination_number": "12165550101",
           "delay_seconds": "5",
           "timeout_seconds": "25"
+        }
+      ]
+    },
+    {
+      "uuid": "fm-1004",
+      "domain_uuid": "d1",
+      "extension": "1004",
+      "enabled": true,
+      "destinations": [
+        {
+          "destination_number": "12165550101",
+          "timeout_seconds": "25",
+          "prompt": true
         }
       ]
     }
