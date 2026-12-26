@@ -66,7 +66,6 @@ validation report (unknown tables/columns, dangling references).
 (v_devices/lines/keys/settings/profiles, #1); unmapped rows/tables and model
 warnings are preserved in the IR and listed by `report`. Multi-domain
 installs split with `model --domain <name>` (one IR per VoiceML account, #18).
-Open: number translations in the IR (#17).
 
 ## Phase 3 — Map (VoiceML provisioning)
 
@@ -129,7 +128,7 @@ mailbox index in the state file, `*97` merged lists, transcription callback.
 Ring-group/follow-me multi-target dialling and the 10-noun `<Dial>` cap
 shipped on #11 (oversized simultaneous groups ring in rounds). Remaining
 open work lives in the tracker: durable/multi-instance state (#13), a live
-call over a BYOC trunk (#10, mapping shipped), number translations (#17), runtime recording (#36), and the
+call over a BYOC trunk (#10, mapping shipped), runtime recording (#36), and the
 dialplan/voicemail fidelity tasks.
 
 ## Phase 5 — Media migration
