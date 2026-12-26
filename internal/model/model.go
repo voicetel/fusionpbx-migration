@@ -419,17 +419,21 @@ type TimeCondition struct {
 
 // Queue is a call-center queue (v_call_center_queues) with agents and tiers.
 type Queue struct {
-	UUID           string       `json:"uuid"`
-	DomainUUID     string       `json:"domain_uuid"`
-	Name           string       `json:"name"`
-	Extension      string       `json:"extension,omitempty"`
-	Strategy       string       `json:"strategy,omitempty"`
-	MOHSound       string       `json:"moh_sound,omitempty"`
-	MaxWaitSec     string       `json:"max_wait_seconds,omitempty"`
-	RecordTemplate string       `json:"record_template,omitempty"`
-	TimeoutAction  string       `json:"timeout_action,omitempty"` // queue_timeout_action ("app:data")
-	Agents         []QueueAgent `json:"agents,omitempty"`         // tier order (level, position)
-	Tiers          []QueueTier  `json:"tiers,omitempty"`
+	UUID       string `json:"uuid"`
+	DomainUUID string `json:"domain_uuid"`
+	Name       string `json:"name"`
+	Extension  string `json:"extension,omitempty"`
+	Strategy   string `json:"strategy,omitempty"`
+	MOHSound   string `json:"moh_sound,omitempty"`
+	MaxWaitSec string `json:"max_wait_seconds,omitempty"`
+	// NoAgentWaitSec and NoAgentGraceSec end the wait when no agent is
+	// available ("0" = never; the grace period counts from the call's arrival).
+	NoAgentWaitSec  string       `json:"no_agent_wait_seconds,omitempty"`
+	NoAgentGraceSec string       `json:"no_agent_grace_seconds,omitempty"`
+	RecordTemplate  string       `json:"record_template,omitempty"`
+	TimeoutAction   string       `json:"timeout_action,omitempty"` // queue_timeout_action ("app:data")
+	Agents          []QueueAgent `json:"agents,omitempty"`         // tier order (level, position)
+	Tiers           []QueueTier  `json:"tiers,omitempty"`
 }
 
 // QueueAgent (v_call_center_agents) and QueueTier (v_call_center_tiers).
