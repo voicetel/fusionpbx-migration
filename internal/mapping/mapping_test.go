@@ -372,6 +372,12 @@ func TestExecutorLiveAndIdempotent(t *testing.T) {
 	if got := cfg.Provisioned.Applications["d-uuid-1"]; !strings.HasPrefix(got, "AP") {
 		t.Errorf("Provisioned.Applications = %v", cfg.Provisioned.Applications)
 	}
+	if got := cfg.Provisioned.SIPDomainSids["d-uuid-1"]; got != sd {
+		t.Errorf("Provisioned.SIPDomainSids = %v, want %s", cfg.Provisioned.SIPDomainSids, sd)
+	}
+	if got := cfg.Provisioned.APIBaseURL; got == "" || got != e.Target.BaseURL {
+		t.Errorf("Provisioned.APIBaseURL = %q", got)
+	}
 	if got := cfg.Provisioned.PhoneNumbers["+16315550104"]; got != "PN0000000000000000000000001" {
 		t.Errorf("Provisioned.PhoneNumbers = %v", cfg.Provisioned.PhoneNumbers)
 	}

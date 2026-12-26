@@ -78,8 +78,10 @@ type Warning struct {
 // phone assignments); values are VoiceML sids or names.
 type Provisioned struct {
 	AccountSid      string            `json:"account_sid,omitempty"`
+	APIBaseURL      string            `json:"api_base_url,omitempty"`     // the account's REST API; fusion-runtime reports waiting messages there
 	RuntimeBaseURL  string            `json:"runtime_base_url,omitempty"` // public URL of fusion-runtime
 	SIPDomains      map[string]string `json:"sip_domains,omitempty"`      // FusionPBX domain name → VoiceML SIP domain name
+	SIPDomainSids   map[string]string `json:"sip_domain_sids,omitempty"`  // domain uuid → SIP Domain sid
 	Applications    map[string]string `json:"applications,omitempty"`     // domain uuid → Application sid
 	CredentialLists map[string]string `json:"credential_lists,omitempty"` // domain uuid → CredentialList sid
 	Extensions      map[string]string `json:"extensions,omitempty"`       // extension uuid → credential username
@@ -123,6 +125,9 @@ type Extension struct {
 	Virtual       bool   `json:"virtual,omitempty"`
 	HasVoicemail  bool   `json:"has_voicemail,omitempty"` // it has an enabled mailbox
 	VoicemailUUID string `json:"voicemail_uuid,omitempty"`
+	// MWIAccount (mwi_account, "id" or "id@domain") is the mailbox whose
+	// messages light the phone's waiting lamp instead of its own.
+	MWIAccount string `json:"mwi_account,omitempty"`
 	// UserContext is the dialplan context calls FROM this extension are
 	// evaluated in (v_extensions.user_context; FusionPBX defaults it to the
 	// domain name).

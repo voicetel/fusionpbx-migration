@@ -9,6 +9,10 @@ workflow.
 
 ### Added
 
+- Message-waiting lamps: `fusion-runtime` reports each mailbox's new and saved
+  messages to VoiceML, which notifies the phones. Extensions whose lamp follows
+  another mailbox (`mwi_account`) are covered. Run `model` and `map` again; the
+  runtime's host needs outgoing HTTPS to the VoiceML API.
 - Ring-group members and follow-me destinations set to confirm are asked to
   press 1 before the caller is connected, so a mobile's voicemail no longer
   takes the call. Call screening works: the caller says a name and the person
