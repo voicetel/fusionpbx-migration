@@ -52,3 +52,47 @@ func TestSkippedActionsOfOptionsAndDestinations(t *testing.T) {
 		t.Errorf("got %q\nwant %q", got, want)
 	}
 }
+
+func TestUnresolvedCalls(t *testing.T) {
+	first := dp("a", "public", "10",
+		detail("0", "condition", "${sofia_contact */${destination_number}@${domain_name}}", "^error", ""),
+		detail("0", "condition", "${user_exists id 1 d}", "${cond(1 == 1 ? true : false)}", ""),
+		detail("0", "action", "set", "x=${regex(${db(select/r/k)}|a|b)} ${strftime(%H)} ${caller_id_number:-10}", ""),
+		detail("0", "action", "set", "y=${unclosed(", ""),
+		detail("0", "action", "fifo", "${fifo_member(x)}", ""))
+	off := dp("off", "public", "20", detail("0", "action", "set", "x=${curl(x)}", ""))
+	off.Enabled = false
+	first.Name = "a"
+	cfg := &model.Config{Dialplans: []model.Dialplan{first, off},
+		IVRMenus: []model.IVRMenu{{Name: "main", Options: []model.IVRMenuOption{
+			{Digits: "1", Action: "menu-exec-app", Param: "transfer ${db(select/r/k)} XML d"}}}}}
+	var got []string
+	for _, s := range UnresolvedCalls(cfg) {
+		got = append(got, s.Name+": "+strings.Join(s.UsedBy, ", "))
+	}
+	want := []string{`cond: dialplan "a"`, `db: IVR menu "main" option "1", dialplan "a"`, `regex: dialplan "a"`, `sofia_contact: dialplan "a"`}
+	if !slices.Equal(got, want) {
+		t.Errorf("got %q\nwant %q", got, want)
+	}
+}
+
+// What the report calls evaluated is.
+func TestEvaluatedAPIs(t *testing.T) {
+	in := rinterp(rcfg())
+	e := in.newExec(in.snap(), &Session{sessionState: sessionState{CallSid: "CA1"}}, destCall("1"), true)
+	for name := range evaluatedAPIs {
+		args := "a b c"
+		switch name {
+		case "strepoch":
+			args = ""
+		case "uuid_record":
+			args = "CA1 start x"
+		}
+		if _, ok := e.vars.api(name, args); !ok {
+			t.Errorf("%s is not evaluated", name)
+		}
+	}
+	if _, ok := e.vars.api("cond", "1"); ok {
+		t.Error("cond is evaluated: add it to evaluatedAPIs")
+	}
+}
