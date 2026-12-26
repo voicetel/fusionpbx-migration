@@ -86,6 +86,8 @@ workflow.
 
 ### Fixed
 
+- A follow-me call that nobody takes goes to the user's no-answer destination
+  or to voicemail, as in FusionPBX; before, the caller was hung up on.
 - An inbound number whose local part begins with the digits of its area code,
   or whose area code begins like the country code, is reported and assigned as
   the right number. Run `map` again.

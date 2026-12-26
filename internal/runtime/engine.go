@@ -481,8 +481,8 @@ func (e *exec) dialExhausted(job *dialJob) {
 		}
 	case "callcenter":
 		e.queueRoundOver(job)
-	default: // followme: the lua returns to the dialplan
-		e.run()
+	default:
+		e.followMeUnanswered()
 	}
 }
 
