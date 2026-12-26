@@ -888,3 +888,49 @@ func TestBuildVariablesHostPrecedence(t *testing.T) {
 		t.Errorf("(c) variables depend on row order: %v vs %v", cfg1.Variables, cfg2.Variables)
 	}
 }
+
+func TestDestinationAreaCodeAndE164(t *testing.T) {
+	cfg, err := Build(snapshot(t, "5.6", map[string][]map[string]string{
+		"v_domains": {{"domain_uuid": "d1", "domain_name": "example.com"}},
+		"v_destinations": {
+			{"destination_uuid": "dst-1", "domain_uuid": "d1", "destination_prefix": "1", "destination_area_code": "216",
+				"destination_number": "5285911", "destination_type": "inbound", "destination_enabled": "true"},
+			{"destination_uuid": "dst-2", "domain_uuid": "d1", "destination_area_code": "216",
+				"destination_number": "5285911", "destination_type": "inbound", "destination_enabled": "true"},
+			{"destination_uuid": "dst-3", "domain_uuid": "d1", "destination_prefix": "1", "destination_area_code": "",
+				"destination_number": "2165285911", "destination_type": "inbound", "destination_enabled": "true"},
+		},
+	}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(cfg.Destinations) != 3 || cfg.Destinations[0].AreaCode != "216" || cfg.Destinations[2].AreaCode != "" {
+		t.Fatalf("AreaCode not read into IR: %+v", cfg.Destinations)
+	}
+	if got := cfg.Destinations[0].E164(); got != "+12165285911" {
+		t.Errorf("prefix + area + number E164 = %q, want +12165285911", got)
+	}
+	if got := cfg.Destinations[1].E164(); got != "+12165285911" {
+		t.Errorf("area without prefix (NANP) E164 = %q, want +12165285911", got)
+	}
+	if got := cfg.Destinations[2].E164(); got != "+12165285911" {
+		t.Errorf("empty area E164 = %q, want +12165285911", got)
+	}
+
+	for _, tc := range []struct {
+		name string
+		d    Destination
+		want string
+	}{
+		{"number already starts with area and prefix", Destination{Prefix: "1", AreaCode: "216", Number: "+12165285911"}, "+12165285911"},
+		{"number already starts with area", Destination{AreaCode: "216", Number: "2165285911"}, "+12165285911"},
+		{"plus prefix", Destination{Prefix: "+1", AreaCode: "216", Number: "5285911"}, "+12165285911"},
+		{"international prefix and area", Destination{Prefix: "49", AreaCode: "30", Number: "123456"}, "+4930123456"},
+		{"non-numeric area code refused", Destination{Prefix: "1", AreaCode: "NPA", Number: "5285911"}, ""},
+		{"regex number refused with area", Destination{Prefix: "1", AreaCode: "216", Number: "NXX5285911"}, ""},
+	} {
+		if got := tc.d.E164(); got != tc.want {
+			t.Errorf("%s: E164(%+v) = %q, want %q", tc.name, tc.d, got, tc.want)
+		}
+	}
+}
