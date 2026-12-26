@@ -195,11 +195,7 @@ func Plan(cfg *model.Config, opts Options) (*PlanResult, error) {
 		// Mapping surfaces (asserted on every run, no state key):
 		// base CredentialListMappings (call auth), Auth/Calls, and
 		// Auth/Registrations — REGISTER on VoiceML requires the latter.
-		for _, surface := range []string{
-			"CredentialListMappings",
-			"Auth/Calls/CredentialListMappings",
-			"Auth/Registrations/CredentialListMappings",
-		} {
+		for _, surface := range credentialSurfaces {
 			res.Ops = append(res.Ops, Op{
 				Kind:   "domain_mapping",
 				Method: "POST",
@@ -369,7 +365,7 @@ func planACLs(cfg *model.Config, opts Options, domainByName map[string]*model.Do
 		res.Ops = append(res.Ops, Op{
 			Kind:   "domain_mapping",
 			Method: "POST",
-			Path:   "/SIP/Domains/{state:sip_domain:" + d.UUID + "}/IpAccessControlListMappings",
+			Path:   "/SIP/Domains/{state:sip_domain:" + d.UUID + "}/" + aclSurface,
 			Form:   url.Values{"IpAccessControlListSid": {"{state:" + aclKey + "}"}},
 			Note:   "IpAccessControlListMappings " + acl.Name + " → " + d.Name,
 		})

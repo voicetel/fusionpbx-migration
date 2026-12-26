@@ -27,6 +27,8 @@ type tenant struct {
 	// suffix; refuse answers 502 without performing it. Each fires once.
 	drop, refuse string
 	posts        []string
+	// stuck answers 500 to every DELETE of this path.
+	stuck string
 }
 
 const acct = "/2010-04-01/Accounts/ACtest"
@@ -55,8 +57,16 @@ func (n *tenant) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	refuse := func(status, code int, msg string) { answer(status, map[string]any{"code": code, "message": msg}) }
 
+	if r.Method == "DELETE" {
+		n.delete(answer, path)
+		return
+	}
+	if strings.HasPrefix(path, "/IncomingPhoneNumbers") {
+		n.phone(answer, path, r)
+		return
+	}
 	if strings.HasSuffix(path, "Mappings") {
-		id := path + r.PostForm.Encode()
+		id := path + "/" + r.PostForm.Get("CredentialListSid") + r.PostForm.Get("IpAccessControlListSid")
 		if n.mappings[id] {
 			refuse(400, 21231, "already associated")
 			return
@@ -115,6 +125,42 @@ func (n *tenant) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	refuse(404, 20404, "The requested resource was not found")
+}
+
+func (n *tenant) delete(answer func(int, map[string]any), path string) {
+	n.posts = append(n.posts, "delete "+path)
+	coll, sid := path[:strings.LastIndex(path, "/")], path[strings.LastIndex(path, "/")+1:]
+	i := slices.IndexFunc(n.rows[coll], func(row map[string]any) bool { return row["sid"] == sid })
+	switch {
+	case path == n.stuck:
+		answer(500, map[string]any{"code": 20500, "message": "stuck"})
+	case n.mappings[path]:
+		delete(n.mappings, path)
+		answer(204, nil)
+	case i >= 0:
+		n.rows[coll] = slices.Delete(n.rows[coll], i, i+1)
+		answer(204, nil)
+	default:
+		answer(404, map[string]any{"code": 20404, "message": "The requested resource was not found"})
+	}
+}
+
+// phone serves the numbers kept under rows["phones"].
+func (n *tenant) phone(answer func(int, map[string]any), path string, r *http.Request) {
+	for _, row := range n.rows["phones"] {
+		if !strings.HasSuffix(path, "/"+row["sid"].(string)) {
+			continue
+		}
+		for field, prop := range map[string]string{"VoiceUrl": "voice_url", "VoiceMethod": "voice_method",
+			"VoiceApplicationSid": "voice_application_sid", "StatusCallback": "status_callback", "StatusCallbackMethod": "status_callback_method"} {
+			if r.PostForm.Has(field) {
+				row[prop] = r.PostForm.Get(field)
+			}
+		}
+		answer(200, row)
+		return
+	}
+	answer(200, map[string]any{"incoming_phone_numbers": append([]map[string]any{}, n.rows["phones"]...)})
 }
 
 // list serves one row per page, so every lookup has to follow the paging.
@@ -206,8 +252,8 @@ func TestRerunAndLostLedgerCreateNothingTwice(t *testing.T) {
 		t.Errorf("tenant has %d resources, want %d", n.total(), first)
 	}
 	for key, c := range state.Created {
-		if lost.Created[key] != c {
-			t.Errorf("%s: adopted %v, want %v", key, lost.Created[key], c)
+		if got := lost.Created[key]; got.Sid != c.Sid || got.Path != c.Path || !got.Adopted {
+			t.Errorf("%s: adopted %+v, want %+v", key, got, c)
 		}
 	}
 }
