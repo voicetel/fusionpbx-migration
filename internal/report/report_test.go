@@ -364,3 +364,44 @@ func TestDevicesAreReported(t *testing.T) {
 		t.Errorf("runtime document: %s", txt)
 	}
 }
+
+func TestVoicemailAudioCountsMessageAndIntroSeparately(t *testing.T) {
+	cfg := testConfig()
+	cfg.Voicemails = []model.Voicemail{{
+		UUID: "v1",
+		Messages: []model.VoicemailMessage{
+			{UUID: "both-pending", MediaFile: "m/1.wav", IntroFile: "m/1-intro.wav"},
+			{UUID: "media-up-intro-pending", MediaFile: "m/2.wav", MigratedURL: "https://media.example/2.wav", IntroFile: "m/2-intro.wav"},
+			{UUID: "intro-only", IntroFile: "m/3-intro.wav"},
+			{UUID: "both-uploaded", MediaFile: "m/4.wav", MigratedURL: "https://media.example/4.wav", IntroFile: "m/4-intro.wav", IntroURL: "https://media.example/4-intro.wav"},
+		},
+	}}
+	r := Build(cfg, nil, now)
+	// Audio files: msg1 + intro1 + msg2 + intro2 + intro3 + msg4 + intro4 = 7;
+	// pending: msg1, intro1, intro2, intro3 = 4.
+	vm := find(t, r, "voicemail", StatusMigrated)
+	if len(vm) != 1 || !strings.Contains(vm[0].Detail, "4 of 7 audio file(s) still need upload") {
+		t.Errorf("voicemail migrated detail = %+v", vm)
+	}
+	fu := find(t, r, "voicemail", StatusManualFollowUp)
+	if len(fu) != 1 || !strings.Contains(fu[0].Detail, "4 of 7 voicemail audio file(s)") {
+		t.Errorf("voicemail pending follow-up = %+v", fu)
+	}
+
+	// Only the uploaded message + both files uploaded: 7 total, 0 pending.
+	cfg.Voicemails = []model.Voicemail{{
+		UUID: "v1",
+		Messages: []model.VoicemailMessage{
+			{UUID: "one", MediaFile: "m/1.wav", MigratedURL: "https://media.example/1.wav"},
+			{UUID: "two", MediaFile: "m/2.wav", MigratedURL: "https://media.example/2.wav", IntroFile: "m/2-intro.wav", IntroURL: "https://media.example/2-intro.wav"},
+		},
+	}}
+	r = Build(cfg, nil, now)
+	vm = find(t, r, "voicemail", StatusMigrated)
+	if len(vm) != 1 || !strings.Contains(vm[0].Detail, "all 3 audio file(s) uploaded") {
+		t.Errorf("uploaded voicemail detail = %+v", vm)
+	}
+	if fu := find(t, r, "voicemail", StatusManualFollowUp); len(fu) != 0 {
+		t.Errorf("no follow-up expected: %+v", fu)
+	}
+}
