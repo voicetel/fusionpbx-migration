@@ -86,6 +86,9 @@ workflow.
 
 ### Fixed
 
+- With `--store=postgres`, two calls that change settings at the same moment
+  (call flow, do not disturb, voicemail) no longer make the runtime work with
+  the older state until the next request.
 - The `record` application ends on the keys in `playback_terminators`, or on
   `*` alone, and plays no beep of its own; before, any key ended it.
 - Extensions of the type *virtual*, which no phone may register as, get no SIP

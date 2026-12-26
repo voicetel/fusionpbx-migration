@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -524,5 +525,72 @@ func TestStore_NothingIsSavedWithoutTheLock(t *testing.T) {
 	setLocks(true)
 	if got := request(start.Add(5*time.Second), "x"); got != "theirs 4" {
 		t.Errorf("read %q, want the other instance's newer state", got)
+	}
+}
+
+// pausedStore holds the first toggle call back after its transaction, as a
+// goroutine that loses the processor there.
+type pausedStore struct {
+	*memStore
+	paused        atomic.Bool
+	done, proceed chan struct{}
+}
+
+func (p *pausedStore) pause() {
+	if p.paused.CompareAndSwap(false, true) {
+		close(p.done)
+		<-p.proceed
+	}
+}
+
+func (p *pausedStore) LoadToggles(known string) (*toggleState, string, error) {
+	t, revision, err := p.memStore.LoadToggles(known)
+	p.pause()
+	return t, revision, err
+}
+
+func (p *pausedStore) UpdateToggles(edit func(*toggleState)) (*toggleState, string, error) {
+	t, revision, err := p.memStore.UpdateToggles(edit)
+	p.pause()
+	return t, revision, err
+}
+
+// A request that comes back late from the Store does not put its older state
+// in place of the one another request has adopted since.
+func TestTogglesKeepTheLaterState(t *testing.T) {
+	set := func(key string) func(*toggleState) {
+		return func(ts *toggleState) { ts.CallFlow[key] = "false" }
+	}
+	for name, late := range map[string]func(*toggleState){
+		"change":  func(ts *toggleState) { _ = ts.change(set("a")) },
+		"refresh": func(ts *toggleState) { ts.refresh() },
+	} {
+		t.Run(name, func(t *testing.T) {
+			st := &pausedStore{memStore: newMemStore(), done: make(chan struct{}), proceed: make(chan struct{})}
+			ts := newToggleState()
+			if err := ts.useStore(st.memStore); err != nil {
+				t.Fatal(err)
+			}
+			ts.store = st
+			if _, _, err := st.memStore.UpdateToggles(set("a")); err != nil { // by another instance
+				t.Fatal(err)
+			}
+			finished := make(chan struct{})
+			go func() { defer close(finished); late(ts) }()
+			<-st.done
+			if err := ts.change(set("b")); err != nil {
+				t.Fatal(err)
+			}
+			close(st.proceed)
+			<-finished
+
+			_, revision, err := st.memStore.LoadToggles("")
+			if err != nil || ts.revision != revision {
+				t.Errorf("revision %q, the store has %q (%v)", ts.revision, revision, err)
+			}
+			if ts.CallFlow["a"] != "false" || ts.CallFlow["b"] != "false" {
+				t.Errorf("a change was lost: %v", ts.CallFlow)
+			}
+		})
 	}
 }
