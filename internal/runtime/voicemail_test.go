@@ -1,7 +1,9 @@
 package runtime
 
 import (
+	"fmt"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -374,5 +376,64 @@ func TestVoicemailMessageOrder_SettingDesc(t *testing.T) {
 	// message_order=desc: the new message (today) is played first.
 	if !strings.Contains(got, "<Play>"+url+"</Play>") {
 		t.Fatalf("message_order=desc should list the newest message first:\n%s", got)
+	}
+}
+
+// TestVoicemailConcurrentDepositTranscribeAndRetrieval hammers the mailbox
+// from several calls at once — deposits, transcription callbacks and *97
+// menu reads share only the toggle state, so any read of the shared maps or
+// entries outside the lock trips the race detector here (the Go runtime's
+// concurrent-map fatal would take the whole process down).
+func TestVoicemailConcurrentDepositTranscribeAndRetrieval(t *testing.T) {
+	cfg := &model.Config{
+		Domains:    []model.Domain{{UUID: "d1", Name: "pbx.example.com"}},
+		Dialplans:  vmDepositDialplan(),
+		Voicemails: []model.Voicemail{vmBox()},
+	}
+	in := vmInterp(t, cfg)
+
+	const rounds = 40
+	var wg sync.WaitGroup
+	for i := 0; i < rounds; i++ {
+		sid := fmt.Sprintf("RE%06d", i)
+		// Depositor call: <Record> action callback files a new message.
+		wg.Add(1)
+		go func(n int, sid string) {
+			defer wg.Done()
+			c := vmDepositCall()
+			c.CallSid = fmt.Sprintf("CA-deposit-%d", n)
+			in.RunVoice(c, "")
+			_, _ = in.Handle(Request{
+				Endpoint: EndpointDial, Call: c,
+				RecordingSid: sid, RecordingURL: "https://api.example.com/Recordings/" + sid,
+				RecordingDuration: "6",
+			})
+		}(i, sid)
+		// Transcription for a message that may or may not exist yet.
+		wg.Add(1)
+		go func(n int) {
+			defer wg.Done()
+			c := vmDepositCall()
+			c.CallSid = fmt.Sprintf("CA-trans-%d", n)
+			in.RunVMTranscript(c, fmt.Sprintf("RE%06d", n%rounds), "callback text", "completed")
+		}(i)
+		// A *97 caller browsing the mailbox.
+		wg.Add(1)
+		go func(n int) {
+			defer wg.Done()
+			c := vmCallerCall("*97", "1000")
+			c.CallSid = fmt.Sprintf("CA-vmcheck-%d", n)
+			in.RunVoice(c, "")
+			in.RunVoicemailDigits(c, "1234")
+			in.RunVoicemailDigits(c, "1")
+		}(i)
+	}
+	wg.Wait()
+
+	in.toggles.mu.Lock()
+	n := len(in.toggles.VoicemailIndex)
+	in.toggles.mu.Unlock()
+	if n != rounds {
+		t.Fatalf("every deposit should be filed, got %d of %d", n, rounds)
 	}
 }
