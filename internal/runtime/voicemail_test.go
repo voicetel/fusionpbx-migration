@@ -465,3 +465,44 @@ func TestVMMessages_EqualTimesKeepOneOrder(t *testing.T) {
 		}
 	}
 }
+
+func TestVoicemailCallbacks_Stale(t *testing.T) {
+	in := vmInterp(t, &model.Config{
+		Domains:    []model.Domain{{UUID: "d1", Name: "pbx.example.com"}},
+		Extensions: []model.Extension{{UUID: "x1", DomainUUID: "d1", Extension: "1000", Enabled: true}},
+		Voicemails: []model.Voicemail{vmBox()},
+		Dialplans:  vmDialplan(),
+	})
+	c := func() *Call { return vmCallerCall("*97", "1000") }
+	in.RunVoice(c(), "")
+	if got := body(cb(in, EndpointVM, c(), "seq=1", "0000")); !strings.Contains(got, "seq=2") {
+		t.Fatalf("not asked again: %s", got)
+	}
+	if got := body(cb(in, EndpointVM, c(), "seq=1", "1234")); strings.Contains(got, "new messages") {
+		t.Errorf("the first prompt answered the second: %s", got)
+	}
+}
+
+func TestVoicemailDeposit_KeysAndRecordingSeq(t *testing.T) {
+	cfg := vmDepositConfig(func(c *model.Config) {
+		c.Voicemails[0].Options = []model.VoicemailOption{{Digits: "0", Action: "menu-exec-app", Param: "transfer 1001 XML x"}}
+	})
+	for query, want := range map[string]string{"seq=1": "transfer_to=1001", "seq=2": "<Hangup/>"} {
+		in := vmInterp(t, cfg)
+		if got := body(in.RunVoice(vmDepositCall(), "")); !strings.Contains(got, "/vm?seq=1") || !strings.Contains(got, "seq=2") {
+			t.Fatalf("prompt: %s", got)
+		}
+		if got := body(cb(in, EndpointVM, vmDepositCall(), query, "0")); !strings.Contains(got, want) {
+			t.Errorf("keys with %s: %s, want %s", query, got, want)
+		}
+	}
+	// A key without an option goes on to the recording; that one is filed.
+	in := vmInterp(t, cfg)
+	in.RunVoice(vmDepositCall(), "")
+	if got := body(cb(in, EndpointVM, vmDepositCall(), "seq=1", "5")); !strings.Contains(got, "<Record ") {
+		t.Fatalf("no recording: %s", got)
+	}
+	if got := body(cb(in, EndpointVM, vmDepositCall(), "seq=1", "0")); strings.Contains(got, "transfer_to") {
+		t.Errorf("a late key took the caller from the recording: %s", got)
+	}
+}
