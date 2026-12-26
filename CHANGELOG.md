@@ -13,6 +13,8 @@ workflow.
   dialplan, call flow or ring group runs it, and in phrases of installations
   that keep recordings in the database. Voicemail greetings in OGG files are
   uploaded.
+- The report's list of sounds callers will not hear covers IVR options and the
+  recordings chosen as destinations of dialplans, call flows and ring groups.
 - The report names extensions whose outside calls VoiceML refuses for want of
   a caller ID, and each unknown `app.lua` command by itself.
 - FusionPBX's switch variables (`v_vars`) are migrated, so `${name}` in a
