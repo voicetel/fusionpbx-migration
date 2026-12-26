@@ -442,3 +442,25 @@ func TestReportNumberTranslations(t *testing.T) {
 		t.Errorf("rows = %+v", rows)
 	}
 }
+
+func TestSkippedDialplanActions(t *testing.T) {
+	cfg := &model.Config{Dialplans: []model.Dialplan{{
+		UUID: "dp", Name: "park", Enabled: true,
+		Details: []model.DialplanDetail{
+			{Tag: "action", Type: "valet_park", Data: "lot in", Enabled: true},
+			{Tag: "action", Type: "answer", Enabled: true},
+		},
+	}}}
+	var found int
+	for _, row := range Build(cfg, nil, time.Now()).Entries {
+		if strings.Contains(row.Detail, "not carried out by fusion-runtime") {
+			found++
+			if row.Status != StatusNotMigratable || !strings.Contains(row.Detail, "call parking (used in park)") {
+				t.Errorf("row %+v", row)
+			}
+		}
+	}
+	if found != 1 {
+		t.Errorf("%d rows, want 1", found)
+	}
+}

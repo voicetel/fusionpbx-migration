@@ -70,6 +70,8 @@ type Step struct {
 	Digits string `json:"digits,omitempty"`
 	// DialCallStatus is the posted DialCallStatus (dial callbacks).
 	DialCallStatus string `json:"dial_call_status,omitempty"`
+	// DialSipResponseCode is the posted DialSipResponseCode.
+	DialSipResponseCode string `json:"dial_sip_response_code,omitempty"`
 	// RecordingSid/URL/Duration are the <Record> action callback's form
 	// values; TranscriptionText/Status the transcribeCallback's.
 	RecordingSid        string `json:"recording_sid,omitempty"`
@@ -227,7 +229,7 @@ func runScenario(cfg *model.Config, name string, sc *Scenario, update bool) ([]S
 		}
 		switch st.Endpoint {
 		case runtime.EndpointVoice, runtime.EndpointIVR, runtime.EndpointDial, runtime.EndpointPIN,
-			runtime.EndpointConfPIN, runtime.EndpointPINNumber, runtime.EndpointVM,
+			runtime.EndpointConfPIN, runtime.EndpointPINNumber, runtime.EndpointRead, runtime.EndpointVM,
 			runtime.EndpointVMTrans, runtime.EndpointRefer, runtime.EndpointHangup:
 		default:
 			r.Err = fmt.Sprintf("unknown endpoint %q (want voice, ivr, dial, pin, confpin, pinnumber, vm, vmtrans, refer or hangup)", st.Endpoint)
@@ -326,7 +328,8 @@ func request(in *runtime.Interpreter, cfg *model.Config, spec CallSpec, st *Step
 	for k, v := range map[string]string{
 		"CallSid": spec.CallSid, "From": from, "To": to, "CallerName": spec.CallerIDName,
 		"Digits": st.Digits, "DialCallStatus": st.DialCallStatus,
-		"RecordingSid": st.RecordingSid, "RecordingUrl": st.RecordingURL, "RecordingDuration": st.RecordingDuration,
+		"DialSipResponseCode": st.DialSipResponseCode,
+		"RecordingSid":        st.RecordingSid, "RecordingUrl": st.RecordingURL, "RecordingDuration": st.RecordingDuration,
 		"TranscriptionText": st.TranscriptionText, "TranscriptionStatus": st.TranscriptionStatus,
 		"ReferTransferTarget": st.ReferTransferTarget,
 	} {

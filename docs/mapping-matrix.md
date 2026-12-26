@@ -47,7 +47,10 @@ drift baseline→master: 6 removed, 7 added; core call-handling tables unchanged
 | Follow me (`v_follow_me`, `v_follow_me_destinations`) | Runtime → one `<Dial>` ringing the destinations together, bounded by the longest delay+timeout (TwiML has no per-leg delay) | RUNTIME — destinations beyond Twilio's 10-noun `<Dial>` cap ring in rounds of 10; per-destination delay and confirm prompts not reproduced (#11, 2026-12-26; shipped) |
 | Call forwarding (`v_extensions.forward_*` columns) | Runtime setting, admin-editable via runtime API | RUNTIME |
 | Call block (`v_call_block`) | Runtime → `<Reject>` | RUNTIME |
-| Feature codes (`*96 voicemail, `*87` etc., from dialplan + apps) | Runtime interpretation | RUNTIME |
+| Feature codes (from dialplan + apps) | Runtime interpretation. The report has one `dialplans` row for each application or script that enabled dialplans use and the runtime skips, with the dialplans' names: among them changing call forwarding or do not disturb by phone, agent login, paging, pickup, eavesdropping, parking, DISA, the directory, wake-up calls | RUNTIME, with the reported GAPs (#32) |
+| Feature codes during a call (`bind_digit_action`, `bind_meta_app`: transfer, record on demand) | `<Dial>` does not report keys pressed while it is connected; transfer from the phone (REFER, see Transfers row) | GAP — reported |
+| Digits asked for by a dialplan (`read`), `execute_extension`, `say` | `<Gather>` that comes back to the dialplan; the other extension's actions run in place; `<Say>` for dates, times, numbers and digits, in English | RUNTIME (#32) |
+| Forward on busy, no answer or not registered (`app.lua failure_handler`) | Runtime, after the `<Dial>` failed; a phone that is not registered is told by `DialSipResponseCode` 480. No missed-call e-mail | RUNTIME (#32) |
 | Click to call | `POST /Calls` with `<Dial>` TwiML | FULL |
 | Call broadcast app (`v_call_broadcasts`) | Migration tool drives `POST /Calls` campaigns + `<Play>`/`<Say>` | PARTIAL |
 | Phrases (`v_phrases`, `v_phrase_details`) | Runtime `<Say>`/`<Play>` equivalents | PARTIAL |
