@@ -32,6 +32,7 @@ func Build(sd *ingest.SnapshotDir) (*Config, error) {
 	b := &builder{sd: sd, cfg: cfg, disabledDomains: map[string]bool{}}
 	b.domains()
 	b.extensions()
+	b.deviceInventory()
 	b.destinations()
 	b.dialplans()
 	b.ivrMenus()
@@ -1118,6 +1119,9 @@ func (b *builder) acls() {
 var modeledTables = map[string]bool{
 	"v_domains": true, "v_domain_settings": true, "v_default_settings": true,
 	"v_extensions": true, "v_dialplans": true, "v_dialplan_details": true,
+	"v_devices": true, "v_device_lines": true, "v_device_keys": true,
+	"v_device_settings": true, "v_device_profiles": true,
+	"v_device_profile_keys": true, "v_device_profile_settings": true,
 	"v_ivr_menus": true, "v_ivr_menu_options": true,
 	"v_ring_groups": true, "v_ring_group_destinations": true,
 	"v_call_flows":         true,
