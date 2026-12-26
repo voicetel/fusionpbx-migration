@@ -62,10 +62,11 @@ Rules:
 
 Deliverable: `fusion-migrate model --snapshot <dir> --out <ir.json>` +
 validation report (unknown tables/columns, dangling references).
-**Status: shipped** for the call-handling core; unmapped rows/tables and
-model warnings are preserved in the IR and listed by `report`. Device
-inventory (#1), number translations (#17) and multi-domain provisioning
-choices (#18) remain open tasks.
+**Status: shipped** for the call-handling core **and** the device inventory
+(v_devices/lines/keys/settings/profiles, #1); unmapped rows/tables and model
+warnings are preserved in the IR and listed by `report`. Multi-domain
+installs split with `model --domain <name>` (one IR per VoiceML account, #18).
+Open: number translations in the IR (#17).
 
 ## Phase 3 — Map (VoiceML provisioning)
 
@@ -93,10 +94,11 @@ Deliverable: `fusion-migrate map --ir <ir.json> --state <state.json>` (dry run
 by default) and with `--execute --base-url <url> --account-sid <sid>
 --api-key-file <file> --runtime-base-url <url> [--runtime-out runtime.json]`.
 **Status: shipped**: plan, executor and state ledger, input validation,
-adoption of existing resources, generated passwords, app provision codes,
-teardown, ACL opt-in, and a `runtime.json` without passwords (it keeps the PINs
-callers enter). Open: credential-list caller-ID identity (#9) and desk-phone
-import (#2, #3).
+adoption of existing resources, generated passwords, app provision codes
+(`codes`), desk-phone translation/import into VoiceML Apps (`devices`; see
+docs/devices.md), host status check (`status`), teardown-by-state (`teardown`),
+ACL opt-in, credential-list caller-ID naming, `--client-domain`, and a
+`runtime.json` without passwords (it keeps the PINs callers enter).
 
 ## Phase 4 — fusion-runtime
 
@@ -124,8 +126,11 @@ install's real dialplan (golden TwiML assertions).
 on SIGHUP, persisted toggles with `--state-file`, and the TwiML action
 ladder). Post-cutover voicemail retrieval (#12) shipped on task-12: the
 mailbox index in the state file, `*97` merged lists, transcription callback.
-Remaining work: durable/multi-instance state (#13), BYOC gateways (#10),
-multi-`<Sip>` sequencing (#11) and number translations (#17).
+Ring-group/follow-me multi-target dialling and the 10-noun `<Dial>` cap
+shipped on #11 (oversized simultaneous groups ring in rounds). Remaining
+open work lives in the tracker: durable/multi-instance state (#13), BYOC
+gateways (#10), number translations (#17), runtime recording (#36), and the
+dialplan/voicemail fidelity tasks.
 
 ## Phase 5 — Media migration
 
@@ -175,13 +180,14 @@ fixtures and the reference suite.
 - Number porting / carrier migration mechanics.
 - Reimplementing fax, operator panel / BLF / presence, meetings on VoiceML.
   Desk-phone keys/settings are no longer a dead end on the platform (VoiceML
-  Apps provisions desk phones from the FusionPBX template corpus), but
-  presence/BLF lamps and the operator panel remain unimplemented; device
-  inventory migration is in scope as tasks #1–#3.
+  Apps provisions desk phones from the FusionPBX template corpus, and
+  `fusion-migrate devices` imports the inventory as shipped in #1–#3), but
+  presence/BLF lamps and the operator panel remain unimplemented.
 - VoiceML platform changes — if gaps justify new platform features
   (voicemail being the obvious candidate), those become separate VoiceML
   MCP tasks. Platform capabilities that already exist (BYOC trunks, per-domain
   recording/transfer settings, provision codes, Voice SDK client domains) are
-  used where the tracker tasks (#6, #10, #16, #18) land them; the Voice v2
-  configuration resources are not offered on VoiceML and are not a migration
-  target.
+  used where the tracker tasks landed them (provision codes #6, client domain
+  selection #18; per-domain recording/transfer intentionally unused, #16;
+  gateways #10 open); the Voice v2 configuration resources are not offered on
+  VoiceML and are not a migration target.
