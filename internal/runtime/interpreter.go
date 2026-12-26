@@ -320,6 +320,7 @@ const (
 	EndpointVM        = "vm"        // voicemail retrieval <Gather> callback (*97)
 	EndpointVMTrans   = "vmtrans"   // voicemail <Record> transcribeCallback
 	EndpointRefer     = "refer"     // <Dial referUrl>: the called phone transfers the caller
+	EndpointConfirm   = "confirm"   // url of a <Dial> target: asks the called party (confirm.go)
 	EndpointHangup    = "hangup"    // status callback: call ended
 )
 
@@ -334,6 +335,9 @@ type Request struct {
 	// Digits and DialCallStatus are the webhook form values.
 	Digits         string
 	DialCallStatus string
+	// DialBridged is "false" when the called party hung up before the
+	// caller was connected; DialCallStatus may be completed all the same.
+	DialBridged string
 	// DialSipResponseCode is the called phone's final SIP status.
 	DialSipResponseCode string
 	// RecordingSid/URL/Duration are the <Record> action callback's form
@@ -381,6 +385,10 @@ func (in *Interpreter) Handle(r Request) ([]byte, error) {
 		return in.vmTranscript(sn, c, r), nil
 	}
 
+	if r.Endpoint == EndpointConfirm {
+		return in.confirm(sn, c, r.Query, r.Digits), nil
+	}
+
 	sess, err := in.sessions.acquire(c.CallSid, in.Now())
 	if err != nil {
 		return nil, err
@@ -408,6 +416,10 @@ func (in *Interpreter) Handle(r Request) ([]byte, error) {
 	case EndpointIVR:
 		return in.callback(sn, sess, c, func(e *exec) { e.resumeIVR(q.Get("menu"), q.Get("seq"), r.Digits) }, false), nil
 	case EndpointDial:
+		status := r.DialCallStatus
+		if r.DialBridged == "false" && status == "completed" {
+			status = "no-answer" // the called party did not accept the call
+		}
 		rec := RecordResult{SID: r.RecordingSid, URL: r.RecordingURL, Duration: r.RecordingDuration}
 		if r.TranscriptionStatus == "completed" {
 			rec.Transcription = strings.TrimSpace(r.TranscriptionText)
@@ -415,7 +427,7 @@ func (in *Interpreter) Handle(r Request) ([]byte, error) {
 		if box := q.Get("voicemail"); box != "" && sess.Pending == nil && len(sess.Plan) == 0 {
 			return in.callback(sn, sess, c, func(e *exec) { e.resumeDeposit(&pending{RecordBox: box}, rec) }, false), nil
 		}
-		return in.callback(sn, sess, c, func(e *exec) { e.resumeDial(q.Get("seq"), r.DialCallStatus, r.DialSipResponseCode, rec) }, true), nil
+		return in.callback(sn, sess, c, func(e *exec) { e.resumeDial(q.Get("seq"), status, r.DialSipResponseCode, rec) }, true), nil
 	case EndpointPIN:
 		return in.callback(sn, sess, c, func(e *exec) { e.resumeCallFlowPIN(q.Get("call_flow_pin"), q.Get("seq"), r.Digits) }, false), nil
 	case EndpointConfPIN:

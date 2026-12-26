@@ -82,10 +82,10 @@ func (e *exec) actRingGroup(key string) {
 				continue
 			}
 			to := atoiOr(d.TimeoutSec, defTimeout)
-			job.Steps = append(job.Steps, dialStep{Legs: legs, Timeout: clampTimeout(to)})
 			if d.Prompt {
-				e.note("ring group %q member %q confirm prompt has no TwiML counterpart; rings normally", rg.Name, d.Number)
+				ask(legs, confirmLua())
 			}
+			job.Steps = append(job.Steps, dialStep{Legs: legs, Timeout: clampTimeout(to)})
 		}
 	default: // simultaneous, enterprise and anything unknown
 		if strategy != "" && strategy != "simultaneous" && strategy != "enterprise" {
@@ -98,14 +98,14 @@ func (e *exec) actRingGroup(key string) {
 			if len(legs) == 0 {
 				continue
 			}
+			if d.Prompt {
+				ask(legs, confirmLua())
+			}
 			st.Legs = append(st.Legs, legs...)
 			delay := atoiOr(d.DelaySec, 0)
 			to := atoiOr(d.TimeoutSec, defTimeout)
 			if delay > 0 {
 				e.note("ring group %q member %q delay %ds cannot be expressed in a simultaneous <Dial>; rings immediately", rg.Name, d.Number, delay)
-			}
-			if d.Prompt {
-				e.note("ring group %q member %q confirm prompt has no TwiML counterpart; rings normally", rg.Name, d.Number)
 			}
 			if delay+to > longest {
 				longest = delay + to
@@ -336,12 +336,17 @@ func (e *exec) actFollowMe() {
 
 // followMeLegs returns one leg per destination (index.lua rings them
 // simultaneously) and the largest per-destination delay+timeout. TwiML
-// cannot express per-leg delay, per-leg timeout or the confirm prompt; each
-// loss is noted.
+// cannot express per-leg delay or per-leg timeout; each loss is noted.
 func (e *exec) followMeLegs(fm *model.FollowMe) ([]leg, int) {
 	var legs []leg
 	longest := 0
 	for _, dest := range fm.Destinations {
+		add := func(more ...leg) {
+			if dest.Prompt {
+				ask(more, confirmLua())
+			}
+			legs = append(legs, more...)
+		}
 		num := strings.TrimSpace(e.vars.Expand(dest.DestNumber))
 		if num == "" {
 			continue
@@ -349,9 +354,6 @@ func (e *exec) followMeLegs(fm *model.FollowMe) ([]leg, int) {
 		delay := atoiOr(dest.DelaySec, 0)
 		if delay > 0 {
 			e.note("follow-me destination %q delay %ds cannot be expressed in a simultaneous <Dial>; rings immediately", num, delay)
-		}
-		if dest.Prompt {
-			e.note("follow-me destination %q confirm prompt has no TwiML counterpart; rings normally", num)
 		}
 		if to := atoiOr(dest.TimeoutSec, 30); delay+to > longest {
 			longest = delay + to
@@ -366,18 +368,18 @@ func (e *exec) followMeLegs(fm *model.FollowMe) ([]leg, int) {
 			}
 			e.sess.Recording = e.sess.Recording || e.recordsUser(x)
 			domain := e.in.DomainName(fm.DomainUUID)
-			legs = append(legs, leg{Kind: "sip", Target: e.sipTarget(x.Extension + "@" + domain)})
+			add(leg{Kind: "sip", Target: e.sipTarget(x.Extension + "@" + domain)})
 			continue
 		}
 		if isDigitString(strings.TrimPrefix(num, "+")) {
-			legs = append(legs, e.numberLeg(num)...)
+			add(e.numberLeg(num)...)
 			continue
 		}
 		if strings.HasPrefix(num, "user/") {
-			legs = append(legs, leg{Kind: "sip", Target: e.sipTarget(num)})
+			add(leg{Kind: "sip", Target: e.sipTarget(num)})
 			continue
 		}
-		legs = append(legs, e.legsFor(num)...)
+		add(e.legsFor(num)...)
 	}
 	return legs, longest
 }
