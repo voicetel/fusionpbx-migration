@@ -22,8 +22,8 @@ type planItem struct {
 
 // pending is what a parked plan waits for.
 type pending struct {
-	Kind string // ivr, ivrpin, dial, flowpin, confpin, pinnumber, read, queue
-	Ref  string // menu / call-flow / conference-center uuid
+	Kind string // ivr, ivrpin, dial, flowpin, confpin, conference, pinnumber, read, queue
+	Ref  string // menu / call-flow / conference-center uuid; the conference application's data
 	Seq  int
 
 	// IVR prompt state (ivr_menu.lua's tries/timeouts counters).
