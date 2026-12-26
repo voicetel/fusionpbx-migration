@@ -155,6 +155,17 @@ func SkippedActions(cfg *model.Config) []Skipped {
 	return out.sorted()
 }
 
+// StreamedRecordings lists where streamfile.lua plays a recording to a caller,
+// whom FusionPBX lets rewind, pause and stop it by phone.
+func StreamedRecordings(cfg *model.Config) (usedBy []string) {
+	eachAction(cfg, func(app, data, where string) {
+		if _, ok := streamedFile(data); ok && strings.EqualFold(strings.TrimSpace(app), "lua") && !slices.Contains(usedBy, where) {
+			usedBy = append(usedBy, where)
+		}
+	})
+	return usedBy
+}
+
 // UnresolvedCalls lists the API calls, ${name(…)} or ${name …}, that the same
 // places and the dialplans' conditions use and the runtime leaves as they
 // are, sorted by name. Those of skipped actions are not in it.
