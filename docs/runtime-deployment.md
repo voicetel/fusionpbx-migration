@@ -27,7 +27,9 @@ fusion-runtime \
 - `--auth-token-file` holds the tenant API key VoiceML signs webhooks with;
   every request is verified (`X-Twilio-Signature`). Alternatively set
   `$FUSION_RUNTIME_AUTH_TOKEN`. `--insecure-skip-signature` exists for lab
-  use only.
+  use only. After rotating the key, write the new one to the file and send
+  `SIGHUP`: webhooks are refused (403) until then, so do both at once. A key
+  from the environment needs a restart.
 - `--state-file` persists live operator state across restarts: call-flow
   (`*70`-style) and follow-me (`*21`) toggles, call forwarding and do not
   disturb set by phone, agents logged in and out, `*97` message status flags
@@ -97,7 +99,7 @@ With more than one `--config`, `--state-file` is refused — use the store
 or `fusion-runtime.<config stem>` without the flag). The labels must differ:
 with the store, two files of the same name in different directories are refused
 at startup. Rename one, or run separate processes with their own
-`--store-tenant`. `SIGHUP` reloads every tenant.
+`--store-tenant`. `SIGHUP` reloads every tenant, configs and keys.
 
 ## systemd unit
 
