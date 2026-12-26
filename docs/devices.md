@@ -1,0 +1,115 @@
+# Desk-phone device translation (`internal/devices`)
+
+`internal/devices` translates the IR's FusionPBX device inventory (`model.Config.Devices` and `DeviceProfiles`) into:
+
+1. a deterministic offline **import document** (`Document`, sorted devices/lines/keys/findings, canonical JSON) plus structured **per-device findings**, and
+2. an exact **import API request body** (`ImportPayload`) via `BuildImportPayload(doc, resolve)` once VoiceML domain and credential SIDs are known from the `map` state ledger.
+
+Translation is **pure and offline**: no network calls, no mutation of the input `model.Config`.
+
+## Catalogue decision: vendored derived catalogue with pinned hash
+
+The catalogue is **vendored** as `internal/devices/catalogue.json` (embedded via `go:embed`), **not** fetched over the network at translation time.
+
+Why vendored:
+- `Translate` and golden tests must be deterministic and runnable offline/CI without credentials or a reachable dashboard.
+- `apps-voiceml-org/internal/...` cannot be imported across module boundaries because of Go's `internal/` package visibility rule.
+
+What `catalogue.json` pins, and provenance recorded inside it:
+- `source_repo`: `voicetel/apps-voiceml-org`
+- `source_commit`: `fc7635dc8b699e7e4ef471d8f2a24590720767c1`
+- `manifest_path`: `internal/deskprovision/fusionpbx/manifest.json`
+- `manifest_sha256`: SHA-256 of that exact manifest file
+- `models`: all 388 case-sensitive stock `vendor/family` model IDs (the same set `catalog.IDs()` returns)
+- `disabled_models`: the 7 `ModelUnsupported` IDs → upstream refusal reasons (models that exist in the manifest but **never render**)
+- `allowed_settings`: the exact 1,786 names accepted by target `ValidSettingName` (global allowlist ∪ vendor-prefixed `$name` occurrences in the stock templates)
+- `legacy_targets`: retired manufacturer format IDs → target's documented model-specific fallback IDs
+
+To refresh the vendored catalogue when the upstream template corpus changes, extract those fields from the target commit's `manifest.json`, `catalog.go` (`ModelUnsupported`), `values.go` (`globalSettingNames`, `settingVendorPrefixes`, and `$name` matches under `fusionpbx/provision`) and `legacy_models.go` (`LegacyTemplateFallbacks`), update `source_commit` and `manifest_sha256`, and review the golden diff.
+
+At import execution time (task #3), the tool can additionally cross-check live template availability through `GET /api/provisioning/desk-phones/templates` before sending.
+
+## Template ID and substitution rules
+
+Resolution order for each device's `device_template` (`Device.Template`, trimmed):
+
+1. **Explicit `Options.Substitutions[source]`** (operator override, CLI flag):
+   - Non-empty value → candidate `template_id`, reported as `template_substituted` (`info`) with `"operator override"`.
+   - Explicit `""` value → **blocks** substitution for that source (falls through to validating the source itself).
+2. **Built-in default substitution** (unless `Options.DisableDefaultSubstitutions`):
+   - Non-empty default → candidate `template_id`, reported as `template_substituted` (`info`) with `"built-in default substitution"`.
+   - Empty default → left unmapped and reported with an explicit "override required" reason.
+3. Otherwise the source itself is the candidate.
+
+The candidate is then validated against the vendored catalogue:
+
+- Must be in `models` **and not** in `disabled_models` — a `template_id` that renders nothing on the target is never emitted.
+- Candidate not in `models` → omitted from `Devices` with `template_unmapped` (or `template_substitution_invalid` if it came from a substitution). Retired legacy IDs such as `yealink-cfg` get an extra hint naming their documented model fallback (`yealink/t54w`).
+- Candidate in `disabled_models` → omitted from `Devices` with `template_disabled` (or `template_substitution_invalid` if an operator override pointed at a disabled model).
+
+### Built-in default substitutions (all overridable, all reported)
+
+| Source `device_template` | Default `template_id` | Rationale |
+|---|---|---|
+| `atcom/ag198` | *(none — override required)* | Only ATCOM model in stock corpus and it is disabled; never map cross-vendor silently |
+| `grandstream/gxv3380` | `grandstream/gxv3370` | Disabled GXV3380 XML → sibling GXV model |
+| `cisco/spa192` | `cisco/spa191` | Disabled SPA192 XML → SPA191 |
+| `grandstream/ht814` | `grandstream/ht8x1` | Disabled HT814 ATA template → HT8x1 ATA family |
+| `panasonic/utg200b` | `panasonic/ut136` | Disabled UTG template → UT series |
+| `panasonic/utg300b` | `panasonic/ut136` | Disabled UTG template → UT series |
+| `polycom/4.x` | `polycom/vvx450` | Disabled Polycom 4.x template → target's documented Polycom fallback model |
+| `yealink/t29p` | `yealink/t29g` | Dangling alias → T29G family |
+| `yealink/t41g` | `yealink/t41s` | Dangling alias → T41S family |
+| `snom/370` | `snom/3xx` | Dangling alias → 3xx series template |
+| `cisco/spa302d` | `cisco/spa303` | Dangling alias → SPA30x family |
+| `konftel/kt300ip` | *(none — override required)* | No Konftel model in stock corpus; never map cross-vendor silently |
+
+These defaults are substitution tables for operator visibility, **not** byte-equivalence claims about templates: the report/finding names both source and target model so an operator can confirm or override every mapping.
+
+## MAC, line 1 and additional lines
+
+- **MAC**: normalized like target `NormalizeMAC` (lowercase 12 hex; colons, hyphens, dots and spaces removed). Invalid MACs are omitted with `invalid_mac`. Devices sharing a canonical MAC after normalization are refused after the first emitted device with `duplicate_mac` naming the device that owns the MAC in this document.
+- **Line 1 credential binding**: target synthesizes line 1 from the device's domain and credential. The translator records line 1's `extension_uuid` by:
+  1. line 1's resolved `ExtensionUUID` (checked to belong to the device's domain), else
+  2. line 1's `user_id` matched in the domain as extension UUID or extension number, else
+  3. device `user_uuid` (same domain) or device `username` (extension number in domain).
+  If line 1 resolves to no extension in the device's domain, the device cannot be bound to a credential and is omitted with `missing_extension`.
+  - If the device has **no line 1 row** at all, fallback resolution still runs and a `line1_missing_row` warning is recorded.
+- **Line 1 overrides reported, never applied**: the target's line 1 always uses tcp, port 5060, register_expires 120, private, display name = username. A `line1_override` warning is emitted for every device whose source line 1 sets a non-default `display_name` (other than username), `sip_transport` (other than tcp), `sip_port` (other than 5060) or outbound proxy. Source `enabled=false` on line 1 is also flagged (target always provisions line 1 enabled).
+- **Additional lines (2+)**:
+  - Emitted sorted by numeric `number` (unique; duplicates/invalid numbers are reported and skipped).
+  - Each must resolve to an extension in the same domain (`extension_uuid` or `user_id` fallback); unresolved lines are skipped with `line_missing_extension`.
+  - Carry `extension_uuid` for the later ledger SID lookup, plus `user_id` = SIP username/extension number, `auth_id`, `display_name`, `label`, `register_expires` (**seconds** — target converts Grandstream minutes itself), `shared_line` (`"shared"` or omitted → target default `private`) and explicit `enabled` (so `false` is preserved).
+  - `server_address` and outbound proxies are **never copied** — phones must register against the migrated domain. Source `transport` and `port` are also **not copied** unless `Options.Transport` / `Options.Port` operator overrides are set; non-default source values not used are noted in `line_transport_defaulted` / `line_port_defaulted` / `line_proxy_dropped` findings.
+  - Adding a line that would push the marshaled `additional_lines` payload above **256 KiB** is skipped with `line_payload_too_large`.
+
+## Profile flattening and keys/settings precedence
+
+Profiles do not exist on the target, so enabled same-domain profiles are flattened into each referencing device (device rows win):
+
+- A missing profile, disabled profile or cross-domain profile reference is reported (`profile_missing` / `profile_disabled` / `profile_domain_mismatch`) and not applied.
+- **Keys**: merged by `(category, id)`, device key replacing profile key of the same category and ID. Keys are then validated and filtered:
+  - Category must be one of target's 10 categories (`line`, `memory`, `programmable`, `expansion`, `expansion-1`…`expansion-6`); `id` non-empty and no control characters (`key_dropped` otherwise — never let one bad key fail the device's whole `keys` object on target).
+  - **Foreign-vendor keys are filtered here** (`foreign_vendor_key` finding) using target's exact `fusionKeyAllowed` rule against the **resolved `template_id`'s vendor prefix**: vendor empty or equal-fold to device vendor (Escene also accepts `"escene programmable"`). Nothing vanishes silently.
+  - `protected` emitted as `"true"`/`"false"` strings.
+- **Settings**:
+  - Merged by effective setting name (`name`, else `subcategory`, else `category`); enabled profile settings applied first, then enabled device settings override them by name. A **disabled device setting removes** any profile setting of the same name (`setting_dropped` records whether it suppressed a profile setting). Disabled profile settings are listed as not applied.
+  - `Device.Label` populates `settings["device_label"]` only when no explicit `device_label` setting exists.
+  - `device_description` has no target setting home: never placed in settings, always reported via `description_dropped` when non-blank so nothing is lost silently.
+  - Each setting name must be ≤ 160 characters and in target's exact `allowed_settings` set (`line1_display_name` and `device_description` are **not** accepted by target); string values containing `{` or `}` and values deeper than JSON depth 8 are dropped and listed per device.
+  - Settings are accumulated in sorted name order under the **64 KiB** marshaled target limit: any setting that would exceed the budget is dropped with a size-specific `setting_dropped` finding while smaller settings remain.
+  - `additional_lines`, `keys` and `settings` are **always non-null** (`[]` / `{}` when empty) in both `Document` and `ImportPayload` so re-imports **replace** stale rows on the target (convergent updates, never duplicated or stale leftovers). `enabled` on each device is emitted explicitly.
+
+## Hand-off to task #3 (import executor)
+
+`BuildImportPayload(doc, resolve)` takes `resolve func(extensionUUID string) (domainSID, credentialSID string, ok bool)`:
+
+- In #3, `resolve` looks up the extension's credential in `state.json` (`map` ledger) and its domain's SID; extensions skipped by `map` (weak/missing password, invalid username, failed create) return `ok=false`.
+- Devices whose line-1 extension cannot be resolved are omitted from `ImportPayload` with an error `unresolved_credential` finding. Additional lines whose extension cannot be resolved are skipped with a warning `unresolved_credential` finding while the rest of the phone is still imported.
+- `ImportPayload` is JSON-compatible field-for-field with `POST /api/provisioning/desk-phones/import` in `apps-voiceml-org` (strict `DisallowUnknownFields` decode is asserted by `TestTranslateFixtureGolden` via `assertTargetSchemaCompatible`).
+
+Suggested CLI flags for #3 (not wired in #2, which has no `cmd/` changes):
+- `--template-override <source>=<target>` (repeatable → `Options.Substitutions`)
+- `--no-default-template-substitutions` (`Options.DisableDefaultSubstitutions`)
+- `--device-transport` / `--device-port` (`Options.Transport` / `Options.Port`)
+- Write the `Document` (or its findings) into `report.json` under a devices section (requires widening the #3 claim to `internal/report` / `cmd/fusion-migrate`).

@@ -1,0 +1,868 @@
+package devices
+
+import (
+	"encoding/json"
+	"fmt"
+	"sort"
+	"strconv"
+	"strings"
+
+	"fusionpbx-migration/internal/model"
+)
+
+const (
+	maxSettingsBytes = 64 * 1024
+	maxLinesBytes    = 256 * 1024
+	maxSettingsDepth = 8
+	maxSettingName   = 160
+)
+
+// Finding levels.
+const (
+	LevelInfo    = "info"
+	LevelWarning = "warning"
+	LevelError   = "error"
+)
+
+// Options configures device translation. The zero value is ready to use:
+// built-in default substitutions are enabled and target transport/port
+// defaults (tcp, 5060) apply to additional lines.
+type Options struct {
+	// DisableDefaultSubstitutions turns off the built-in table for disabled
+	// models and dangling aliases. Explicit Substitutions still apply.
+	DisableDefaultSubstitutions bool
+	// Substitutions overrides substitutions per source device_template value
+	// (checked before built-in defaults and before verbatim catalogue lookup).
+	// A value of "" explicitly blocks substitution for that source so the
+	// source must stand on its own as a supported model or be reported.
+	Substitutions map[string]string
+	// Transport and Port are operator overrides applied to additional lines
+	// (2+). When empty, target defaults (tcp, 5060) apply — FusionPBX
+	// transport/port/server/proxy values are never copied from source lines.
+	Transport string
+	Port      string
+}
+
+// Finding is one per-device translation observation. Level "error" findings
+// with Scope "device" or "template" correspond to devices omitted from
+// Document.Devices; line/key/setting findings describe rows omitted from or
+// adjusted on a device that is still emitted.
+type Finding struct {
+	DeviceUUID string `json:"device_uuid,omitempty"`
+	MAC        string `json:"mac,omitempty"`
+	Scope      string `json:"scope"` // device, template, profile, line, key, setting
+	Kind       string `json:"kind"`
+	Ref        string `json:"ref,omitempty"`
+	Level      string `json:"level"` // info, warning, error
+	Message    string `json:"message"`
+}
+
+// Document is the deterministic offline device import document plus its
+// per-device findings. Devices are sorted by canonical MAC; additional lines
+// by line number; keys by category and ID; findings by stable keys.
+type Document struct {
+	CatalogueCommit string         `json:"catalogue_commit"`
+	CatalogueSHA256 string         `json:"catalogue_sha256"`
+	Devices         []DeviceRecord `json:"devices"`
+	Findings        []Finding      `json:"findings,omitempty"`
+}
+
+// DeviceRecord is one translated device before VoiceML domain/credential SIDs
+// are looked up. Collection fields (additional_lines, keys, settings) are
+// always non-null in JSON so a re-import replaces (rather than preserves)
+// stale rows on the target and stays convergent.
+type DeviceRecord struct {
+	MAC             string           `json:"mac"`
+	DeviceUUID      string           `json:"device_uuid"`
+	DomainUUID      string           `json:"domain_uuid,omitempty"`
+	ExtensionUUID   string           `json:"extension_uuid"` // line 1 extension
+	TemplateID      string           `json:"template_id"`
+	Enabled         bool             `json:"enabled"`
+	AdditionalLines []AdditionalLine `json:"additional_lines"`
+	Keys            map[string][]Key `json:"keys"`
+	Settings        map[string]any   `json:"settings"`
+}
+
+// AdditionalLine is an additional (line 2+) SIP line with its resolved source
+// extension UUID for the later ledger lookup.
+type AdditionalLine struct {
+	Number          int    `json:"number"`
+	ExtensionUUID   string `json:"extension_uuid"`
+	UserID          string `json:"user_id,omitempty"` // SIP username (extension number on target)
+	AuthID          string `json:"auth_id,omitempty"`
+	DisplayName     string `json:"display_name,omitempty"`
+	Label           string `json:"label,omitempty"`
+	Transport       string `json:"transport,omitempty"`
+	Port            string `json:"port,omitempty"`
+	RegisterExpires string `json:"register_expires,omitempty"`
+	SharedLine      string `json:"shared_line,omitempty"`
+	Enabled         bool   `json:"enabled"`
+}
+
+// Key is one programmable key in the target's shape.
+type Key struct {
+	ID        string `json:"id"`
+	Category  string `json:"category,omitempty"`
+	Vendor    string `json:"vendor,omitempty"`
+	Type      string `json:"type,omitempty"`
+	Subtype   string `json:"subtype,omitempty"`
+	Line      string `json:"line,omitempty"`
+	Value     string `json:"value,omitempty"`
+	Extension string `json:"extension,omitempty"`
+	Protected string `json:"protected,omitempty"`
+	Label     string `json:"label,omitempty"`
+	Icon      string `json:"icon,omitempty"`
+}
+
+// ImportPayload is the exact JSON body accepted by the machine import API
+// (POST /api/provisioning/desk-phones/import in apps.voiceml.org).
+type ImportPayload struct {
+	Devices []ImportDevice `json:"devices"`
+}
+
+// ImportDevice carries only fields accepted by the import API (unknown fields
+// are refused there by DisallowUnknownFields).
+type ImportDevice struct {
+	MAC             string           `json:"mac"`
+	TemplateID      string           `json:"template_id"`
+	DomainSID       string           `json:"domain_sid"`
+	CredentialSID   string           `json:"credential_sid"`
+	AllowedCIDRs    json.RawMessage  `json:"allowed_cidrs,omitempty"`
+	Enabled         *bool            `json:"enabled"`
+	AdditionalLines []ImportLine     `json:"additional_lines"`
+	Keys            map[string][]Key `json:"keys"`
+	Settings        map[string]any   `json:"settings"`
+}
+
+// ImportLine is one additional line bound to its VoiceML domain and credential.
+type ImportLine struct {
+	Number          int    `json:"number"`
+	DomainSID       string `json:"domain_sid"`
+	CredentialSID   string `json:"credential_sid"`
+	UserID          string `json:"user_id,omitempty"`
+	AuthID          string `json:"auth_id,omitempty"`
+	DisplayName     string `json:"display_name,omitempty"`
+	Label           string `json:"label,omitempty"`
+	Transport       string `json:"transport,omitempty"`
+	Port            string `json:"port,omitempty"`
+	RegisterExpires string `json:"register_expires,omitempty"`
+	SharedLine      string `json:"shared_line,omitempty"`
+	Enabled         *bool  `json:"enabled"`
+}
+
+// defaultSubstitutions maps known-disabled models and known dangling upstream
+// aliases to renderable stock models in the same vendor/family. Every applied
+// substitution is reported per device and overridable via Options.Substitutions.
+//
+// Two entries deliberately map to "": atcom/ag198 is the only ATCOM model in
+// the stock corpus and konftel/kt300ip has no Konftel model at all, so no
+// same-vendor substitute exists. Mapping them cross-vendor would silently
+// serve another manufacturer's configuration to the phone. An empty default
+// leaves the device unmapped and reported until the operator supplies an
+// explicit substitution.
+var defaultSubstitutions = map[string]string{
+	"atcom/ag198":         "",                    // no other ATCOM model in stock corpus — override required
+	"grandstream/gxv3380": "grandstream/gxv3370", // disabled GXV3380 -> sibling GXV family
+	"cisco/spa192":        "cisco/spa191",        // disabled SPA192 -> SPA191
+	"grandstream/ht814":   "grandstream/ht8x1",   // disabled HT814 ATA -> HT8x1 ATA family
+	"panasonic/utg200b":   "panasonic/ut136",     // disabled UTG template -> UT series model
+	"panasonic/utg300b":   "panasonic/ut136",     // disabled UTG template -> UT series model
+	"polycom/4.x":         "polycom/vvx450",      // disabled Polycom 4.x -> target's documented polycom fallback model
+	"yealink/t29p":        "yealink/t29g",        // dangling alias -> T29G family
+	"yealink/t41g":        "yealink/t41s",        // dangling alias -> T41S family
+	"snom/370":            "snom/3xx",            // dangling alias -> 3xx series template
+	"cisco/spa302d":       "cisco/spa303",        // dangling alias -> SPA30x family
+	"konftel/kt300ip":     "",                    // no Konftel model in stock corpus — override required
+}
+
+// Translate converts the IR's device inventory into a deterministic device
+// import document and per-device findings. It performs no network calls and
+// never mutates cfg.
+func Translate(cfg *model.Config, opts Options) (Document, error) {
+	if cfg == nil {
+		return Document{}, fmt.Errorf("devices: nil IR config")
+	}
+	cat, err := loadCatalogue()
+	if err != nil {
+		return Document{}, err
+	}
+	t := &translator{
+		cat:      cat,
+		profiles: make(map[string]model.DeviceProfile, len(cfg.DeviceProfiles)),
+		exts:     make(map[string]model.Extension, len(cfg.Extensions)),
+		extNums:  map[string]string{},
+		opts:     opts,
+		seenMAC:  map[string]string{},
+	}
+	for _, p := range cfg.DeviceProfiles {
+		t.profiles[p.UUID] = p
+	}
+	for _, e := range cfg.Extensions {
+		t.exts[e.UUID] = e
+		t.extNums[e.DomainUUID+"\x00"+e.Extension] = e.UUID
+	}
+
+	for _, d := range cfg.Devices {
+		if rec := t.translateDevice(d); rec != nil {
+			t.records = append(t.records, *rec)
+		}
+	}
+
+	doc := Document{
+		CatalogueCommit: cat.meta.SourceCommit,
+		CatalogueSHA256: cat.meta.ManifestSHA256,
+		Devices:         t.records,
+		Findings:        t.findings,
+	}
+	if doc.Devices == nil {
+		doc.Devices = []DeviceRecord{}
+	}
+	sort.SliceStable(doc.Devices, func(i, j int) bool { return doc.Devices[i].MAC < doc.Devices[j].MAC })
+	sort.SliceStable(doc.Findings, func(i, j int) bool {
+		a, b := doc.Findings[i], doc.Findings[j]
+		if a.DeviceUUID != b.DeviceUUID {
+			return a.DeviceUUID < b.DeviceUUID
+		}
+		if a.Scope != b.Scope {
+			return a.Scope < b.Scope
+		}
+		if a.Kind != b.Kind {
+			return a.Kind < b.Kind
+		}
+		if a.Ref != b.Ref {
+			return a.Ref < b.Ref
+		}
+		return a.Message < b.Message
+	})
+	return doc, nil
+}
+
+type translator struct {
+	cat      *targetCatalogue
+	profiles map[string]model.DeviceProfile
+	exts     map[string]model.Extension
+	extNums  map[string]string // domainUUID \x00 extension -> extension UUID
+	opts     Options
+	seenMAC  map[string]string // canonical MAC -> device UUID emitted
+	records  []DeviceRecord
+	findings []Finding
+}
+
+func (t *translator) note(d model.Device, mac, scope, kind, ref, level, msg string) {
+	t.findings = append(t.findings, Finding{
+		DeviceUUID: d.UUID, MAC: mac, Scope: scope, Kind: kind, Ref: ref, Level: level, Message: msg,
+	})
+}
+
+// normalizeMAC matches target deskprovision.NormalizeMAC: strips separators
+// (colon, hyphen, dot, space), lowercases, and requires 12 hex digits.
+func normalizeMAC(input string) (string, bool) {
+	cleaned := strings.ToLower(strings.NewReplacer(":", "", "-", "", ".", "", " ", "").Replace(strings.TrimSpace(input)))
+	if len(cleaned) != 12 {
+		return "", false
+	}
+	for i := 0; i < len(cleaned); i++ {
+		c := cleaned[i]
+		if (c < '0' || c > '9') && (c < 'a' || c > 'f') {
+			return "", false
+		}
+	}
+	return cleaned, true
+}
+
+func (t *translator) translateDevice(d model.Device) *DeviceRecord {
+	mac, ok := normalizeMAC(d.MAC)
+	if !ok {
+		t.note(d, d.MAC, "device", "invalid_mac", "mac", LevelError, fmt.Sprintf("MAC %q is not 12 hexadecimal digits; device omitted from import", d.MAC))
+		return nil
+	}
+	if firstUUID, dup := t.seenMAC[mac]; dup {
+		t.note(d, mac, "device", "duplicate_mac", mac, LevelError, fmt.Sprintf("canonical MAC is already used by device %s; this device omitted from import", firstUUID))
+		return nil
+	}
+
+	templateID, ok := t.resolveTemplate(d, mac)
+	if !ok {
+		return nil
+	}
+	prof, profOK := t.profile(d, mac)
+	extUUID, line1Msg := t.lineOne(d, mac)
+	if extUUID == "" {
+		return nil
+	}
+	if line1Msg != "" {
+		t.note(d, mac, "line", "line1_override", "1", LevelWarning, line1Msg)
+	}
+
+	additional := t.additionalLines(d, mac)
+	keys := t.flattenKeys(d, mac, templateID, prof, profOK)
+	settings := t.flattenSettings(d, mac, prof, profOK)
+
+	t.seenMAC[mac] = d.UUID
+	return &DeviceRecord{
+		MAC:             mac,
+		DeviceUUID:      d.UUID,
+		DomainUUID:      d.DomainUUID,
+		ExtensionUUID:   extUUID,
+		TemplateID:      templateID,
+		Enabled:         d.Enabled,
+		AdditionalLines: additional,
+		Keys:            keys,
+		Settings:        settings,
+	}
+}
+
+func (t *translator) resolveTemplate(d model.Device, mac string) (string, bool) {
+	source := strings.TrimSpace(d.Template)
+	candidate := source
+	why := ""
+
+	if target, explicit := t.opts.Substitutions[source]; explicit {
+		if target != "" {
+			candidate, why = target, "operator override"
+		}
+	} else if !t.opts.DisableDefaultSubstitutions {
+		if target, has := defaultSubstitutions[source]; has && target != "" {
+			candidate, why = target, "built-in default substitution"
+		}
+	}
+
+	if !t.cat.models[candidate] {
+		msg := fmt.Sprintf("device_template %q is not a stock catalogue model ID (catalogue IDs are case-sensitive vendor/family); never guessed silently", source)
+		if candidate != source {
+			t.note(d, mac, "template", "template_substitution_invalid", source, LevelError,
+				fmt.Sprintf("substitution target %q (for device_template %q) is not a stock catalogue model ID", candidate, source))
+			return "", false
+		}
+		if fallback, legacy := t.cat.meta.LegacyTargets[source]; legacy {
+			msg += fmt.Sprintf("; legacy manufacturer format retired, documented fallback is %q (supply an explicit substitution override to use it)", fallback)
+		}
+		t.note(d, mac, "template", "template_unmapped", source, LevelError, msg)
+		return "", false
+	}
+
+	if t.cat.disabled[candidate] {
+		reason := t.cat.meta.DisabledModels[candidate]
+		if candidate != source {
+			t.note(d, mac, "template", "template_substitution_invalid", source, LevelError,
+				fmt.Sprintf("substitution target %q (for device_template %q) is a disabled model that never renders on the target: %s", candidate, source, reason))
+			return "", false
+		}
+		msg := fmt.Sprintf("device_template %q is disabled and never renders on the target: %s", source, reason)
+		if def, hasDefault := defaultSubstitutions[source]; hasDefault && def == "" {
+			msg += "; no default same-vendor substitute exists in the stock corpus, supply an explicit substitution override"
+		} else {
+			msg += "; built-in substitutions are disabled or blocked — supply an explicit substitution override"
+		}
+		t.note(d, mac, "template", "template_disabled", source, LevelError, msg)
+		return "", false
+	}
+
+	if candidate != source {
+		t.note(d, mac, "template", "template_substituted", source, LevelInfo, fmt.Sprintf("device_template %q substituted with %q (%s)", source, candidate, why))
+	}
+	return candidate, true
+}
+
+func (t *translator) profile(d model.Device, mac string) (model.DeviceProfile, bool) {
+	if d.ProfileUUID == "" {
+		return model.DeviceProfile{}, false
+	}
+	prof, ok := t.profiles[d.ProfileUUID]
+	if !ok {
+		t.note(d, mac, "profile", "profile_missing", d.ProfileUUID, LevelWarning,
+			fmt.Sprintf("profile %s referenced by device was not found in IR; profile keys and settings not applied", d.ProfileUUID))
+		return model.DeviceProfile{}, false
+	}
+	if !prof.Enabled {
+		t.note(d, mac, "profile", "profile_disabled", d.ProfileUUID, LevelWarning,
+			fmt.Sprintf("profile %s is disabled; its keys and settings were not flattened", d.ProfileUUID))
+		return model.DeviceProfile{}, false
+	}
+	if prof.DomainUUID != "" && d.DomainUUID != "" && prof.DomainUUID != d.DomainUUID {
+		t.note(d, mac, "profile", "profile_domain_mismatch", d.ProfileUUID, LevelWarning,
+			fmt.Sprintf("profile %s belongs to domain %s, not device domain %s; profile not applied", d.ProfileUUID, prof.DomainUUID, d.DomainUUID))
+		return model.DeviceProfile{}, false
+	}
+	return prof, true
+}
+
+// lineOne resolves the extension UUID backing line 1 and returns a summary of
+// FusionPBX line-1 overrides the target cannot apply (empty when none).
+func (t *translator) lineOne(d model.Device, mac string) (string, string) {
+	var line1 *model.DeviceLine
+	var msgs []string
+	for i := range d.Lines {
+		l := &d.Lines[i]
+		n, err := strconv.Atoi(strings.TrimSpace(l.LineNumber))
+		if err != nil || n < 1 {
+			t.note(d, mac, "line", "invalid_line_number", l.LineNumber, LevelWarning, fmt.Sprintf("line_number %q is not a positive integer; line skipped", l.LineNumber))
+			continue
+		}
+		if n == 1 {
+			if line1 == nil {
+				line1 = l
+			} else {
+				t.note(d, mac, "line", "duplicate_line_number", "1", LevelWarning, "duplicate line 1 row ignored; first line 1 row used")
+			}
+		}
+	}
+
+	var extUUID string
+	if line1 != nil {
+		extUUID = t.resolveLineExtUUID(d, *line1)
+		if !line1.Enabled {
+			msgs = append(msgs, "source line 1 is disabled but the target always provisions line 1 enabled")
+		}
+	} else {
+		extUUID = t.fallbackExtUUID(d)
+		t.note(d, mac, "line", "line1_missing_row", "1", LevelWarning, "device has no explicit line 1 row; line 1 resolved from device user fields")
+	}
+	if extUUID == "" {
+		t.note(d, mac, "device", "missing_extension", "1", LevelError,
+			fmt.Sprintf("device line 1 does not resolve to an extension in domain %s (user_id %q); target line 1 has no credential to use, device omitted", d.DomainUUID, d.UserUUID))
+		return "", ""
+	}
+	extUsername := ""
+	if ext, ok := t.exts[extUUID]; ok {
+		extUsername = ext.Extension
+	}
+	if line1 != nil {
+		if dn := strings.TrimSpace(line1.DisplayName); dn != "" && dn != extUsername && dn != line1.Extension {
+			msgs = append(msgs, fmt.Sprintf("display_name=%q (target uses username %q)", line1.DisplayName, extUsername))
+		}
+		if tr := strings.ToLower(strings.TrimSpace(line1.SIPTransport)); tr != "" && tr != "tcp" {
+			msgs = append(msgs, fmt.Sprintf("sip_transport=%q (target uses tcp)", line1.SIPTransport))
+		}
+		if port := strings.TrimSpace(line1.SIPPort); port != "" && port != "5060" {
+			msgs = append(msgs, fmt.Sprintf("sip_port=%q (target uses 5060)", line1.SIPPort))
+		}
+		for _, proxy := range []string{line1.OutboundProxyPrimary, line1.OutboundProxySecondary} {
+			if p := strings.TrimSpace(proxy); p != "" {
+				msgs = append(msgs, fmt.Sprintf("outbound_proxy=%q (not copied; target uses domain)", proxy))
+			}
+		}
+	}
+	if len(msgs) == 0 {
+		return extUUID, ""
+	}
+	sort.Strings(msgs)
+	return extUUID, "line 1 has FusionPBX overrides not applied (fixed target defaults): " + strings.Join(msgs, "; ")
+}
+
+func (t *translator) resolveLineExtUUID(d model.Device, l model.DeviceLine) string {
+	if l.ExtensionUUID != "" {
+		if ext, ok := t.exts[l.ExtensionUUID]; ok && ext.DomainUUID == d.DomainUUID {
+			return l.ExtensionUUID
+		}
+	}
+	if l.UserID != "" {
+		if ext, ok := t.exts[l.UserID]; ok && ext.DomainUUID == d.DomainUUID {
+			return ext.UUID
+		}
+		if id, ok := t.extNums[d.DomainUUID+"\x00"+l.UserID]; ok {
+			return id
+		}
+	}
+	return t.fallbackExtUUID(d)
+}
+
+func (t *translator) fallbackExtUUID(d model.Device) string {
+	if d.UserUUID != "" {
+		if ext, ok := t.exts[d.UserUUID]; ok && ext.DomainUUID == d.DomainUUID {
+			return ext.UUID
+		}
+	}
+	if d.Username != "" {
+		if id, ok := t.extNums[d.DomainUUID+"\x00"+d.Username]; ok {
+			return id
+		}
+	}
+	return ""
+}
+
+func (t *translator) additionalLines(d model.Device, mac string) []AdditionalLine {
+	type numbered struct {
+		idx int
+		n   int
+	}
+	order := make([]numbered, 0, len(d.Lines))
+	for i, l := range d.Lines {
+		n, err := strconv.Atoi(strings.TrimSpace(l.LineNumber))
+		if err == nil && n >= 2 {
+			order = append(order, numbered{i, n})
+		}
+	}
+	sort.SliceStable(order, func(a, b int) bool { return order[a].n < order[b].n })
+
+	seenNum := map[int]bool{}
+	out := make([]AdditionalLine, 0, len(order))
+	for _, item := range order {
+		l := d.Lines[item.idx]
+		if seenNum[item.n] {
+			t.note(d, mac, "line", "duplicate_line_number", strconv.Itoa(item.n), LevelWarning,
+				fmt.Sprintf("duplicate line number %d skipped", item.n))
+			continue
+		}
+		seenNum[item.n] = true
+
+		extUUID := l.ExtensionUUID
+		ext, extFound := t.exts[extUUID]
+		if (extUUID == "" || !extFound || ext.DomainUUID != d.DomainUUID) && l.UserID != "" {
+			if id, ok := t.extNums[d.DomainUUID+"\x00"+l.UserID]; ok {
+				extUUID = id
+				ext, extFound = t.exts[extUUID], true
+			}
+		}
+		if extUUID == "" || !extFound || ext.DomainUUID != d.DomainUUID {
+			t.note(d, mac, "line", "line_missing_extension", strconv.Itoa(item.n), LevelWarning,
+				fmt.Sprintf("line %d user_id %q did not resolve to a migrated extension in this domain; additional line skipped", item.n, l.UserID))
+			continue
+		}
+
+		shared := ""
+		if l.SharedLine {
+			shared = "shared"
+		}
+		transport := strings.TrimSpace(t.opts.Transport)
+		port := strings.TrimSpace(t.opts.Port)
+		if tr := strings.TrimSpace(l.SIPTransport); tr != "" && !strings.EqualFold(tr, transportOrDefault(transport)) {
+			t.note(d, mac, "line", "line_transport_defaulted", strconv.Itoa(item.n), LevelInfo,
+				fmt.Sprintf("line %d source sip_transport %q not copied; using target transport %q", item.n, l.SIPTransport, transportOrDefault(transport)))
+		}
+		if strings.TrimSpace(l.SIPPort) != "" && strings.TrimSpace(l.SIPPort) != portOrDefault(port) {
+			t.note(d, mac, "line", "line_port_defaulted", strconv.Itoa(item.n), LevelInfo,
+				fmt.Sprintf("line %d source sip_port %q not copied; using target port %q", item.n, l.SIPPort, portOrDefault(port)))
+		}
+		if strings.TrimSpace(l.OutboundProxyPrimary) != "" || strings.TrimSpace(l.OutboundProxySecondary) != "" {
+			t.note(d, mac, "line", "line_proxy_dropped", strconv.Itoa(item.n), LevelInfo,
+				fmt.Sprintf("line %d source outbound proxy not copied; target uses domain and credential", item.n))
+		}
+
+		userID := ext.Extension
+		if userID == "" {
+			userID = l.UserID
+		}
+		candidate := AdditionalLine{
+			Number:          item.n,
+			ExtensionUUID:   extUUID,
+			UserID:          userID,
+			AuthID:          l.AuthID,
+			DisplayName:     l.DisplayName,
+			Label:           l.Label,
+			Transport:       transport,
+			Port:            port,
+			RegisterExpires: l.RegisterExpires,
+			SharedLine:      shared,
+			Enabled:         l.Enabled,
+		}
+		candidateLines := make([]AdditionalLine, len(out), len(out)+1)
+		copy(candidateLines, out)
+		candidateLines = append(candidateLines, candidate)
+		encoded, _ := json.Marshal(candidateLines)
+		if len(encoded) > maxLinesBytes {
+			t.note(d, mac, "line", "line_payload_too_large", strconv.Itoa(item.n), LevelWarning,
+				fmt.Sprintf("adding line %d would push additional lines payload over the 256 KiB target limit; line skipped", item.n))
+			continue
+		}
+		out = append(out, candidate)
+	}
+	return out
+}
+
+func transportOrDefault(v string) string {
+	if v == "" {
+		return "tcp"
+	}
+	return v
+}
+
+func portOrDefault(v string) string {
+	if v == "" {
+		return "5060"
+	}
+	return v
+}
+
+func (t *translator) flattenKeys(d model.Device, mac, templateID string, prof model.DeviceProfile, profOK bool) map[string][]Key {
+	type entry struct {
+		cat string
+		key model.DeviceKey
+	}
+	merged := map[string]entry{}
+	var order []string
+
+	apply := func(keys []model.DeviceKey, origin string) {
+		for _, k := range keys {
+			cat := strings.TrimSpace(k.Category)
+			ref := cat + "/" + k.ID
+			if !targetKeyCategories[cat] || strings.TrimSpace(k.ID) == "" {
+				t.note(d, mac, "key", "key_dropped", ref, LevelWarning,
+					fmt.Sprintf("%s key (id=%q) has invalid category or empty id for target; dropped", origin, k.ID))
+				continue
+			}
+			if !allSafeText(k.ID, k.Vendor, k.Type, k.Subtype, k.Line, k.Value, k.Extension, k.Label, k.Icon) {
+				t.note(d, mac, "key", "key_dropped", ref, LevelWarning,
+					fmt.Sprintf("%s key %s contains control characters rejected by target; dropped", origin, ref))
+				continue
+			}
+			ck := k
+			ck.Category = cat
+			mk := cat + "\x00" + k.ID
+			if _, exists := merged[mk]; !exists {
+				order = append(order, mk)
+			}
+			merged[mk] = entry{cat: cat, key: ck}
+		}
+	}
+
+	if profOK {
+		apply(prof.Keys, "profile")
+	}
+	apply(d.Keys, "device")
+
+	deviceVendor, _, _ := strings.Cut(templateID, "/")
+	out := make(map[string][]Key)
+	for _, mk := range order {
+		e := merged[mk]
+		ref := e.cat + "/" + e.key.ID
+		if !keyVendorAllowed(deviceVendor, e.key.Vendor) {
+			t.note(d, mac, "key", "foreign_vendor_key", ref, LevelWarning,
+				fmt.Sprintf("key %s with vendor %q is ignored by target render for a %s template; filtered here instead of vanishing silently", ref, e.key.Vendor, deviceVendor))
+			continue
+		}
+		protected := "false"
+		if e.key.Protected {
+			protected = "true"
+		}
+		out[e.cat] = append(out[e.cat], Key{
+			ID: e.key.ID, Category: e.cat, Vendor: e.key.Vendor, Type: e.key.Type, Subtype: e.key.Subtype,
+			Line: e.key.Line, Value: e.key.Value, Extension: e.key.Extension, Protected: protected,
+			Label: e.key.Label, Icon: e.key.Icon,
+		})
+	}
+	for cat := range out {
+		sort.SliceStable(out[cat], func(i, j int) bool { return keyIDLess(out[cat][i].ID, out[cat][j].ID) })
+	}
+	return out
+}
+
+func settingEffectiveName(s model.DeviceSetting) string {
+	if s.Name != "" {
+		return s.Name
+	}
+	if s.Subcategory != "" {
+		return s.Subcategory
+	}
+	return s.Category
+}
+
+func (t *translator) flattenSettings(d model.Device, mac string, prof model.DeviceProfile, profOK bool) map[string]any {
+	merged := map[string]string{}
+	if profOK {
+		for _, s := range prof.Settings {
+			name := settingEffectiveName(s)
+			if !s.Enabled {
+				t.note(d, mac, "setting", "setting_dropped", name, LevelInfo,
+					fmt.Sprintf("profile setting %q is disabled; not applied", name))
+				continue
+			}
+			merged[name] = s.Value
+		}
+	}
+	for _, s := range d.Settings {
+		name := settingEffectiveName(s)
+		if !s.Enabled {
+			_, hadBefore := merged[name]
+			delete(merged, name)
+			msg := fmt.Sprintf("device setting %q is disabled; not applied", name)
+			if hadBefore {
+				msg = fmt.Sprintf("device setting %q is disabled, overriding and removing the profile setting of the same name", name)
+			}
+			t.note(d, mac, "setting", "setting_dropped", name, LevelWarning, msg)
+			continue
+		}
+		merged[name] = s.Value
+	}
+	if d.Label != "" {
+		if _, exists := merged["device_label"]; !exists {
+			merged["device_label"] = d.Label
+		}
+	}
+	if strings.TrimSpace(d.Description) != "" {
+		t.note(d, mac, "device", "description_dropped", "device_description", LevelInfo,
+			fmt.Sprintf("device_description %q has no home setting on the target; reported rather than silently dropped", d.Description))
+	}
+
+	names := make([]string, 0, len(merged))
+	for name := range merged {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+
+	out := make(map[string]any, len(names))
+	for _, name := range names {
+		val := merged[name]
+		if reason := checkSettingValue(name, val, t.cat); reason != "" {
+			t.note(d, mac, "setting", "setting_dropped", name, LevelWarning,
+				fmt.Sprintf("setting %q dropped: %s", name, reason))
+			continue
+		}
+		candidate := make(map[string]any, len(out)+1)
+		for k, v := range out {
+			candidate[k] = v
+		}
+		candidate[name] = val
+		encoded, _ := json.Marshal(candidate)
+		if len(encoded) > maxSettingsBytes {
+			t.note(d, mac, "setting", "setting_dropped", name, LevelWarning,
+				fmt.Sprintf("setting %q dropped: adding it would push settings payload over the 64 KiB target limit", name))
+			continue
+		}
+		out[name] = val
+	}
+	return out
+}
+
+func checkSettingValue(name string, value any, cat *targetCatalogue) string {
+	if len(name) == 0 || len(name) > maxSettingName {
+		return "name is empty or exceeds 160 characters"
+	}
+	if !cat.settings[name] {
+		return "setting name is not accepted by the target allowlist (global names or template-declared vendor settings only)"
+	}
+	if s, ok := value.(string); ok && strings.ContainsAny(s, "{}") {
+		return "string value contains '{' or '}' (rejected by the target)"
+	}
+	if jsonDepth(value, 0) > maxSettingsDepth {
+		return "value exceeds maximum JSON depth 8"
+	}
+	return ""
+}
+
+// jsonDepth mirrors target validJSONValue depth counting: scalar at level L
+// has depth L, and a container at level L gives its children level L+1.
+func jsonDepth(v any, level int) int {
+	maxD := level
+	switch typed := v.(type) {
+	case []any:
+		for _, item := range typed {
+			if d := jsonDepth(item, level+1); d > maxD {
+				maxD = d
+			}
+		}
+	case map[string]any:
+		for _, item := range typed {
+			if d := jsonDepth(item, level+1); d > maxD {
+				maxD = d
+			}
+		}
+	}
+	return maxD
+}
+
+// keyVendorAllowed mirrors target fusionKeyAllowed (vendor comparison against
+// the template's vendor prefix, with Escene's programmable variant accepted).
+func keyVendorAllowed(deviceVendor, keyVendor string) bool {
+	kv := strings.TrimSpace(keyVendor)
+	if kv == "" || strings.EqualFold(kv, deviceVendor) {
+		return true
+	}
+	return strings.EqualFold(deviceVendor, "escene") && strings.EqualFold(kv, "escene programmable")
+}
+
+func allSafeText(values ...string) bool {
+	for _, s := range values {
+		for _, r := range s {
+			if r == 0x7f || (r < 0x20 && r != '\t' && r != '\n' && r != '\r') {
+				return false
+			}
+		}
+	}
+	return true
+}
+
+func keyIDLess(a, b string) bool {
+	na, errA := strconv.Atoi(a)
+	nb, errB := strconv.Atoi(b)
+	if errA == nil && errB == nil && na != nb {
+		return na < nb
+	}
+	return a < b
+}
+
+// BuildImportPayload converts a Document into the exact JSON request body for
+// POST /api/provisioning/desk-phones/import by resolving each device's line-1
+// extension UUID (and additional lines' extension UUIDs) to VoiceML domain SID
+// and credential SID pairs via resolve. Devices or additional lines whose
+// extension cannot be resolved (for example skipped by `map` for a weak
+// password or invalid username) are omitted and returned as findings.
+func BuildImportPayload(doc Document, resolve func(extensionUUID string) (domainSID, credentialSID string, ok bool)) (ImportPayload, []Finding) {
+	out := ImportPayload{Devices: make([]ImportDevice, 0, len(doc.Devices))}
+	var findings []Finding
+
+	for _, rec := range doc.Devices {
+		domainSID, credSID, ok := "", "", false
+		if resolve != nil {
+			domainSID, credSID, ok = resolve(rec.ExtensionUUID)
+		}
+		if !ok || domainSID == "" || credSID == "" {
+			findings = append(findings, Finding{
+				DeviceUUID: rec.DeviceUUID, MAC: rec.MAC, Scope: "device", Kind: "unresolved_credential",
+				Ref: rec.ExtensionUUID, Level: LevelError,
+				Message: fmt.Sprintf("line 1 extension %s did not resolve to a provisioned domain SID and credential SID; device skipped at import", rec.ExtensionUUID),
+			})
+			continue
+		}
+
+		lines := make([]ImportLine, 0, len(rec.AdditionalLines))
+		for _, al := range rec.AdditionalLines {
+			dSID, cSID, lineOK := "", "", false
+			if resolve != nil {
+				dSID, cSID, lineOK = resolve(al.ExtensionUUID)
+			}
+			if !lineOK || dSID == "" || cSID == "" {
+				findings = append(findings, Finding{
+					DeviceUUID: rec.DeviceUUID, MAC: rec.MAC, Scope: "line", Kind: "unresolved_credential",
+					Ref: strconv.Itoa(al.Number), Level: LevelWarning,
+					Message: fmt.Sprintf("additional line %d extension %s did not resolve to a provisioned domain SID and credential SID; line skipped at import", al.Number, al.ExtensionUUID),
+				})
+				continue
+			}
+			enabled := al.Enabled
+			lines = append(lines, ImportLine{
+				Number: al.Number, DomainSID: dSID, CredentialSID: cSID, UserID: al.UserID, AuthID: al.AuthID,
+				DisplayName: al.DisplayName, Label: al.Label, Transport: al.Transport, Port: al.Port,
+				RegisterExpires: al.RegisterExpires, SharedLine: al.SharedLine, Enabled: &enabled,
+			})
+		}
+
+		enabled := rec.Enabled
+		settings := rec.Settings
+		if settings == nil {
+			settings = map[string]any{}
+		}
+		keys := rec.Keys
+		if keys == nil {
+			keys = map[string][]Key{}
+		}
+		out.Devices = append(out.Devices, ImportDevice{
+			MAC: rec.MAC, TemplateID: rec.TemplateID, DomainSID: domainSID, CredentialSID: credSID,
+			Enabled: &enabled, AdditionalLines: lines, Keys: keys, Settings: settings,
+		})
+	}
+	if len(findings) == 0 {
+		return out, nil
+	}
+	sort.SliceStable(findings, func(i, j int) bool {
+		a, b := findings[i], findings[j]
+		if a.DeviceUUID != b.DeviceUUID {
+			return a.DeviceUUID < b.DeviceUUID
+		}
+		if a.Scope != b.Scope {
+			return a.Scope < b.Scope
+		}
+		return a.Ref < b.Ref
+	})
+	return out, findings
+}
