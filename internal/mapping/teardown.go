@@ -188,14 +188,37 @@ func (t *teardown) codes() error {
 	}
 	slices.Sort(uuids)
 	for _, uuid := range uuids {
-		c, cred := state.Codes[uuid], state.Created["credential:"+uuid]
-		if cred.Path == "" || cred.Sid != c.CredentialSid {
-			delete(state.Codes, uuid) // went with its credential
-			continue
-		}
-		err := t.remove("code:"+uuid, cred.Path+"/ProvisionCodes/"+c.Sid, func() { delete(state.Codes, uuid) })
-		if err != nil {
-			return err
+		c := state.Codes[uuid]
+		cred, tracked := state.Created["credential:"+uuid]
+		key := "code:" + uuid
+		switch {
+		case tracked && cred.Path != "" && cred.Sid == c.CredentialSid:
+			if err := t.remove(key, cred.Path+"/ProvisionCodes/"+c.Sid, func() { delete(state.Codes, uuid) }); err != nil {
+				return err
+			}
+		case tracked && cred.Path == "" && cred.Sid == c.CredentialSid:
+			// The credential is still in the ledger but lacks its path, so
+			// resources() cannot delete it either: its code may still be live.
+			// Keep it in the ledger so a later run (after map refreshes the
+			// path) can still revoke it.
+			if t.e.Target.DryRun {
+				t.note(key, "planned", "keep the code record until the credential's ledger path is refreshed")
+			} else {
+				t.note(key, "kept", "its credential's ledger entry has no path, so the code was not revoked; run map --execute to refresh the ledger, then tear down again")
+			}
+		default:
+			// The credential is not in this ledger or was replaced by a new
+			// SID (the old credential and its codes are gone): drop only the
+			// stale ledger row, with a result and an immediate persist.
+			if t.e.Target.DryRun {
+				t.note(key, "planned", "remove the stale provision-code record from the ledger")
+				continue
+			}
+			delete(state.Codes, uuid)
+			t.note(key, "deleted", "its credential is no longer tracked in this ledger; removed the stale code record")
+			if err := t.e.persist(); err != nil {
+				return err
+			}
 		}
 	}
 	return nil
