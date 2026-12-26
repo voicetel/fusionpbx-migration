@@ -146,9 +146,9 @@ supplies the tenant API key used to verify it. `--insecure-skip-signature` is
 lab-only. `--state-file` persists call-flow/follow-me toggles, voicemail
 message status and the post-cutover voicemail message index across restarts,
 `0600`; back it up. Per-call state (variable
-table, IVR retry counters, pending actions) is in memory, so run one instance
-per tenant and expect a restart to drop calls in progress (durable/multi-instance
-state is task #13). After `map` writes a new `runtime.json`, reload the config
+table, IVR retry counters, pending actions) is in memory: run one instance per
+tenant and expect a restart to drop calls in progress, or use
+`--store=postgres` ([runtime-deployment.md](runtime-deployment.md)). After `map` writes a new `runtime.json`, reload the config
 in place with `SIGHUP`. The runtime refuses a config that still carries
 passwords; use the `runtime.json` that `map` wrote (`--allow-credentials-in-config`
 is lab-only). Optional: `--default-tz <IANA zone>`, `--max-sessions`, `--log-pii`.

@@ -218,8 +218,7 @@ func (in *Interpreter) LiveSessions() int { return in.sessions.len() }
 func (in *Interpreter) UseStateFile(path string) error { return in.toggles.load(path) }
 
 // UseStore makes sessions and toggles live in a shared Store (a restart or a
-// second instance keeps serving calls mid-flow), keeping memory as the
-// read cache. Errors from the Store degrade to the in-memory path; see the
+// second instance keeps serving calls mid-flow). Errors from the Store degrade to the in-memory path; see the
 // Store contract.
 func (in *Interpreter) UseStore(s Store) error {
 	if err := in.toggles.useStore(s); err != nil {
@@ -370,6 +369,8 @@ func (in *Interpreter) Handle(r Request) ([]byte, error) {
 		in.DropSession(c.CallSid)
 		return nil, nil
 	}
+
+	in.toggles.refresh()
 
 	if r.Endpoint == EndpointVMTrans {
 		// The transcription arrives asynchronously, typically after the

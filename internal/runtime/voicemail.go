@@ -496,10 +496,7 @@ func (e *exec) vmAdvance(box *model.Voicemail) {
 
 // vmSetStatus persists a message's save/delete toggle to the state file.
 func (e *exec) vmSetStatus(uuid, status string) {
-	e.in.toggles.mu.Lock()
-	defer e.in.toggles.mu.Unlock()
-	e.in.toggles.Voicemail[uuid] = status
-	if err := e.in.toggles.persistLocked(); err != nil {
+	if err := e.in.toggles.change(func(t *toggleState) { t.Voicemail[uuid] = status }); err != nil {
 		e.note("voicemail: persist message status: %v", err)
 	}
 }
@@ -661,29 +658,26 @@ func (in *Interpreter) vmTranscript(sn *snapshot, c *Call, r Request) []byte {
 	if r.RecordingSid == "" {
 		return Render(Response())
 	}
-	in.toggles.mu.Lock()
-	defer in.toggles.mu.Unlock()
+	if r.TranscriptionStatus != "completed" {
+		return Render(Response())
+	}
 	found := false
-	for key, entry := range in.toggles.VoicemailIndex {
-		if entry == nil || entry.SID != r.RecordingSid {
-			continue
+	err := in.toggles.change(func(t *toggleState) {
+		found = false
+		for key, entry := range t.VoicemailIndex {
+			if entry != nil && entry.SID == r.RecordingSid {
+				found = true
+				cp := *entry
+				cp.Transcription = strings.TrimSpace(r.TranscriptionText)
+				t.VoicemailIndex[key] = &cp
+			}
 		}
-		found = true
-		if r.TranscriptionStatus == "completed" {
-			// Copy-on-write: replace the entry instead of mutating it in
-			// place, so a *97 reader holding a snapshot never sees a
-			// half-updated struct.
-			cp := *entry
-			cp.Transcription = strings.TrimSpace(r.TranscriptionText)
-			in.toggles.VoicemailIndex[key] = &cp
-		}
+	})
+	if err != nil {
+		logf("vmtranscript: persist %s: %v", r.RecordingSid, err)
 	}
 	if !found {
 		logf("vmtranscript: no index entry for recording %s; ignored", r.RecordingSid)
-	} else if r.TranscriptionStatus == "completed" {
-		if err := in.toggles.persistLocked(); err != nil {
-			logf("vmtranscript: persist %s: %v", r.RecordingSid, err)
-		}
 	}
 	return Render(Response())
 }
