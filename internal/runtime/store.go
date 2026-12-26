@@ -267,6 +267,10 @@ type toggleState struct {
 	store    Store             // nil = memory + optional state file
 	CallFlow map[string]string `json:"call_flow_status"`  // call-flow uuid → "true"/"false"
 	FollowMe map[string]bool   `json:"follow_me_enabled"` // domainUUID|extension → enabled
+	// Extensions is extension uuid → directory variables set by phone since
+	// the migration (forward_all_enabled, forward_all_destination,
+	// do_not_disturb); they win over the IR's.
+	Extensions map[string]map[string]string `json:"extensions,omitempty"`
 	// Voicemail is voicemail_message_uuid → "saved"|"deleted": the *97
 	// retrieval toggles a migrated message's status, overriding the IR's
 	// static message_status. Deleted messages are hidden; absent means the
@@ -299,7 +303,7 @@ type VMIndexEntry struct {
 }
 
 func newToggleState() *toggleState {
-	return &toggleState{CallFlow: map[string]string{}, FollowMe: map[string]bool{}, Voicemail: map[string]string{}, VoicemailIndex: map[string]*VMIndexEntry{}}
+	return &toggleState{CallFlow: map[string]string{}, FollowMe: map[string]bool{}, Extensions: map[string]map[string]string{}, Voicemail: map[string]string{}, VoicemailIndex: map[string]*VMIndexEntry{}}
 }
 
 // load reads path (a missing file is an empty state) and enables
@@ -322,6 +326,9 @@ func (t *toggleState) load(path string) error {
 		}
 		if disk.FollowMe != nil {
 			t.FollowMe = disk.FollowMe
+		}
+		if disk.Extensions != nil {
+			t.Extensions = disk.Extensions
 		}
 		if disk.Voicemail != nil {
 			t.Voicemail = disk.Voicemail
@@ -349,6 +356,9 @@ func (t *toggleState) useStore(s Store) error {
 		}
 		if saved.FollowMe != nil {
 			t.FollowMe = saved.FollowMe
+		}
+		if saved.Extensions != nil {
+			t.Extensions = saved.Extensions
 		}
 		if saved.Voicemail != nil {
 			t.Voicemail = saved.Voicemail
