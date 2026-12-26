@@ -126,10 +126,11 @@ on SIGHUP, persisted toggles with `--state-file`, and the TwiML action
 ladder). Post-cutover voicemail retrieval (#12) shipped on task-12: the
 mailbox index in the state file, `*97` merged lists, transcription callback.
 Ring-group/follow-me multi-target dialling and the 10-noun `<Dial>` cap
-shipped on #11 (oversized simultaneous groups ring in rounds). Remaining
-open work lives in the tracker: durable/multi-instance state (#13), a live
-call over a BYOC trunk (#10, mapping shipped), runtime recording (#36), and the
-dialplan/voicemail fidelity tasks.
+shipped on #11 (oversized simultaneous groups ring in rounds), shared state in
+Postgres for several instances on #13, and call recording on #36. The tracker
+has the remaining work; on 2026-12-26 it was gateway calls over a BYOC trunk
+(#10), a live check of voicemail left after the cutover (#12), withheld caller
+ID (#102) and the live A/B run (#19).
 
 ## Phase 5 — Media migration
 
@@ -143,9 +144,9 @@ dialplan/voicemail fidelity tasks.
 (voicemail messages/greetings, mailbox names, recording library) to
 `snapshot/media/`; `fusion-migrate media --ir ir.json --snapshot snapshot/
 --bucket <bucket> --region <region> [--prefix <prefix>]` uploads it to S3 and
-writes `migrated_url` into the IR. Filesystem-held media (IVR announcements,
-MOH files, recordings outside the database) is still copied by hand and
-URL-mapped as described in `docs/cutover-runbook.md` step 6.
+writes `migrated_url` into the IR. Recordings and voicemail kept in files are copied from the
+FusionPBX host and uploaded with `--recordings <dir>` and `--voicemail <dir>`;
+see `docs/cutover-runbook.md`. Hold music is not uploaded.
 
 ## Phase 6 — Report & verification
 
