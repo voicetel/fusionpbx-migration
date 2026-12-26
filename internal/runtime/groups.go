@@ -39,7 +39,7 @@ func (e *exec) actRingGroup(key string) {
 		e.add(Pause(1))
 	}
 	if rg.ForwardEnabled && strings.TrimSpace(rg.ForwardDest) != "" {
-		e.actTransfer(rg.ForwardDest + " XML " + e.call.Context)
+		e.ringGroupForward(rg)
 		return
 	}
 	if rg.CIDNamePrefix != "" {
@@ -117,6 +117,51 @@ func (e *exec) actRingGroup(key string) {
 		}
 	}
 	e.startDial(job)
+}
+
+// ringGroupForward forwards the group as index.lua's forward branch does
+// before its "transfer <dest> XML <context>": sets toll_allow from
+// ring_group_forward_toll_allow and sets effective_ and outbound_ caller ID
+// (local caller's outbound values, overridden by the group's own
+// ring_group_caller_id_* when set).
+func (e *exec) ringGroupForward(rg *model.RingGroup) {
+	if strings.TrimSpace(rg.ForwardTollAllow) != "" {
+		e.vars.Set("toll_allow", strings.TrimSpace(rg.ForwardTollAllow))
+	}
+
+	name, nameOK := e.vars.Get("caller_id_name")
+	if v, ok := e.vars.Get("effective_caller_id_name"); ok {
+		name, nameOK = v, true
+	}
+	number, numOK := e.vars.Get("caller_id_number")
+	if v, ok := e.vars.Get("effective_caller_id_number"); ok {
+		number, numOK = v, true
+	}
+	if e.call.Caller != nil && e.call.Caller.DomainUUID == rg.DomainUUID {
+		if x := e.findExtension(e.call.Caller.DomainUUID, e.call.Caller.Extension); x != nil {
+			if v := x.Vars["outbound_caller_id_name"]; v != "" {
+				name, nameOK = v, true
+			}
+			if v := x.Vars["outbound_caller_id_number"]; v != "" {
+				number, numOK = v, true
+			}
+		}
+	}
+	if rg.CallerIDName != "" {
+		name, nameOK = rg.CallerIDName, true
+	}
+	if rg.CallerIDNumber != "" {
+		number, numOK = rg.CallerIDNumber, true
+	}
+	if nameOK && name != "" {
+		e.vars.Set("effective_caller_id_name", name)
+		e.vars.Set("outbound_caller_id_name", name)
+	}
+	if numOK && number != "" {
+		e.vars.Set("effective_caller_id_number", number)
+		e.vars.Set("outbound_caller_id_number", number)
+	}
+	e.actTransfer(rg.ForwardDest + " XML " + e.call.Context)
 }
 
 // ringGroupForwards is how many forwards index.lua follows for a member.
