@@ -83,59 +83,123 @@ type Skipped struct {
 	UsedBy  []string
 }
 
-// SkippedActions lists what enabled dialplans, IVR options and the
-// destinations of call flows and ring groups use and the runtime skips,
-// sorted by name.
-func SkippedActions(cfg *model.Config) []Skipped {
-	var out []Skipped
-	add := func(name, missing, usedBy string) {
-		i := slices.IndexFunc(out, func(s Skipped) bool { return s.Name == name })
-		if i < 0 {
-			i, out = len(out), append(out, Skipped{Name: name, Missing: missing})
-		}
-		if !slices.Contains(out[i].UsedBy, usedBy) {
-			out[i].UsedBy = append(out[i].UsedBy, usedBy)
-		}
+// skippedList collects what is skipped, by name.
+type skippedList []Skipped
+
+func (l *skippedList) add(name, missing, usedBy string) {
+	i := slices.IndexFunc(*l, func(s Skipped) bool { return s.Name == name })
+	if i < 0 {
+		i, *l = len(*l), append(*l, Skipped{Name: name, Missing: missing})
 	}
-	check := func(app, data, usedBy string) {
-		if name, missing, skipped := skippedAction(app, data); skipped {
-			add(name, missing, usedBy)
-		}
+	if !slices.Contains((*l)[i].UsedBy, usedBy) {
+		(*l)[i].UsedBy = append((*l)[i].UsedBy, usedBy)
 	}
+}
+
+func (l skippedList) sorted() []Skipped {
+	for _, s := range l {
+		slices.Sort(s.UsedBy)
+	}
+	slices.SortFunc(l, func(a, b Skipped) int { return strings.Compare(a.Name, b.Name) })
+	return l
+}
+
+// eachAction visits the actions of enabled dialplans, of IVR options and of
+// the destinations of call flows and ring groups. An IVR option whose action
+// is unknown has app "".
+func eachAction(cfg *model.Config, visit func(app, data, usedBy string)) {
 	for _, dp := range cfg.Dialplans {
 		for _, d := range dp.Details {
 			if dp.Enabled && d.Enabled && (d.Tag == "action" || d.Tag == "anti-action") {
-				check(d.Type, d.Data, fmt.Sprintf("dialplan %q", dp.Name))
+				visit(d.Type, d.Data, fmt.Sprintf("dialplan %q", dp.Name))
 			}
 		}
 	}
 	for _, m := range cfg.IVRMenus {
 		for _, opt := range m.Options {
-			usedBy := fmt.Sprintf("IVR menu %q option %q", m.Name, opt.Digits)
-			switch app, data := resolveIVROption(opt); app {
-			case "menu-top", "menu-exit", "menu-sub", "menu-play-sound":
-			case "":
-				if action := strings.TrimSpace(opt.Action); action != "" {
-					add(action, "an IVR action the runtime does not know", usedBy)
-				}
-			default:
-				check(app, data, usedBy)
+			app, data := resolveIVROption(opt)
+			if app == "" {
+				data = opt.Action
 			}
+			visit(app, data, fmt.Sprintf("IVR menu %q option %q", m.Name, opt.Digits))
 		}
 	}
 	for _, f := range cfg.CallFlows {
 		usedBy := fmt.Sprintf("call flow %q destination", f.Name)
-		check(f.FirstDestApp, f.FirstDestData, usedBy)
-		check(f.AltDestApp, f.AltDestData, usedBy)
+		visit(f.FirstDestApp, f.FirstDestData, usedBy)
+		visit(f.AltDestApp, f.AltDestData, usedBy)
 	}
 	for _, g := range cfg.RingGroups {
-		check(g.TimeoutApp, g.TimeoutData, fmt.Sprintf("ring group %q timeout destination", g.Name))
+		visit(g.TimeoutApp, g.TimeoutData, fmt.Sprintf("ring group %q timeout destination", g.Name))
 	}
-	for _, s := range out {
-		slices.Sort(s.UsedBy)
+}
+
+// SkippedActions lists what enabled dialplans, IVR options and the
+// destinations of call flows and ring groups use and the runtime skips,
+// sorted by name.
+func SkippedActions(cfg *model.Config) []Skipped {
+	var out skippedList
+	eachAction(cfg, func(app, data, usedBy string) {
+		switch app {
+		case "menu-top", "menu-exit", "menu-sub", "menu-play-sound": // of an IVR option
+		case "":
+			if data = strings.TrimSpace(data); strings.HasPrefix(usedBy, "IVR menu") && data != "" {
+				out.add(data, "an IVR action the runtime does not know", usedBy)
+			}
+		default:
+			if name, missing, skipped := skippedAction(app, data); skipped {
+				out.add(name, missing, usedBy)
+			}
+		}
+	})
+	return out.sorted()
+}
+
+// UnresolvedCalls lists the API calls, ${name(…)} or ${name …}, that the same
+// places and the dialplans' conditions use and the runtime leaves as they
+// are, sorted by name. Those of skipped actions are not in it.
+func UnresolvedCalls(cfg *model.Config) []Skipped {
+	var out skippedList
+	check := func(s, missing, usedBy string) {
+		for _, name := range apiCalls(s) {
+			if !evaluatedAPIs[name] {
+				out.add(name, missing, usedBy)
+			}
+		}
 	}
-	slices.SortFunc(out, func(a, b Skipped) int { return strings.Compare(a.Name, b.Name) })
-	return out
+	for _, dp := range cfg.Dialplans {
+		for _, d := range dp.Details {
+			if dp.Enabled && d.Enabled && d.Tag == "condition" {
+				check(d.Type+"\n"+d.Data, "a condition on it does not match", fmt.Sprintf("dialplan %q", dp.Name))
+			}
+		}
+	}
+	eachAction(cfg, func(app, data, usedBy string) {
+		if _, _, skipped := skippedAction(app, data); !skipped && appHandlers[strings.ToLower(strings.TrimSpace(app))] != nil {
+			check(data, "an action gets the text instead of its result", usedBy)
+		}
+	})
+	return out.sorted()
+}
+
+// apiCalls returns the names of the API calls in s, nested ones included.
+func apiCalls(s string) (names []string) {
+	for {
+		start := strings.Index(s, "${")
+		if start < 0 {
+			return names
+		}
+		end := closingBrace(s, start+2)
+		if end < 0 {
+			return names
+		}
+		inner := s[start+2 : end]
+		if sep := strings.IndexAny(inner, " ("); sep > 0 {
+			names = append(names, inner[:sep])
+		}
+		names = append(names, apiCalls(inner)...)
+		s = s[end+1:]
+	}
 }
 
 // RunsCallBlock reports whether an enabled dialplan runs the call block script.
