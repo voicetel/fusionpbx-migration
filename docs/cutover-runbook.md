@@ -63,9 +63,17 @@ it, then execute. `--execute` requires both `--base-url` and
 `--runtime-base-url` (https; `--allow-insecure-http` is for labs only) and the
 API key via `--api-key-file` or `$VOICEML_API_KEY`. The map step is re-runnable:
 keyed resources record their SIDs in `state.json` (written `0600`, updated
-after every created resource), domain mappings are idempotent upserts, and
+after every created resource; one ledger per account), a resource that already
+exists on the tenant under the planned name is adopted and updated instead of
+duplicated, domain mappings are asserted on every run, and
 phone numbers are looked up by E.164 and updated in place (a number the tenant
 does not own is **skipped**, never claimed — port it first, step 9).
+
+Add `--check-tenant` (with the same credentials) to the dry run to list what
+would be adopted. SIP domain names are shared by all VoiceML accounts, and a
+name held by another account only shows when the domain is created: that domain
+then fails before anything else of it is created, and needs another
+`--domain-label`. `--max-rps` paces a large site.
 
 `--execute` writes the enriched IR with provisioned SIDs folded in and every
 credential stripped to `--runtime-out` (default `runtime.json`; it must

@@ -258,6 +258,8 @@ func cmdMap(args []string) error {
 	mapACL := fs.String("map-acl", "", "comma-separated aclName=domainName: opt a FusionPBX ACL into credential-free SIP-domain IP auth")
 	runtimeOut := fs.String("runtime-out", "runtime.json", "where --execute writes the credential-free fusion-runtime document")
 	allowHTTP := fs.Bool("allow-insecure-http", false, "permit http:// base URLs (lab use only: credentials travel in clear text)")
+	checkTenant := fs.Bool("check-tenant", false, "dry run only: look up (read-only) which planned resources already exist on the tenant and would be adopted")
+	maxRPS := fs.Float64("max-rps", 0, "limit requests per second to the VoiceML API (0 = no limit)")
 	showForm := fs.Bool("show-form", false, "print plan form values (Password redacted)")
 	if err := fs.Parse(args); err != nil {
 		return err
@@ -297,13 +299,23 @@ func cmdMap(args []string) error {
 		AccountSid: *accountSid,
 		DryRun:     !*execute,
 	}
-	if *execute {
+	if *maxRPS < 0 {
+		return fmt.Errorf("map: --max-rps must not be negative")
+	}
+	if *execute || *checkTenant {
 		if target.BaseURL == "" || target.AccountSid == "" {
-			return fmt.Errorf("map: --execute requires --base-url and --account-sid")
+			return fmt.Errorf("map: --execute and --check-tenant require --base-url and --account-sid")
 		}
 		if err := checkURL("--base-url", target.BaseURL, *allowHTTP); err != nil {
 			return err
 		}
+		key, err := readAPIKey(*apiKeyFile)
+		if err != nil {
+			return err
+		}
+		target.APIKey = key
+	}
+	if *execute {
 		if *runtimeBase == "" {
 			return fmt.Errorf("map: --execute requires --runtime-base-url (every VoiceUrl points at fusion-runtime)")
 		}
@@ -313,11 +325,6 @@ func cmdMap(args []string) error {
 		if samePath(*runtimeOut, *ir) {
 			return fmt.Errorf("map: --runtime-out must differ from --ir: the runtime document is stripped of credentials and cannot drive later map runs")
 		}
-		key, err := readAPIKey(*apiKeyFile)
-		if err != nil {
-			return err
-		}
-		target.APIKey = key
 	}
 
 	plan, err := mapping.Plan(cfg, opts)
@@ -331,12 +338,17 @@ func cmdMap(args []string) error {
 	}
 
 	exec := &mapping.Executor{Target: target, State: state}
-	if *execute {
+	if target.APIKey != "" {
 		exec.Client = &mapping.Client{
 			BaseURL:    target.BaseURL,
 			AccountSid: target.AccountSid,
 			APIKey:     target.APIKey,
 		}
+		if *maxRPS > 0 {
+			exec.Client.MinInterval = time.Duration(float64(time.Second) / *maxRPS)
+		}
+	}
+	if *execute {
 		exec.Persist = func(s *mapping.State) error { return s.Save(*statePath) }
 	}
 
@@ -355,6 +367,11 @@ func cmdMap(args []string) error {
 	}
 
 	if !*execute {
+		if *checkTenant {
+			if err := printExisting(exec, plan); err != nil {
+				return err
+			}
+		}
 		fmt.Println("map: dry run — nothing written; re-run with --execute to provision and write the runtime document")
 		return nil
 	}
@@ -526,9 +543,21 @@ func printPlan(plan *mapping.PlanResult, showForm bool) {
 	}
 }
 
+func printExisting(exec *mapping.Executor, plan *mapping.PlanResult) error {
+	existing, err := exec.CheckTenant(plan)
+	for _, x := range existing {
+		fmt.Printf("map: already on the tenant, --execute would adopt and update it: %s %s (%s)\n", x.Op.Kind, x.Sid, x.Op.Key)
+	}
+	if err != nil {
+		return fmt.Errorf("map: --check-tenant: %w", err)
+	}
+	fmt.Printf("map: --check-tenant: %d planned resource(s) already exist\n", len(existing))
+	return nil
+}
+
 func printResults(res *mapping.RunResult) {
-	fmt.Printf("map: created=%d updated=%d applied=%d skipped=%d failed=%d\n",
-		res.Created, res.Updated, res.Applied, res.Skipped, res.Failed)
+	fmt.Printf("map: created=%d adopted=%d updated=%d applied=%d skipped=%d failed=%d\n",
+		res.Created, res.Adopted, res.Updated, res.Applied, res.Skipped, res.Failed)
 	for _, r := range res.Results {
 		switch r.Status {
 		case "failed":
@@ -537,7 +566,7 @@ func printResults(res *mapping.RunResult) {
 			if r.Error != "" {
 				fmt.Printf("map: skipped %s: %s\n", r.Op.Kind, r.Error)
 			}
-		case "created", "updated":
+		case "created", "adopted", "updated":
 			fmt.Printf("map: %s %s → %s\n", r.Status, r.Op.Kind, r.Sid)
 		}
 	}
