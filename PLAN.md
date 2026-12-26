@@ -122,9 +122,10 @@ Deliverable: runtime passing scenario tests replayed from the reference
 install's real dialplan (golden TwiML assertions).
 **Status: shipped** (`cmd/fusion-runtime` with signature verification, reload
 on SIGHUP, persisted toggles with `--state-file`, and the TwiML action
-ladder). Remaining work: post-cutover voicemail retrieval (#12), durable/multi
--instance state (#13), BYOC gateways (#10), multi-`<Sip>` sequencing (#11) and
-number translations (#17).
+ladder). Post-cutover voicemail retrieval (#12) shipped on task-12: the
+mailbox index in the state file, `*97` merged lists, transcription callback.
+Remaining work: durable/multi-instance state (#13), BYOC gateways (#10),
+multi-`<Sip>` sequencing (#11) and number translations (#17).
 
 ## Phase 5 — Media migration
 
