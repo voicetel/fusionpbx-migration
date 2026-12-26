@@ -1,6 +1,7 @@
 package runtime
 
 import (
+	"fmt"
 	"slices"
 	"strings"
 
@@ -74,44 +75,64 @@ var skippedScripts = []struct{ part, missing string }{
 	{"wakeup.lua", "wake-up calls"},
 }
 
-// Skipped is an application or script that dialplans use and the runtime
-// does not carry out.
+// Skipped is an application or script that the configuration uses and the
+// runtime does not carry out.
 type Skipped struct {
-	Name      string // "fifo", "lua disa.lua"
-	Missing   string // what is missing after the migration
-	Dialplans []string
+	Name    string // "fifo", "lua disa.lua"
+	Missing string // what is missing after the migration
+	UsedBy  []string
 }
 
-// SkippedActions lists what the enabled dialplans use and the runtime skips,
+// SkippedActions lists what enabled dialplans, IVR options and the
+// destinations of call flows and ring groups use and the runtime skips,
 // sorted by name.
-func SkippedActions(dialplans []model.Dialplan) []Skipped {
-	found := map[string]*Skipped{}
-	for _, dp := range dialplans {
-		if !dp.Enabled {
-			continue
+func SkippedActions(cfg *model.Config) []Skipped {
+	var out []Skipped
+	add := func(name, missing, usedBy string) {
+		i := slices.IndexFunc(out, func(s Skipped) bool { return s.Name == name })
+		if i < 0 {
+			i, out = len(out), append(out, Skipped{Name: name, Missing: missing})
 		}
+		if !slices.Contains(out[i].UsedBy, usedBy) {
+			out[i].UsedBy = append(out[i].UsedBy, usedBy)
+		}
+	}
+	check := func(app, data, usedBy string) {
+		if name, missing, skipped := skippedAction(app, data); skipped {
+			add(name, missing, usedBy)
+		}
+	}
+	for _, dp := range cfg.Dialplans {
 		for _, d := range dp.Details {
-			if !d.Enabled || d.Tag != "action" && d.Tag != "anti-action" {
-				continue
-			}
-			name, missing, skipped := skippedAction(d)
-			if !skipped {
-				continue
-			}
-			s := found[name]
-			if s == nil {
-				s = &Skipped{Name: name, Missing: missing}
-				found[name] = s
-			}
-			if !slices.Contains(s.Dialplans, dp.Name) {
-				s.Dialplans = append(s.Dialplans, dp.Name)
+			if dp.Enabled && d.Enabled && (d.Tag == "action" || d.Tag == "anti-action") {
+				check(d.Type, d.Data, fmt.Sprintf("dialplan %q", dp.Name))
 			}
 		}
 	}
-	out := make([]Skipped, 0, len(found))
-	for _, s := range found {
-		slices.Sort(s.Dialplans)
-		out = append(out, *s)
+	for _, m := range cfg.IVRMenus {
+		for _, opt := range m.Options {
+			usedBy := fmt.Sprintf("IVR menu %q option %q", m.Name, opt.Digits)
+			switch app, data := resolveIVROption(opt); app {
+			case "menu-top", "menu-exit", "menu-sub", "menu-play-sound":
+			case "":
+				if action := strings.TrimSpace(opt.Action); action != "" {
+					add(action, "an IVR action the runtime does not know", usedBy)
+				}
+			default:
+				check(app, data, usedBy)
+			}
+		}
+	}
+	for _, f := range cfg.CallFlows {
+		usedBy := fmt.Sprintf("call flow %q destination", f.Name)
+		check(f.FirstDestApp, f.FirstDestData, usedBy)
+		check(f.AltDestApp, f.AltDestData, usedBy)
+	}
+	for _, g := range cfg.RingGroups {
+		check(g.TimeoutApp, g.TimeoutData, fmt.Sprintf("ring group %q timeout destination", g.Name))
+	}
+	for _, s := range out {
+		slices.Sort(s.UsedBy)
 	}
 	slices.SortFunc(out, func(a, b Skipped) int { return strings.Compare(a.Name, b.Name) })
 	return out
@@ -130,13 +151,13 @@ func RunsCallBlock(dialplans []model.Dialplan) bool {
 	return false
 }
 
-func skippedAction(d model.DialplanDetail) (name, missing string, skipped bool) {
-	app := strings.ToLower(strings.TrimSpace(d.Type))
+func skippedAction(app, data string) (name, missing string, skipped bool) {
+	app = strings.ToLower(strings.TrimSpace(app))
 	switch {
 	case app == "":
 		return "", "", false
-	case app == "lua" && luaHandler(d.Data) == nil:
-		script := strings.ToLower(strings.TrimSpace(d.Data))
+	case app == "lua" && luaHandler(data) == nil:
+		script := strings.ToLower(strings.TrimSpace(data))
 		for _, s := range skippedScripts {
 			if strings.Contains(script, s.part) {
 				return "lua " + strings.Replace(s.part, "/resources/scripts/", "/", 1), s.missing, s.missing != ""

@@ -186,7 +186,7 @@ func TestRecordingAsDestination(t *testing.T) {
 	if got := body(rinterp(cfg).RunVoice(destCall("2000"), "")); got != "<Response>"+played+`<Pause length="1"/><Hangup/></Response>` {
 		t.Errorf("dialplan: %s", got)
 	}
-	if got := SkippedActions(cfg.Dialplans); len(got) != 0 {
+	if got := SkippedActions(cfg); len(got) != 0 {
 		t.Errorf("reported as skipped: %+v", got)
 	}
 

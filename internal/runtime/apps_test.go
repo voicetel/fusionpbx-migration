@@ -254,7 +254,7 @@ func TestSkippedActions(t *testing.T) {
 			detail("0", "action", "echo", "", ""),
 			detail("0", "action", "lua", "custom.lua a b", ""))
 	b.Name, a.Name = "b", "a"
-	got := SkippedActions([]model.Dialplan{b, a, off})
+	got := SkippedActions(&model.Config{Dialplans: []model.Dialplan{b, a, off}})
 	names := make([]string, len(got))
 	for i, s := range got {
 		names[i] = s.Name
@@ -265,8 +265,8 @@ func TestSkippedActions(t *testing.T) {
 	if !slices.Equal(names, []string{"echo", "frobnicate", "lua custom.lua", "lua page.lua"}) {
 		t.Errorf("names = %v", names)
 	}
-	if !slices.Equal(got[0].Dialplans, []string{"a", "b"}) {
-		t.Errorf("echo is used in %v", got[0].Dialplans)
+	if !slices.Equal(got[0].UsedBy, []string{`dialplan "a"`, `dialplan "b"`}) {
+		t.Errorf("echo is used in %v", got[0].UsedBy)
 	}
 }
 
@@ -304,10 +304,10 @@ func TestStockDialplansAreKnown(t *testing.T) {
 		p.Name = strings.TrimSuffix(f.Name(), ".xml")
 		dialplans = append(dialplans, p)
 	}
-	for _, s := range SkippedActions(dialplans) {
-		t.Logf("%s: %s %v", s.Name, s.Missing, s.Dialplans)
+	for _, s := range SkippedActions(&model.Config{Dialplans: dialplans}) {
+		t.Logf("%s: %s %v", s.Name, s.Missing, s.UsedBy)
 		if strings.Contains(s.Missing, "does not know") {
-			t.Errorf("%s in %v is not known", s.Name, s.Dialplans)
+			t.Errorf("%s in %v is not known", s.Name, s.UsedBy)
 		}
 	}
 }

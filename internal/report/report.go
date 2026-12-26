@@ -308,9 +308,9 @@ func (b *builder) dialplans() {
 	b.add("dialplans", "", StatusApproximated,
 		fmt.Sprintf("%d dialplan(s) interpreted per call by fusion-runtime (hunting with regex captures and inline actions, then resumable execution; switch-internal applications are skipped and logged): %s",
 			len(b.cfg.Dialplans), strings.Join(contexts, ", ")))
-	for _, skipped := range runtime.SkippedActions(b.cfg.Dialplans) {
+	for _, skipped := range runtime.SkippedActions(b.cfg) {
 		b.add("dialplans", skipped.Name, StatusNotMigratable,
-			fmt.Sprintf("not carried out by fusion-runtime: %s (used in %s)", skipped.Missing, strings.Join(skipped.Dialplans, ", ")))
+			fmt.Sprintf("not carried out by fusion-runtime: %s (used in %s)", skipped.Missing, strings.Join(skipped.UsedBy, ", ")))
 	}
 	if len(b.cfg.TimeConds) > 0 {
 		b.add("time_conditions", "", StatusApproximated,
