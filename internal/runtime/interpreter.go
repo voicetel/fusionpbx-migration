@@ -197,6 +197,18 @@ func (in *Interpreter) LiveSessions() int { return in.sessions.len() }
 // writes every later toggle through to it.
 func (in *Interpreter) UseStateFile(path string) error { return in.toggles.load(path) }
 
+// UseStore makes sessions and toggles live in a shared Store (a restart or a
+// second instance keeps serving calls mid-flow), keeping memory as the
+// read cache. Errors from the Store degrade to the in-memory path; see the
+// Store contract.
+func (in *Interpreter) UseStore(s Store) error {
+	if err := in.toggles.useStore(s); err != nil {
+		return fmt.Errorf("runtime: load state from store: %w", err)
+	}
+	in.sessions.store = s
+	return nil
+}
+
 func (in *Interpreter) snap() *snapshot { return in.cur.Load() }
 
 func orderNum(s string) int {
@@ -216,6 +228,10 @@ func (in *Interpreter) DomainName(uuid string) string {
 	}
 	return ""
 }
+
+// HasDomain reports whether uuid is one of this configuration's domains
+// (the multi-tenant server routes each webhook by it).
+func (in *Interpreter) HasDomain(uuid string) bool { return in.snap().domainsByUUID[uuid] != nil }
 
 // ResolveSIPCaller maps a webhook From/To pair for a call that arrived from
 // one of the domain's VoiceML SIP endpoints to the calling extension and the
@@ -352,25 +368,25 @@ func (in *Interpreter) Handle(r Request) ([]byte, error) {
 	switch r.Endpoint {
 	case EndpointVoice:
 		if flow := q.Get("call_flow_pin"); flow != "" { // legacy callback form
-			return in.callback(sn, sess, c, func(e *exec) { e.resumeCallFlowPIN(flow, r.Digits) }), nil
+			return in.callback(sn, sess, c, func(e *exec) { e.resumeCallFlowPIN(flow, r.Digits) }, false), nil
 		}
 		return in.voice(sn, sess, c, q.Get("transfer_to"), q.Get("context")), nil
 	case EndpointIVR:
-		return in.callback(sn, sess, c, func(e *exec) { e.resumeIVR(q.Get("menu"), q.Get("seq"), r.Digits) }), nil
+		return in.callback(sn, sess, c, func(e *exec) { e.resumeIVR(q.Get("menu"), q.Get("seq"), r.Digits) }, false), nil
 	case EndpointDial:
 		rec := RecordResult{SID: r.RecordingSid, URL: r.RecordingURL, Duration: r.RecordingDuration}
 		if r.TranscriptionStatus == "completed" {
 			rec.Transcription = strings.TrimSpace(r.TranscriptionText)
 		}
-		return in.callback(sn, sess, c, func(e *exec) { e.resumeDial(q.Get("seq"), r.DialCallStatus, rec) }), nil
+		return in.callback(sn, sess, c, func(e *exec) { e.resumeDial(q.Get("seq"), r.DialCallStatus, rec) }, true), nil
 	case EndpointPIN:
-		return in.callback(sn, sess, c, func(e *exec) { e.resumeCallFlowPIN(q.Get("call_flow_pin"), r.Digits) }), nil
+		return in.callback(sn, sess, c, func(e *exec) { e.resumeCallFlowPIN(q.Get("call_flow_pin"), r.Digits) }, false), nil
 	case EndpointConfPIN:
-		return in.callback(sn, sess, c, func(e *exec) { e.resumeConferencePIN(q.Get("center"), q.Get("seq"), r.Digits) }), nil
+		return in.callback(sn, sess, c, func(e *exec) { e.resumeConferencePIN(q.Get("center"), q.Get("seq"), r.Digits) }, true), nil
 	case EndpointPINNumber:
-		return in.callback(sn, sess, c, func(e *exec) { e.resumePINNumber(q.Get("seq"), r.Digits) }), nil
+		return in.callback(sn, sess, c, func(e *exec) { e.resumePINNumber(q.Get("seq"), r.Digits) }, true), nil
 	case EndpointVM:
-		return in.callback(sn, sess, c, func(e *exec) { e.resumeVoicemail(r.Digits) }), nil
+		return in.callback(sn, sess, c, func(e *exec) { e.resumeVoicemail(r.Digits) }, true), nil
 	}
 	return nil, fmt.Errorf("runtime: unknown endpoint %q", r.Endpoint)
 }
@@ -474,7 +490,19 @@ func (in *Interpreter) voice(sn *snapshot, sess *Session, c *Call, transferTo, c
 }
 
 // callback restores the parked call and runs fn (which resumes the plan).
-func (in *Interpreter) callback(sn *snapshot, sess *Session, c *Call, fn func(e *exec)) []byte {
+// When nothing is parked — the session was lost to a restart, a store miss
+// or the TTL sweep while the call is still up — endpoints whose resume
+// would otherwise hang up on the missing state (reenterOnLost) re-enter the
+// dialplan from the top instead: the closest safe answer for a live call
+// whose state is gone (a voicemail deposit caught mid-loss still leaves its
+// recording on the platform; only the index entry is lost). The IVR and
+// call-flow-PIN callbacks are excluded: their resumes already restart from
+// the callback's own parameters, which is narrower than a fresh hunt.
+func (in *Interpreter) callback(sn *snapshot, sess *Session, c *Call, fn func(e *exec), reenterOnLost bool) []byte {
+	if reenterOnLost && len(sess.Plan) == 0 && sess.Pending == nil {
+		logf("%s: callback with no parked plan (state lost); re-entering the dialplan for %s", c.CallSid, c.DestinationNumber)
+		return in.voice(sn, sess, c, "", "")
+	}
 	// A callback carries only the raw To/From; the hunt's context and
 	// destination live on the session.
 	cc := *c
@@ -496,7 +524,8 @@ func (in *Interpreter) newExec(sn *snapshot, sess *Session, c *Call, fresh bool)
 }
 
 // finish renders the accumulated verbs into the TwiML document and persists
-// or drops the session.
+// or drops the session. With a Store configured, a surviving session is
+// written through so another instance (or a restart) can resume the call.
 func (in *Interpreter) finish(e *exec) []byte {
 	if len(e.verbs) == 0 {
 		e.verbs = append(e.verbs, Hangup())
@@ -508,6 +537,7 @@ func (in *Interpreter) finish(e *exec) []byte {
 		in.sessions.drop(e.sess.CallSid)
 	} else {
 		e.sess.Vars = e.vars.Snapshot()
+		in.sessions.saveShared(e.sess)
 	}
 	return Render(Response(e.verbs...))
 }

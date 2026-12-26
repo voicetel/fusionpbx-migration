@@ -43,7 +43,7 @@ func testServer(t *testing.T) *server {
 	}
 	in := runtime.New(cfg)
 	in.BaseURL = testBase
-	s := &server{in: in, token: testToken, baseURL: testBase}
+	s := &server{tenants: []*tenant{{label: "test", in: in, token: testToken}}, baseURL: testBase}
 	s.ready.Store(true)
 	return s
 }
@@ -209,4 +209,59 @@ func TestMaskedLog(t *testing.T) {
 	if strings.Contains(got, "8025550102") || !strings.Contains(got, "6911") || !strings.Contains(got, "1234") {
 		t.Errorf("masked = %q", got)
 	}
+}
+
+// TestMultiTenantRouting: two tenants in one process; each webhook is routed
+// by the domain UUID in its path to the tenant that holds it and verified
+// against that tenant's own key.
+func TestMultiTenantRouting(t *testing.T) {
+	a := testServer(t) // domain d1, key testToken
+	cfgB := &model.Config{
+		Domains: []model.Domain{{UUID: "d2", Name: "other.example.com"}},
+		Dialplans: []model.Dialplan{{
+			UUID: "pub2", DomainUUID: "d2", Context: "public", Order: "1", Enabled: true,
+			Details: []model.DialplanDetail{
+				{Group: "0", Tag: "condition", Type: "destination_number", Data: "^18025550102$", Enabled: true},
+				{Group: "0", Tag: "action", Type: "playback", Data: "https://cdn.example.com/b.wav", Enabled: true},
+			},
+		}},
+	}
+	inB := runtime.New(cfgB)
+	inB.BaseURL = testBase
+	b := &tenant{label: "tenant-b", in: inB, token: "other-tenant-key"}
+
+	s := &server{tenants: append(a.tenants, b), baseURL: testBase}
+	s.ready.Store(true)
+
+	// d1 belongs to tenant A: signed with A's key it is served.
+	rec := post(t, s, "/domain/d1/voice", pstn(), true)
+	if rec.Code != 200 || !strings.Contains(rec.Body.String(), "public.wav") {
+		t.Fatalf("tenant A domain: %d %s", rec.Code, rec.Body)
+	}
+	// d2 belongs to tenant B and only B's key verifies there.
+	form := url.Values{"CallSid": {"CA2"}, "From": {"+12165550101"}, "To": {"+18025550102"}}
+	rec = postSigned(t, s, "/domain/d2/voice", form, "other-tenant-key")
+	if rec.Code != 200 || !strings.Contains(rec.Body.String(), "b.wav") {
+		t.Fatalf("tenant B domain: %d %s", rec.Code, rec.Body)
+	}
+	rec = postSigned(t, s, "/domain/d2/voice", form, testToken)
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("tenant A's key must not open tenant B's domain: %d", rec.Code)
+	}
+	// An unknown domain routes nowhere.
+	rec = post(t, s, "/domain/zzz/voice", pstn(), true)
+	if rec.Code != http.StatusNotFound {
+		t.Fatalf("unknown domain: %d", rec.Code)
+	}
+}
+
+// postSigned posts a form signed with the given key.
+func postSigned(t *testing.T, s *server, path string, form url.Values, token string) *httptest.ResponseRecorder {
+	t.Helper()
+	req := httptest.NewRequest("POST", path, strings.NewReader(form.Encode()))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	req.Header.Set("X-Twilio-Signature", sign(token, testBase+path, form))
+	rec := httptest.NewRecorder()
+	s.routes().ServeHTTP(rec, req)
+	return rec
 }
