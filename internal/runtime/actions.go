@@ -612,14 +612,17 @@ func (e *exec) actVoicemail(data string) {
 // emitVoicemailRecord emits the <Record> for a voicemail: FusionPBX's
 // message_max_length (300s) and message_silence_seconds (3s), a beep, and
 // transcription when the mailbox enables it. The recording callback resumes
-// the dialplan (the action after `voicemail`, usually hangup).
+// the dialplan (the action after `voicemail`, usually hangup) and files the
+// platform recording into the mailbox's *97 index; a transcription arrives
+// separately on the transcribeCallback request.
 func (e *exec) emitVoicemailRecord(box *model.Voicemail) {
 	attrs := []Attr{
 		{"maxLength", "300"},
 		{"timeout", "3"},
 		{"playBeep", "true"},
 	}
-	if box != nil && box.Transcription {
+	transcribe := box != nil && box.Transcription
+	if transcribe {
 		attrs = append(attrs, Attr{"transcribe", "true"})
 	}
 	e.note("voicemail: greeting + <Record> (recording stored by the platform)")
@@ -629,8 +632,20 @@ func (e *exec) emitVoicemailRecord(box *model.Voicemail) {
 		return
 	}
 	attrs = append(attrs, Attr{"action", action}, Attr{"method", "POST"})
+	if transcribe {
+		// The transcription result is POSTed to its own runtime endpoint
+		// (signature-verified like every other route) and filed into the
+		// mailbox index by RecordingSid.
+		if tURL, _ := e.callbackURL(EndpointVMTrans, nil); tURL != "" {
+			attrs = append(attrs, Attr{"transcribeCallback", tURL}, Attr{"transcribeCallbackMethod", "POST"})
+		}
+	}
+	var boxUUID string
+	if box != nil {
+		boxUUID = box.UUID
+	}
 	e.add(Record(attrs...))
-	e.sess.Pending = &pending{Kind: "resume", Seq: seq}
+	e.sess.Pending = &pending{Kind: "resume", Seq: seq, RecordBox: boxUUID}
 	e.block = true
 }
 

@@ -281,3 +281,62 @@ v1	1000	` + wav + `
 		t.Errorf("voicemail_name_base64 not extracted to a media path: %v", vm)
 	}
 }
+
+func TestPGDumpSkipsNonVCopyRowsWithoutParsingSQL(t *testing.T) {
+	dump := `CREATE TABLE public.v_domains (
+	domain_uuid uuid NOT NULL,
+	domain_name text
+);
+CREATE TABLE public.audit_log (
+	entry text
+);
+COPY public.audit_log (entry) FROM stdin;
+INSERT INTO public.v_domains VALUES ('injected');
+CREATE TABLE public.v_domains (
+COPY public.v_domains FROM stdin;
+not a table copy
+\.
+COPY public.v_domains (domain_uuid, domain_name) FROM stdin;
+d-1	pbx.example.com
+\.
+`
+	src, err := Open(writeDump(t, dump))
+	if err != nil {
+		t.Fatalf("non-v_ COPY rows were parsed as SQL: %v", err)
+	}
+	defer func() { _ = src.Close() }()
+	out := t.TempDir()
+	meta, err := Snapshot(src, "dump.sql", out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := meta.Skipped["audit_log"]; ok {
+		t.Errorf("non-v_ table leaked into skipped counts: %v", meta.Skipped)
+	}
+	sd, err := LoadSnapshot(out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	domains := sd.Table("v_domains")
+	if len(domains) != 1 || domains[0]["domain_uuid"] != "d-1" || domains[0]["domain_name"] != "pbx.example.com" {
+		t.Fatalf("domains = %v", domains)
+	}
+}
+
+func TestPGDumpSkipsUnrecognizedCopyAndGuardsShortInsert(t *testing.T) {
+	// A COPY header whose table cannot be parsed still swallows its rows.
+	dump := "CREATE TABLE public.v_domains (\n\tdomain_uuid uuid\n);\n" +
+		"COPY \"weird-name\" (x) FROM stdin;\nINSERT INTO public.v_domains VALUES ('x');\n\\.\n" +
+		"INSERT INTO \n"
+	src, err := Open(writeDump(t, dump))
+	if err != nil {
+		t.Fatalf("unrecognized COPY block / short INSERT line: %v", err)
+	}
+	_ = src.Close()
+
+	// A truncated skipped block is still reported as a truncated dump.
+	_, err = Open(writeDump(t, "COPY public.audit_log (msg) FROM stdin;\nhello\n"))
+	if err == nil || !strings.Contains(err.Error(), "truncated") {
+		t.Fatalf("truncated non-v_ COPY: %v", err)
+	}
+}

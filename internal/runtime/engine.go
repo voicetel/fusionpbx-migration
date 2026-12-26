@@ -30,6 +30,12 @@ type pending struct {
 	// Dial job state.
 	Job *dialJob
 
+	// RecordBox is the mailbox uuid when the parked <Record> is a voicemail
+	// deposit: its action callback files the platform recording into that
+	// mailbox's *97 index. Empty for the FreeSWITCH record app (a plain
+	// recording, no mailbox).
+	RecordBox string
+
 	// Voicemail retrieval state (*97 / voicemail.lua).
 	VMStage string   // id, pin, menu, message
 	VMList  []string // message uuids of the current list (new/saved)
@@ -267,10 +273,24 @@ func (e *exec) startDial(job *dialJob) {
 	e.block = true
 }
 
-// resumeDial handles a <Dial action> callback.
-func (e *exec) resumeDial(seq, status string) {
+// RecordResult carries the <Record> action callback's recording fields (and
+// a transcription that arrived on the same request when the platform sends
+// one). Zero values mean no recording was made.
+type RecordResult struct {
+	SID           string
+	URL           string
+	Duration      string
+	Transcription string // TranscriptionText when the request carries a completed one
+}
+
+// resumeDial handles a <Dial action> callback (and a <Record> action: the
+// record app returns to the dialplan the same way).
+func (e *exec) resumeDial(seq, status string, rec RecordResult) {
 	p := e.sess.Pending
 	if p != nil && p.Kind == "resume" && e.seqOK(seq) {
+		if p.RecordBox != "" {
+			e.vmFileNewMessage(p.RecordBox, rec) // a voicemail deposit landed
+		}
 		e.resume() // <Record>/<Conference> returned to the dialplan
 		return
 	}

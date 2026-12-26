@@ -157,10 +157,32 @@ type toggleState struct {
 	// static message_status. Deleted messages are hidden; absent means the
 	// IR's status wins.
 	Voicemail map[string]string `json:"voicemail_messages"`
+	// VoicemailIndex is the *97 index of post-migration messages, keyed by
+	// the platform RecordingSid. A message left through the mailbox <Record>
+	// lands in the platform's Recording resource; the runtime stores only
+	// this pointer (sid, media URL, mailbox, status flags) — never the
+	// audio or a metadata copy. Entries whose status override says
+	// "deleted" stay (hidden from *97): deletion hides the recording, it
+	// does not remove it from the platform (owner decision pending).
+	VoicemailIndex map[string]*VMIndexEntry `json:"voicemail_index,omitempty"`
+}
+
+// VMIndexEntry is one post-migration voicemail message: the platform
+// recording a caller left through the mailbox's <Record>, filed into the
+// mailbox it belongs to. Created is when the deposit callback arrived.
+type VMIndexEntry struct {
+	SID           string    `json:"sid"`      // platform RecordingSid (RE…)
+	URL           string    `json:"url"`      // media URL from the callback
+	BoxUUID       string    `json:"box_uuid"` // mailbox (voicemail) uuid
+	DomainUUID    string    `json:"domain_uuid"`
+	CallerNumber  string    `json:"caller_number,omitempty"`
+	Created       time.Time `json:"created"`
+	Duration      string    `json:"duration,omitempty"` // RecordingDuration as received
+	Transcription string    `json:"transcription,omitempty"`
 }
 
 func newToggleState() *toggleState {
-	return &toggleState{CallFlow: map[string]string{}, FollowMe: map[string]bool{}, Voicemail: map[string]string{}}
+	return &toggleState{CallFlow: map[string]string{}, FollowMe: map[string]bool{}, Voicemail: map[string]string{}, VoicemailIndex: map[string]*VMIndexEntry{}}
 }
 
 // load reads path (a missing file is an empty state) and enables
@@ -186,6 +208,9 @@ func (t *toggleState) load(path string) error {
 		}
 		if disk.Voicemail != nil {
 			t.Voicemail = disk.Voicemail
+		}
+		if disk.VoicemailIndex != nil {
+			t.VoicemailIndex = disk.VoicemailIndex
 		}
 	}
 	t.path = path

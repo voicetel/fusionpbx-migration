@@ -280,6 +280,7 @@ const (
 	EndpointConfPIN   = "confpin"   // conference-center PIN <Gather> callback
 	EndpointPINNumber = "pinnumber" // pin_number.lua <Gather> callback
 	EndpointVM        = "vm"        // voicemail retrieval <Gather> callback (*97)
+	EndpointVMTrans   = "vmtrans"   // voicemail <Record> transcribeCallback
 	EndpointHangup    = "hangup"    // status callback: call ended
 )
 
@@ -294,6 +295,16 @@ type Request struct {
 	// Digits and DialCallStatus are the webhook form values.
 	Digits         string
 	DialCallStatus string
+	// RecordingSid/URL/Duration are the <Record> action callback's form
+	// values (empty when the caller left no recording).
+	RecordingSid      string
+	RecordingURL      string
+	RecordingDuration string
+	// TranscriptionText/Status arrive on the voicemail <Record>'s
+	// transcribeCallback request (TranscriptionStatus "completed" or
+	// "failed").
+	TranscriptionText   string
+	TranscriptionStatus string
 }
 
 // Handle evaluates one webhook and returns the TwiML document. Errors are
@@ -315,6 +326,13 @@ func (in *Interpreter) Handle(r Request) ([]byte, error) {
 	if r.Endpoint == EndpointHangup {
 		in.DropSession(c.CallSid)
 		return nil, nil
+	}
+
+	if r.Endpoint == EndpointVMTrans {
+		// The transcription arrives asynchronously, typically after the
+		// deposit call ended and its session was dropped: it updates the
+		// mailbox index by RecordingSid and needs no session.
+		return in.vmTranscript(sn, c, r), nil
 	}
 
 	sess, err := in.sessions.acquire(c.CallSid, in.Now())
@@ -340,7 +358,11 @@ func (in *Interpreter) Handle(r Request) ([]byte, error) {
 	case EndpointIVR:
 		return in.callback(sn, sess, c, func(e *exec) { e.resumeIVR(q.Get("menu"), q.Get("seq"), r.Digits) }), nil
 	case EndpointDial:
-		return in.callback(sn, sess, c, func(e *exec) { e.resumeDial(q.Get("seq"), r.DialCallStatus) }), nil
+		rec := RecordResult{SID: r.RecordingSid, URL: r.RecordingURL, Duration: r.RecordingDuration}
+		if r.TranscriptionStatus == "completed" {
+			rec.Transcription = strings.TrimSpace(r.TranscriptionText)
+		}
+		return in.callback(sn, sess, c, func(e *exec) { e.resumeDial(q.Get("seq"), r.DialCallStatus, rec) }), nil
 	case EndpointPIN:
 		return in.callback(sn, sess, c, func(e *exec) { e.resumeCallFlowPIN(q.Get("call_flow_pin"), r.Digits) }), nil
 	case EndpointConfPIN:
@@ -383,6 +405,16 @@ func (in *Interpreter) RunCallFlowPIN(c *Call, flowUUID, digits string) []byte {
 // retrieval flow ("" digits = a Gather timeout).
 func (in *Interpreter) RunVoicemailDigits(c *Call, digits string) []byte {
 	return in.must(Request{Endpoint: EndpointVM, Call: c, Digits: digits})
+}
+
+// RunVMTranscript handles the voicemail <Record>'s transcribeCallback: it
+// files the transcription text into the mailbox index entry the deposit's
+// action callback created. The deposit call is typically already over.
+func (in *Interpreter) RunVMTranscript(c *Call, recordingSid, text, status string) []byte {
+	return in.must(Request{
+		Endpoint: EndpointVMTrans, Call: c,
+		RecordingSid: recordingSid, TranscriptionText: text, TranscriptionStatus: status,
+	})
 }
 
 func (in *Interpreter) must(r Request) []byte {
