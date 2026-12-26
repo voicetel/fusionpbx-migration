@@ -23,6 +23,7 @@ type Vars struct {
 	uuidRecord func(args string) (string, bool)
 	strftime   func(format string) string
 	strepoch   func() string // the current time
+	hash       func(args string) string
 	// translations are the number translation profiles by name.
 	translations map[string][]model.TranslationRule
 }
@@ -83,7 +84,7 @@ const maxExpandDepth = 20
 //   - ${name args} and ${name(args)} are API calls, whose arguments are
 //     expanded first. FusionPBX uses both forms. The runtime can answer
 //     user_exists and user_data from the migrated directory, strftime, strepoch,
-//     translate, and
+//     translate, hash, and
 //     uuid_record for the call itself; any other call needs live switch
 //     state and is left verbatim (and logged), so that it surfaces instead
 //     of silently vanishing.
@@ -178,6 +179,8 @@ func (v *Vars) api(name, args string) (string, bool) {
 		return v.strftime(args), true
 	case name == "strepoch" && v.strepoch != nil && strings.TrimSpace(args) == "":
 		return v.strepoch(), true
+	case name == "hash" && v.hash != nil:
+		return v.hash(args), true
 	case name == "translate":
 		// FreeSWITCH prints "(null)" for a number no rule matches, which
 		// nothing can dial either.

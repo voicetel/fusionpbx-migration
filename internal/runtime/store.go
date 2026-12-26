@@ -298,6 +298,8 @@ type toggleState struct {
 	// the migration (forward_all_enabled, forward_all_destination,
 	// do_not_disturb); they win over the IR's.
 	Extensions map[string]map[string]string `json:"extensions,omitempty"`
+	// Hash is the table of the hash application, realm_key → value.
+	Hash map[string]string `json:"hash,omitempty"`
 	// Voicemail is voicemail_message_uuid → "saved"|"deleted": the *97
 	// retrieval toggles a migrated message's status, overriding the IR's
 	// static message_status. Deleted messages are hidden; absent means the
@@ -330,7 +332,7 @@ type VMIndexEntry struct {
 }
 
 func newToggleState() *toggleState {
-	return &toggleState{Agents: map[string]string{}, CallFlow: map[string]string{}, FollowMe: map[string]bool{}, Extensions: map[string]map[string]string{}, Voicemail: map[string]string{}, VoicemailIndex: map[string]*VMIndexEntry{}}
+	return &toggleState{Agents: map[string]string{}, CallFlow: map[string]string{}, FollowMe: map[string]bool{}, Hash: map[string]string{}, Extensions: map[string]map[string]string{}, Voicemail: map[string]string{}, VoicemailIndex: map[string]*VMIndexEntry{}}
 }
 
 // load reads path (a missing file is an empty state) and enables
@@ -368,6 +370,9 @@ func (t *toggleState) adoptLocked(from *toggleState) {
 	}
 	if from.Agents != nil {
 		t.Agents = from.Agents
+	}
+	if from.Hash != nil {
+		t.Hash = from.Hash
 	}
 	if from.Voicemail != nil {
 		t.Voicemail = from.Voicemail
