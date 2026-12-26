@@ -10,6 +10,8 @@
 //	/domain/{uuid}/pin        call-flow PIN <Gather> callback (?call_flow_pin=&seq=)
 //	/domain/{uuid}/confpin    conference-center PIN <Gather> callback (?center=&seq=)
 //	/domain/{uuid}/pinnumber  pin_number.lua <Gather> callback (?seq=)
+//	/domain/{uuid}/vm         voicemail retrieval <Gather> callback (*97) (?seq=)
+//	/domain/{uuid}/vmtrans    voicemail <Record> transcribeCallback (?seq=)
 //	/domain/{uuid}/hangup     status callback: drops per-call state
 //	/healthz                  liveness (GET)
 //	/readyz                   readiness (GET)
@@ -270,7 +272,7 @@ func (s *server) routes() http.Handler {
 var endpoints = map[string]bool{
 	runtime.EndpointVoice: true, runtime.EndpointIVR: true, runtime.EndpointDial: true,
 	runtime.EndpointPIN: true, runtime.EndpointConfPIN: true, runtime.EndpointPINNumber: true,
-	runtime.EndpointVM: true, runtime.EndpointHangup: true,
+	runtime.EndpointVM: true, runtime.EndpointVMTrans: true, runtime.EndpointHangup: true,
 }
 
 // logSafe escapes CR/LF so request- and flag-derived values cannot forge
@@ -323,11 +325,16 @@ func (s *server) handleDomain(w http.ResponseWriter, r *http.Request) {
 
 	call := s.buildCall(domainUUID, r)
 	out, err := s.in.Handle(runtime.Request{
-		Endpoint:       endpoint,
-		Call:           call,
-		Query:          r.URL.Query(),
-		Digits:         r.PostForm.Get("Digits"),
-		DialCallStatus: r.PostForm.Get("DialCallStatus"),
+		Endpoint:            endpoint,
+		Call:                call,
+		Query:               r.URL.Query(),
+		Digits:              r.PostForm.Get("Digits"),
+		DialCallStatus:      r.PostForm.Get("DialCallStatus"),
+		RecordingSid:        r.PostForm.Get("RecordingSid"),
+		RecordingURL:        r.PostForm.Get("RecordingUrl"),
+		RecordingDuration:   r.PostForm.Get("RecordingDuration"),
+		TranscriptionText:   r.PostForm.Get("TranscriptionText"),
+		TranscriptionStatus: r.PostForm.Get("TranscriptionStatus"),
 	})
 	switch {
 	case errors.Is(err, runtime.ErrUnknownDomain):
