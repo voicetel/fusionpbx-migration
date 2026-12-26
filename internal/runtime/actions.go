@@ -2,7 +2,9 @@ package runtime
 
 import (
 	"fmt"
+	"maps"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -36,7 +38,7 @@ func init() {
 		"answer": nothing, "pre_answer": nothing, "acknowledge_call": nothing, "ring_ready": nothing,
 		"mkdir": nothing,
 
-		"set": (*exec).actSet, "export": (*exec).actSet, "set_global": (*exec).actSet,
+		"set": (*exec).actSet, "export": (*exec).actExport, "set_global": (*exec).actSet,
 		"unset":      func(e *exec, data string) { e.vars.Unset(strings.TrimSpace(data)) },
 		"multiset":   func(e *exec, data string) { eachVariable(data, e.actSet) },
 		"multiunset": func(e *exec, data string) { eachVariable(data, e.vars.Unset) },
@@ -84,6 +86,26 @@ func (e *exec) actSet(data string) {
 	e.vars.Set(name, value)
 }
 
+const (
+	originationNumber = "origination_caller_id_number"
+	// exportedNumber is the variable with an exported originationNumber.
+	exportedNumber = "exported:" + originationNumber
+)
+
+// actExport is actSet for a variable that the called legs get too. The one
+// that matters there is the caller ID, which a mere set does not change.
+func (e *exec) actExport(data string) {
+	e.actSet(data)
+	name, value, _ := strings.Cut(data, "=")
+	if strings.TrimPrefix(strings.TrimSpace(name), "nolocal:") != originationNumber {
+		return
+	}
+	if value == "_undef_" {
+		value = ""
+	}
+	e.vars.Set(exportedNumber, value)
+}
+
 // eachVariable splits the data of multiset and multiunset, which is separated
 // by spaces or by the character after a leading "^^".
 func eachVariable(data string, do func(string)) {
@@ -124,8 +146,8 @@ func (e *exec) actPlayback(data string) {
 
 // actBridge parses a FreeSWITCH bridge string into a dial job:
 //
-//	{var=val,…}    global channel variables (applied to the call)
-//	[var=val,…]    per-leg variables (leg_timeout honored)
+//	{var=val,…}    variables of all legs
+//	[var=val,…]    variables of one leg
 //	a,b            legs ringing simultaneously (also ":_:" enterprise)
 //	a|b            failover: b rings only when a fails
 //
@@ -133,26 +155,34 @@ func (e *exec) actPlayback(data string) {
 // sofia/gateway/<gw>/<number>, loopback/<dest>, a bare number or extension.
 func (e *exec) actBridge(data string) {
 	data = strings.TrimSpace(data)
-	data = e.applyVarPrefix(data, '{', '}')
+	data, all := stripVars(data, "{")
 	job := &dialJob{Kind: "bridge", CallerID: e.dialCallerID()}
 	e.busy = false
-	baseTimeout := e.callTimeout()
 	for _, stepStr := range splitOutside(data, "|") {
 		var st dialStep
-		timeout := baseTimeout
+		var numbers []string // the caller IDs that legs of the step have of their own
+		timeout := 0
 		e.followMeTimeout = 0
 		for _, legStr := range splitLegs(stepStr) {
 			legStr = strings.TrimSpace(legStr)
 			if legStr == "" {
 				continue
 			}
-			legStr, legVars := stripLegVars(legStr)
-			if t := atoiOr(legVars["leg_timeout"], 0); t > timeout {
-				timeout = t
+			legStr, own := stripVars(legStr, "[{")
+			vars := maps.Clone(all)
+			maps.Copy(vars, own)
+			ring := e.legTimeout(vars)
+			if ring == 0 {
+				e.note("bridge target %q never rings: its delay is not over when the ringing ends", legStr)
+				continue
 			}
 			legs := e.legsFor(legStr)
-			if q := e.confirmFor(func(name string) string { return legVars[name] }); q != nil {
+			if q := e.confirmFor(func(name string) string { return vars[name] }); q != nil {
 				ask(legs, q)
+			}
+			if len(legs) > 0 {
+				timeout = max(timeout, ring)
+				numbers = append(numbers, vars[originationNumber])
 			}
 			st.Legs = append(st.Legs, legs...)
 		}
@@ -166,6 +196,7 @@ func (e *exec) actBridge(data string) {
 			timeout = e.followMeTimeout
 		}
 		st.Timeout = clampTimeout(timeout)
+		st.CallerID = e.legCallerID(numbers)
 		job.Steps = append(job.Steps, st)
 	}
 	if len(job.Steps) == 0 {
@@ -183,37 +214,52 @@ func (e *exec) actBridge(data string) {
 	e.startDial(job)
 }
 
-// applyVarPrefix strips a leading {…} (or […]) variable block, setting the
-// variables on the call, and returns the rest.
-func (e *exec) applyVarPrefix(s string, open, close byte) string {
-	for strings.HasPrefix(s, string(open)) {
-		end := strings.IndexByte(s, close)
-		if end < 0 {
-			return s
-		}
-		for _, kv := range splitOutside(s[1:end], ",") {
-			if n, v, ok := strings.Cut(kv, "="); ok {
-				e.vars.Set(strings.TrimSpace(n), strings.Trim(v, "'"))
-			}
-		}
-		s = strings.TrimSpace(s[end+1:])
+// legTimeout is how long a leg with these variables rings, counted from the
+// start of the round and with its delay. 0 is not at all.
+func (e *exec) legTimeout(vars map[string]string) int {
+	limit := e.callTimeout()
+	if t := atoiOr(vars["originate_timeout"], 0); t > 0 {
+		limit = t
 	}
-	return s
+	delay := max(0, atoiOr(vars["leg_delay_start"], 0), atoiOr(vars["originate_delay_start"], 0))
+	if delay >= limit {
+		return 0
+	}
+	if t := atoiOr(vars["leg_timeout"], 0); t > 0 {
+		return min(delay+t, limit)
+	}
+	return limit
 }
 
-// stripLegVars removes per-leg [..] / {..} prefixes and returns their vars.
-func stripLegVars(s string) (string, map[string]string) {
-	vars := map[string]string{}
-	for len(s) > 0 && (s[0] == '[' || s[0] == '{') {
-		close := byte(']')
-		if s[0] == '{' {
-			close = '}'
+// legCallerID is the caller ID that the legs of a step have of their own, ""
+// for none. A <Dial> has one for all its targets.
+func (e *exec) legCallerID(numbers []string) string {
+	number := ""
+	for _, n := range numbers {
+		if number == "" {
+			number = n
 		}
-		end := strings.IndexByte(s, close)
+	}
+	if slices.ContainsFunc(numbers, func(n string) bool { return n != number }) {
+		e.note("the targets of a bridge have caller IDs of their own; all of them get %q", number)
+	}
+	return e.vars.normalizeNumber(number)
+}
+
+// stripVars removes the variables in front of a target or of the whole string
+// and returns them. open has the brackets they can be in.
+func stripVars(s, open string) (string, map[string]string) {
+	vars := map[string]string{}
+	for s != "" && strings.IndexByte(open, s[0]) >= 0 {
+		end := strings.IndexByte(s, s[0]+2) // "]" and "}" are two after "[" and "{"
 		if end < 0 {
 			break
 		}
-		for _, kv := range splitOutside(s[1:end], ",") {
+		list, sep := s[1:end], ","
+		if rest, ok := strings.CutPrefix(list, "^^"); ok && rest != "" {
+			sep, list = rest[:1], rest[1:]
+		}
+		for _, kv := range splitOutside(list, sep) {
 			if n, v, ok := strings.Cut(kv, "="); ok {
 				vars[strings.TrimSpace(n)] = strings.Trim(v, "'")
 			}
@@ -438,11 +484,14 @@ func clampTimeout(n int) int {
 	return n
 }
 
-// dialCallerID is the caller ID presented on outbound legs:
-// effective_caller_id_number (outbound routes set it from the user's
+// dialCallerID is the caller ID presented on outbound legs: an exported
+// origination_caller_id_number, else effective_caller_id_number (outbound routes set it from the user's
 // outbound_caller_id_number). VoiceML only presents owned or verified
 // numbers; anything else is the platform's call to refuse.
 func (e *exec) dialCallerID() string {
+	if n, _ := e.vars.Get(exportedNumber); strings.TrimSpace(n) != "" {
+		return e.vars.normalizeNumber(n)
+	}
 	if cid, ok := e.vars.Get("effective_caller_id_number"); ok && strings.TrimSpace(cid) != "" {
 		return e.vars.normalizeNumber(cid)
 	}

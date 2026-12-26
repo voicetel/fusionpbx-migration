@@ -72,7 +72,7 @@ func (e *exec) queueSteps(q *model.Queue) (steps []dialStep, available bool) {
 		}
 		available = true
 		contact := strings.TrimSpace(e.vars.Expand(ag.Contact))
-		contact, legVars := stripLegVars(contact)
+		contact, legVars := stripVars(contact, "[{")
 		legs := e.legsFor(contact)
 		if len(legs) == 0 {
 			continue
