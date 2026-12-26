@@ -288,13 +288,7 @@ func (e *exec) legsFor(target string) []leg {
 	case strings.HasPrefix(lower, "user/"):
 		return e.userLegs(target[len("user/"):])
 	case strings.HasPrefix(lower, "sofia/gateway/"):
-		rest := target[len("sofia/gateway/"):]
-		gw, number, _ := strings.Cut(rest, "/")
-		if at := strings.Index(number, "@"); at >= 0 {
-			number = number[:at]
-		}
-		e.note("bridge via gateway %q → VoiceML carrier/BYOC routing; dialing %s as a number", gw, number)
-		return e.numberLeg(number)
+		return e.gatewayLegs(target[len("sofia/gateway/"):])
 	case strings.HasPrefix(lower, "sofia/"):
 		rest := target[len("sofia/"):]
 		_, addr, _ := strings.Cut(rest, "/") // drop the profile
@@ -352,6 +346,23 @@ func (e *exec) userLegs(userAtDomain string) []leg {
 		return legs
 	}
 	return []leg{{Kind: "sip", Target: e.sipTarget(userAtDomain)}}
+}
+
+// gatewayLegs resolves "<gateway>/<number>": over the gateway's BYOC trunk
+// when the operator mapped it, else over VoiceML's carrier.
+func (e *exec) gatewayLegs(rest string) []leg {
+	gw, number, _ := strings.Cut(rest, "/")
+	number, _, _ = strings.Cut(number, "@")
+	legs := e.numberLeg(number)
+	trunk := e.sn.trunkFor(e.call.DomainUUID, gw)
+	if trunk == "" {
+		e.note("gateway %q is not mapped to a BYOC trunk; dialing %s over VoiceML's carrier", gw, number)
+		return legs
+	}
+	for i := range legs {
+		legs[i].Byoc = trunk
+	}
+	return legs
 }
 
 func (e *exec) numberLeg(n string) []leg {

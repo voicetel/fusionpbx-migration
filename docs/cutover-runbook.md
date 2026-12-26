@@ -105,6 +105,23 @@ list is named after, and without one the text is refused. If the site will text
 from the apps, pass `--list-caller-id <domain>=+1...` with a number the tenant
 owns, one per domain.
 
+Calls that FusionPBX sent through a gateway go over VoiceML's carrier. To keep
+a customer's own carrier, add `--map-gateway <gateway name or uuid>=byoc`, comma
+separated for several. It makes a BYOC trunk with the gateway's address as its
+target. Before the cutover:
+
+- Have the carrier admit VoiceML's signalling addresses. VoiceML neither
+  registers nor answers a password challenge, so the gateway's username and
+  password are of no use there.
+- Check that the carrier takes numbers in E.164 (`+12165285911`).
+- Make a test call and look at the called leg's notifications. When the trunk
+  cannot place a call (no answer from the carrier, a 5xx, 401 or 403), it goes
+  out over VoiceML's carrier with the warning `32401`: the call succeeds, but
+  not over the customer's carrier.
+
+Trunks carry outbound calls only. Port the numbers, or have the carrier send
+their calls to the SIP domain and admit its addresses with `--map-acl`.
+
 `--execute` writes the enriched IR with provisioned SIDs folded in and the
 passwords removed to `--runtime-out` (default `runtime.json`; it must
 differ from `--ir`). Keep `ir.json` for later re-runs and `runtime.json` for `fusion-runtime` and the report.
