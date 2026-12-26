@@ -44,6 +44,7 @@ workflow.
 
 ### Fixed
 
+- `*97` plays messages of the same second in the same order every time.
 - Several `fusion-runtime` instances on one PostgreSQL store no longer work
   with old call state or undo each other's settings and voicemail changes.
 - Extensions with do not disturb on no longer ring; follow-me is off for them

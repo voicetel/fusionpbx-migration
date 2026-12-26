@@ -437,3 +437,31 @@ func TestVoicemailConcurrentDepositTranscribeAndRetrieval(t *testing.T) {
 		t.Fatalf("every deposit should be filed, got %d of %d", n, rounds)
 	}
 }
+
+func TestVMMessages_EqualTimesKeepOneOrder(t *testing.T) {
+	const epoch = "1733750000"
+	for _, order := range []string{"", "desc"} {
+		cfg := vmDepositConfig(func(c *model.Config) {
+			c.Domains[0].Settings = map[string]string{"voicemail/message_order/text": order}
+			c.Voicemails[0].Messages = []model.VoicemailMessage{
+				{UUID: "z", CreatedEpoch: epoch}, {UUID: "a", CreatedEpoch: epoch}, {UUID: "m", CreatedEpoch: epoch},
+			}
+		})
+		in := vmInterp(t, cfg)
+		box := &cfg.Voicemails[0]
+		created, _ := vmEpochTime(epoch)
+		for _, key := range []string{"RE3", "RE1", "RE5", "RE2", "RE4"} {
+			in.toggles.VoicemailIndex[key] = &VMIndexEntry{SID: key, DomainUUID: box.DomainUUID, BoxUUID: box.UUID, Created: created}
+		}
+		e := &exec{in: in, sn: in.snap(), call: &Call{DomainUUID: box.DomainUUID}}
+		for range 20 {
+			var got []string
+			for _, m := range e.vmMessages(box, "") {
+				got = append(got, m.Key)
+			}
+			if s := strings.Join(got, " "); s != "z a m RE1 RE2 RE3 RE4 RE5" {
+				t.Fatalf("order %q: %s", order, s)
+			}
+		}
+	}
+}
