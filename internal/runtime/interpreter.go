@@ -553,7 +553,7 @@ func (in *Interpreter) newExec(sn *snapshot, sess *Session, c *Call, fresh bool)
 	e.vars = in.buildVars(sn, c, sess, fresh)
 	e.vars.uuidRecord, e.vars.hash = e.uuidRecord, e.hash
 	e.vars.strepoch = func() string { return strconv.FormatInt(c.Now.Unix(), 10) }
-	e.vars.strftime = func(format string) string { return cStrftime(c.Now.In(e.location()), format) }
+	e.vars.strftime = func(format string) string { return apiStrftime(format, c.Now.In(e.location())) }
 	return e
 }
 

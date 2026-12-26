@@ -179,45 +179,37 @@ func matchCondition(field, expression string, c *Call, v *Vars, loc *time.Locati
 		return timeFieldMatch(field, expression, now), nil
 	}
 
-	// A ${strftime(FMT)} field expands to the formatted current time, which
-	// the expression is then regex-matched against (legacy hand-written
-	// conditions).
-	subject, ok := "", false
-	if expanded, isTime := expandStrftimeField(field, now); isTime {
-		subject, ok = expanded, true
-	}
-	if !ok {
-		switch {
-		case field == "":
-			return true, nil // bare condition
-		case strings.Contains(field, "${"):
-			// field is itself a variable reference/expansion, e.g.
-			// ${user_exists} or ${sip_from_user}@${domain_name}.
-			subject = v.Expand(field)
+	subject := ""
+	switch {
+	case field == "":
+		return true, nil // bare condition
+	case strings.Contains(field, "${"):
+		// field is itself a variable reference/expansion, e.g.
+		// ${user_exists} or ${sip_from_user}@${domain_name}.
+		subject = v.Expand(field)
+	default:
+		switch field {
+		case "destination_number":
+			subject = c.DestinationNumber
+		case "caller_id_number", "ani":
+			subject = c.CallerIDNumber
+		case "caller_id_name":
+			subject = c.CallerIDName
+		case "context":
+			subject = c.Context
+		case "domain_name":
+			subject = c.DomainName
+		case "domain_uuid":
+			subject = c.DomainUUID
+		case "uuid", "call_uuid":
+			subject = c.CallSid
 		default:
-			switch field {
-			case "destination_number":
-				subject = c.DestinationNumber
-			case "caller_id_number", "ani":
-				subject = c.CallerIDNumber
-			case "caller_id_name":
-				subject = c.CallerIDName
-			case "context":
-				subject = c.Context
-			case "domain_name":
-				subject = c.DomainName
-			case "domain_uuid":
-				subject = c.DomainUUID
-			case "uuid", "call_uuid":
-				subject = c.CallSid
-			default:
-				// Any other field is a channel/global variable name.
-				val, found := v.Get(field)
-				if !found {
-					val = ""
-				}
-				subject = val
+			// Any other field is a channel/global variable name.
+			val, found := v.Get(field)
+			if !found {
+				val = ""
 			}
+			subject = val
 		}
 	}
 
