@@ -846,20 +846,28 @@ func (b *builder) voicemails() {
 			b.unmapped("v_voicemails", "", "missing voicemail_uuid", row)
 			continue
 		}
+		alternate := ""
+		if flag(row, "alternate_voicemail_enabled", false) {
+			alternate = s(row, "alternate_voicemail_destination")
+		}
 		b.cfg.Voicemails = append(b.cfg.Voicemails, Voicemail{
-			UUID:            uuid,
-			DomainUUID:      s(row, "domain_uuid"),
-			Extension:       s(row, "voicemail_id"),
-			Password:        s(row, "voicemail_password"),
-			GreetingID:      s(row, "greeting_id"),
-			AltGreetingID:   s(row, "voicemail_alternate_greet_id"),
-			MailTo:          s(row, "voicemail_mail_to"),
-			SMSTo:           s(row, "voicemail_sms_to"),
-			Transcription:   flag(row, "voicemail_transcription_enabled", false),
-			AttachFile:      s(row, "voicemail_attach_file"),
-			LocalAfterEmail: s(row, "voicemail_local_after_email"),
-			Enabled:         flag(row, "voicemail_enabled", true),
-			NameFile:        s(row, "voicemail_name_base64"), // replaced with the extracted path
+			UUID:                 uuid,
+			DomainUUID:           s(row, "domain_uuid"),
+			Extension:            s(row, "voicemail_id"),
+			Password:             s(row, "voicemail_password"),
+			GreetingID:           s(row, "greeting_id"),
+			AltGreetingID:        s(row, "voicemail_alternate_greet_id"),
+			MailTo:               s(row, "voicemail_mail_to"),
+			SMSTo:                s(row, "voicemail_sms_to"),
+			Transcription:        flag(row, "voicemail_transcription_enabled", false),
+			AttachFile:           s(row, "voicemail_attach_file"),
+			LocalAfterEmail:      s(row, "voicemail_local_after_email"),
+			DropAfterForward:     !flag(row, "voicemail_local_after_forward", true),
+			SkipInstructions:     !flag(row, "voicemail_recording_instructions", true),
+			SkipOptions:          !flag(row, "voicemail_recording_options", true),
+			AlternateDestination: alternate,
+			Enabled:              flag(row, "voicemail_enabled", true),
+			NameFile:             s(row, "voicemail_name_base64"), // replaced with the extracted path
 		})
 	}
 	b.voicemailMessages()
@@ -947,8 +955,14 @@ func (b *builder) voicemailGreetings() {
 			b.unmapped("v_voicemail_greetings", "", "missing greeting_id", row)
 			continue
 		}
+		uuid := s(row, "voicemail_greeting_uuid")
+		if uuid == "" {
+			uuid = id
+		}
 		b.cfg.VoicemailGreetings = append(b.cfg.VoicemailGreetings, VoicemailGreeting{
-			UUID:       id,
+			UUID:       uuid,
+			GreetingID: id,
+			Mailbox:    s(row, "voicemail_id"),
 			DomainUUID: s(row, "domain_uuid"),
 			Name:       s(row, "greeting_name"),
 			Filename:   s(row, "greeting_filename"),

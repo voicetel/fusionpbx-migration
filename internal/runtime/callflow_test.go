@@ -588,7 +588,7 @@ func TestRunVoice_VoicemailRecord(t *testing.T) {
 		}},
 	}
 	got := string(interp(cfg).RunVoice(destCall("4000"), ""))
-	want := xmlHeader + `<Response><Say>Please leave a message at the beep. Press the pound key when finished.</Say><Record maxLength="300" timeout="3" playBeep="true"/><Hangup/></Response>`
+	want := xmlHeader + `<Response><Say>Record your message at the tone, press any key or stop talking to end the recording.</Say><Record maxLength="300" timeout="3" playBeep="true"/><Hangup/></Response>`
 	if got != want {
 		t.Fatalf("voicemail record:\n got %s\nwant %s", got, want)
 	}
@@ -613,7 +613,7 @@ func TestRunVoice_VoicemailGreetingAndTranscription(t *testing.T) {
 		}},
 	}
 	got := string(interp(cfg).RunVoice(destCall("4000"), ""))
-	want := xmlHeader + `<Response><Play>https://media.example.com/greeting.wav</Play><Record maxLength="300" timeout="3" playBeep="true" transcribe="true"/><Hangup/></Response>`
+	want := xmlHeader + `<Response><Play>https://media.example.com/greeting.wav</Play><Say>Record your message at the tone, press any key or stop talking to end the recording.</Say><Record maxLength="300" timeout="3" playBeep="true" transcribe="true"/><Hangup/></Response>`
 	if got != want {
 		t.Fatalf("voicemail greeting+transcribe:\n got %s\nwant %s", got, want)
 	}
