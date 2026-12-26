@@ -1,0 +1,37 @@
+{
+  "description": "Blind transfer: an outside caller reaches extension 1000, whose phone transfers it to 8500. VoiceML requests the dial's action first and discards the answer, then the referUrl; the dialplan runs for the caller, in the domain's context, and takes a message.",
+  "call": {
+    "domain_uuid": "d1",
+    "destination": "8025550102"
+  },
+  "steps": [
+    {
+      "endpoint": "voice",
+      "expect": "\u003c?xml version=\"1.0\" encoding=\"UTF-8\"?\u003e\u003cResponse\u003e\u003cRedirect\u003ehttps://runtime.invalid/domain/d1/voice?context=pbx.example.com\u0026amp;transfer_to=1000\u003c/Redirect\u003e\u003c/Response\u003e"
+    },
+    {
+      "endpoint": "voice",
+      "query": {
+        "context": "pbx.example.com",
+        "transfer_to": "1000"
+      },
+      "expect": "\u003c?xml version=\"1.0\" encoding=\"UTF-8\"?\u003e\u003cResponse\u003e\u003cDial timeout=\"30\" action=\"https://runtime.invalid/domain/d1/dial?seq=1\" method=\"POST\" referUrl=\"https://runtime.invalid/domain/d1/refer?context=pbx.example.com\" referMethod=\"POST\"\u003e\u003cSip\u003esip:1000@pbx.example.com\u003c/Sip\u003e\u003c/Dial\u003e\u003c/Response\u003e"
+    },
+    {
+      "endpoint": "dial",
+      "query": {
+        "seq": "1"
+      },
+      "dial_call_status": "completed",
+      "expect": "\u003c?xml version=\"1.0\" encoding=\"UTF-8\"?\u003e\u003cResponse\u003e\u003cHangup/\u003e\u003c/Response\u003e"
+    },
+    {
+      "endpoint": "refer",
+      "query": {
+        "context": "pbx.example.com"
+      },
+      "refer_transfer_target": "\u003csip:8500@pbx-example-com.vml.voice.tel\u003e",
+      "expect": "\u003c?xml version=\"1.0\" encoding=\"UTF-8\"?\u003e\u003cResponse\u003e\u003cSay\u003ePlease leave a message at the beep. Press the pound key when finished.\u003c/Say\u003e\u003cRecord maxLength=\"300\" timeout=\"3\" playBeep=\"true\" transcribe=\"true\" action=\"https://runtime.invalid/domain/d1/dial?seq=2\" method=\"POST\" transcribeCallback=\"https://runtime.invalid/domain/d1/vmtrans?seq=3\" transcribeCallbackMethod=\"POST\"/\u003e\u003c/Response\u003e"
+    }
+  ]
+}

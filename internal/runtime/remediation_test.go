@@ -112,7 +112,7 @@ func TestBridgeFailoverAndContinueOnFail(t *testing.T) {
 	))
 	in := rinterp(cfg)
 	got := body(in.RunVoice(destCall("1000"), ""))
-	want := `<Response><Dial timeout="60" action="https://rt.example.com/domain/d1/dial?seq=1" method="POST"><Sip>sip:1000@pbx.example.com</Sip></Dial></Response>`
+	want := `<Response><Dial timeout="60" action="https://rt.example.com/domain/d1/dial?seq=1" method="POST" referUrl="https://rt.example.com/domain/d1/refer?context=public" referMethod="POST"><Sip>sip:1000@pbx.example.com</Sip></Dial></Response>`
 	if got != want {
 		t.Fatalf("first step:\n got %s\nwant %s", got, want)
 	}

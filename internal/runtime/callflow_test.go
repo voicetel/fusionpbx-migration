@@ -508,7 +508,7 @@ func TestRunVoice_QueueGolden(t *testing.T) {
 	// Agents ring one at a time in tier order; the logged-out agent is
 	// skipped.
 	got := string(in.RunVoice(destCall("8200"), ""))
-	want := xmlHeader + `<Response><Dial timeout="15" action="https://rt.example.com/domain/d1/dial?seq=1" method="POST">` +
+	want := xmlHeader + `<Response><Dial timeout="15" action="https://rt.example.com/domain/d1/dial?seq=1" method="POST" referUrl="https://rt.example.com/domain/d1/refer?context=public" referMethod="POST">` +
 		`<Sip>sip:1001@pbx.example.com</Sip></Dial></Response>`
 	if got != want {
 		t.Fatalf("queue first agent:\n got %s\nwant %s", got, want)
