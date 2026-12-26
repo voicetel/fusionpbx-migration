@@ -227,7 +227,7 @@ func (e *exec) ivrOptions(menu *model.IVRMenu, digits string) {
 				e.actIVR(mt.data)
 				return
 			case "lua":
-				if script, file, _ := strings.Cut(mt.data, " "); strings.EqualFold(script, "streamfile.lua") {
+				if file, ok := streamedFile(mt.data); ok {
 					e.playMedia(&e.verbs, file) // ivr_menu.lua returns to the menu after streamfile.lua
 					continue
 				}

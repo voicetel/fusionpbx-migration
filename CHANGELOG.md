@@ -9,6 +9,10 @@ workflow.
 
 ### Added
 
+- A recording chosen as a destination (`streamfile.lua`) plays wherever a
+  dialplan, call flow or ring group runs it, and in phrases of installations
+  that keep recordings in the database. Voicemail greetings in OGG files are
+  uploaded.
 - The report names extensions whose outside calls VoiceML refuses for want of
   a caller ID, and each unknown `app.lua` command by itself.
 - FusionPBX's switch variables (`v_vars`) are migrated, so `${name}` in a
