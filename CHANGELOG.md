@@ -9,6 +9,8 @@ workflow.
 
 ### Added
 
+- Call-center agents log in, log out and take a break by phone (`*22`–`*24`).
+  Run `map` again: `runtime.json` now holds the agents' ids and PINs.
 - `fusion-runtime` runs `read`, `execute_extension`, `say`, `multiset` and
   `multiunset`, and `${strepoch()}`.
 - Forward on busy, no answer and not registered: `fusion-runtime` runs
@@ -44,6 +46,7 @@ workflow.
 
 ### Fixed
 
+- Queues no longer ring agents who are on a break.
 - Ring groups follow their members' call forwarding and follow-me when the
   group is set to, and leave out disabled destinations. Run `map` again to get
   these settings into `runtime.json`.

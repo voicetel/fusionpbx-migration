@@ -45,25 +45,12 @@ func (e *exec) disaDestination() {
 
 // disaPrompt asks for the PIN or the number.
 func (e *exec) disaPrompt() {
-	action, seq := e.callbackURL(EndpointRead, nil)
-	if action == "" {
-		e.note("disa.lua: runtime base URL not configured; cannot collect digits")
-		e.hangup()
-		return
-	}
-	p := e.sess.Pending
-	p.Tries++
-	p.Seq = seq
 	digits, sound := atoiOr(e.disaVar("digit_max_length", ""), 11), e.disaVar("sound_extension", "phrase:ivr-enter_destination_telephone_number")
-	if p.Ref == "pin" {
+	if e.sess.Pending.Ref == "pin" {
 		digits, sound = len(e.disaVar("pin_number", ""))+1, e.disaVar("sound_pin", "phrase:ivr-please_enter_pin_followed_by_pound")
 	}
 	timeout := (max(atoiOr(e.disaVar("digit_timeout", ""), 5000), 1000) + 999) / 1000
-	g := Gather().NumDigits(max(digits, 1)).Timeout(timeout).FinishOnKey("#").Input("dtmf").Action(action).Method("POST")
-	e.playMedia(&g.verb.Children, sound)
-	e.add(g.Verb())
-	e.add(Redirect(action))
-	e.block = true
+	e.askDigits("disa.lua", digits, timeout, sound)
 }
 
 // resumeDISA handles the digits. Too few of them are asked for again; a
