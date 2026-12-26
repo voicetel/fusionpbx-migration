@@ -40,9 +40,9 @@ const DefaultBaseURL = "https://runtime.invalid"
 type CallSpec struct {
 	CallSid        string `json:"call_sid,omitempty"`         // default: verify-<scenario>
 	DomainUUID     string `json:"domain_uuid"`                // required; must exist in the IR
-	Context        string `json:"context,omitempty"`          // default: public
-	Destination    string `json:"destination"`                // dialed number / feature code
-	CallerIDNumber string `json:"caller_id_number,omitempty"` // default: +18025550102 (platform test number)
+	Context        string `json:"context,omitempty"`          // default: public, or the caller_extension's context
+	Destination    string `json:"destination"`                // the webhook's To: dialed number / feature code
+	CallerIDNumber string `json:"caller_id_number,omitempty"` // the webhook's From; default: +18025550102 (platform test number)
 	CallerIDName   string `json:"caller_id_name,omitempty"`
 	Now            string `json:"now,omitempty"` // RFC 3339; freezes the interpreter clock (time conditions)
 	// CallerExtension marks the call as placed by this migrated extension
@@ -83,7 +83,8 @@ type Step struct {
 	// call on the same interpreter — a caller leaving a voicemail, then the
 	// mailbox owner dialling *97. Empty fields inherit the scenario call;
 	// call_sid defaults to verify-<scenario>-<step> so the second call does
-	// not resume the first call's session.
+	// not resume the first call's session. Name the scenario call's call_sid
+	// to go on with that call.
 	Call *CallSpec `json:"call,omitempty"`
 	// Expect is the exact TwiML document the step must return, including
 	// the XML header. --update rewrites it from the observed output.
@@ -203,14 +204,6 @@ func saveScenario(path string, sc *Scenario) error {
 func runScenario(cfg *model.Config, name string, sc *Scenario, update bool) ([]StepResult, bool) {
 	in := runtime.New(cfg)
 	in.BaseURL = DefaultBaseURL
-	in.DefaultLocation = time.UTC
-	if sc.Call.TimeZone != "" {
-		loc, err := time.LoadLocation(sc.Call.TimeZone)
-		if err != nil {
-			return []StepResult{{Scenario: name, Err: fmt.Sprintf("call.time_zone: %v", err)}}, false
-		}
-		in.DefaultLocation = loc
-	}
 	base := sc.Call
 	if base.CallSid == "" {
 		base.CallSid = "verify-" + name
@@ -222,23 +215,11 @@ func runScenario(cfg *model.Config, name string, sc *Scenario, update bool) ([]S
 		st := &sc.Steps[i]
 		r := StepResult{Scenario: name, Step: i + 1, Endpoint: st.Endpoint}
 		spec := base
-		sid := base.CallSid
 		if st.Call != nil {
-			// Per-step call override: empty fields inherit the scenario
-			// call; a distinct CallSid keeps the second call's session
-			// separate from the first's.
 			spec = mergeCallSpec(base, *st.Call)
-			sid = spec.CallSid
-			if sid == base.CallSid {
-				sid = fmt.Sprintf("verify-%s-%d", name, i+1)
-				spec.CallSid = sid
+			if st.Call.CallSid == "" {
+				spec.CallSid = fmt.Sprintf("verify-%s-%d", name, i+1)
 			}
-		}
-		c, err := resolveCall(cfg, spec, sid)
-		if err != nil {
-			r.Err = err.Error()
-			results = append(results, r)
-			continue
 		}
 		q := url.Values{}
 		for k, v := range st.Query {
@@ -253,14 +234,13 @@ func runScenario(cfg *model.Config, name string, sc *Scenario, update bool) ([]S
 			results = append(results, r)
 			continue
 		}
-		got, err := in.Handle(runtime.Request{
-			Endpoint: st.Endpoint, Call: c, Query: q,
-			Digits: st.Digits, DialCallStatus: st.DialCallStatus,
-			RecordingSid: st.RecordingSid, RecordingURL: st.RecordingURL,
-			RecordingDuration: st.RecordingDuration,
-			TranscriptionText: st.TranscriptionText, TranscriptionStatus: st.TranscriptionStatus,
-			ReferTransferTarget: st.ReferTransferTarget,
-		})
+		req, err := request(in, cfg, spec, st, q)
+		if err != nil {
+			r.Err = err.Error()
+			results = append(results, r)
+			continue
+		}
+		got, err := in.Handle(req)
 		if err != nil {
 			r.Err = err.Error()
 			results = append(results, r)
@@ -316,63 +296,78 @@ func mergeCallSpec(base, ov CallSpec) CallSpec {
 	return out
 }
 
-// resolveCall builds the runtime.Call one webhook sees (the HTTP layer
-// rebuilds it per request). CallerExtension marks the call as placed by
-// that migrated extension from its authenticated VoiceML SIP device.
-func resolveCall(cfg *model.Config, spec CallSpec, sid string) (*runtime.Call, error) {
-	if spec.DomainUUID == "" {
-		return nil, fmt.Errorf("call.domain_uuid is required")
+// request builds the form VoiceML would post for the step and reads it the
+// way the HTTP server does (runtime.Webhook).
+func request(in *runtime.Interpreter, cfg *model.Config, spec CallSpec, st *Step, q url.Values) (runtime.Request, error) {
+	var none runtime.Request
+	in.DefaultLocation = time.UTC
+	if spec.TimeZone != "" {
+		loc, err := time.LoadLocation(spec.TimeZone)
+		if err != nil {
+			return none, fmt.Errorf("call.time_zone: %w", err)
+		}
+		in.DefaultLocation = loc
 	}
-	if spec.Destination == "" {
-		return nil, fmt.Errorf("call.destination is required")
+
+	from, to := spec.CallerIDNumber, spec.Destination
+	if from == "" {
+		from = "+18025550102" // platform dedicated test number
 	}
-	call := runtime.Call{
-		CallSid:           sid,
-		DomainUUID:        spec.DomainUUID,
-		Context:           spec.Context,
-		DestinationNumber: spec.Destination,
-		CallerIDNumber:    spec.CallerIDNumber,
-		CallerIDName:      spec.CallerIDName,
-		To:                spec.Destination,
-	}
-	if call.Context == "" {
-		call.Context = "public"
-	}
-	if call.CallerIDNumber == "" {
-		call.CallerIDNumber = "+18025550102" // platform dedicated test number
-	}
-	if d := findDomain(cfg, spec.DomainUUID); d != nil {
-		call.DomainName = d.Name
-	}
+	var caller *model.Extension
 	if spec.CallerExtension != "" {
-		for i := range cfg.Extensions {
-			x := &cfg.Extensions[i]
-			if x.DomainUUID == spec.DomainUUID && x.Extension == spec.CallerExtension {
-				call.Caller = x
-			}
+		if caller = findExtension(cfg, spec.DomainUUID, spec.CallerExtension); caller == nil {
+			return none, fmt.Errorf("call.caller_extension %q not in the IR", spec.CallerExtension)
 		}
-		if call.Caller == nil {
-			return nil, fmt.Errorf("call.caller_extension %q not in the IR", spec.CallerExtension)
+		host := sipDomain(cfg, in.DomainName(spec.DomainUUID))
+		from = "sip:" + spec.CallerExtension + "@" + host
+		to = "sip:" + spec.Destination + "@" + host
+	}
+	form := url.Values{}
+	for k, v := range map[string]string{
+		"CallSid": spec.CallSid, "From": from, "To": to, "CallerName": spec.CallerIDName,
+		"Digits": st.Digits, "DialCallStatus": st.DialCallStatus,
+		"RecordingSid": st.RecordingSid, "RecordingUrl": st.RecordingURL, "RecordingDuration": st.RecordingDuration,
+		"TranscriptionText": st.TranscriptionText, "TranscriptionStatus": st.TranscriptionStatus,
+		"ReferTransferTarget": st.ReferTransferTarget,
+	} {
+		if v != "" {
+			form.Set(k, v)
 		}
-		call.CallerIDNumber = spec.CallerExtension
-		if spec.Context == "" && call.Context == "public" {
-			call.Context = call.DomainName
-		}
+	}
+	req := in.Webhook(spec.DomainUUID, st.Endpoint, q, form)
+	if caller != nil && req.Call.Caller == nil {
+		// An IR that map has not enriched names no VoiceML SIP domain to
+		// recognize the device by.
+		req.Call.PlacedBy(caller, spec.Destination)
+	}
+	if spec.Context != "" {
+		req.Call.Context = spec.Context
 	}
 	if spec.Now != "" {
 		t, err := time.Parse(time.RFC3339, spec.Now)
 		if err != nil {
-			return nil, fmt.Errorf("call.now: %v", err)
+			return none, fmt.Errorf("call.now: %w", err)
 		}
-		call.Now = t
+		req.Call.Now = t
 	}
-	return &call, nil
+	return req, nil
 }
 
-func findDomain(cfg *model.Config, uuid string) *model.Domain {
-	for i := range cfg.Domains {
-		if cfg.Domains[i].UUID == uuid {
-			return &cfg.Domains[i]
+// sipDomain is the VoiceML SIP domain of a FusionPBX domain, or the domain
+// name itself before the map phase created one.
+func sipDomain(cfg *model.Config, name string) string {
+	for fusion, sip := range cfg.Provisioned.SIPDomains {
+		if strings.EqualFold(fusion, name) {
+			return sip
+		}
+	}
+	return name
+}
+
+func findExtension(cfg *model.Config, domainUUID, number string) *model.Extension {
+	for i := range cfg.Extensions {
+		if x := &cfg.Extensions[i]; x.DomainUUID == domainUUID && x.Extension == number {
+			return x
 		}
 	}
 	return nil
