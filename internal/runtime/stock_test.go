@@ -33,7 +33,10 @@ const (
 	<condition>
 		<action application="set" data="hangup_after_bridge=true"/>
 		<action application="set" data="continue_on_fail=true"/>
+		<action application="hash" data="insert/${domain_name}-call_return/${dialed_extension}/${caller_id_number}"/>
+		<action application="hash" data="insert/${domain_name}-last_dial_ext/${dialed_extension}/${uuid}"/>
 		<action application="set" data="called_party_call_group=${user_data(${dialed_extension}@${domain_name} var call_group)}"/>
+		<action application="hash" data="insert/${domain_name}-last_dial/${called_party_call_group}/${uuid}"/>
 		<action application="export" data="domain_name=${domain_name}"/>
 		<action application="bridge" data="user/${destination_number}@${domain_name}"/>
 		<action application="lua" data="app.lua failure_handler"/>
