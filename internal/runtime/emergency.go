@@ -75,7 +75,7 @@ func emergencyCallerID(v *Vars) string {
 // value may refer to another variable, $${main_number}.
 func firstNumber(v *Vars, names ...string) string {
 	for _, name := range names {
-		if n := normalizeNumber(v.variable(name, 0)); strings.HasPrefix(n, "+") {
+		if n := v.normalizeNumber(v.variable(name, 0)); strings.HasPrefix(n, "+") {
 			return n
 		}
 	}
