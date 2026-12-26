@@ -1412,7 +1412,8 @@ func (b *builder) acls() {
 // is recorded once in Unmapped so the migration report can surface it.
 var modeledTables = map[string]bool{
 	"v_domains": true, "v_domain_settings": true, "v_default_settings": true,
-	"v_extensions": true, "v_dialplans": true, "v_dialplan_details": true,
+	"v_extensions": true, "v_extension_settings": true,
+	"v_dialplans": true, "v_dialplan_details": true,
 	"v_devices": true, "v_device_lines": true, "v_device_keys": true,
 	"v_device_settings": true, "v_device_profiles": true,
 	"v_device_profile_keys": true, "v_device_profile_settings": true,
