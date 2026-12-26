@@ -22,6 +22,7 @@ type Vars struct {
 	// leaves them verbatim.
 	uuidRecord func(args string) (string, bool)
 	strftime   func(format string) string
+	strftimeTZ func(args string) string
 	strepoch   func() string // the current time
 	hash       func(args string) string
 	// translations are the number translation profiles by name.
@@ -84,7 +85,7 @@ const maxExpandDepth = 20
 //   - ${name args} and ${name(args)} are API calls, whose arguments are
 //     expanded first. FusionPBX uses both forms. The runtime can answer
 //     user_exists and user_data from the migrated directory, strftime, strepoch,
-//     translate, hash, and
+//     strftime_tz, regex, cond, translate, hash, and
 //     uuid_record for the call itself; any other call needs live switch
 //     state and is left verbatim (and logged), so that it surfaces instead
 //     of silently vanishing.
@@ -172,7 +173,8 @@ func (v *Vars) variable(ref string, depth int) string {
 
 // evaluatedAPIs are the API calls that api evaluates.
 var evaluatedAPIs = map[string]bool{
-	"hash": true, "strepoch": true, "strftime": true, "translate": true,
+	"cond": true, "hash": true, "regex": true, "strepoch": true,
+	"strftime": true, "strftime_tz": true, "translate": true,
 	"user_data": true, "user_exists": true, "uuid_record": true,
 }
 
@@ -183,6 +185,12 @@ func (v *Vars) api(name, args string) (string, bool) {
 		return v.uuidRecord(args)
 	case name == "strftime" && v.strftime != nil:
 		return v.strftime(args), true
+	case name == "strftime_tz" && v.strftimeTZ != nil:
+		return v.strftimeTZ(args), true
+	case name == "regex":
+		return apiRegex(args), true
+	case name == "cond":
+		return apiCond(args), true
 	case name == "strepoch" && v.strepoch != nil && strings.TrimSpace(args) == "":
 		return v.strepoch(), true
 	case name == "hash" && v.hash != nil:

@@ -56,7 +56,7 @@ func TestSkippedActionsOfOptionsAndDestinations(t *testing.T) {
 func TestUnresolvedCalls(t *testing.T) {
 	first := dp("a", "public", "10",
 		detail("0", "condition", "${sofia_contact */${destination_number}@${domain_name}}", "^error", ""),
-		detail("0", "condition", "${user_exists id 1 d}", "${cond(1 == 1 ? true : false)}", ""),
+		detail("0", "condition", "${user_exists id 1 d}", "${group_call(x@y)}", ""),
 		detail("0", "action", "set", "x=${regex(${db(select/r/k)}|a|b)} ${strftime(%H)} ${caller_id_number:-10}", ""),
 		detail("0", "action", "set", "y=${unclosed(", ""),
 		detail("0", "action", "fifo", "${fifo_member(x)}", ""))
@@ -70,7 +70,7 @@ func TestUnresolvedCalls(t *testing.T) {
 	for _, s := range UnresolvedCalls(cfg) {
 		got = append(got, s.Name+": "+strings.Join(s.UsedBy, ", "))
 	}
-	want := []string{`cond: dialplan "a"`, `db: IVR menu "main" option "1", dialplan "a"`, `regex: dialplan "a"`, `sofia_contact: dialplan "a"`}
+	want := []string{`db: IVR menu "main" option "1", dialplan "a"`, `group_call: dialplan "a"`, `sofia_contact: dialplan "a"`}
 	if !slices.Equal(got, want) {
 		t.Errorf("got %q\nwant %q", got, want)
 	}
@@ -92,7 +92,7 @@ func TestEvaluatedAPIs(t *testing.T) {
 			t.Errorf("%s is not evaluated", name)
 		}
 	}
-	if _, ok := e.vars.api("cond", "1"); ok {
-		t.Error("cond is evaluated: add it to evaluatedAPIs")
+	if _, ok := e.vars.api("db", "1"); ok {
+		t.Error("db is evaluated: add it to evaluatedAPIs")
 	}
 }
