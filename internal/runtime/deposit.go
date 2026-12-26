@@ -320,12 +320,11 @@ func (e *exec) vmFileNewMessage(box *model.Voicemail, rec RecordResult) {
 
 // vmFile writes an index entry, as a new message.
 func (e *exec) vmFile(key string, entry *VMIndexEntry) {
-	t := e.in.toggles
-	t.mu.Lock()
-	defer t.mu.Unlock()
-	t.VoicemailIndex[key] = entry
-	delete(t.Voicemail, key)
-	if err := t.persistLocked(); err != nil {
+	err := e.in.toggles.change(func(t *toggleState) {
+		t.VoicemailIndex[key] = entry
+		delete(t.Voicemail, key)
+	})
+	if err != nil {
 		e.note("voicemail: persist new message: %v", err)
 	}
 	e.note("voicemail: filed message %s into mailbox %s", key, entry.BoxUUID)
@@ -334,15 +333,14 @@ func (e *exec) vmFile(key string, entry *VMIndexEntry) {
 // vmUnfile takes a message the caller deleted out of every mailbox. The
 // platform recording stays, like any message deleted in *97.
 func (e *exec) vmUnfile(sid string) {
-	t := e.in.toggles
-	t.mu.Lock()
-	defer t.mu.Unlock()
-	for key, entry := range t.VoicemailIndex {
-		if entry != nil && entry.SID == sid {
-			delete(t.VoicemailIndex, key)
+	err := e.in.toggles.change(func(t *toggleState) {
+		for key, entry := range t.VoicemailIndex {
+			if entry != nil && entry.SID == sid {
+				delete(t.VoicemailIndex, key)
+			}
 		}
-	}
-	if err := t.persistLocked(); err != nil {
+	})
+	if err != nil {
 		e.note("voicemail: persist removed message: %v", err)
 	}
 }

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"os"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -18,11 +19,38 @@ import (
 type memStore struct {
 	mu       sync.Mutex
 	sessions map[string]*sessionState
+	locked   map[string]*sync.Mutex
 	toggles  *toggleState
+	revision int
 	fails    bool // when set, every method errors (the degradation path)
 }
 
-func newMemStore() *memStore { return &memStore{sessions: map[string]*sessionState{}} }
+func newMemStore() *memStore {
+	return &memStore{sessions: map[string]*sessionState{}, locked: map[string]*sync.Mutex{}}
+}
+
+// setFails makes every method fail, or work again.
+func (m *memStore) setFails(on bool) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.fails = on
+}
+
+func (m *memStore) LockSession(callSid string) (func(), error) {
+	m.mu.Lock()
+	if m.fails {
+		m.mu.Unlock()
+		return nil, errors.New("store down")
+	}
+	l := m.locked[callSid]
+	if l == nil {
+		l = &sync.Mutex{}
+		m.locked[callSid] = l
+	}
+	m.mu.Unlock()
+	l.Lock()
+	return l.Unlock, nil
+}
 
 func (m *memStore) LoadSession(callSid string) (*sessionState, error) {
 	m.mu.Lock()
@@ -61,27 +89,32 @@ func (m *memStore) DeleteSession(callSid string) error {
 
 func (m *memStore) SweepSessions(time.Time) (int, error) { return 0, nil }
 
-func (m *memStore) LoadToggles() (*toggleState, error) {
+func (m *memStore) LoadToggles(known string) (*toggleState, string, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if m.fails {
-		return nil, errors.New("store down")
+		return nil, known, errors.New("store down")
 	}
-	if m.toggles == nil {
-		return nil, nil
+	if rev := strconv.Itoa(m.revision); m.toggles != nil && rev != known {
+		return cloneToggles(m.toggles), rev, nil
 	}
-	out := cloneToggles(m.toggles)
-	return out, nil
+	return nil, known, nil
 }
 
-func (m *memStore) SaveToggles(t *toggleState) error {
+func (m *memStore) UpdateToggles(edit func(*toggleState)) (*toggleState, string, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if m.fails {
-		return errors.New("store down")
+		return nil, "", errors.New("store down")
 	}
+	t := newToggleState()
+	if m.toggles != nil {
+		t = cloneToggles(m.toggles)
+	}
+	edit(t)
 	m.toggles = cloneToggles(t)
-	return nil
+	m.revision++
+	return t, strconv.Itoa(m.revision), nil
 }
 
 // cloneSession copies a session state without its (lock-free) shareable
@@ -100,9 +133,8 @@ func cloneSession(s *sessionState) sessionState {
 // aliases another instance's maps (and never copies a mutex).
 func cloneToggles(t *toggleState) *toggleState {
 	raw, _ := json.Marshal(t)
-	var out toggleState
-	_ = json.Unmarshal(raw, &out)
-	return &out
+	out, _ := parseToggles(raw)
+	return out
 }
 
 func TestStore_SessionsSurviveAcrossInterpreters(t *testing.T) {
@@ -213,17 +245,17 @@ func TestStore_StoreFailureDegradesToMemory(t *testing.T) {
 	in := vmInterp(t, cfg)
 	// Startup fails fast when the store is unreachable: the operator sees
 	// the misconfiguration instead of a quietly stateless runtime.
-	st.fails = true
+	st.setFails(true)
 	if err := in.UseStore(st); err == nil {
 		t.Fatalf("UseStore should report an unreachable store at startup")
 	}
 	// A store that dies after startup degrades to the in-memory path: the
 	// whole *97 flow still works, just without shared state.
-	st.fails = false
+	st.setFails(false)
 	if err := in.UseStore(st); err != nil {
 		t.Fatalf("UseStore: %v", err)
 	}
-	st.fails = true
+	st.setFails(true)
 	if got := string(in.RunVoice(vmCallerCall("*97", "1000"), "")); !strings.Contains(got, "Please enter your pin number") {
 		t.Fatalf("PIN prompt:\n%s", got)
 	}
@@ -273,18 +305,168 @@ func TestPostgresStore_Live(t *testing.T) {
 		t.Fatalf("session should be gone, got %+v", s)
 	}
 
-	// Toggles round-trip and are scoped by tenant.
-	if tg, err := pg.LoadToggles(); err != nil || tg != nil {
-		t.Fatalf("load toggles on a fresh tenant: %v, %v", tg, err)
+	storeContract(t, pg, func() Store {
+		again, err := NewPostgresStore(context.Background(), dsn, tenant)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = again.Close() })
+		return again
+	})
+	alternatingInstances(t, pg)
+
+	// Rows of another tenant are not seen.
+	other, err := NewPostgresStore(context.Background(), dsn, tenant+"-other")
+	if err != nil {
+		t.Fatal(err)
 	}
-	ts := newToggleState()
-	ts.CallFlow["cf1"] = "false"
-	ts.VoicemailIndex["RE1"] = &VMIndexEntry{SID: "RE1", BoxUUID: "v1", DomainUUID: "d1"}
-	if err := pg.SaveToggles(ts); err != nil {
-		t.Fatalf("save toggles: %v", err)
+	defer func() { _ = other.Close() }()
+	if tg, _, err := other.LoadToggles(""); err != nil || tg != nil {
+		t.Errorf("another tenant's toggles: %v, %v", tg, err)
 	}
-	tg, err := pg.LoadToggles()
-	if err != nil || tg == nil || tg.CallFlow["cf1"] != "false" || tg.VoicemailIndex["RE1"] == nil {
-		t.Fatalf("toggle round trip: %+v, %v", tg, err)
+}
+
+func TestMemStoreContract(t *testing.T) {
+	st := newMemStore()
+	storeContract(t, st, func() Store { return st })
+}
+
+// storeContract checks what the runtime relies on. again opens the same
+// state as another process would.
+func storeContract(t *testing.T, st Store, again func() Store) {
+	t.Helper()
+	other := again()
+	if tg, rev, err := st.LoadToggles(""); err != nil || tg != nil || rev != "" {
+		t.Fatalf("toggles of a new tenant: %v, %q, %v", tg, rev, err)
 	}
+	// Updates from both sides at once are all kept.
+	var wg sync.WaitGroup
+	for i := range 20 {
+		s := st
+		if i%2 == 1 {
+			s = other
+		}
+		wg.Go(func() {
+			if _, _, err := s.UpdateToggles(func(ts *toggleState) { ts.CallFlow[strconv.Itoa(i)] = "false" }); err != nil {
+				t.Error(err)
+			}
+		})
+	}
+	wg.Wait()
+	tg, rev, err := st.LoadToggles("")
+	if err != nil || tg == nil || len(tg.CallFlow) != 20 {
+		t.Fatalf("after 20 updates: %+v, %v", tg, err)
+	}
+	if tg, same, err := other.LoadToggles(rev); err != nil || tg != nil || same != rev {
+		t.Errorf("unchanged toggles were sent again: %v %q %v", tg, same, err)
+	}
+	_, next, err := other.UpdateToggles(func(ts *toggleState) { ts.VoicemailIndex["RE1"] = &VMIndexEntry{SID: "RE1"} })
+	if err != nil || next == rev {
+		t.Fatalf("revision %q after %q: %v", next, rev, err)
+	}
+	if tg, got, err := st.LoadToggles(rev); err != nil || tg == nil || tg.VoicemailIndex["RE1"] == nil || got != next {
+		t.Errorf("changed toggles: %+v %q %v", tg, got, err)
+	}
+
+	// The lock on a call keeps the other side out, and only for that call.
+	unlock, err := st.LockSession("CA-lock")
+	if err != nil {
+		t.Fatal(err)
+	}
+	free, err := other.LockSession("CA-other")
+	if err != nil {
+		t.Fatal(err)
+	}
+	free()
+	got := make(chan struct{})
+	go func() {
+		defer close(got)
+		if u, err := other.LockSession("CA-lock"); err != nil {
+			t.Error(err)
+		} else {
+			u()
+		}
+	}()
+	select {
+	case <-got:
+		t.Error("two holders of one call's lock")
+	case <-time.After(100 * time.Millisecond):
+	}
+	unlock()
+	select {
+	case <-got:
+	case <-time.After(3 * time.Second):
+		t.Fatal("the lock was not given up")
+	}
+}
+
+// twoInstances are two runtimes on one store.
+func twoInstances(t *testing.T, cfg *model.Config, st Store) (a, b *Interpreter) {
+	t.Helper()
+	a, b = rinterp(cfg), rinterp(cfg)
+	for _, in := range []*Interpreter{a, b} {
+		if err := in.UseStore(st); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return a, b
+}
+
+func TestStore_AlternatingInstances(t *testing.T) { alternatingInstances(t, newMemStore()) }
+
+// alternatingInstances sends the webhooks of one call, and calls that change
+// settings, to one instance and the other in turn.
+func alternatingInstances(t *testing.T, st Store) {
+	t.Helper()
+	cfg := settingsConfig(t)
+	cfg.Dialplans = append(cfg.Dialplans, dp("ask", "pbx.example.com", "1000",
+		detail("0", "condition", "destination_number", "^500$", ""),
+		detail("0", "action", "read", "1 1 silence a 1000 #", ""),
+		detail("0", "action", "read", "1 1 silence b 1000 #", ""),
+		detail("0", "action", "read", "1 1 silence c 1000 #", ""),
+		detail("0", "action", "playback", "http://cdn/${a}${b}${c}.wav", "")))
+	a, b := twoInstances(t, cfg, st)
+	c := pstnCall("500")
+	c.CallSid = "CA-alternating"
+	a.RunVoice(c, "")
+	cb(b, EndpointRead, c, "seq=1", "1")
+	cb(a, EndpointRead, c, "seq=2", "2")
+	if got := body(cb(b, EndpointRead, c, "seq=3", "3")); !strings.Contains(got, "http://cdn/123.wav") {
+		t.Errorf("digits taken in turn: %s", got)
+	}
+
+	fromPhone(a, cfg, "*721001")
+	reaches(t, b, "set on A", "transfer_to=1001<")
+	fromPhone(b, cfg, "*78")
+	reaches(t, a, "do not disturb on B", "USER_BUSY.wav")
+	if err := a.setFlowStatus("cf", "false"); err != nil {
+		t.Fatal(err)
+	}
+	fromPhone(b, cfg, "*79")
+	reaches(t, a, "off on B", "sip:1000@")
+	if got := a.flowStatus(&model.CallFlow{UUID: "cf"}); got != "false" {
+		t.Errorf("B's change undid A's call flow: %s", got)
+	}
+}
+
+// What changes while the store is away reaches it, and the other instance,
+// when it is back; a call goes on with the state that could not be saved.
+func TestStore_ComesBack(t *testing.T) {
+	st := newMemStore()
+	cfg := settingsConfig(t)
+	a, b := twoInstances(t, cfg, st)
+	c := deviceCall(cfg, "*72")
+	c.CallSid = "CA-outage"
+	a.RunVoice(c, "") // asks for the number
+	st.setFails(true)
+	cb(a, EndpointRead, c, "seq=1", "") // asks again
+	fromPhone(a, cfg, "*78")
+	reaches(t, a, "while away", "USER_BUSY.wav")
+	st.setFails(false)
+	reaches(t, a, "back, on A", "USER_BUSY.wav")
+	reaches(t, b, "back, on B", "USER_BUSY.wav")
+	if got := body(cb(a, EndpointRead, c, "seq=2", "1001")); !strings.Contains(got, "has been set") {
+		t.Errorf("the call lost its place: %s", got)
+	}
+	reaches(t, b, "forwarded", "transfer_to=1001<")
 }

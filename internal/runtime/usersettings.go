@@ -55,15 +55,14 @@ func boolText(on bool) string {
 
 // setExtensionVars stores directory variables set by phone.
 func (in *Interpreter) setExtensionVars(x *model.Extension, vars map[string]string) error {
-	in.toggles.mu.Lock()
-	defer in.toggles.mu.Unlock()
-	set := maps.Clone(in.toggles.Extensions[x.UUID])
-	if set == nil {
-		set = map[string]string{}
-	}
-	maps.Copy(set, vars)
-	in.toggles.Extensions[x.UUID] = set
-	return in.toggles.persistLocked()
+	return in.toggles.change(func(t *toggleState) {
+		set := maps.Clone(t.Extensions[x.UUID])
+		if set == nil {
+			set = map[string]string{}
+		}
+		maps.Copy(set, vars)
+		t.Extensions[x.UUID] = set
+	})
 }
 
 // changeSettings stores what the caller set, and tells them. The scripts
