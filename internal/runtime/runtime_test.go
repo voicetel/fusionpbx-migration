@@ -455,3 +455,44 @@ func TestActBridge_MultipleLegsSimultaneous(t *testing.T) {
 		t.Fatalf("missing legs: %s", got)
 	}
 }
+
+// TestActRecord_MapsFreeSWITCHArgs pins the record app's argument mapping
+// (data holds the argument string; the app name is the action type):
+// limit (optional "+") → maxLength, and the trailing-silence stop — armed
+// only by a positive threshold, with silence_hits meaning seconds (FreeSWITCH
+// counts samplerate*silence_hits/samples_per_packet 20 ms frames) and a 3 s
+// default — against Twilio's <Record timeout> where timeout="0" disables.
+func TestActRecord_MapsFreeSWITCHArgs(t *testing.T) {
+	cases := []struct {
+		data string
+		want string
+	}{
+		// data is the record app's argument string (the app name is the
+		// action type): <path> [+<limit>] [<thresh>] [<hits>].
+		{"/tmp/x.wav", `<Record timeout="0"`},                          // no threshold: FreeSWITCH records to limit/hangup
+		{"/tmp/x.wav 30", `<Record maxLength="30" timeout="0"`},        // limit only
+		{"/tmp/x.wav +30", `<Record maxLength="30" timeout="0"`},       // FreeSWITCH allows a +limit
+		{"/tmp/x.wav 30 400", `<Record maxLength="30" timeout="3"`},    // threshold arms the 3 s default
+		{"/tmp/x.wav 30 400 5", `<Record maxLength="30" timeout="5"`},  // silence_hits = seconds of silence
+		{"/tmp/x.wav 30 400 0", `<Record maxLength="30" timeout="3"`},  // hits 0: FreeSWITCH's default
+		{"/tmp/x.wav 30 0 5", `<Record maxLength="30" timeout="0"`},    // thresh 0: detection unarmed
+		{"/tmp/x.wav 30 x 5", `<Record maxLength="30" timeout="0"`},    // non-numeric thresh: unarmed
+		{"/tmp/x.wav 30 400 -1", `<Record maxLength="30" timeout="3"`}, // negative hits: default
+	}
+	for _, tc := range cases {
+		cfg := &model.Config{
+			Domains: []model.Domain{{UUID: "d1", Name: "pbx.example.com"}},
+			Dialplans: []model.Dialplan{{
+				UUID: "dp", DomainUUID: "d1", Context: "public", Order: "10", Enabled: true,
+				Details: []model.DialplanDetail{
+					detail("0", "condition", "destination_number", "^1000$", ""),
+					detail("0", "action", "record", tc.data, ""),
+				},
+			}},
+		}
+		got := string(interp(cfg).RunVoice(call(), ""))
+		if !strings.Contains(got, tc.want) {
+			t.Errorf("record %q: want %s in %s", tc.data, tc.want, got)
+		}
+	}
+}
