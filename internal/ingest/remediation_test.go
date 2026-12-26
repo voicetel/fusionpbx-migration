@@ -340,3 +340,67 @@ func TestPGDumpSkipsUnrecognizedCopyAndGuardsShortInsert(t *testing.T) {
 		t.Fatalf("truncated non-v_ COPY: %v", err)
 	}
 }
+
+// TestPGDumpBooleanColumnsConvertTF: FusionPBX master declares its flag
+// columns boolean, whose pg_dump COPY values are t/f. With the CREATE TABLE
+// types known, those columns must come out as true/false so enabled flags
+// work and directory variables read ^true$ (task #51).
+func TestPGDumpBooleanColumnsConvertTF(t *testing.T) {
+	dump := `CREATE TABLE public.v_domains (
+	domain_uuid uuid NOT NULL,
+	domain_name text,
+	domain_enabled boolean DEFAULT true
+);
+CREATE TABLE public.v_extensions (
+	extension_uuid uuid NOT NULL,
+	domain_uuid uuid,
+	extension character varying(40) NOT NULL,
+	"enabled" boolean DEFAULT true,
+	do_not_disturb boolean DEFAULT false,
+	follow_me_enabled boolean,
+	caller_id_name character varying(80)
+);
+COPY public.v_domains (domain_uuid, domain_name, domain_enabled) FROM stdin;
+d1	example.com	t
+\.
+COPY public.v_extensions (extension_uuid, domain_uuid, extension, "enabled", do_not_disturb, follow_me_enabled, caller_id_name) FROM stdin;
+e1	d1	1000	t	f	t	Alice
+e2	d1	1001	t	t	f	Bob
+\.
+`
+	src, err := Open(writeDump(t, dump))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = src.Close() }()
+	out := t.TempDir()
+	if _, err := Snapshot(src, "dump.sql", out); err != nil {
+		t.Fatal(err)
+	}
+	sd, err := LoadSnapshot(out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	dom := sd.Table("v_domains")
+	if len(dom) != 1 || dom[0]["domain_enabled"] != "true" {
+		t.Fatalf("domain_enabled should read true, got %q", dom)
+	}
+	ext := sd.Table("v_extensions")
+	if len(ext) != 2 {
+		t.Fatalf("extensions = %v", ext)
+	}
+	// Quoted and unquoted boolean columns alike; NULL-free rows only here.
+	for i, want := range []map[string]string{
+		{"enabled": "true", "do_not_disturb": "false", "follow_me_enabled": "true"},
+		{"enabled": "true", "do_not_disturb": "true", "follow_me_enabled": "false"},
+	} {
+		for col, wantVal := range want {
+			if ext[i][col] != wantVal {
+				t.Errorf("extension %d column %s = %q, want %q", i, col, ext[i][col], wantVal)
+			}
+		}
+	}
+	if ext[0]["caller_id_name"] != "Alice" {
+		t.Errorf("text columns untouched: %q", ext[0]["caller_id_name"])
+	}
+}
