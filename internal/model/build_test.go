@@ -190,7 +190,7 @@ func TestBuildExtensionVoicemailMatch(t *testing.T) {
 		"v_extensions": {
 			{"extension_uuid": "e1", "domain_uuid": "d1", "extension": "1000",
 				"password": "pw", "effective_caller_id_name": "Alice",
-				"effective_caller_id_number": "1000"},
+				"effective_caller_id_number": "1000", "call_group": "sales,support"},
 			{"extension_uuid": "e2", "domain_uuid": "d1", "extension": "1001"},
 		},
 		"v_voicemails": {
@@ -198,6 +198,9 @@ func TestBuildExtensionVoicemailMatch(t *testing.T) {
 		},
 	})
 	cfg, _ := Build(sd)
+	if got := cfg.Extensions[0].CallGroup; got != "sales,support" {
+		t.Errorf("call group %q", got)
+	}
 	if len(cfg.Extensions) != 2 {
 		t.Fatalf("want 2 extensions, got %d", len(cfg.Extensions))
 	}
