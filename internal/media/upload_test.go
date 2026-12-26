@@ -232,3 +232,31 @@ func TestUploadVoicemail(t *testing.T) {
 		}
 	}
 }
+
+func TestUploadGreetingFiles(t *testing.T) {
+	dir := t.TempDir()
+	const box = "pbx.example.com/1000/"
+	for _, name := range []string{"greeting_1.ogg", "holiday.wav", "greeting_2.wav", "greeting_3.mp3"} {
+		writeMedia(t, dir, box+name, []byte("audio"))
+	}
+	greeting := func(id, file string) model.VoicemailGreeting {
+		return model.VoicemailGreeting{UUID: id, DomainUUID: "d1", Mailbox: "1000", GreetingID: id, Filename: file}
+	}
+	cfg := &model.Config{
+		Domains: []model.Domain{{UUID: "d1", Name: "pbx.example.com"}},
+		VoicemailGreetings: []model.VoicemailGreeting{
+			greeting("1", ""), greeting("2", "holiday.wav"), greeting("3", "greeting_3.wav"), greeting("4", "../../secret.wav")},
+	}
+	_, missing, err := UploadVoicemail(context.Background(), cfg, dir, &fakePutter{}, "")
+	if err != nil || !reflect.DeepEqual(missing, []string{box + "secret.wav"}) {
+		t.Fatalf("missing %v, %v", missing, err)
+	}
+	for i, want := range []string{"greeting_1.ogg", "holiday.wav", "greeting_3.mp3", ""} {
+		if got := cfg.VoicemailGreetings[i].MigratedURL; want == "" && got != "" || !strings.HasSuffix(got, want) {
+			t.Errorf("greeting %d: %q, want %s", i+1, got, want)
+		}
+	}
+	if got := contentType("a.OGG"); got != "audio/ogg" {
+		t.Errorf("content type %s", got)
+	}
+}
