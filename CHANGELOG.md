@@ -2,11 +2,17 @@
 
 All notable changes to `fusionpbx-migration` are documented here. Releases are
 tagged `vMAJOR.MINOR.PATCH` (currently `v0.1.0`, `v0.2.0`, `v0.2.1`,
-`v0.3.0`); binaries
-for linux/amd64 and linux/arm64 plus `SHA256SUMS` are attached by the Release
-workflow.
+`v0.3.0`); binaries for linux/amd64 and linux/arm64 plus `SHA256SUMS` are
+attached by the Release workflow.
 
 ## Unreleased
+
+### Fixed
+
+- A `bridge` in a hand-written dialplan keeps its own caller ID
+  (`origination_caller_id_number`) and ring times (`originate_timeout`, a
+  `leg_timeout` shorter than the call timeout), and its variables in braces no
+  longer apply to the bridges after it.
 
 ## v0.3.0 — 2026-12-26
 

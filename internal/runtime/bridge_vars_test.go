@@ -1,0 +1,78 @@
+package runtime
+
+import (
+	"regexp"
+	"strings"
+	"testing"
+)
+
+func TestBridgeVariables(t *testing.T) {
+	attr := func(doc, name string) string {
+		if m := regexp.MustCompile(`<Dial[^>]* ` + name + `="([^"]*)"`).FindStringSubmatch(doc); m != nil {
+			return m[1]
+		}
+		return ""
+	}
+	const user = "user/1001@pbx.example.com"
+	for _, tc := range []struct{ name, bridge, timeout, callerID string }{
+		{"none", user, "30", "+12165550101"},
+		{"shorter leg", "[leg_timeout=10]" + user, "10", "+12165550101"},
+		{"longer leg", "[leg_timeout=50]" + user, "30", "+12165550101"},
+		{"the longest of two", "[leg_timeout=10]user/1000@pbx.example.com,[leg_timeout=20]" + user, "20", "+12165550101"},
+		{"one without", "[leg_timeout=10]user/1000@pbx.example.com," + user, "30", "+12165550101"},
+		{"every leg", "{leg_timeout=12}" + user, "12", "+12165550101"},
+		{"whole bridge", "{originate_timeout=45}" + user, "45", "+12165550101"},
+		{"both", "{originate_timeout=45}[leg_timeout=50]" + user, "45", "+12165550101"},
+		{"enterprise", "{originate_timeout=15}user/1000@pbx.example.com:_:{originate_timeout=25}" + user, "25", "+12165550101"},
+		{"delay", "[leg_delay_start=5,leg_timeout=10]" + user, "15", "+12165550101"},
+		{"never", "[leg_delay_start=30]user/1000@pbx.example.com,[leg_timeout=10]" + user, "10", "+12165550101"},
+		{"caller ID", "{origination_caller_id_number=2165550105}" + user, "30", "+12165550105"},
+		{"caller ID of a leg", "{origination_caller_id_number=2165550105}[origination_caller_id_number=2085550103]" + user, "30", "+12085550103"},
+		{"other delimiter", "{^^:origination_caller_id_number=2165550105:leg_timeout=11}" + user, "11", "+12165550105"},
+	} {
+		in := rinterp(rcfg(dp("b", "public", "1", detail("0", "condition", "destination_number", "^600$", ""),
+			detail("0", "action", "set", "call_timeout=30", ""),
+			detail("0", "action", "set", "effective_caller_id_number=2165550101", ""),
+			detail("0", "action", "bridge", tc.bridge, ""))))
+		got := body(in.RunVoice(destCall("600"), ""))
+		if attr(got, "timeout") != tc.timeout || attr(got, "callerId") != tc.callerID {
+			t.Errorf("%s: %s, want timeout %s, caller ID %s", tc.name, got, tc.timeout, tc.callerID)
+		}
+		if tc.name == "never" && strings.Contains(got, "sip:1000@") {
+			t.Errorf("rings a target whose delay outlasts the bridge: %s", got)
+		}
+	}
+}
+
+func TestExportedCallerID(t *testing.T) {
+	for app, want := range map[string]string{"export": "+12165550105", "set": "+12165550101"} {
+		in := rinterp(rcfg(dp("b", "public", "1", detail("0", "condition", "destination_number", "^600$", ""),
+			detail("0", "action", "set", "effective_caller_id_number=2165550101", ""),
+			detail("0", "action", app, "origination_caller_id_number=2165550105", ""),
+			detail("0", "action", "bridge", "user/1001@pbx.example.com", ""))))
+		if got := body(in.RunVoice(destCall("600"), "")); !strings.Contains(got, `callerId="`+want+`"`) {
+			t.Errorf("%s: %s", app, got)
+		}
+	}
+}
+
+// What a bridge has in braces is over with it.
+func TestBridgeVariablesDoNotStay(t *testing.T) {
+	in := rinterp(rcfg(dp("b", "public", "1", detail("0", "condition", "destination_number", "^600$", ""),
+		detail("0", "action", "set", "continue_on_fail=true", ""),
+		detail("0", "action", "bridge", "{group_confirm_key=3,origination_caller_id_number=2165550105,leg_timeout=9}user/1000@pbx.example.com|user/1001@pbx.example.com", ""),
+		detail("0", "action", "bridge", "user/1001@pbx.example.com", ""))))
+	for i, want := range []bool{true, true, false} {
+		var got string
+		if i == 0 {
+			got = body(in.RunVoice(destCall("600"), ""))
+		} else {
+			got = body(in.RunDialResult(destCall("600"), "no-answer"))
+		}
+		for _, s := range []string{"confirm?key=3", "+12165550105", `timeout="9"`} {
+			if strings.Contains(got, s) != want {
+				t.Errorf("bridge %d: %s in %s, want %v", i, s, got, want)
+			}
+		}
+	}
+}

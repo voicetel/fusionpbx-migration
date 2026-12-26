@@ -283,6 +283,8 @@ type leg struct {
 type dialStep struct {
 	Legs    []leg `json:"legs"`
 	Timeout int   `json:"timeout,omitempty"`
+	// CallerID is the step's own caller ID, "" for the job's.
+	CallerID string `json:"caller_id,omitempty"`
 	// Offline ring in place of Legs when that phone is not registered.
 	Offline []leg `json:"offline,omitempty"`
 	// Record starts the call's recording with this step (agent_record).
@@ -403,7 +405,7 @@ func (e *exec) chunkSteps(steps []dialStep) []dialStep {
 		st := out[i]
 		var chunks []dialStep
 		for len(st.Legs) > maxDialTargets {
-			chunks = append(chunks, dialStep{Legs: st.Legs[:maxDialTargets:maxDialTargets], Timeout: st.Timeout, Record: st.Record})
+			chunks = append(chunks, dialStep{Legs: st.Legs[:maxDialTargets:maxDialTargets], Timeout: st.Timeout, CallerID: st.CallerID, Record: st.Record})
 			st.Legs = st.Legs[maxDialTargets:]
 		}
 		chunks = append(chunks, st)
