@@ -46,6 +46,8 @@ workflow.
 
 ### Fixed
 
+- IVR menus: options disabled in FusionPBX no longer work after the
+  migration, and a menu's PIN is asked for. Run `map` again.
 - Call block rules apply as in FusionPBX: only where the `call_block` dialplan
   is enabled, by direction and extension, also rules for all domains, by name
   and by the beginning of a number, and to another destination. Rules for

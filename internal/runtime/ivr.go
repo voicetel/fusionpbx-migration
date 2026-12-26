@@ -26,8 +26,10 @@ import (
 // TwiML: each attempt is a <Gather> whose action posts the digits back, plus
 // a <Redirect> to the same route that fires when the Gather times out.
 
-// actIVR starts a menu (the "ivr <uuid>" app or ivr_menu.lua).
-func (e *exec) actIVR(key string) {
+// actIVR starts a menu for the "ivr <uuid>" application.
+func (e *exec) actIVR(key string) { e.startIVR(key, true) }
+
+func (e *exec) startIVR(key string, askPIN bool) {
 	menu := e.sn.findIVRMenu(e.call.DomainUUID, strings.TrimSpace(key))
 	if menu == nil {
 		e.note("ivr %q not found in migrated config", key)
@@ -37,8 +39,42 @@ func (e *exec) actIVR(key string) {
 		name, _ := e.vars.Get("caller_id_name")
 		e.vars.Set("effective_caller_id_name", menu.CIDPrefix+"#"+name)
 	}
+	if askPIN && menu.PIN != "" {
+		e.sess.Pending = &pending{Kind: "ivrpin", Ref: menu.UUID}
+		e.ivrPIN(menu)
+		return
+	}
 	e.sess.Pending = &pending{Kind: "ivr", Ref: menu.UUID}
 	e.ivrMenu(menu)
+}
+
+// ivrPIN asks for the menu's PIN. The switch waits 3 s for the first digit
+// and 10 s for each other; a <Gather> has one timeout for both.
+func (e *exec) ivrPIN(menu *model.IVRMenu) {
+	e.askDigits("ivr", len(menu.PIN), 5, "phrase:ivr-please_enter_pin_followed_by_pound")
+}
+
+// resumeIVRPIN handles the PIN. After three wrong ones the application ends
+// and the dialplan goes on, as when the menu gives up.
+func (e *exec) resumeIVRPIN(digits string) {
+	p := e.sess.Pending
+	menu := e.sn.findIVRMenu(e.call.DomainUUID, p.Ref)
+	switch {
+	case menu == nil:
+		e.note("PIN for unknown menu %q; hanging up", p.Ref)
+		e.hangup()
+	case digits == menu.PIN:
+		e.sess.Pending = &pending{Kind: "ivr", Ref: menu.UUID}
+		e.ivrMenu(menu)
+	default:
+		e.add(Say("That pin number is not valid.", "", "")) // conf-bad-pin.wav
+		if p.Tries < 3 {
+			e.ivrPIN(menu)
+			return
+		}
+		e.note("ivr %q: wrong PIN from %q; returning to the dialplan", menu.Name, e.call.CallerIDNumber)
+		e.resume()
+	}
 }
 
 // ivrMenu is ivr_menu.lua's menu(): start the next pass or give up.
@@ -102,6 +138,10 @@ func (e *exec) resumeIVR(menuUUID, seq, digits string) {
 		if menuUUID == "" {
 			e.note("ivr callback with no pending menu; hanging up")
 			e.hangup()
+			return
+		}
+		if menu := e.sn.findIVRMenu(e.call.DomainUUID, menuUUID); menu != nil && menu.PIN != "" {
+			e.actIVR(menuUUID) // whether the PIN was given is lost too
 			return
 		}
 		p = &pending{Kind: "ivr", Ref: menuUUID, Tries: 1}

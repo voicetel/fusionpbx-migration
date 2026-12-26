@@ -513,6 +513,9 @@ func (b *builder) ivrMenus() {
 			b.unmapped("v_ivr_menu_options", s(row, "ivr_menu_option_uuid"), "missing ivr_menu_uuid", row)
 			continue
 		}
+		if !flag(row, "ivr_menu_option_enabled", true) {
+			continue
+		}
 		optsByMenu[menu] = append(optsByMenu[menu], ivrOption{
 			order: s(row, "ivr_menu_option_order"),
 			opt: IVRMenuOption{
@@ -560,6 +563,7 @@ func (b *builder) ivrMenus() {
 			ExitApp:      s(row, "ivr_menu_exit_app"),
 			ExitData:     s(row, "ivr_menu_exit_data"),
 			CIDPrefix:    s(row, "ivr_menu_cid_prefix"),
+			PIN:          s(row, "ivr_menu_pin_number"),
 			Options:      menuOpts,
 		})
 	}

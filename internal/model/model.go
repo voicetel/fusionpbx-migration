@@ -308,6 +308,7 @@ type IVRMenu struct {
 	ExitApp      string          `json:"exit_app,omitempty"` // runs in the dialplan after the menu gives up
 	ExitData     string          `json:"exit_data,omitempty"`
 	CIDPrefix    string          `json:"cid_prefix,omitempty"`
+	PIN          string          `json:"pin,omitempty"` // asked for by the ivr application, not by ivr_menu.lua
 	Options      []IVRMenuOption `json:"options"`
 }
 
