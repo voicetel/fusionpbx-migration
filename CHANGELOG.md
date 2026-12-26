@@ -9,6 +9,10 @@ workflow.
 
 ### Added
 
+- Callers wait in a call-center queue: agents ring round after round until the
+  queue's maximum wait is over. Before, the timeout action ran after the first
+  round. Run `map` again: `runtime.json` now holds the limits for a queue
+  without agents.
 - Call-center agents log in, log out and take a break by phone (`*22`–`*24`).
   Run `map` again: `runtime.json` now holds the agents' ids and PINs.
 - `fusion-runtime` runs `read`, `execute_extension`, `say`, `multiset` and
