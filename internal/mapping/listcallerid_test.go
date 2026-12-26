@@ -40,3 +40,38 @@ func TestListCallerID(t *testing.T) {
 		}
 	}
 }
+
+func TestClientDomainIsCreatedFirst(t *testing.T) {
+	cfg := testConfig()
+	cfg.Domains = append(cfg.Domains, model.Domain{UUID: "d2", Name: "two.example.com"}, model.Domain{UUID: "d3", Name: "three.example.com"})
+	order := func(client string) string {
+		o := opts()
+		o.ClientDomain = client
+		plan, err := Plan(cfg, o)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var keys []string
+		for _, op := range plan.Ops {
+			if op.Kind == "sip_domain" {
+				if noted := strings.Contains(op.Note, "Voice SDK"); noted != (len(keys) == 0) {
+					t.Errorf("%s: note = %q", op.Key, op.Note)
+				}
+				keys = append(keys, strings.TrimPrefix(op.Key, "sip_domain:"))
+			}
+		}
+		return strings.Join(keys, ",")
+	}
+	if got := order(""); got != "d-uuid-1,d2,d3" {
+		t.Errorf("default order = %s", got)
+	}
+	if got := order("Two.example.com"); got != "d2,d-uuid-1,d3" {
+		t.Errorf("order = %s", got)
+	}
+	if cfg.Domains[0].UUID != "d-uuid-1" {
+		t.Error("the configuration was reordered")
+	}
+	if _, err := Plan(cfg, Options{ClientDomain: "nope"}); err == nil {
+		t.Error("an unknown client domain was accepted")
+	}
+}
