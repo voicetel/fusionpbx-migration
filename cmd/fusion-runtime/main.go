@@ -207,6 +207,27 @@ func storeTenantLabel(o *options, configPath string) string {
 	return label
 }
 
+// storeLabels derives the shared-store scope label for every --config. With
+// --store=postgres two tenants must never resolve to the same label, or their
+// sessions, toggles and voicemail index would silently share rows.
+func storeLabels(o *options, storeDSN string) ([]string, error) {
+	labels := make([]string, len(o.configs))
+	seen := map[string]int{}
+	for i, path := range o.configs {
+		label := storeTenantLabel(o, path)
+		labels[i] = label
+		if storeDSN == "" {
+			continue
+		}
+		if prev, dup := seen[label]; dup {
+			return nil, fmt.Errorf("--config files %s and %s derive the same store tenant label %q; rename one file so each tenant has its own store scope, or serve them in separate processes with --store-tenant",
+				o.configs[prev], path, label)
+		}
+		seen[label] = i
+	}
+	return labels, nil
+}
+
 // tenant is one served runtime document with its own signature key.
 type tenant struct {
 	label string // log identity; also the shared-store scope
@@ -218,6 +239,10 @@ type tenant struct {
 // empty unless --store=postgres: then each tenant gets its own scoped store
 // (the label keeps tenants' sessions and toggles apart in one database).
 func buildTenants(o *options, tokens []string, storeDSN string) (tenants []*tenant, closers []interface{ Close() error }, err error) {
+	labels, err := storeLabels(o, storeDSN)
+	if err != nil {
+		return nil, nil, err
+	}
 	tenants = make([]*tenant, 0, len(o.configs))
 	for i, path := range o.configs {
 		cfg, err := loadConfig(path, o.allowCredentials)
@@ -234,7 +259,7 @@ func buildTenants(o *options, tokens []string, storeDSN string) (tenants []*tena
 			}
 			in.DefaultLocation = loc
 		}
-		label := storeTenantLabel(o, path)
+		label := labels[i]
 		switch {
 		case storeDSN != "":
 			// The store lives as long as the process: closed on shutdown in
