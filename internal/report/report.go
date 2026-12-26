@@ -440,12 +440,19 @@ func (b *builder) voicemailAudio() (total, pending int) {
 			}
 		}
 		for _, m := range box.Messages {
-			if m.MediaFile == "" {
-				continue
+			// A forwarded message can have two audio files: the message
+			// itself and its introduction. Count each independently.
+			if m.MediaFile != "" {
+				total++
+				if m.MigratedURL == "" {
+					pending++
+				}
 			}
-			total++
-			if m.MigratedURL == "" || m.IntroFile != "" && m.IntroURL == "" {
-				pending++
+			if m.IntroFile != "" {
+				total++
+				if m.IntroURL == "" {
+					pending++
+				}
 			}
 		}
 	}
