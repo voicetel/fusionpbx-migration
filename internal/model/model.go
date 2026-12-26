@@ -80,6 +80,7 @@ type Provisioned struct {
 	Extensions      map[string]string `json:"extensions,omitempty"`       // extension uuid → credential username
 	ACLs            map[string]string `json:"access_controls,omitempty"`  // access-control uuid → IpAccessControlList sid
 	PhoneNumbers    map[string]string `json:"phone_numbers,omitempty"`    // E.164 → IncomingPhoneNumber sid
+	ByocTrunks      map[string]string `json:"byoc_trunks,omitempty"`      // gateway uuid → ByocTrunk sid
 }
 
 // Meta records provenance from the ingest snapshot.
@@ -477,8 +478,9 @@ type ConferenceRoom struct {
 	Enabled        bool   `json:"enabled"`
 }
 
-// Gateway (v_gateways) — a SIP trunk. On VoiceML this maps to BYOC (partial)
-// or the platform carrier; kept verbatim for the report and runtime routing.
+// Gateway (v_gateways) — a SIP trunk. Calls through it go over a VoiceML BYOC
+// trunk when the operator maps it (map --map-gateway), else over VoiceML's
+// carrier.
 type Gateway struct {
 	UUID       string `json:"uuid"`
 	DomainUUID string `json:"domain_uuid,omitempty"`
@@ -487,9 +489,13 @@ type Gateway struct {
 	Password   string `json:"password,omitempty"` // stripped from runtime documents
 	Proxy      string `json:"proxy,omitempty"`
 	Realm      string `json:"realm,omitempty"`
-	Register   string `json:"register,omitempty"`
-	Context    string `json:"context,omitempty"`
-	Enabled    bool   `json:"enabled"`
+	// OutboundProxy is where FreeSWITCH sends the calls when it is not Proxy.
+	OutboundProxy string `json:"outbound_proxy,omitempty"`
+	// Transport is register_transport, which FreeSWITCH uses for calls too.
+	Transport string `json:"transport,omitempty"`
+	Register  string `json:"register,omitempty"`
+	Context   string `json:"context,omitempty"`
+	Enabled   bool   `json:"enabled"`
 }
 
 // Voicemail box (v_voicemails). Going-forward voicemail is Twilio's TwiML

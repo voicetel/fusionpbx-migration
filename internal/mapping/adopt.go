@@ -38,6 +38,9 @@ var naturalKeys = map[string]naturalKey{
 	"ip_acl":          {list: "ip_access_control_lists", match: []string{"FriendlyName", "friendly_name"}},
 	"ip_address": {list: "ip_addresses", match: []string{
 		"IpAddress", "ip_address", "CidrPrefixLength", "cidr_prefix_length"}},
+	"connection_policy": {list: "connection_policies", match: []string{"FriendlyName", "friendly_name"}},
+	"policy_target":     {list: "targets", match: []string{"FriendlyName", "friendly_name"}},
+	"byoc_trunk":        {list: "byoc_trunks", match: []string{"FriendlyName", "friendly_name"}},
 }
 
 // find returns the sid of the tenant's existing resource an op would

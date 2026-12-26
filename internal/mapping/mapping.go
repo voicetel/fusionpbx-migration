@@ -430,6 +430,9 @@ func fillProvisioned(cfg *model.Config, plan *PlanResult, res *RunResult, t Targ
 	for _, acl := range cfg.ACLs {
 		setSid(&p.ACLs, acl.UUID, byKey["ip_acl:"+acl.UUID])
 	}
+	for _, g := range cfg.Gateways {
+		setSid(&p.ByocTrunks, g.UUID, byKey["byoc_trunk:"+g.UUID])
+	}
 	for number := range plan.Phones {
 		setSid(&p.PhoneNumbers, number, byKey["phone:"+number])
 	}
