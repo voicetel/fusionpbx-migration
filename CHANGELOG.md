@@ -90,13 +90,16 @@ workflow.
 
 ### Fixed
 
+- Direct dial in an IVR menu takes as many digits as the settings
+  `ivr_menu/direct_dial_digits_min` and `_max` allow (FusionPBX ships 2 and 8;
+  2 to 11 without them).
 - **Security:** a conference with a PIN (FusionPBX's Conferences app) let
   everybody in without it. The runtime asks for the PIN now, three times as
   FreeSWITCH does. Its flags (`mute`, `moderator`, `wait-mod`, `endconf`) apply
   too; written in quotes, as FusionPBX writes them, they were ignored.
 - IVR menus behave as FreeSWITCH's `ivr` application, which FusionPBX uses
   unless it is set to `ivr_menu.lua`: silent prompts and wrong entries are
-  counted apart, extensions of 6 to 11 digits can be dialled, sounds and calls
+  counted apart, extensions longer than 5 digits can be dialled, sounds and calls
   that fail return to the menu, and sub-menus, "back", "top" and "exit" work.
 - A follow-me call that the called party rejects by pressing 2 no longer goes
   to voicemail or the no-answer destination. It returns to the dialplan as in
