@@ -83,3 +83,17 @@ func TestSourceRegistrationsRejectsOtherFiles(t *testing.T) {
 		t.Errorf("empty list = %v, %v", got, err)
 	}
 }
+
+func TestSourceRegistrationsZeroRowsWithoutHeader(t *testing.T) {
+	for _, in := range []string{"\n0 total.\n", "0 total.\n", " \n  0 total.\n\n", "0 total.\r\n"} {
+		got, err := SourceRegistrations(strings.NewReader(in))
+		if err != nil || got == nil || len(got) != 0 {
+			t.Errorf("zero-row output %q = %v, %v; want non-nil empty map", in, got, err)
+		}
+	}
+	for _, in := range []string{"", "\n\n", "hello\n", "12 total.\nextra\n", "abc total.\n", "total.\n", "-1 total.\n", "12  total.\n"} {
+		if _, err := SourceRegistrations(strings.NewReader(in)); err == nil {
+			t.Errorf("invalid input %q was accepted", in)
+		}
+	}
+}
