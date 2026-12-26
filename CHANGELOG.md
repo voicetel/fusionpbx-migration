@@ -1,14 +1,57 @@
 # Changelog
 
 All notable changes to `fusionpbx-migration` are documented here. Releases are
-tagged `vMAJOR.MINOR.PATCH` (currently `v0.1.0`, `v0.2.0`, `v0.2.1`); binaries
+tagged `vMAJOR.MINOR.PATCH` (currently `v0.1.0`, `v0.2.0`, `v0.2.1`,
+`v0.3.0`); binaries
 for linux/amd64 and linux/arm64 plus `SHA256SUMS` are attached by the Release
 workflow.
 
 ## Unreleased
 
+## v0.3.0 — 2026-12-26
+
+**Upgrading from v0.2.1:** install both binaries and run `ingest`, `model`,
+`media` and `map` again with the same `state.json`. A new IR has no audio URLs,
+so without `media` greetings and messages stop playing. Then restart
+`fusion-runtime` with the new `runtime.json` and read the new report. Do it soon
+if a call flow or a conference has a PIN: see Security.
+
+This release was tested with the scenario suite and generated webhooks. The
+live comparison with a FusionPBX server is still to be done, so follow the
+runbook's live verification before a cutover.
+
+### Security
+
+- A call flow with a PIN but no feature code asks every caller for the PIN, as
+  FusionPBX does; before, everybody was let through. A wrong PIN can be entered
+  again, three times in all, and disabled call flows stay disabled. Run `model`
+  and `map` again for the last.
+- A conference with a PIN (FusionPBX's Conferences app) let everybody in without
+  it. The runtime asks for the PIN now, three times as
+  FreeSWITCH does. Its flags (`mute`, `moderator`, `wait-mod`, `endconf`) apply
+  too; written in quotes, as FusionPBX writes them, they were ignored.
+
 ### Added
 
+- `fusion-migrate codes` creates single-use sign-in codes for the VoiceML apps,
+  one per migrated extension.
+- `fusion-migrate devices` imports desk phones with their lines, keys and
+  settings into VoiceML Apps (`docs/devices.md`).
+- `fusion-migrate status` shows which migrated extensions have registered;
+  `--require` and `--watch` hold a cutover until they have.
+- `fusion-migrate teardown` undoes a migration from its state ledger.
+- `fusion-migrate model --domain` builds the IR for selected domains, one per
+  VoiceML account.
+- `map` adopts resources that exist on the tenant instead of failing or making
+  duplicates (`--check-tenant` lists them), and checks SIP usernames, passwords
+  and domain labels before it plans. New options: `--generate-passwords`,
+  `--client-domain`, `--list-caller-id` and `--max-rps`.
+- `fusion-runtime` serves several tenants from one process (repeat `--config`),
+  and `--store=postgres` keeps calls and settings in PostgreSQL, so that a
+  restart or a second instance keeps calls alive.
+- Blind transfers from a called phone run through the migrated dialplan.
+- Calls that FusionPBX records are recorded.
+- `*97` lists and plays messages left after the cutover too.
 - Message-waiting lamps: `fusion-runtime` reports each mailbox's new and saved
   messages to VoiceML, which notifies the phones. Extensions whose lamp follows
   another mailbox (`mwi_account`) are covered. Run `model` and `map` again; the
@@ -90,6 +133,14 @@ workflow.
 
 ### Fixed
 
+- Booleans in `pg_dump` files (`t`/`f`) are read; enabled items could be taken
+  for disabled ones.
+- Dialplans are built from the XML that the switch runs; one changed in the XML
+  editor migrated in its old version.
+- An extension's voicemail is found by its mailbox; before, no extension of a
+  real installation had one.
+- Time conditions that test for daylight saving time are right south of the
+  equator too.
 - The report no longer calls conferences "not modeled": their calls run from
   their dialplans. It says what is lost with conference profiles and controls,
   and that the users assigned to ring groups and conferences do not affect calls.
@@ -106,19 +157,11 @@ workflow.
   ends the ringing, a member set to 0 seconds is not rung, and a rollover group
   goes to its timeout destination in time. Enterprise groups of FusionPBX before
   March 2025, which ignored the call timeout, can ring shorter than before.
-- **Security:** a call flow with a PIN but no feature code asks every caller
-  for the PIN, as FusionPBX does; before, everybody was let through. A wrong PIN
-  can be entered again, three times in all, and disabled call flows stay
-  disabled. Run `model` and `map` again for the last.
 - The report gives the real reason why an inbound destination is no complete
   phone number (too short, too long, beginning with 0, no country code).
 - Direct dial in an IVR menu takes as many digits as the settings
   `ivr_menu/direct_dial_digits_min` and `_max` allow (FusionPBX ships 2 and 8;
   2 to 11 without them).
-- **Security:** a conference with a PIN (FusionPBX's Conferences app) let
-  everybody in without it. The runtime asks for the PIN now, three times as
-  FreeSWITCH does. Its flags (`mute`, `moderator`, `wait-mod`, `endconf`) apply
-  too; written in quotes, as FusionPBX writes them, they were ignored.
 - IVR menus behave as FreeSWITCH's `ivr` application, which FusionPBX uses
   unless it is set to `ivr_menu.lua`: silent prompts and wrong entries are
   counted apart, extensions longer than 5 digits can be dialled, sounds and calls
