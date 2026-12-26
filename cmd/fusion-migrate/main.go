@@ -6,6 +6,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
 	"net/url"
@@ -279,16 +280,19 @@ func cmdMedia(args []string) error {
 	if err != nil {
 		return err
 	}
-	n, err := media.Upload(ctx, cfg, *snapshot, putter, *prefix)
-	if err != nil {
-		return err
+	n, upErr := media.Upload(ctx, cfg, *snapshot, putter, *prefix)
+	if n > 0 {
+		// After a failure too: the next run continues where this one stopped.
+		if err := model.Save(*ir, cfg); err != nil {
+			return errors.Join(upErr, err)
+		}
+	}
+	if upErr != nil {
+		return fmt.Errorf("media: stopped after %d object(s); re-run to continue: %w", n, upErr)
 	}
 	if n == 0 {
-		fmt.Println("media: no unreferenced audio to upload (every file already has a migrated_url)")
+		fmt.Println("media: nothing to upload: every audio file in the IR has its URL")
 		return nil
-	}
-	if err := model.Save(*ir, cfg); err != nil {
-		return err
 	}
 	fmt.Printf("media: uploaded %d object(s) to s3://%s and wrote migrated_url back to %s\n", n, *bucket, *ir)
 	return nil
