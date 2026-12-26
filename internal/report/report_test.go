@@ -477,6 +477,24 @@ func TestRingGroupSettingsLeftOut(t *testing.T) {
 	}
 }
 
+func TestOfflineMembersAreReported(t *testing.T) {
+	offline := map[string]string{"forward_user_not_registered_enabled": "true", "forward_user_not_registered_destination": "12165550101"}
+	members := []model.RingGroupDestination{{Number: "1000"}, {Number: "1001"}}
+	cfg := &model.Config{
+		Extensions: []model.Extension{
+			{UUID: "a", DomainUUID: "d1", Extension: "1000", Vars: offline}, {UUID: "b", DomainUUID: "d1", Extension: "1001"},
+			{UUID: "c", DomainUUID: "d2", Extension: "1001", Vars: offline}},
+		RingGroups: []model.RingGroup{
+			{UUID: "g1", DomainUUID: "d1", Name: "sales", Extension: "2000", Strategy: "simultaneous", Destinations: members},
+			{UUID: "g2", DomainUUID: "d1", Name: "support", Extension: "2001", Strategy: "sequence", Destinations: members},
+			{UUID: "g3", DomainUUID: "d1", Name: "one", Extension: "2002", Destinations: members[:1]}},
+	}
+	got := find(t, Build(cfg, nil, now), "ring_groups", StatusNotMigratable)
+	if len(got) != 1 || got[0].ObjectID != "2000-sales" || !strings.Contains(got[0].Detail, "does not ring: 1000 → 12165550101;") {
+		t.Errorf("entries = %+v", got)
+	}
+}
+
 // FusionPBX keeps voicemail audio in files by default: the database then has
 // the rows without any audio.
 func TestVoicemailAudioInFilesIsPending(t *testing.T) {

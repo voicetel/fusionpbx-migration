@@ -283,6 +283,8 @@ type leg struct {
 type dialStep struct {
 	Legs    []leg `json:"legs"`
 	Timeout int   `json:"timeout,omitempty"`
+	// Offline ring in place of Legs when that phone is not registered.
+	Offline []leg `json:"offline,omitempty"`
 	// Record starts the call's recording with this step (agent_record).
 	Record bool `json:"record,omitempty"`
 }
@@ -469,7 +471,13 @@ func (e *exec) resumeDial(seq, status, sipCode string, rec RecordResult) {
 		e.run()
 		return
 	}
-	if cause == "NO_ANSWER" && sipCode != "480" { // 480: not registered
+	if cause == "NO_ANSWER" && sipCode == "480" { // not registered
+		if st := &job.Steps[job.Step]; len(st.Offline) > 0 {
+			st.Legs, st.Offline = st.Offline, nil
+			e.startDial(job)
+			return
+		}
+	} else if cause == "NO_ANSWER" {
 		job.Rung += job.Each
 	}
 	// index.lua compares for equality: a sum that steps over the limit goes on.
