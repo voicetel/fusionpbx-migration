@@ -47,6 +47,7 @@ type Config struct {
 	CallBlocks         []CallBlock         `json:"call_blocks"`
 	MusicOnHold        []MusicOnHold       `json:"music_on_hold"`
 	PINNumbers         []PINNumber         `json:"pin_numbers"`
+	NumberTranslations []NumberTranslation `json:"number_translations,omitempty"`
 	ACLs               []AccessControl     `json:"access_controls"`
 	Unmapped           []UnmappedRow       `json:"unmapped,omitempty"`
 	// Warnings are model-time findings that change runtime behavior, e.g.
@@ -629,6 +630,22 @@ type MusicOnHold struct {
 	Name        string `json:"name"`
 	Path        string `json:"path,omitempty"`
 	MigratedURL string `json:"migrated_url,omitempty"`
+}
+
+// NumberTranslation (v_number_translations) is a mod_translate profile, which
+// all domains share. Dialplans name it in the translate application and the
+// ${translate(number profile)} API call.
+type NumberTranslation struct {
+	UUID    string            `json:"uuid"`
+	Name    string            `json:"name"`
+	Rules   []TranslationRule `json:"rules,omitempty"` // in order; the first match wins
+	Enabled bool              `json:"enabled"`
+}
+
+// TranslationRule (v_number_translation_details).
+type TranslationRule struct {
+	Regex   string `json:"regex"`
+	Replace string `json:"replace"`
 }
 
 // PINNumber (v_pin_numbers), checked by pin_number.lua (pin_number=database).

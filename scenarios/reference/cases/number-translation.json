@@ -1,0 +1,23 @@
+{
+  "description": "Number translations: a 7-digit number gets its area code from the translate application, a 10-digit one is completed by ${translate(...)}.",
+  "call": {
+    "domain_uuid": "d1",
+    "destination": "5550101",
+    "caller_extension": "1000"
+  },
+  "steps": [
+    {
+      "endpoint": "voice",
+      "expect": "\u003c?xml version=\"1.0\" encoding=\"UTF-8\"?\u003e\u003cResponse\u003e\u003cDial timeout=\"60\" action=\"https://runtime.invalid/domain/d1/dial?seq=1\" method=\"POST\"\u003e\u003cNumber\u003e+12165550101\u003c/Number\u003e\u003c/Dial\u003e\u003c/Response\u003e"
+    },
+    {
+      "endpoint": "voice",
+      "call": {
+        "domain_uuid": "d1",
+        "destination": "52165550101",
+        "caller_extension": "1000"
+      },
+      "expect": "\u003c?xml version=\"1.0\" encoding=\"UTF-8\"?\u003e\u003cResponse\u003e\u003cDial timeout=\"60\" action=\"https://runtime.invalid/domain/d1/dial?seq=1\" method=\"POST\"\u003e\u003cNumber\u003e+12165550101\u003c/Number\u003e\u003c/Dial\u003e\u003c/Response\u003e"
+    }
+  ]
+}

@@ -48,6 +48,7 @@ func Build(sd *ingest.SnapshotDir) (*Config, error) {
 	b.callBlocks()
 	b.musicOnHold()
 	b.pinNumbers()
+	b.numberTranslations()
 	b.acls()
 	b.unmappedTables()
 	b.validateRegexes()
@@ -1103,6 +1104,49 @@ func (b *builder) pinNumbers() {
 	}
 }
 
+// numberTranslations builds the profiles as translate.conf.lua does.
+func (b *builder) numberTranslations() {
+	details := map[string][]map[string]string{}
+	for _, row := range b.sd.Table("v_number_translation_details") {
+		parent := s(row, "number_translation_uuid")
+		if parent == "" {
+			b.unmapped("v_number_translation_details", s(row, "number_translation_detail_uuid"), "missing number_translation_uuid", row)
+			continue
+		}
+		details[parent] = append(details[parent], row)
+	}
+	for _, row := range b.sd.Table("v_number_translations") {
+		t := NumberTranslation{
+			UUID:    s(row, "number_translation_uuid"),
+			Name:    s(row, "number_translation_name"),
+			Enabled: flag(row, "number_translation_enabled", false),
+		}
+		if t.UUID == "" {
+			b.unmapped("v_number_translations", "", "missing number_translation_uuid", row)
+			continue
+		}
+		rules := details[t.UUID]
+		sort.SliceStable(rules, func(i, j int) bool {
+			return numLess(s(rules[i], "number_translation_detail_order"), s(rules[j], "number_translation_detail_order"))
+		})
+		for _, r := range rules {
+			regex := s(r, "number_translation_detail_regex")
+			if regex == "" {
+				continue
+			}
+			t.Rules = append(t.Rules, TranslationRule{Regex: regex, Replace: s(r, "number_translation_detail_replace")})
+			if _, err := regexp.Compile(regex); err != nil && t.Enabled {
+				b.cfg.Warnings = append(b.cfg.Warnings, Warning{
+					Feature:  "number_translations",
+					ObjectID: t.UUID,
+					Detail:   fmt.Sprintf("number translation %q rule %q is not valid RE2 (%v); the runtime skips it — rewrite it before cutover", t.Name, regex, err),
+				})
+			}
+		}
+		b.cfg.NumberTranslations = append(b.cfg.NumberTranslations, t)
+	}
+}
+
 func (b *builder) acls() {
 	nodesByACL := map[string][]string{}
 	domainsByACL := map[string][]string{}
@@ -1162,6 +1206,7 @@ var modeledTables = map[string]bool{
 	"v_voicemail_destinations": true, "v_voicemail_greetings": true,
 	"v_follow_me": true, "v_follow_me_destinations": true,
 	"v_call_block": true, "v_music_on_hold": true, "v_pin_numbers": true,
+	"v_number_translations": true, "v_number_translation_details": true,
 	"v_access_controls": true, "v_access_control_nodes": true,
 	"v_destinations": true, "v_meetings": true,
 }
