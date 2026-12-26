@@ -398,7 +398,7 @@ func (e *exec) sipTarget(userAtDomain string) string {
 	if domain == "" {
 		domain = e.call.DomainName
 	}
-	if mapped, ok := e.in.SIPDomains[domain]; ok {
+	if mapped, ok := e.sn.sipDomains[strings.ToLower(domain)]; ok {
 		domain = mapped
 	}
 	return "sip:" + user + "@" + domain
@@ -616,11 +616,11 @@ func (e *exec) actVoicemail(data string) {
 	if len(fields) > 0 {
 		ext = fields[len(fields)-1]
 	}
-	box := e.sn.findVoicemail(e.call.DomainUUID, ext)
-	if box != nil && !box.Enabled {
-		box = nil
-	}
+	e.voicemailDeposit(e.enabledVoicemail(ext))
+}
 
+// voicemailDeposit takes a message for box (nil: for no mailbox).
+func (e *exec) voicemailDeposit(box *model.Voicemail) {
 	// Greeting: the mailbox's recorded greeting when its audio has been
 	// uploaded to the media store; otherwise the default prompt.
 	if box != nil {
@@ -695,8 +695,9 @@ func (e *exec) actLua(data string) {
 		e.actIVR(uuid)
 	case strings.Contains(script, "pin_number.lua"):
 		e.actPINNumber()
-	case strings.Contains(script, "voicemail.lua"), strings.Contains(script, "voicemail/index.lua"):
-		e.actVoicemailRetrieval()
+	case strings.Contains(script, "app.lua voicemail"), strings.Contains(script, "voicemail/index.lua"),
+		strings.Contains(script, "voicemail.lua"):
+		e.actVoicemailApp(data)
 	default:
 		e.note("lua script %q is not interpreted by the runtime; skipped", data)
 	}
