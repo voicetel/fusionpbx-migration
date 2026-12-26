@@ -391,6 +391,34 @@ func (b *builder) callRecording() {
 	b.add("call_recording", "", StatusApproximated, detail)
 }
 
+// offlineMembers names the members of groups that ring together whose calls
+// FusionPBX sends elsewhere while their phone is not registered.
+func (b *builder) offlineMembers() {
+	forwards := map[string]string{}
+	for i := range b.cfg.Extensions {
+		x := &b.cfg.Extensions[i]
+		if to := x.OfflineForward(); to != "" {
+			forwards[x.DomainUUID+"|"+x.Extension] = to
+		}
+	}
+	for _, g := range b.cfg.RingGroups {
+		switch strings.ToLower(strings.TrimSpace(g.Strategy)) {
+		case "sequence", "random", "rollover":
+			continue
+		}
+		var members []string
+		for _, d := range g.Destinations {
+			if to := forwards[g.DomainUUID+"|"+strings.TrimSpace(d.Number)]; to != "" {
+				members = append(members, strings.TrimSpace(d.Number)+" → "+to)
+			}
+		}
+		if len(members) > 0 && len(g.Destinations) > 1 {
+			b.add("ring_groups", g.Extension+"-"+g.Name, StatusNotMigratable,
+				"the group rings its members together, so the \"not registered\" destination of a member whose phone is offline does not ring: "+strings.Join(members, ", ")+"; add those numbers to the group, or have it ring one member after another")
+		}
+	}
+}
+
 // simpleFeatures are the RUNTIME-mapped features with one report line each.
 func (b *builder) simpleFeatures() {
 	if n := len(b.cfg.IVRMenus); n > 0 {
@@ -407,6 +435,7 @@ func (b *builder) simpleFeatures() {
 				"the group uses, and fusion-runtime does not carry out: "+strings.Join(g.NotCarriedOut, ", "))
 		}
 	}
+	b.offlineMembers()
 	if n := len(b.cfg.CallFlows); n > 0 {
 		b.add("call_flows", "", StatusApproximated,
 			fmt.Sprintf("%d call flow(s) with live status toggles and PINs; the toggle state persists in the runtime's --state-file, or in PostgreSQL with --store=postgres (shared across instances), presence lamps are not reproduced", n))
