@@ -679,7 +679,8 @@
           "message_status": "",
           "media_file": "media/v_voicemail_messages/vm-msg-1.wav"
         }
-      ]
+      ],
+      "transcription_enabled": true
     }
   ],
   "recordings": [],
