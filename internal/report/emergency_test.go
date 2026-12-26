@@ -59,3 +59,30 @@ func TestEmergencyCallsAreReported(t *testing.T) {
 		t.Errorf("no phones: %s", got)
 	}
 }
+
+func TestExtensionsWithoutOutboundCallerID(t *testing.T) {
+	cfg := &model.Config{Extensions: []model.Extension{
+		{UUID: "a", Extension: "1000", Enabled: true, Vars: map[string]string{"emergency_caller_id_number": "8025550102"}},
+		{UUID: "b", Extension: "1001", Enabled: true, Vars: map[string]string{"outbound_caller_id_number": "+12165550101"}},
+		{UUID: "c", Extension: "1002"},
+	}}
+	outside := func() (all []string) {
+		for _, e := range find(t, Build(cfg, nil, now), "caller_ids", StatusManualFollowUp) {
+			if strings.Contains(e.Detail, "outside calls") {
+				all = append(all, e.Detail)
+			}
+		}
+		return all
+	}
+	if got := outside(); len(got) != 1 || !strings.Contains(got[0], "no outbound caller ID") || !strings.HasSuffix(got[0], ": 1000") {
+		t.Errorf("without: %q", got)
+	}
+	cfg.Variables = map[string]string{"default_outbound_caller_id_number": "8025550102"}
+	if got := outside(); len(got) != 0 {
+		t.Errorf("site default: %q", got)
+	}
+	cfg.Provisioned = model.Provisioned{AccountSid: "AC1", PhoneNumbers: map[string]string{"+18025550102": "PN1"}}
+	if got := outside(); len(got) != 1 || !strings.Contains(got[0], "did not find") || !strings.HasSuffix(got[0], ": 1001") {
+		t.Errorf("foreign: %q", got)
+	}
+}

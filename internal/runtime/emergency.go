@@ -54,9 +54,20 @@ func EmergencyCallerID(cfg *model.Config, x *model.Extension) string {
 	return emergencyCallerID(func(name string) string { return cmp.Or(x.Vars[name], cfg.Variables[name]) })
 }
 
+// OutboundCallerID is the number an extension's other outside calls present
+// where the route takes it from the extension, as FusionPBX's routes do.
+func OutboundCallerID(cfg *model.Config, x *model.Extension) string {
+	return firstNumber(func(name string) string { return cmp.Or(x.Vars[name], cfg.Variables[name]) },
+		"outbound_caller_id_number", "default_outbound_caller_id_number")
+}
+
 func emergencyCallerID(get func(string) string) string {
-	for _, name := range []string{"emergency_caller_id_number", "default_emergency_caller_id_number",
-		"outbound_caller_id_number", "default_outbound_caller_id_number"} {
+	return firstNumber(get, "emergency_caller_id_number", "default_emergency_caller_id_number",
+		"outbound_caller_id_number", "default_outbound_caller_id_number")
+}
+
+func firstNumber(get func(string) string, names ...string) string {
+	for _, name := range names {
 		if n := normalizeNumber(get(name)); strings.HasPrefix(n, "+") {
 			return n
 		}
