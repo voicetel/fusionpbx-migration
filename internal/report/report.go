@@ -193,8 +193,13 @@ func (b *builder) extensions() {
 		fmt.Sprintf("%d extension(s): %d migrate as SIP credentials%s, %d disabled (not migrated), %d get no credential (see follow-ups)",
 			len(b.cfg.Extensions), withCred, b.planNote(), disabled, refused))
 	b.add("extensions", "", StatusApproximated,
-		"the calling user's directory variables (outbound_caller_id_*, toll_allow, call_timeout, …) are applied by fusion-runtime for calls from authenticated VoiceML SIP devices; VoiceML presents only owned or verified caller IDs")
+		"the calling user's directory variables (outbound_caller_id_*, toll_allow, call_timeout, enabled v_extension_settings variable rows, …) are applied by fusion-runtime for calls from authenticated VoiceML SIP devices; VoiceML presents only owned or verified caller IDs")
 	for _, e := range b.cfg.Extensions {
+		if len(e.ParamNames) > 0 {
+			b.add("extensions", e.Extension, StatusManualFollowUp,
+				"per-extension param setting(s) from v_extension_settings are not applied by fusion-runtime (review SIP registration / voicemail parameters on the endpoint or platform): "+
+					strings.Join(e.ParamNames, ", "))
+		}
 		switch c := checks[e.UUID]; {
 		case c.Refused != "":
 			b.add("extensions", e.Extension, StatusManualFollowUp, "no credential: "+c.Refused)
