@@ -467,7 +467,7 @@ func (t *translator) resolveLineExtUUID(d model.Device, l model.DeviceLine) stri
 			return id
 		}
 	}
-	return t.fallbackExtUUID(d)
+	return ""
 }
 
 func (t *translator) fallbackExtUUID(d model.Device) string {
