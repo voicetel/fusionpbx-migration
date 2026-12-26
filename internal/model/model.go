@@ -341,24 +341,25 @@ type IVRMenuOption struct {
 
 // RingGroup (v_ring_groups + destinations).
 type RingGroup struct {
-	UUID            string                 `json:"uuid"`
-	DomainUUID      string                 `json:"domain_uuid"`
-	Name            string                 `json:"name"`
-	Extension       string                 `json:"extension"`
-	Strategy        string                 `json:"strategy,omitempty"` // simultaneous, sequence, enterprise, rollover, random
-	Destinations    []RingGroupDestination `json:"destinations"`
-	TimeoutSec      string                 `json:"timeout_seconds,omitempty"` // ring_group_call_timeout
-	TimeoutApp      string                 `json:"timeout_app,omitempty"`     // runs when nobody answers
-	TimeoutData     string                 `json:"timeout_data,omitempty"`
-	ForwardEnabled  bool                   `json:"forward_enabled,omitempty"`
-	ForwardDest     string                 `json:"forward_destination,omitempty"`
-	FollowForwards  bool                   `json:"follow_forwards,omitempty"`  // ring_group_call_forward_enabled: members' call forwarding
-	FollowFollowMe  bool                   `json:"follow_follow_me,omitempty"` // ring_group_follow_me_enabled: members' follow-me
-	CallerIDName    string                 `json:"caller_id_name,omitempty"`
-	CallerIDNumber  string                 `json:"caller_id_number,omitempty"`
-	CIDNamePrefix   string                 `json:"cid_name_prefix,omitempty"`
-	CIDNumberPrefix string                 `json:"cid_number_prefix,omitempty"`
-	Greeting        string                 `json:"greeting,omitempty"` // played before the members ring
+	UUID             string                 `json:"uuid"`
+	DomainUUID       string                 `json:"domain_uuid"`
+	Name             string                 `json:"name"`
+	Extension        string                 `json:"extension"`
+	Strategy         string                 `json:"strategy,omitempty"` // simultaneous, sequence, enterprise, rollover, random
+	Destinations     []RingGroupDestination `json:"destinations"`
+	TimeoutSec       string                 `json:"timeout_seconds,omitempty"` // ring_group_call_timeout
+	TimeoutApp       string                 `json:"timeout_app,omitempty"`     // runs when nobody answers
+	TimeoutData      string                 `json:"timeout_data,omitempty"`
+	ForwardEnabled   bool                   `json:"forward_enabled,omitempty"`
+	ForwardDest      string                 `json:"forward_destination,omitempty"`
+	ForwardTollAllow string                 `json:"forward_toll_allow,omitempty"` // ring_group_forward_toll_allow
+	FollowForwards   bool                   `json:"follow_forwards,omitempty"`    // ring_group_call_forward_enabled: members' call forwarding
+	FollowFollowMe   bool                   `json:"follow_follow_me,omitempty"`   // ring_group_follow_me_enabled: members' follow-me
+	CallerIDName     string                 `json:"caller_id_name,omitempty"`
+	CallerIDNumber   string                 `json:"caller_id_number,omitempty"`
+	CIDNamePrefix    string                 `json:"cid_name_prefix,omitempty"`
+	CIDNumberPrefix  string                 `json:"cid_number_prefix,omitempty"`
+	Greeting         string                 `json:"greeting,omitempty"` // played before the members ring
 	// NotCarriedOut names settings of the group that have no counterpart, for
 	// the report.
 	NotCarriedOut []string `json:"not_carried_out,omitempty"`
