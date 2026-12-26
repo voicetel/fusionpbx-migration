@@ -142,7 +142,7 @@ func TestCallScreening(t *testing.T) {
 	in := rinterp(cfg)
 	c := pstnCall("1000")
 	got := body(in.RunVoice(c, ""))
-	for _, want := range []string{"record your name", "<Play>tone_stream://%(500,0,640)</Play>", `<Record maxLength="7"`, "</Redirect>"} {
+	for _, want := range []string{"record your name", "<Play>tone_stream://%(500,0,640)</Play>", `<Record maxLength="7" timeout="2" finishOnKey="#*0123456789" playBeep="false"`, "</Redirect>"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("want %s in %s", want, got)
 		}
