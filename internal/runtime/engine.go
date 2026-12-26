@@ -185,7 +185,7 @@ func servedIn(context, callContext string) bool {
 	switch {
 	case context == callContext:
 		return true
-	case callContext == "public" || strings.Contains(callContext, "@"):
+	case isPublicContext(callContext) || strings.Contains(callContext, "@"):
 		return false
 	}
 	return context == "global" || context == "${domain_name}"
