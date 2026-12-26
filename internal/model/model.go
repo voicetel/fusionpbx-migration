@@ -242,39 +242,52 @@ type Destination struct {
 	Enabled      bool   `json:"enabled"`
 }
 
-// E164 renders the destination's canonical E.164 number (FusionPBX to_regex
-// primary form): prefix (country code) + area code + number, or number with
-// its own area code included. Returns "" when no sensible E.164 form exists.
+// E164 renders the destination's canonical E.164 number: prefix (country
+// code) + area code + number, as FusionPBX joins them (to_regex,
+// dialplan.lua). A number entered in full, with "+" or by its length, is
+// taken as it is; that a local number begins with the digits of its area code
+// does not make it one. Returns "" when no sensible E.164 form exists.
 func (d Destination) E164() string {
-	num := strings.TrimPrefix(strings.TrimSpace(d.Number), "+")
-	if num == "" || strings.ContainsAny(num, "^$()[]\\|.*?") {
-		return "" // a regex route, not a single number
-	}
-	for _, r := range num {
-		if r < '0' || r > '9' {
-			return ""
-		}
-	}
+	num, international := strings.CutPrefix(strings.TrimSpace(d.Number), "+")
 	prefix := strings.TrimPrefix(strings.TrimSpace(d.Prefix), "+")
 	area := strings.TrimPrefix(strings.TrimSpace(d.AreaCode), "+")
-	for _, r := range area {
-		if r < '0' || r > '9' {
-			return ""
-		}
-	}
-	if area != "" && !strings.HasPrefix(num, area) && (prefix == "" || !strings.HasPrefix(num, prefix+area)) {
-		num = area + num
+	if num == "" || !allDigits(num) || !allDigits(prefix) || !allDigits(area) {
+		return "" // a pattern route, not a single number
 	}
 	switch {
-	case prefix != "" && !strings.HasPrefix(num, prefix):
-		num = prefix + num
+	case international:
+	case area != "":
+		num = joinArea(prefix, area, num)
 	case prefix == "" && len(num) == 10:
 		num = "1" + num // NANP national form
+	case prefix != "" && (!strings.HasPrefix(num, prefix) || prefix == "7" && len(num) == 10):
+		// +7 has national numbers that begin with 7 themselves.
+		num = prefix + num
 	}
 	if len(num) < 8 || len(num) > 15 {
 		return ""
 	}
 	return "+" + num
+}
+
+// joinArea puts the country and area code before num, unless num has them.
+func joinArea(prefix, area, num string) string {
+	nanp := prefix == "1" || prefix == "" && len(area) == 3
+	switch {
+	case nanp && len(num) == 11 && strings.HasPrefix(num, "1"+area):
+		return num
+	case nanp && len(num) == 10 && strings.HasPrefix(num, area):
+		return "1" + num
+	case !nanp && prefix != "" && len(num) >= 10 && strings.HasPrefix(num, prefix+area):
+		return num
+	case prefix == "" && len(area+num) == 10:
+		return "1" + area + num // NANP national form
+	}
+	return prefix + area + num
+}
+
+func allDigits(s string) bool {
+	return !strings.ContainsFunc(s, func(r rune) bool { return r < '0' || r > '9' })
 }
 
 // Dialplan is one v_dialplans row with its ordered details.
