@@ -444,7 +444,7 @@ func (b *builder) voicemailAudio() (total, pending int) {
 				continue
 			}
 			total++
-			if m.MigratedURL == "" {
+			if m.MigratedURL == "" || m.IntroFile != "" && m.IntroURL == "" {
 				pending++
 			}
 		}
