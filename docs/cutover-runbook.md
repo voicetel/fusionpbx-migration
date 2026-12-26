@@ -166,9 +166,9 @@ operator panel); `manual-follow-up` rows are tasks (device re-provisioning,
 media uploads, emergency addresses). Voicemail appears as approximated/migrated
 for deposit, migrated messages and `*97` retrieval; post-cutover messages are
 filed into the mailbox index by the `<Record>` action and listed by `*97`
-(#12 shipped; live playback of the platform Recording URL waits on
-a VoiceML change, so such messages fall back to their filed transcription
-until then; the waiting lamp is a platform question, a VoiceML change).
+(#12; the platform plays an account's own Recording URLs since VoiceML
+#832, which nobody has heard on a live call yet: leave a message and listen
+to it with `*97` before the cutover. The waiting lamp is #79).
 
 ## 6. Media migration (site-gated)
 
