@@ -126,6 +126,9 @@ func (e *exec) joinRoom(center *model.Conference, pin string) bool {
 		switch {
 		case moderator:
 			attrs = append(attrs, Attr{"startConferenceOnEnter", "true"})
+			if r.ModeratorEnds {
+				attrs = append(attrs, Attr{"endConferenceOnExit", "true"})
+			}
 		case r.WaitMod:
 			attrs = append(attrs, Attr{"startConferenceOnEnter", "false"})
 		}
@@ -140,6 +143,12 @@ func (e *exec) joinRoom(center *model.Conference, pin string) bool {
 		}
 		if r.Record {
 			attrs = append(attrs, Attr{"record", "record-from-start"})
+			if r.AnnounceRecording {
+				e.playMedia(&e.verbs, "phrase:ivr-recording_started")
+			}
+		}
+		if r.Silent {
+			attrs = append(attrs, Attr{"beep", "false"})
 		}
 		if r.Announce {
 			e.note("conference room %q: name announcement has no <Conference> counterpart; skipped", r.Name)
