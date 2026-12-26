@@ -434,3 +434,11 @@ func TestReportMappedGateways(t *testing.T) {
 		t.Errorf("follow-ups: %+v", rows)
 	}
 }
+
+func TestReportNumberTranslations(t *testing.T) {
+	cfg := &model.Config{NumberTranslations: []model.NumberTranslation{{Name: "a", Enabled: true}, {Name: "b"}}}
+	rows := find(t, Build(cfg, nil, time.Now()), "number_translations", StatusMigrated)
+	if len(rows) != 1 || !strings.HasPrefix(rows[0].Detail, "1 number translation(s)") {
+		t.Errorf("rows = %+v", rows)
+	}
+}

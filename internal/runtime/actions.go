@@ -19,6 +19,8 @@ func (e *exec) runAction(a model.DialplanDetail) {
 		e.actSet(data)
 	case "unset":
 		e.vars.Unset(strings.TrimSpace(data))
+	case "translate":
+		e.actTranslate(data)
 	case "log":
 		logf("%s: dialplan log: %s", e.sess.CallSid, data)
 	case "answer", "pre_answer", "acknowledge_call", "ring_ready":
