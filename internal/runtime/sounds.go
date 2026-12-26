@@ -187,9 +187,25 @@ type MissingSound struct {
 	UsedBy  []string
 }
 
+// playedFiles lists the sounds that an application plays.
+func playedFiles(app, data string) []string {
+	switch app = strings.ToLower(strings.TrimSpace(app)); app {
+	case "playback", "play_file", "streamfile":
+		return playbackFiles(data)
+	case "phrase", "menu-play-sound":
+		return []string{soundRef(app, strings.TrimSpace(data))}
+	case "lua":
+		if file, ok := streamedFile(data); ok {
+			return []string{file}
+		}
+	}
+	return nil
+}
+
 // MissingSounds lists the sounds of menus, ring groups, conferences, call flows and
-// enabled dialplans that the runtime leaves out, sorted by name. Hold
-// music and what depends on a variable of the call are not in it.
+// enabled dialplans that the runtime leaves out, sorted by name. The sounds
+// of menu options and destinations are among them; hold music and what
+// depends on a variable of the call are not.
 func MissingSounds(cfg *model.Config) []MissingSound {
 	var out []MissingSound
 	check := func(domainUUID, usedBy, f string) {
@@ -206,13 +222,31 @@ func MissingSounds(cfg *model.Config) []MissingSound {
 			out[i].UsedBy = append(out[i].UsedBy, usedBy)
 		}
 	}
+	checkApp := func(domainUUID, usedBy, app, data string) {
+		domain := ""
+		if i := slices.IndexFunc(cfg.Domains, func(d model.Domain) bool { return d.UUID == domainUUID }); i >= 0 {
+			domain = cfg.Domains[i].Name
+		}
+		known := strings.NewReplacer("$${recordings_dir}", "/recordings", "${recordings_dir}", "/recordings",
+			"$${domain_name}", domain, "${domain_name}", domain, "$${sounds_dir}", "/sounds", "${sounds_dir}", "/sounds")
+		for _, f := range playedFiles(app, known.Replace(data)) {
+			if !strings.Contains(path.Base(f), "$") {
+				check(domainUUID, usedBy, f)
+			}
+		}
+	}
 	for _, m := range cfg.IVRMenus {
 		for _, f := range []string{m.Greeting, m.GreetShort, m.InvalidSound, m.ExitSound} {
 			check(m.DomainUUID, fmt.Sprintf("IVR menu %q", m.Name), f)
 		}
+		for _, opt := range m.Options {
+			app, data := resolveIVROption(opt)
+			checkApp(m.DomainUUID, fmt.Sprintf("IVR menu %q option %q", m.Name, opt.Digits), app, data)
+		}
 	}
 	for _, g := range cfg.RingGroups {
 		check(g.DomainUUID, fmt.Sprintf("ring group %q", g.Name), g.Greeting)
+		checkApp(g.DomainUUID, fmt.Sprintf("ring group %q timeout destination", g.Name), g.TimeoutApp, g.TimeoutData)
 	}
 	for _, c := range cfg.Conferences {
 		check(c.DomainUUID, fmt.Sprintf("conference center %q", c.Name), c.Greeting)
@@ -220,22 +254,13 @@ func MissingSounds(cfg *model.Config) []MissingSound {
 	for _, f := range cfg.CallFlows {
 		check(f.DomainUUID, fmt.Sprintf("call flow %q", f.Name), f.Sound)
 		check(f.DomainUUID, fmt.Sprintf("call flow %q", f.Name), f.AltSound)
+		checkApp(f.DomainUUID, fmt.Sprintf("call flow %q destination", f.Name), f.FirstDestApp, f.FirstDestData)
+		checkApp(f.DomainUUID, fmt.Sprintf("call flow %q destination", f.Name), f.AltDestApp, f.AltDestData)
 	}
 	for _, dp := range cfg.Dialplans {
-		domain := ""
-		if i := slices.IndexFunc(cfg.Domains, func(d model.Domain) bool { return d.UUID == dp.DomainUUID }); i >= 0 {
-			domain = cfg.Domains[i].Name
-		}
-		known := strings.NewReplacer("$${recordings_dir}", "/recordings", "${recordings_dir}", "/recordings",
-			"$${domain_name}", domain, "${domain_name}", domain, "$${sounds_dir}", "/sounds", "${sounds_dir}", "/sounds")
 		for _, d := range dp.Details {
-			if !dp.Enabled || !d.Enabled || d.Tag != "action" && d.Tag != "anti-action" || !strings.EqualFold(strings.TrimSpace(d.Type), "playback") {
-				continue
-			}
-			for _, f := range playbackFiles(known.Replace(d.Data)) {
-				if !strings.Contains(path.Base(f), "$") {
-					check(dp.DomainUUID, fmt.Sprintf("dialplan %q", dp.Name), f)
-				}
+			if dp.Enabled && d.Enabled && (d.Tag == "action" || d.Tag == "anti-action") {
+				checkApp(dp.DomainUUID, fmt.Sprintf("dialplan %q", dp.Name), d.Type, d.Data)
 			}
 		}
 	}
