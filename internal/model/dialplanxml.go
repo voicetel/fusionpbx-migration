@@ -8,20 +8,23 @@ import (
 	"strings"
 )
 
-// ParseDialplanXML decodes the raw <extension> XML that FusionPBX apps store
-// in v_dialplans.dialplan_xml into the same DialplanDetail rows that
-// v_dialplan_details would carry. Several apps reach the switch ONLY through
-// this column — call flows (call_flow_edit.php writes two conditions with no
-// detail rows) and destinations (destination_edit.php) — so without this
-// parser their dialplans migrate empty and silently do nothing at runtime.
+// blankField names a condition field that is always empty: what FreeSWITCH
+// tests for field="".
+const blankField = "${_blank}"
+
+// ParseDialplanXML decodes the <extension> XML of v_dialplans.dialplan_xml
+// into DialplanDetail rows. That column is what FreeSWITCH is served
+// (dialplan.lua selects nothing else); v_dialplan_details is only the input
+// of FusionPBX's form editor, and call flows and destinations have no such
+// rows at all.
 //
 // Mapping rules (mirroring the FusionPBX dialplan editor's own XML→rows
 // importer and mod_dialplan_xml's reading of the element):
 //   - Each <condition> element becomes one condition group, numbered
 //     sequentially from 0.
 //   - A condition's field/expression pair becomes one condition row. A
-//     condition with neither a field nor any datetime attribute defaults to
-//     field destination_number (mod_dialplan_xml's default).
+//     condition without a field attribute always passes, whatever its
+//     expression ("Absolute Condition"); field="" tests an empty string.
 //   - Every FreeSWITCH datetime attribute on the element (wday, hour,
 //     time-of-day, date-time, …) becomes its own condition row of that type;
 //     mod_dialplan_xml ANDs them with the field test, as the group does.
@@ -30,6 +33,9 @@ import (
 //     tagged with the group's Regex mode.
 //   - <action>/<anti-action> children keep document order within their group
 //     via order values incrementing by 10 (the editor's convention).
+//   - An enabled="false" attribute has no effect: mod_dialplan_xml does not
+//     read it. FusionPBX leaves disabled rows out when it writes the XML, so
+//     it only occurs in XML typed by hand, where the switch runs the element.
 //   - Attribute values (expression, break, data) are kept verbatim so the
 //     runtime sees exactly what FreeSWITCH would have.
 //
@@ -103,8 +109,11 @@ func ParseDialplanXML(raw string) (details []DialplanDetail, continueFlag bool, 
 				// on a bare marker row so it is not lost.
 				emit("condition", "", "", brk, regexMode, false)
 			case hasField || expr != "" || len(timeAttrs) == 0:
-				if strings.TrimSpace(field) == "" {
-					field = "destination_number"
+				switch {
+				case !hasField:
+					field, expr = "", ""
+				case strings.TrimSpace(field) == "":
+					field = blankField
 				}
 				emit("condition", field, expr, brk, "", false)
 				brk = ""
