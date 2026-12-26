@@ -71,3 +71,19 @@ func TestOtherCallsKeepTheirCallerID(t *testing.T) {
 		t.Error(got)
 	}
 }
+
+// Switch variables often hold a reference to another one.
+func TestCallerIDFromReferences(t *testing.T) {
+	for _, ref := range []string{"$${main_number}", "${main_number}"} {
+		cfg := emergencyConfig(t, "sofia/gateway/g1/$1", nil)
+		cfg.Variables = map[string]string{"default_emergency_caller_id_number": "${unset}",
+			"default_outbound_caller_id_number": ref, "main_number": "$${area}5550102", "area": "802"}
+		if got := body(rinterp(cfg).RunVoice(deviceCall(cfg, "911"), "")); !strings.Contains(got, `callerId="+18025550102"`) {
+			t.Errorf("%s: %s", ref, got)
+		}
+		x := &cfg.Extensions[0]
+		if e, o := EmergencyCallerID(cfg, x), OutboundCallerID(cfg, x); e != "+18025550102" || o != e {
+			t.Errorf("%s: emergency %q, outbound %q", ref, e, o)
+		}
+	}
+}
