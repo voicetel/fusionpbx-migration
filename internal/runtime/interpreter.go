@@ -25,6 +25,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"maps"
 	"net/url"
 	"sort"
 	"strconv"
@@ -143,6 +144,7 @@ func buildSnapshot(cfg *model.Config) *snapshot {
 			}
 		}
 	}
+	maps.Copy(sn.global, cfg.Variables)
 	for i := range cfg.Extensions {
 		x := &cfg.Extensions[i]
 		if !x.Enabled {

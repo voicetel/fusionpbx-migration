@@ -45,6 +45,11 @@ func TestEmergencyCallsAreReported(t *testing.T) {
 		t.Errorf("number of another account:\n%s", got)
 	}
 
+	cfg.Variables = map[string]string{"default_emergency_caller_id_number": "8029886911"}
+	if got := details(); strings.Contains(got, "refuses") || strings.Contains(got, "1001") {
+		t.Errorf("site-wide number:\n%s", got)
+	}
+
 	cfg.Dialplans[0].Enabled = false
 	if got := details(); !strings.Contains(got, "no enabled dialplan sends 911") {
 		t.Errorf("no route:\n%s", got)

@@ -2,6 +2,7 @@ package model
 
 import (
 	"encoding/json"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -772,5 +773,43 @@ func TestBuildWarnsOfDroppedRouting(t *testing.T) {
 	}
 	if strings.Contains(got["own"], "hunter2") {
 		t.Errorf("the dial string is repeated: %s", got["own"])
+	}
+}
+
+func TestBuildVariables(t *testing.T) {
+	v := func(name, value string, more ...string) map[string]string {
+		row := map[string]string{"var_uuid": name, "var_name": name, "var_value": value, "var_category": "Defaults", "var_command": "set", "var_enabled": "true"}
+		for i := 0; i < len(more); i += 2 {
+			row[more[i]] = more[i+1]
+		}
+		return row
+	}
+	sd := snapshot(t, "5.0", map[string][]map[string]string{
+		"v_domains": {{"domain_uuid": "d1", "domain_name": "example.com"}},
+		"v_vars": {
+			v("later", "2", "var_order", "20"), v("later", "1", "var_order", "3"),
+			v("areacode", "802", "var_command", ""), v("off", "x", "var_enabled", "false"),
+			v("areacode", "999", "var_hostname", "pbx2"), v("site", "north", "var_hostname", "pbx2"),
+			v("phone", "x", "var_category", "Provision"), v("ip", "curl x", "var_command", "exec-set"),
+			v("default_password", "hunter2"),
+		},
+	})
+	cfg, err := Build(sd)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]string{"later": "2", "areacode": "802", "site": "north", "default_password": "hunter2"}
+	if !maps.Equal(cfg.Variables, want) {
+		t.Errorf("variables = %v, want %v", cfg.Variables, want)
+	}
+	if len(cfg.Warnings) != 1 || !strings.Contains(cfg.Warnings[0].Detail, `"ip"`) || strings.Contains(cfg.Warnings[0].Detail, "curl") {
+		t.Errorf("warnings: %+v", cfg.Warnings)
+	}
+	if len(cfg.Unmapped) != 0 {
+		t.Errorf("unmapped: %+v", cfg.Unmapped)
+	}
+	out := StripSecrets(cfg)
+	if _, kept := out.Variables["default_password"]; kept || len(out.Variables) != 3 || len(cfg.Variables) != 4 || !HasSecrets(cfg) || HasSecrets(out) {
+		t.Errorf("stripped: %v", out.Variables)
 	}
 }
