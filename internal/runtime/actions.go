@@ -398,7 +398,7 @@ func (e *exec) sipTarget(userAtDomain string) string {
 	if domain == "" {
 		domain = e.call.DomainName
 	}
-	if mapped, ok := e.in.SIPDomains[domain]; ok {
+	if mapped, ok := e.sn.sipDomains[strings.ToLower(domain)]; ok {
 		domain = mapped
 	}
 	return "sip:" + user + "@" + domain

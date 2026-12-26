@@ -78,11 +78,6 @@ func (c *Call) String() string {
 
 // Interpreter evaluates inbound calls against the migrated config.
 type Interpreter struct {
-	// SIPDomains maps a FusionPBX domain name to the VoiceML SIP domain that
-	// hosts its extensions. New fills it from the IR's Provisioned section;
-	// entries set by the caller win.
-	SIPDomains map[string]string
-
 	// BaseURL is the public URL of this runtime (https://host[:port]); every
 	// callback (Gather, Dial action, transfer) is built from it. Without it
 	// the runtime cannot park a plan: blocking actions degrade to inline
@@ -113,6 +108,9 @@ type snapshot struct {
 	extensions    map[string]*model.Extension // domainUUID|extension (and number alias)
 	dialplans     []model.Dialplan            // sorted by numeric order
 	global        map[string]string
+	// sipDomains maps a FusionPBX domain name (lower case) to the VoiceML SIP
+	// domain that hosts its extensions, as the map phase recorded it.
+	sipDomains map[string]string
 }
 
 func buildSnapshot(cfg *model.Config) *snapshot {
@@ -122,6 +120,10 @@ func buildSnapshot(cfg *model.Config) *snapshot {
 		domainsByName: map[string]*model.Domain{},
 		extensions:    map[string]*model.Extension{},
 		global:        map[string]string{},
+		sipDomains:    map[string]string{},
+	}
+	for name, sip := range cfg.Provisioned.SIPDomains {
+		sn.sipDomains[strings.ToLower(name)] = strings.ToLower(sip)
 	}
 	for i := range cfg.Domains {
 		d := &cfg.Domains[i]
@@ -155,18 +157,11 @@ func buildSnapshot(cfg *model.Config) *snapshot {
 // New builds an interpreter over a loaded IR document.
 func New(cfg *model.Config) *Interpreter {
 	in := &Interpreter{
-		SIPDomains: map[string]string{},
-		Now:        time.Now,
-		sessions:   newSessionStore(DefaultMaxSessions),
-		toggles:    newToggleState(),
+		Now:      time.Now,
+		sessions: newSessionStore(DefaultMaxSessions),
+		toggles:  newToggleState(),
 	}
 	in.cur.Store(buildSnapshot(cfg))
-	// The map phase records the VoiceML SIP domain for each FusionPBX domain
-	// inside the IR itself; adopt it so bridge targets resolve without extra
-	// wiring. Explicit assignments after New still take precedence.
-	for name, sip := range cfg.Provisioned.SIPDomains {
-		in.SIPDomains[name] = sip
-	}
 	return in
 }
 
@@ -174,14 +169,7 @@ func New(cfg *model.Config) *Interpreter {
 // the old snapshot; live sessions and toggles are kept (a session whose
 // parked plan references an object the new config dropped degrades to the
 // "not found" path of that action).
-func (in *Interpreter) Reload(cfg *model.Config) {
-	in.cur.Store(buildSnapshot(cfg))
-	for name, sip := range cfg.Provisioned.SIPDomains {
-		if _, set := in.SIPDomains[name]; !set {
-			in.SIPDomains[name] = sip
-		}
-	}
-}
+func (in *Interpreter) Reload(cfg *model.Config) { in.cur.Store(buildSnapshot(cfg)) }
 
 // SetMaxSessions bounds the number of live call sessions.
 func (in *Interpreter) SetMaxSessions(n int) { in.sessions = newSessionStore(n) }
@@ -244,7 +232,7 @@ func (in *Interpreter) ResolveSIPCaller(domainUUID, from, to string) (caller *mo
 	if d == nil {
 		return nil, "", false
 	}
-	sipDomain := strings.ToLower(in.SIPDomains[d.Name])
+	sipDomain := sn.sipDomains[strings.ToLower(d.Name)]
 	if sipDomain == "" {
 		return nil, "", false
 	}
