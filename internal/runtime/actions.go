@@ -344,12 +344,14 @@ func (e *exec) userLegs(userAtDomain string) []leg {
 func (e *exec) callGroupLegs(target string) []leg {
 	target, _, _ = strings.Cut(target, "+")
 	group, domain, _ := strings.Cut(target, "@")
-	d := e.sn.domainsByName[strings.ToLower(domain)]
 	domainUUID := e.call.DomainUUID
-	if d != nil {
+	if domain == "" {
+		domain = e.call.DomainName
+	} else if d := e.sn.domainsByName[strings.ToLower(domain)]; d != nil {
 		domainUUID = d.UUID
 	} else {
-		domain = e.call.DomainName
+		e.note("call group %q is in an unknown domain", target)
+		return nil
 	}
 	var legs []leg
 	for _, x := range e.sn.cfg.Extensions {
