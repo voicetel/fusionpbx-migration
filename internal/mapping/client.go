@@ -24,6 +24,10 @@ type Client struct {
 
 	// MaxAttempts bounds retries of retryable failures (default 4).
 	MaxAttempts int
+	// MinInterval spaces requests out (0 = no pacing).
+	MinInterval time.Duration
+	last        time.Time
+
 	// Sleep is overridable for tests.
 	Sleep func(time.Duration)
 }
@@ -40,17 +44,18 @@ func (c *Client) http() *http.Client {
 	return &http.Client{Timeout: 30 * time.Second}
 }
 
-// Post creates a resource. A create is NOT idempotent, so it is retried only
-// on 429 (the request was refused, not processed) — never on a 5xx or a
-// transport error, which might have created the resource.
-func (c *Client) Post(path string, form url.Values) (map[string]any, error) {
-	return c.do("POST", path, form, false)
+// Create makes a resource. It is retried only on 429 (the request was
+// refused, not processed): a 5xx or a transport error might have created
+// the resource, and the caller has to find out. The idempotency key covers
+// repeats that reach the same VoiceML node.
+func (c *Client) Create(path string, form url.Values, idempotencyKey string) (map[string]any, error) {
+	return c.do("POST", path, form, false, idempotencyKey)
 }
 
 // Update POSTs to an existing resource's URL (idempotent): retried on 429,
 // 5xx and transport errors.
 func (c *Client) Update(path string, form url.Values) (map[string]any, error) {
-	return c.do("POST", path, form, true)
+	return c.do("POST", path, form, true, "")
 }
 
 // Get fetches an account-relative path (optionally with query); retried
@@ -59,7 +64,42 @@ func (c *Client) Get(path string, query url.Values) (map[string]any, error) {
 	if len(query) > 0 {
 		path += "?" + query.Encode()
 	}
-	return c.do("GET", path, nil, true)
+	return c.do("GET", path, nil, true, "")
+}
+
+// maxPages bounds a list walk (1000 rows a page).
+const maxPages = 1000
+
+// List returns every row of a collection, following next_page_uri. key
+// names the array in the response.
+func (c *Client) List(path, key string) ([]map[string]any, error) {
+	var out []map[string]any
+	next := path + "?PageSize=1000"
+	for range maxPages {
+		resp, err := c.Get(next, nil)
+		if err != nil {
+			return nil, err
+		}
+		rows, ok := resp[key].([]any)
+		if _, present := resp[key]; !ok && (!present || resp[key] != nil) {
+			return nil, fmt.Errorf("GET %s: response has no %q list", path, key)
+		}
+		for _, r := range rows {
+			if row, ok := r.(map[string]any); ok {
+				out = append(out, row)
+			}
+		}
+		uri, _ := resp["next_page_uri"].(string)
+		if uri == "" {
+			return out, nil
+		}
+		rel, ok := strings.CutPrefix(uri, c.apiPrefix())
+		if !ok {
+			return nil, fmt.Errorf("GET %s: next page %q is outside this account", path, uri)
+		}
+		next = rel
+	}
+	return nil, fmt.Errorf("GET %s: more than %d pages", path, maxPages)
 }
 
 // retryable carries the server's Retry-After hint.
@@ -71,7 +111,7 @@ type retryable struct {
 func (r *retryable) Error() string { return r.err.Error() }
 func (r *retryable) Unwrap() error { return r.err }
 
-func (c *Client) do(method, path string, form url.Values, idempotent bool) (map[string]any, error) {
+func (c *Client) do(method, path string, form url.Values, idempotent bool, key string) (map[string]any, error) {
 	attempts := c.MaxAttempts
 	if attempts <= 0 {
 		attempts = 4
@@ -83,7 +123,13 @@ func (c *Client) do(method, path string, form url.Values, idempotent bool) (map[
 	backoff := 500 * time.Millisecond
 	var lastErr error
 	for i := 0; i < attempts; i++ {
-		out, err := c.once(method, path, form, idempotent)
+		if c.MinInterval > 0 {
+			if wait := c.MinInterval - time.Since(c.last); wait > 0 {
+				sleep(wait)
+			}
+			c.last = time.Now()
+		}
+		out, err := c.once(method, path, form, idempotent, key)
 		if err == nil {
 			return out, nil
 		}
@@ -109,7 +155,7 @@ func (c *Client) do(method, path string, form url.Values, idempotent bool) (map[
 	return nil, lastErr
 }
 
-func (c *Client) once(method, path string, form url.Values, idempotent bool) (map[string]any, error) {
+func (c *Client) once(method, path string, form url.Values, idempotent bool, key string) (map[string]any, error) {
 	full := strings.TrimRight(c.BaseURL, "/") + c.apiPrefix() + path
 
 	var body io.Reader
@@ -122,6 +168,9 @@ func (c *Client) once(method, path string, form url.Values, idempotent bool) (ma
 	}
 	if form != nil {
 		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	}
+	if key != "" {
+		req.Header.Set("Idempotency-Key", key)
 	}
 	req.Header.Set("Accept", "application/json")
 	req.Header.Set("User-Agent", "fusion-migrate")
@@ -170,19 +219,36 @@ func retryAfter(h string) time.Duration {
 	return 0
 }
 
+// APIError is a refusal or failure the platform answered with.
+type APIError struct {
+	Method, Path string
+	Status       int
+	Code         int    // VoiceML (Twilio) error code; 0 when the body had none
+	Message      string // or a snippet of an unrecognized body
+}
+
+func (e *APIError) Error() string {
+	if e.Code == 0 {
+		return fmt.Sprintf("%s %s: HTTP %d: %s", e.Method, e.Path, e.Status, e.Message)
+	}
+	return fmt.Sprintf("%s %s: HTTP %d, error %d: %s", e.Method, e.Path, e.Status, e.Code, e.Message)
+}
+
 // apiError builds an error from a Twilio-shaped error body
 // ({"code":20001,"message":"…"}) when possible.
 func apiError(method, path string, status int, raw []byte) error {
+	out := &APIError{Method: method, Path: path, Status: status}
 	var e struct {
 		Code    int    `json:"code"`
 		Message string `json:"message"`
 	}
 	if json.Unmarshal(raw, &e) == nil && (e.Code != 0 || e.Message != "") {
-		return fmt.Errorf("%s %s: HTTP %d, error %d: %s", method, path, status, e.Code, e.Message)
+		out.Code, out.Message = e.Code, e.Message
+		return out
 	}
-	snippet := string(raw)
-	if len(snippet) > 200 {
-		snippet = snippet[:200] + "…"
+	out.Message = string(raw)
+	if len(out.Message) > 200 {
+		out.Message = out.Message[:200] + "…"
 	}
-	return fmt.Errorf("%s %s: HTTP %d: %s", method, path, status, snippet)
+	return out
 }

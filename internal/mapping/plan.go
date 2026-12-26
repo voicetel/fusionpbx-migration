@@ -1,6 +1,8 @@
 package mapping
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
 	"net/url"
 	"sort"
@@ -14,7 +16,7 @@ import (
 // values may contain {state:<key>} references, resolved from the state
 // ledger at execution time (parent sids of child resources). Key is the
 // state-ledger entry the created sid is recorded under; empty for ops that
-// are server-side idempotent (domain mappings). SkipReason marks an op that
+// are asserted on every run (domain mappings). SkipReason marks an op that
 // is never executed and only reported.
 type Op struct {
 	Key    string     `json:"key"`
@@ -23,6 +25,9 @@ type Op struct {
 	Path   string     `json:"path"`
 	Form   url.Values `json:"form"`
 	Note   string     `json:"note,omitempty"`
+	// Needs names a state-ledger entry that must exist before this op makes
+	// sense, when no {state:…} reference already says so.
+	Needs string `json:"needs,omitempty"`
 	// Warning marks an op that runs but whose result has a limit the
 	// operator should know about.
 	Warning    string `json:"warning,omitempty"`
@@ -56,6 +61,9 @@ type Options struct {
 	// SIP domain lets every listed address place calls WITHOUT credentials,
 	// so nothing is mapped unless the operator names it here.
 	ACLDomains map[string]string
+	// Generated names the extensions whose password this tool chose
+	// (State.Passwords), so that the plan can say so.
+	Generated map[string]GeneratedPassword
 }
 
 func (o *Options) withDefaults() {
@@ -145,6 +153,7 @@ func Plan(cfg *model.Config, opts Options) (*PlanResult, error) {
 			Method: "POST",
 			Path:   "/SIP/CredentialLists",
 			Form:   url.Values{"FriendlyName": {friendly("fusion-" + d.Name)}},
+			Needs:  "sip_domain:" + d.UUID,
 		})
 
 		for j := range cfg.Extensions {
@@ -161,6 +170,10 @@ func Plan(cfg *model.Config, opts Options) (*PlanResult, error) {
 				})
 				continue
 			}
+			note := "extension " + e.Extension + "@" + d.Name
+			if _, ok := opts.Generated[e.UUID]; ok {
+				note += ", generated password"
+			}
 			warning := ""
 			if check.AppProblem != "" {
 				warning = "works on a SIP phone, but cannot be activated in a VoiceML app: " + check.AppProblem
@@ -174,12 +187,12 @@ func Plan(cfg *model.Config, opts Options) (*PlanResult, error) {
 					"Username": {e.Extension},
 					"Password": {e.Password},
 				},
-				Note:    "extension " + e.Extension + "@" + d.Name,
+				Note:    note,
 				Warning: warning,
 			})
 		}
 
-		// Mapping surfaces (server-side idempotent upserts, no state key):
+		// Mapping surfaces (asserted on every run, no state key):
 		// base CredentialListMappings (call auth), Auth/Calls, and
 		// Auth/Registrations — REGISTER on VoiceML requires the latter.
 		for _, surface := range []string{
@@ -363,12 +376,16 @@ func planACLs(cfg *model.Config, opts Options, domainByName map[string]*model.Do
 	}
 }
 
-// friendly bounds a FriendlyName to Twilio's 64 characters.
+// friendly bounds a FriendlyName to Twilio's 64 characters. A longer name is
+// cut and given a hash, so that two long names stay distinct: names identify
+// existing resources (adopt.go).
 func friendly(s string) string {
-	if len(s) <= 64 {
+	r := []rune(s)
+	if len(r) <= 64 {
 		return s
 	}
-	return s[:64]
+	sum := sha256.Sum256([]byte(s))
+	return string(r[:55]) + "-" + hex.EncodeToString(sum[:4])
 }
 
 // runtimeVoiceURL is the fusion-runtime initial-webhook URL for a domain.

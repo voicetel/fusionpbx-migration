@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -31,15 +32,17 @@ func (w *wireTenant) handler(t *testing.T) http.Handler {
 		w.mu.Unlock()
 		rw.Header().Set("Content-Type", "application/json")
 		if r.Method == "GET" {
-			_ = json.NewEncoder(rw).Encode(map[string]any{"incoming_phone_numbers": []any{
-				// The list filter is a pattern match: a different number
-				// comes first.
-				map[string]any{"sid": "PNwrong", "phone_number": "+163135300001"},
-				map[string]any{"sid": "PNright", "phone_number": "+16313530000"},
-			}})
+			_ = json.NewEncoder(rw).Encode(map[string]any{
+				"applications": []any{}, "ip_access_control_lists": []any{}, "ip_addresses": []any{},
+				"incoming_phone_numbers": []any{
+					// The list filter is a pattern match: a different number
+					// comes first.
+					map[string]any{"sid": "PNwrong", "phone_number": "+163135300001"},
+					map[string]any{"sid": "PNright", "phone_number": "+16313530000"},
+				}})
 			return
 		}
-		_ = json.NewEncoder(rw).Encode(map[string]any{"sid": "XX" + strings.Repeat("0", 3) + string(rune('A'+n%26))})
+		_ = json.NewEncoder(rw).Encode(map[string]any{"sid": "XX" + strings.Repeat("0", 3) + strconv.Itoa(n)})
 	})
 }
 
@@ -166,7 +169,7 @@ func TestClientRetries(t *testing.T) {
 	var slept []time.Duration
 	c := &Client{BaseURL: srv.URL, AccountSid: "AC", Sleep: func(d time.Duration) { slept = append(slept, d) }}
 
-	if _, err := c.Post("/Throttled", nil); err != nil || calls != 3 {
+	if _, err := c.Create("/Throttled", nil, "k"); err != nil || calls != 3 {
 		t.Fatalf("429 should be retried: calls=%d err=%v", calls, err)
 	}
 	if len(slept) != 2 || slept[0] != time.Second {
@@ -174,7 +177,7 @@ func TestClientRetries(t *testing.T) {
 	}
 
 	calls = 0
-	if _, err := c.Post("/Flaky", nil); err == nil || calls != 1 {
+	if _, err := c.Create("/Flaky", nil, "k"); err == nil || calls != 1 {
 		t.Fatalf("a create must not be retried on 5xx (it may have succeeded): calls=%d err=%v", calls, err)
 	}
 	calls = 0

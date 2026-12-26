@@ -83,10 +83,17 @@ See `docs/mapping-matrix.md` for the full matrix. Headlines:
   existing messages are copied as data; going-forward calls get a greeting plus
   `<Record>` (the recording lands in the platform's Recording resource);
   `*97` retrieval plays migrated messages, and `fusion-migrate media` uploads
-  their audio to S3. There is no native mailbox system, message-waiting
-  indicator or server-side email delivery; messages recorded *after* cutover
-  are not yet listed by `*97` (tracked as task #12), and email delivery is the
-  customer's own recording-callback wiring.
+  their audio to S3. Since task #12, messages recorded *after* cutover are
+  also retrievable: the `<Record>` action callback files the platform
+  recording into a mailbox index (state file) and `*97` lists and plays it
+  from its platform URL — live playback of that URL additionally needs the
+  platform to authorize its own `<Play>` fetch of Recording URLs
+  (callBroadcast #832); until then such messages are audible as their filed
+  transcription (the deposit wires the transcription callback). There is no
+  native mailbox system or server-side email delivery; deleting from `*97`
+  hides a message and keeps the platform recording, and the message-waiting
+  lamp has no VoiceML equivalent (platform question: callBroadcast #833).
+  Email delivery remains the customer's own recording-callback wiring.
 - **Hardware desk phones** are no longer an unsupported dead end: VoiceML Apps
   serves desk phones from a FusionPBX-compatible template corpus (387
   vendor/family models), with FusionPBX-compatible provisioning URLs and

@@ -39,6 +39,7 @@ func vmDialplan() []model.Dialplan {
 func vmInterp(t *testing.T, cfg *model.Config) *Interpreter {
 	t.Helper()
 	in := New(cfg)
+	in.BaseURL = "https://runtime.invalid" // callback URLs, like the verify harness
 	in.Now = func() time.Time { return time.Date(2026, 12, 9, 12, 0, 0, 0, time.UTC) }
 	in.DefaultLocation = time.UTC
 	return in
@@ -138,5 +139,240 @@ func TestVoicemailRetrieval_DeleteHidesMessage(t *testing.T) {
 	got = string(in.RunVoicemailDigits(vmCallerCall("*97", "1000"), "1"))
 	if strings.Contains(got, "You have 2 new messages") {
 		t.Fatalf("deleted message must be hidden:\n%s", got)
+	}
+}
+
+// vmDepositDialplan is the extension dialplan half of a deposit: dial 1000
+// and fall through to its mailbox.
+func vmDepositDialplan() []model.Dialplan {
+	return append(vmDialplan(), model.Dialplan{
+		UUID: "dp-vm1000", DomainUUID: "d1", Context: "pbx.example.com", Order: "20", Enabled: true,
+		Details: []model.DialplanDetail{
+			detail("0", "condition", "destination_number", "^1000$", ""),
+			detail("0", "action", "answer", "", ""),
+			detail("0", "action", "voicemail", "default pbx.example.com 1000", ""),
+		},
+	})
+}
+
+// vmDepositCall dials extension 1000 as an outside caller.
+func vmDepositCall() *Call {
+	c := call()
+	c.DestinationNumber = "1000"
+	c.Context = "pbx.example.com"
+	c.CallerIDNumber = "+12165280000"
+	return c
+}
+
+// vmDeposit emits the mailbox <Record> on a deposit call and files the
+// recording through its action callback.
+func vmDeposit(t *testing.T, in *Interpreter, rec RecordResult) {
+	t.Helper()
+	got := string(in.RunVoice(vmDepositCall(), ""))
+	for _, want := range []string{"<Record", `maxLength="300"`, `playBeep="true"`, "Please leave a message"} {
+		if !strings.Contains(got, want) {
+			t.Fatalf("deposit should offer the mailbox <Record> (%q):\n%s", want, got)
+		}
+	}
+	if _, err := in.Handle(Request{
+		Endpoint: EndpointDial, Call: vmDepositCall(),
+		DialCallStatus: "", RecordingSid: rec.SID, RecordingURL: rec.URL,
+		RecordingDuration: rec.Duration, TranscriptionText: rec.Transcription,
+	}); err != nil {
+		t.Fatalf("deposit action callback rejected: %v", err)
+	}
+}
+
+func TestVoicemailDeposit_FilesNewMessage(t *testing.T) {
+	cfg := &model.Config{
+		Domains:    []model.Domain{{UUID: "d1", Name: "pbx.example.com"}},
+		Dialplans:  vmDepositDialplan(),
+		Voicemails: []model.Voicemail{vmBox()},
+	}
+	in := vmInterp(t, cfg)
+
+	url := "https://api.example.com/2010-04-01/Accounts/ACxxx/Recordings/REaaaaaaa"
+	vmDeposit(t, in, RecordResult{SID: "REaaaaaaa", URL: url, Duration: "7"})
+
+	in.toggles.mu.Lock()
+	n := len(in.toggles.VoicemailIndex)
+	entry := in.toggles.VoicemailIndex["REaaaaaaa"]
+	in.toggles.mu.Unlock()
+	if n != 1 || entry == nil {
+		t.Fatalf("deposit should file one index entry, got %d", n)
+	}
+	if entry.URL != url || entry.BoxUUID != "v1" || entry.DomainUUID != "d1" || entry.CallerNumber != "+12165280000" {
+		t.Fatalf("index entry fields wrong: %+v", entry)
+	}
+	if entry.Created.IsZero() {
+		t.Fatalf("index entry should carry the deposit time")
+	}
+}
+
+func TestVoicemailDeposit_NoRecordingNotIndexed(t *testing.T) {
+	cfg := &model.Config{
+		Domains:    []model.Domain{{UUID: "d1", Name: "pbx.example.com"}},
+		Dialplans:  vmDepositDialplan(),
+		Voicemails: []model.Voicemail{vmBox()},
+	}
+	in := vmInterp(t, cfg)
+	// The caller stayed silent: the action callback carries no recording.
+	vmDeposit(t, in, RecordResult{})
+	in.toggles.mu.Lock()
+	n := len(in.toggles.VoicemailIndex)
+	in.toggles.mu.Unlock()
+	if n != 0 {
+		t.Fatalf("a deposit with no recording must not be indexed, got %d", n)
+	}
+}
+
+func TestVoicemailRetrieval_NewMessageListedAndPlayed(t *testing.T) {
+	cfg := &model.Config{
+		Domains:    []model.Domain{{UUID: "d1", Name: "pbx.example.com"}},
+		Dialplans:  vmDepositDialplan(),
+		Voicemails: []model.Voicemail{vmBox(model.VoicemailMessage{UUID: "m1", CallerNumber: "+12165285911", CreatedEpoch: "1733750000", Status: ""})},
+	}
+	in := vmInterp(t, cfg)
+	url := "https://api.example.com/2010-04-01/Accounts/ACxxx/Recordings/REnew0000"
+	vmDeposit(t, in, RecordResult{SID: "REnew0000", URL: url, Duration: "9"})
+
+	// *97: two messages now (the migrated one and the new one), oldest first.
+	in.RunVoice(vmCallerCall("*97", "1000"), "")
+	in.RunVoicemailDigits(vmCallerCall("*97", "1000"), "1234")
+	got := string(in.RunVoicemailDigits(vmCallerCall("*97", "1000"), "1"))
+	if !strings.Contains(got, "from +12165285911") {
+		t.Fatalf("the migrated message (older) is listed first:\n%s", got)
+	}
+	// Next (7) → the new message plays from its platform recording URL.
+	got = string(in.RunVoicemailDigits(vmCallerCall("*97", "1000"), "7"))
+	if !strings.Contains(got, "<Play>"+url+"</Play>") {
+		t.Fatalf("the new message should play its platform recording URL:\n%s", got)
+	}
+	if !strings.Contains(got, "from +12165280000") {
+		t.Fatalf("the new message intro says the depositing caller:\n%s", got)
+	}
+}
+
+func TestVoicemailTranscription_FilesIntoIndex(t *testing.T) {
+	cfg := &model.Config{
+		Domains:    []model.Domain{{UUID: "d1", Name: "pbx.example.com"}},
+		Dialplans:  vmDepositDialplan(),
+		Voicemails: []model.Voicemail{vmBox()},
+	}
+	in := vmInterp(t, cfg)
+	vmDeposit(t, in, RecordResult{SID: "REtrans001", URL: "", Duration: "5"})
+
+	// The transcription arrives on its own request after the deposit call
+	// ended (the session is gone by then).
+	got := string(in.RunVMTranscript(vmDepositCall(), "REtrans001", "Call me back when you can.", "completed"))
+	if !strings.Contains(got, "<Response/>") && !strings.Contains(got, "<Response>") {
+		t.Fatalf("transcribeCallback response should be an empty document:\n%s", got)
+	}
+
+	in.toggles.mu.Lock()
+	text := in.toggles.VoicemailIndex["REtrans001"].Transcription
+	in.toggles.mu.Unlock()
+	if text != "Call me back when you can." {
+		t.Fatalf("transcription should be filed into the index, got %q", text)
+	}
+
+	// A failed transcription is not stored; playback falls back to the note.
+	// A failed transcription does not overwrite a completed one.
+	_ = in.RunVMTranscript(vmDepositCall(), "REtrans001", "", "failed")
+	in.toggles.mu.Lock()
+	text = in.toggles.VoicemailIndex["REtrans001"].Transcription
+	in.toggles.mu.Unlock()
+	if text != "Call me back when you can." {
+		t.Fatalf("a failed transcription must not overwrite the completed one, got %q", text)
+	}
+
+	// The message has no media URL: *97 speaks the transcription instead.
+	in.RunVoice(vmCallerCall("*97", "1000"), "")
+	in.RunVoicemailDigits(vmCallerCall("*97", "1000"), "1234")
+	got = string(in.RunVoicemailDigits(vmCallerCall("*97", "1000"), "1"))
+	if !strings.Contains(got, "Transcription: Call me back when you can.") {
+		t.Fatalf("*97 should speak the filed transcription:\n%s", got)
+	}
+}
+
+func TestVoicemailNewMessage_SaveAndDelete(t *testing.T) {
+	cfg := &model.Config{
+		Domains:    []model.Domain{{UUID: "d1", Name: "pbx.example.com"}},
+		Dialplans:  vmDepositDialplan(),
+		Voicemails: []model.Voicemail{vmBox()},
+	}
+	in := vmInterp(t, cfg)
+	url := "https://api.example.com/2010-04-01/Accounts/ACxxx/Recordings/REsave0001"
+	vmDeposit(t, in, RecordResult{SID: "REsave0001", URL: url})
+
+	// Save it from the *97 message options.
+	in.RunVoice(vmCallerCall("*97", "1000"), "")
+	in.RunVoicemailDigits(vmCallerCall("*97", "1000"), "1234")
+	in.RunVoicemailDigits(vmCallerCall("*97", "1000"), "1")
+	got := string(in.RunVoicemailDigits(vmCallerCall("*97", "1000"), "2"))
+	if !strings.Contains(got, "You have 1 saved messages") || strings.Contains(got, "new messages") {
+		t.Fatalf("saving moves the message to the saved list:\n%s", got)
+	}
+
+	// Delete from the saved list hides it (the platform recording stays;
+	// deletion hides until the owner decides otherwise).
+	in.RunVoicemailDigits(vmCallerCall("*97", "1000"), "2")
+	got = string(in.RunVoicemailDigits(vmCallerCall("*97", "1000"), "3"))
+	if !strings.Contains(got, "You have no messages") {
+		t.Fatalf("deleting hides the message:\n%s", got)
+	}
+	in.toggles.mu.Lock()
+	_, kept := in.toggles.VoicemailIndex["REsave0001"]
+	in.toggles.mu.Unlock()
+	if !kept {
+		t.Fatalf("the index entry stays so hide-or-delete remains an owner decision")
+	}
+}
+
+func TestVoicemailIndex_PersistsAcrossRestart(t *testing.T) {
+	state := t.TempDir() + "/state.json"
+	cfg := &model.Config{
+		Domains:    []model.Domain{{UUID: "d1", Name: "pbx.example.com"}},
+		Dialplans:  vmDepositDialplan(),
+		Voicemails: []model.Voicemail{vmBox()},
+	}
+	in := vmInterp(t, cfg)
+	if err := in.UseStateFile(state); err != nil {
+		t.Fatalf("state file: %v", err)
+	}
+	url := "https://api.example.com/2010-04-01/Accounts/ACxxx/Recordings/REpersist0"
+	vmDeposit(t, in, RecordResult{SID: "REpersist0", URL: url})
+
+	// A restart: fresh interpreter, same state file.
+	in2 := vmInterp(t, cfg)
+	if err := in2.UseStateFile(state); err != nil {
+		t.Fatalf("reload state file: %v", err)
+	}
+	in2.RunVoice(vmCallerCall("*97", "1000"), "")
+	in2.RunVoicemailDigits(vmCallerCall("*97", "1000"), "1234")
+	got := string(in2.RunVoicemailDigits(vmCallerCall("*97", "1000"), "1"))
+	if !strings.Contains(got, "<Play>"+url+"</Play>") {
+		t.Fatalf("the indexed message must survive a restart:\n%s", got)
+	}
+}
+
+func TestVoicemailMessageOrder_SettingDesc(t *testing.T) {
+	cfg := &model.Config{
+		Domains: []model.Domain{{UUID: "d1", Name: "pbx.example.com", Settings: map[string]string{
+			"voicemail/message_order/text": "desc",
+		}}},
+		Dialplans:  vmDepositDialplan(),
+		Voicemails: []model.Voicemail{vmBox(model.VoicemailMessage{UUID: "m1", CallerNumber: "+12165285911", CreatedEpoch: "1733750000", Status: ""})},
+	}
+	in := vmInterp(t, cfg)
+	url := "https://api.example.com/2010-04-01/Accounts/ACxxx/Recordings/REdesc000"
+	vmDeposit(t, in, RecordResult{SID: "REdesc000", URL: url})
+
+	in.RunVoice(vmCallerCall("*97", "1000"), "")
+	in.RunVoicemailDigits(vmCallerCall("*97", "1000"), "1234")
+	got := string(in.RunVoicemailDigits(vmCallerCall("*97", "1000"), "1"))
+	// message_order=desc: the new message (today) is played first.
+	if !strings.Contains(got, "<Play>"+url+"</Play>") {
+		t.Fatalf("message_order=desc should list the newest message first:\n%s", got)
 	}
 }

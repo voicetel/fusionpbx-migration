@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"fusionpbx-migration/internal/mapping"
 	"fusionpbx-migration/internal/model"
 )
 
@@ -63,7 +64,7 @@ func find(t *testing.T, r *Report, feature string, st Status) []Entry {
 }
 
 func TestBuildPlanned(t *testing.T) {
-	r := Build(testConfig(), now)
+	r := Build(testConfig(), nil, now)
 
 	if r.Summary[StatusMigrated] == 0 || r.Summary[StatusManualFollowUp] == 0 {
 		t.Fatalf("summary missing counts: %v", r.Summary)
@@ -141,7 +142,7 @@ func TestBuildExecuted(t *testing.T) {
 		ACLs:         map[string]string{"a1": "IA00000000000000000000000000000001"},
 		PhoneNumbers: map[string]string{"+16313530000": "PN00000000000000000000000000000001"},
 	}
-	r := Build(cfg, now)
+	r := Build(cfg, nil, now)
 
 	dom := find(t, r, "domains", StatusMigrated)
 	if len(dom) != 1 || strings.Contains(dom[0].Detail, "planned") ||
@@ -159,14 +160,14 @@ func TestBuildExecuted(t *testing.T) {
 
 func TestBuildStrippedRuntimeDocument(t *testing.T) {
 	cfg := model.StripSecrets(testConfig())
-	r := Build(cfg, now)
+	r := Build(cfg, nil, now)
 	for _, e := range find(t, r, "extensions", StatusManualFollowUp) {
 		t.Errorf("a stripped document cannot judge passwords: %+v", e)
 	}
 }
 
 func TestTextRendering(t *testing.T) {
-	r := Build(testConfig(), now)
+	r := Build(testConfig(), nil, now)
 	txt := r.Text()
 	for _, want := range []string{
 		"FusionPBX 5.6.4-dev",
@@ -183,7 +184,7 @@ func TestTextRendering(t *testing.T) {
 func TestTextOutOfBaseline(t *testing.T) {
 	cfg := testConfig()
 	cfg.Meta.BaselineOK = false
-	txt := Build(cfg, now).Text()
+	txt := Build(cfg, nil, now).Text()
 	if !strings.Contains(txt, "WARNING") {
 		t.Error("out-of-range version must warn")
 	}
@@ -198,7 +199,7 @@ func TestUnusableIdentitiesAreFollowUps(t *testing.T) {
 		},
 	}
 	find := func(feature, id string) string {
-		for _, e := range Build(cfg, time.Now()).Entries {
+		for _, e := range Build(cfg, nil, time.Now()).Entries {
 			if e.Feature == feature && e.ObjectID == id && e.Status == StatusManualFollowUp {
 				return e.Detail
 			}
@@ -215,5 +216,114 @@ func TestUnusableIdentitiesAreFollowUps(t *testing.T) {
 	cfg.Provisioned.SIPDomains = map[string]string{"---": "site2.vml.voice.tel"}
 	if d := find("domains", "---"); d != "" {
 		t.Errorf("labelled domain still reported: %q", d)
+	}
+}
+
+func TestPendingMediaIsFollowUpNotMigrated(t *testing.T) {
+	cfg := testConfig()
+	cfg.Voicemails = []model.Voicemail{{
+		UUID:     "v1",
+		NameFile: "media/name.wav", // no NameURL yet
+		Messages: []model.VoicemailMessage{
+			{UUID: "m1", MediaFile: "media/m1.wav"},
+			{UUID: "m2", MediaFile: "media/m2.wav", MigratedURL: "https://media.example/m2.wav"},
+		},
+	}}
+	cfg.VoicemailGreetings = []model.VoicemailGreeting{{UUID: "g1", MediaFile: "media/g.wav"}}
+	cfg.Recordings = []model.Recording{
+		{UUID: "r1", MediaFile: "media/r1.wav"},
+		{UUID: "r2", MediaFile: "media/r2.wav", MigratedURL: "https://media.example/r2.wav"},
+	}
+	r := Build(cfg, nil, now)
+
+	// Voicemail audio: greeting g1, mailbox name, m1, m2 = 4 total; 3 pending.
+	vm := find(t, r, "voicemail", StatusMigrated)
+	if len(vm) != 1 {
+		t.Fatalf("voicemail migrated entries = %+v", vm)
+	}
+	if !strings.Contains(vm[0].Detail, "3 of 4 audio file(s) still need upload") {
+		t.Errorf("voicemail migrated detail must not claim upload: %q", vm[0].Detail)
+	}
+	if strings.Contains(vm[0].Detail, "all 4") {
+		t.Errorf("voicemail detail claims all uploaded: %q", vm[0].Detail)
+	}
+	vmFU := find(t, r, "voicemail", StatusManualFollowUp)
+	if len(vmFU) != 1 || !strings.Contains(vmFU[0].Detail, "3 of 4 voicemail audio file(s)") {
+		t.Errorf("voicemail pending media follow-up = %+v", vmFU)
+	}
+
+	// Recordings: r1 pending, r2 uploaded; pending drives the follow-up and
+	// only the uploaded share is reported migrated.
+	recFU := find(t, r, "recordings", StatusManualFollowUp)
+	if len(recFU) != 1 || !strings.Contains(recFU[0].Detail, "1 of 2 audio file(s) still need upload") {
+		t.Errorf("recordings pending follow-up = %+v", recFU)
+	}
+	recMig := find(t, r, "recordings", StatusMigrated)
+	if len(recMig) != 1 || !strings.Contains(recMig[0].Detail, "1 audio file(s) uploaded") {
+		t.Errorf("recordings uploaded entry = %+v", recMig)
+	}
+}
+
+func TestUploadedMediaIsMigrated(t *testing.T) {
+	cfg := testConfig()
+	cfg.Voicemails = []model.Voicemail{{
+		UUID:     "v1",
+		NameFile: "media/name.wav",
+		NameURL:  "https://media.example/name.wav",
+		Messages: []model.VoicemailMessage{
+			{UUID: "m1", MediaFile: "media/m1.wav", MigratedURL: "https://media.example/m1.wav"},
+		},
+	}}
+	cfg.VoicemailGreetings = []model.VoicemailGreeting{
+		{UUID: "g1", MediaFile: "media/g.wav", MigratedURL: "https://media.example/g.wav"},
+	}
+	cfg.Recordings = []model.Recording{
+		{UUID: "r1", MediaFile: "media/r1.wav", MigratedURL: "https://media.example/r1.wav"},
+	}
+	r := Build(cfg, nil, now)
+
+	vm := find(t, r, "voicemail", StatusMigrated)
+	if len(vm) != 1 || !strings.Contains(vm[0].Detail, "all 3 audio file(s) uploaded") {
+		t.Errorf("voicemail migrated detail = %+v", vm)
+	}
+	if fu := find(t, r, "voicemail", StatusManualFollowUp); len(fu) != 0 {
+		t.Errorf("uploaded voicemail must have no pending follow-up: %+v", fu)
+	}
+	rec := find(t, r, "recordings", StatusMigrated)
+	if len(rec) != 1 || !strings.Contains(rec[0].Detail, "all 1 audio file(s) uploaded") {
+		t.Errorf("recordings migrated detail = %+v", rec)
+	}
+	if fu := find(t, r, "recordings", StatusManualFollowUp); len(fu) != 0 {
+		t.Errorf("uploaded recordings must have no pending follow-up: %+v", fu)
+	}
+}
+
+func TestGeneratedPasswordsAreReportedWithoutTheirValue(t *testing.T) {
+	cfg := testConfig()
+	ledger := &mapping.State{}
+	ledger.GeneratePasswords(cfg, mapping.PasswordsWeak)
+	fresh := testConfig()
+	r := Build(fresh, ledger, time.Now())
+	var got []string
+	for _, e := range r.Entries {
+		if e.Feature == "extensions" && strings.Contains(e.Detail, "generated SIP password") {
+			got = append(got, e.ObjectID)
+		}
+		if strings.Contains(e.Detail, "no credential:") {
+			t.Errorf("%s still reported without a credential", e.ObjectID)
+		}
+	}
+	if strings.Join(got, ",") != "1001,1003" {
+		t.Errorf("reported = %v", got)
+	}
+	for _, g := range ledger.Passwords {
+		if strings.Contains(r.Text(), g.Password) {
+			t.Error("the report contains a password")
+		}
+	}
+	for _, e := range fresh.Extensions {
+		if e.UUID == "e4" && e.Password != "1234" {
+			t.Error("Build changed the caller's configuration")
+		}
 	}
 }

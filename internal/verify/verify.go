@@ -58,7 +58,8 @@ type Step struct {
 	// Endpoint selects the runtime route, exactly as cmd/fusion-runtime
 	// dispatches it: voice (initial fetch, or ?transfer_to= re-entry), ivr,
 	// dial (a <Dial action> callback), pin (call-flow PIN), confpin
-	// (conference-center PIN) or pinnumber (pin_number.lua).
+	// (conference-center PIN), pinnumber (pin_number.lua), vm (*97
+	// retrieval), vmtrans (voicemail <Record> transcribeCallback) or hangup.
 	Endpoint string `json:"endpoint"`
 	// Query carries the route's query parameters as the runtime put them on
 	// its callback URL (transfer_to, context, menu, seq, call_flow_pin,
@@ -68,6 +69,19 @@ type Step struct {
 	Digits string `json:"digits,omitempty"`
 	// DialCallStatus is the posted DialCallStatus (dial callbacks).
 	DialCallStatus string `json:"dial_call_status,omitempty"`
+	// RecordingSid/URL/Duration are the <Record> action callback's form
+	// values; TranscriptionText/Status the transcribeCallback's.
+	RecordingSid        string `json:"recording_sid,omitempty"`
+	RecordingURL        string `json:"recording_url,omitempty"`
+	RecordingDuration   string `json:"recording_duration,omitempty"`
+	TranscriptionText   string `json:"transcription_text,omitempty"`
+	TranscriptionStatus string `json:"transcription_status,omitempty"`
+	// Call overrides the scenario call for this step, replaying a second
+	// call on the same interpreter — a caller leaving a voicemail, then the
+	// mailbox owner dialling *97. Empty fields inherit the scenario call;
+	// call_sid defaults to verify-<scenario>-<step> so the second call does
+	// not resume the first call's session.
+	Call *CallSpec `json:"call,omitempty"`
 	// Expect is the exact TwiML document the step must return, including
 	// the XML header. --update rewrites it from the observed output.
 	Expect string `json:"expect"`
@@ -194,49 +208,9 @@ func runScenario(cfg *model.Config, name string, sc *Scenario, update bool) ([]S
 		}
 		in.DefaultLocation = loc
 	}
-
-	call := runtime.Call{
-		CallSid:           sc.Call.CallSid,
-		DomainUUID:        sc.Call.DomainUUID,
-		Context:           sc.Call.Context,
-		DestinationNumber: sc.Call.Destination,
-		CallerIDNumber:    sc.Call.CallerIDNumber,
-		CallerIDName:      sc.Call.CallerIDName,
-		To:                sc.Call.Destination,
-	}
-	if call.CallSid == "" {
-		call.CallSid = "verify-" + name
-	}
-	if call.Context == "" {
-		call.Context = "public"
-	}
-	if call.CallerIDNumber == "" {
-		call.CallerIDNumber = "+18029886911" // platform dedicated test number
-	}
-	if d := findDomain(cfg, sc.Call.DomainUUID); d != nil {
-		call.DomainName = d.Name
-	}
-	if sc.Call.CallerExtension != "" {
-		for i := range cfg.Extensions {
-			x := &cfg.Extensions[i]
-			if x.DomainUUID == sc.Call.DomainUUID && x.Extension == sc.Call.CallerExtension {
-				call.Caller = x
-			}
-		}
-		if call.Caller == nil {
-			return []StepResult{{Scenario: name, Err: fmt.Sprintf("call.caller_extension %q not in the IR", sc.Call.CallerExtension)}}, false
-		}
-		call.CallerIDNumber = sc.Call.CallerExtension
-		if call.Context == "public" && sc.Call.Context == "" {
-			call.Context = call.DomainName
-		}
-	}
-	if sc.Call.Now != "" {
-		t, err := time.Parse(time.RFC3339, sc.Call.Now)
-		if err != nil {
-			return []StepResult{{Scenario: name, Err: fmt.Sprintf("call.now: %v", err)}}, false
-		}
-		in.Now = func() time.Time { return t }
+	base := sc.Call
+	if base.CallSid == "" {
+		base.CallSid = "verify-" + name
 	}
 
 	results := make([]StepResult, 0, len(sc.Steps))
@@ -244,22 +218,44 @@ func runScenario(cfg *model.Config, name string, sc *Scenario, update bool) ([]S
 	for i := range sc.Steps {
 		st := &sc.Steps[i]
 		r := StepResult{Scenario: name, Step: i + 1, Endpoint: st.Endpoint}
+		spec := base
+		sid := base.CallSid
+		if st.Call != nil {
+			// Per-step call override: empty fields inherit the scenario
+			// call; a distinct CallSid keeps the second call's session
+			// separate from the first's.
+			spec = mergeCallSpec(base, *st.Call)
+			sid = spec.CallSid
+			if sid == base.CallSid {
+				sid = fmt.Sprintf("verify-%s-%d", name, i+1)
+				spec.CallSid = sid
+			}
+		}
+		c, err := resolveCall(cfg, spec, sid)
+		if err != nil {
+			r.Err = err.Error()
+			results = append(results, r)
+			continue
+		}
 		q := url.Values{}
 		for k, v := range st.Query {
 			q.Set(k, v)
 		}
-		c := call // each webhook builds a fresh Call, like the HTTP layer
 		switch st.Endpoint {
 		case runtime.EndpointVoice, runtime.EndpointIVR, runtime.EndpointDial, runtime.EndpointPIN,
-			runtime.EndpointConfPIN, runtime.EndpointPINNumber, runtime.EndpointVM:
+			runtime.EndpointConfPIN, runtime.EndpointPINNumber, runtime.EndpointVM,
+			runtime.EndpointVMTrans, runtime.EndpointHangup:
 		default:
-			r.Err = fmt.Sprintf("unknown endpoint %q (want voice, ivr, dial, pin, confpin, pinnumber or vm)", st.Endpoint)
+			r.Err = fmt.Sprintf("unknown endpoint %q (want voice, ivr, dial, pin, confpin, pinnumber, vm, vmtrans or hangup)", st.Endpoint)
 			results = append(results, r)
 			continue
 		}
 		got, err := in.Handle(runtime.Request{
-			Endpoint: st.Endpoint, Call: &c, Query: q,
+			Endpoint: st.Endpoint, Call: c, Query: q,
 			Digits: st.Digits, DialCallStatus: st.DialCallStatus,
+			RecordingSid: st.RecordingSid, RecordingURL: st.RecordingURL,
+			RecordingDuration: st.RecordingDuration,
+			TranscriptionText: st.TranscriptionText, TranscriptionStatus: st.TranscriptionStatus,
 		})
 		if err != nil {
 			r.Err = err.Error()
@@ -280,6 +276,93 @@ func runScenario(cfg *model.Config, name string, sc *Scenario, update bool) ([]S
 		results = append(results, r)
 	}
 	return results, changed
+}
+
+// mergeCallSpec layers a step's call override over the scenario call: every
+// field the override sets wins, the rest inherit.
+func mergeCallSpec(base, ov CallSpec) CallSpec {
+	out := base
+	if ov.CallSid != "" {
+		out.CallSid = ov.CallSid
+	}
+	if ov.DomainUUID != "" {
+		out.DomainUUID = ov.DomainUUID
+	}
+	if ov.Context != "" {
+		out.Context = ov.Context
+	}
+	if ov.Destination != "" {
+		out.Destination = ov.Destination
+	}
+	if ov.CallerIDNumber != "" {
+		out.CallerIDNumber = ov.CallerIDNumber
+	}
+	if ov.CallerIDName != "" {
+		out.CallerIDName = ov.CallerIDName
+	}
+	if ov.Now != "" {
+		out.Now = ov.Now
+	}
+	if ov.CallerExtension != "" {
+		out.CallerExtension = ov.CallerExtension
+	}
+	if ov.TimeZone != "" {
+		out.TimeZone = ov.TimeZone
+	}
+	return out
+}
+
+// resolveCall builds the runtime.Call one webhook sees (the HTTP layer
+// rebuilds it per request). CallerExtension marks the call as placed by
+// that migrated extension from its authenticated VoiceML SIP device.
+func resolveCall(cfg *model.Config, spec CallSpec, sid string) (*runtime.Call, error) {
+	if spec.DomainUUID == "" {
+		return nil, fmt.Errorf("call.domain_uuid is required")
+	}
+	if spec.Destination == "" {
+		return nil, fmt.Errorf("call.destination is required")
+	}
+	call := runtime.Call{
+		CallSid:           sid,
+		DomainUUID:        spec.DomainUUID,
+		Context:           spec.Context,
+		DestinationNumber: spec.Destination,
+		CallerIDNumber:    spec.CallerIDNumber,
+		CallerIDName:      spec.CallerIDName,
+		To:                spec.Destination,
+	}
+	if call.Context == "" {
+		call.Context = "public"
+	}
+	if call.CallerIDNumber == "" {
+		call.CallerIDNumber = "+18029886911" // platform dedicated test number
+	}
+	if d := findDomain(cfg, spec.DomainUUID); d != nil {
+		call.DomainName = d.Name
+	}
+	if spec.CallerExtension != "" {
+		for i := range cfg.Extensions {
+			x := &cfg.Extensions[i]
+			if x.DomainUUID == spec.DomainUUID && x.Extension == spec.CallerExtension {
+				call.Caller = x
+			}
+		}
+		if call.Caller == nil {
+			return nil, fmt.Errorf("call.caller_extension %q not in the IR", spec.CallerExtension)
+		}
+		call.CallerIDNumber = spec.CallerExtension
+		if spec.Context == "" && call.Context == "public" {
+			call.Context = call.DomainName
+		}
+	}
+	if spec.Now != "" {
+		t, err := time.Parse(time.RFC3339, spec.Now)
+		if err != nil {
+			return nil, fmt.Errorf("call.now: %v", err)
+		}
+		call.Now = t
+	}
+	return &call, nil
 }
 
 func findDomain(cfg *model.Config, uuid string) *model.Domain {
