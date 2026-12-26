@@ -90,6 +90,9 @@ workflow.
 
 ### Fixed
 
+- The report no longer calls conferences "not modeled": their calls run from
+  their dialplans. It says what is lost with conference profiles and controls,
+  and that the users assigned to ring groups and conferences do not affect calls.
 - A call to a phone that is offline no longer goes to the extension's no-answer
   destination; FusionPBX has a setting of its own for that.
 - Sites outside North America: numbers without a country code get the one of

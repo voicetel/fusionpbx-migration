@@ -707,6 +707,17 @@ func TestBuildConferenceRoomSettings(t *testing.T) {
 	}
 }
 
+// The calls of a conference run from its dialplan; the row only feeds the editor.
+func TestConferencesAreNotUnmapped(t *testing.T) {
+	cfg, _ := Build(snapshot(t, "5.0", map[string][]map[string]string{
+		"v_conferences":         {{"conference_uuid": "c1", "domain_uuid": "d1", "conference_name": "all hands"}},
+		"v_conference_profiles": {{"conference_profile_uuid": "p1", "profile_name": "default"}},
+	}))
+	if len(cfg.Unmapped) != 1 || cfg.Unmapped[0].Table != "v_conference_profiles" {
+		t.Errorf("unmapped: %+v", cfg.Unmapped)
+	}
+}
+
 func TestBuildPhrases(t *testing.T) {
 	sd := snapshot(t, "5.0", map[string][]map[string]string{
 		"v_phrases": {
