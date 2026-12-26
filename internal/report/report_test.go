@@ -495,6 +495,35 @@ func TestOfflineMembersAreReported(t *testing.T) {
 	}
 }
 
+func TestSiteCountry(t *testing.T) {
+	for _, tc := range []struct {
+		prefix, country string
+		status          Status
+		want            string
+	}{
+		{"44", "1", StatusManualFollowUp, "inbound numbers of country 44"},
+		{"44", "", StatusManualFollowUp, "inbound numbers of country 44"},
+		{"44", "44", StatusApproximated, "numbers of country 44"},
+		{"1", "1", "", ""},
+		{"", "", "", ""},
+	} {
+		cfg := &model.Config{Variables: map[string]string{"default_countrycode": tc.country},
+			Destinations: []model.Destination{{Number: "2079460000", Prefix: tc.prefix, Enabled: true}}}
+		var got []Entry
+		for _, e := range Build(cfg, nil, now).Entries {
+			if strings.Contains(e.Detail, "default_countrycode") {
+				got = append(got, e)
+			}
+		}
+		if tc.want == "" && len(got) == 0 {
+			continue
+		}
+		if len(got) != 1 || got[0].Status != tc.status || !strings.Contains(got[0].Detail, tc.want) {
+			t.Errorf("prefix %q, country %q: %+v", tc.prefix, tc.country, got)
+		}
+	}
+}
+
 // FusionPBX keeps voicemail audio in files by default: the database then has
 // the rows without any audio.
 func TestVoicemailAudioInFilesIsPending(t *testing.T) {
