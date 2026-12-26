@@ -29,6 +29,7 @@ Usage:
   fusion-migrate ingest  --source <dsn|file> --out <dir>     snapshot the v_* configuration tables to JSON
   fusion-migrate model   --snapshot <dir> --out <ir.json>    build the normalized IR
   fusion-migrate map     --ir <ir.json> --state <state.json> provision VoiceML resources
+  fusion-migrate codes   --ir <ir.json> --state <state.json> --out <codes.csv>  create app provision codes
   fusion-migrate media   --ir <ir.json> --snapshot <dir>     upload extracted audio (voicemail, recordings) to S3
   fusion-migrate report  --ir <ir.json> [--out report.json]  migration report
   fusion-migrate verify  --suite <dir> [--update]            replay call scenarios against the runtime
@@ -49,6 +50,12 @@ writes nothing anywhere. Pass --execute with --base-url (https),
 $VOICEML_API_KEY) to provision for real; it then writes the state ledger
 after every created resource and the credential-free fusion-runtime
 document to --runtime-out.
+
+codes creates a single-use code per migrated extension that signs a VoiceML
+app (browser, mobile, desktop) in, and writes the list to hand out (.csv or
+.json, 0600). It is a dry run without --execute. Codes expire after 30 days:
+run it close to the cutover. A re-run creates codes only where none is valid;
+--renew replaces them, --extension limits the run.
 
 media uploads the extracted audio (voicemail messages and greetings, the
 recording library, mailbox names) to an S3 bucket and records each file's URL
@@ -80,6 +87,10 @@ func main() {
 		}
 	case "map":
 		if err := cmdMap(os.Args[2:]); err != nil {
+			fatal(err)
+		}
+	case "codes":
+		if err := cmdCodes(os.Args[2:]); err != nil {
 			fatal(err)
 		}
 	case "media":
@@ -246,10 +257,7 @@ func cmdMap(args []string) error {
 	fs := flag.NewFlagSet("map", flag.ContinueOnError)
 	ir := fs.String("ir", "", "path to the IR JSON written by model")
 	statePath := fs.String("state", "state.json", "state ledger (idempotent re-runs, teardown-by-state)")
-	baseURL := fs.String("base-url", "", "VoiceML tenant REST base URL, e.g. https://node.example.com")
-	accountSid := fs.String("account-sid", "", "VoiceML AccountSid to provision into")
-	apiKeyFile := fs.String("api-key-file", "", "file containing the tenant API key (or set $VOICEML_API_KEY)")
-	execute := fs.Bool("execute", false, "actually provision (default: dry run, prints the plan and writes nothing)")
+	tenant := addTenantFlags(fs, "actually provision (default: dry run, prints the plan and writes nothing)")
 	runtimeBase := fs.String("runtime-base-url", "", "public https base URL of fusion-runtime, e.g. https://fusion.example.com")
 	sipSuffix := fs.String("sip-domain-suffix", "", "VoiceML SIP domain suffix (default vml.voice.tel)")
 	domainLabels := fs.String("domain-label", "", "comma-separated name=label overrides for SIP domain labels")
@@ -257,10 +265,8 @@ func cmdMap(args []string) error {
 	assignDests := fs.Bool("assign-destinations", false, "also point every inbound destination's DID (v_destinations) at the runtime")
 	mapACL := fs.String("map-acl", "", "comma-separated aclName=domainName: opt a FusionPBX ACL into credential-free SIP-domain IP auth")
 	runtimeOut := fs.String("runtime-out", "runtime.json", "where --execute writes the credential-free fusion-runtime document")
-	allowHTTP := fs.Bool("allow-insecure-http", false, "permit http:// base URLs (lab use only: credentials travel in clear text)")
 	genPasswords := fs.String("generate-passwords", "none", "choose a new SIP password for extensions: missing (none in the source), weak (missing or refused by VoiceML), all, or none; kept in the --state ledger and reused by later runs")
 	checkTenant := fs.Bool("check-tenant", false, "dry run only: look up (read-only) which planned resources already exist on the tenant and would be adopted")
-	maxRPS := fs.Float64("max-rps", 0, "limit requests per second to the VoiceML API (0 = no limit)")
 	showForm := fs.Bool("show-form", false, "print plan form values (Password redacted)")
 	if err := fs.Parse(args); err != nil {
 		return err
@@ -299,33 +305,20 @@ func cmdMap(args []string) error {
 		ACLDomains:         acls,
 	}
 
-	target := mapping.Target{
-		BaseURL:    *baseURL,
-		AccountSid: *accountSid,
-		DryRun:     !*execute,
-	}
-	if *maxRPS < 0 {
-		return fmt.Errorf("map: --max-rps must not be negative")
-	}
+	execute := tenant.execute
+	target := tenant.target()
+	var client *mapping.Client
 	if *execute || *checkTenant {
-		if target.BaseURL == "" || target.AccountSid == "" {
-			return fmt.Errorf("map: --execute and --check-tenant require --base-url and --account-sid")
-		}
-		if err := checkURL("--base-url", target.BaseURL, *allowHTTP); err != nil {
+		if client, err = tenant.client("map"); err != nil {
 			return err
 		}
-		key, err := readAPIKey(*apiKeyFile)
-		if err != nil {
-			return err
-		}
-		target.APIKey = key
 	}
 	if *execute {
 		if *runtimeBase == "" {
 			return fmt.Errorf("map: --execute requires --runtime-base-url (every VoiceUrl points at fusion-runtime)")
 		}
-		if err := checkURL("--runtime-base-url", *runtimeBase, *allowHTTP); err != nil {
-			return err
+		if err := checkURL("--runtime-base-url", *runtimeBase, *tenant.allowHTTP); err != nil {
+			return fmt.Errorf("map: %w", err)
 		}
 		if samePath(*runtimeOut, *ir) {
 			return fmt.Errorf("map: --runtime-out must differ from --ir: the runtime document is stripped of credentials and cannot drive later map runs")
@@ -351,17 +344,7 @@ func cmdMap(args []string) error {
 		}
 	}
 
-	exec := &mapping.Executor{Target: target, State: state}
-	if target.APIKey != "" {
-		exec.Client = &mapping.Client{
-			BaseURL:    target.BaseURL,
-			AccountSid: target.AccountSid,
-			APIKey:     target.APIKey,
-		}
-		if *maxRPS > 0 {
-			exec.Client.MinInterval = time.Duration(float64(time.Second) / *maxRPS)
-		}
-	}
+	exec := &mapping.Executor{Target: target, State: state, Client: client}
 	if *execute {
 		exec.Persist = func(s *mapping.State) error { return s.Save(*statePath) }
 	}
@@ -408,19 +391,19 @@ func cmdMap(args []string) error {
 func checkURL(flagName, raw string, allowHTTP bool) error {
 	u, err := url.Parse(raw)
 	if err != nil || u.Host == "" {
-		return fmt.Errorf("map: %s %q is not an absolute URL", flagName, raw)
+		return fmt.Errorf("%s %q is not an absolute URL", flagName, raw)
 	}
 	switch u.Scheme {
 	case "https":
 		return nil
 	case "http":
 		if allowHTTP {
-			fmt.Fprintf(os.Stderr, "map: WARNING: %s uses http — API keys and SIP passwords travel in clear text\n", flagName)
+			fmt.Fprintf(os.Stderr, "WARNING: %s uses http — API keys and SIP passwords travel in clear text\n", flagName)
 			return nil
 		}
-		return fmt.Errorf("map: %s must be https (credentials travel on it); --allow-insecure-http overrides for lab use", flagName)
+		return fmt.Errorf("%s must be https (credentials travel on it); --allow-insecure-http overrides for lab use", flagName)
 	}
-	return fmt.Errorf("map: %s %q: unsupported scheme %q", flagName, raw, u.Scheme)
+	return fmt.Errorf("%s %q: unsupported scheme %q", flagName, raw, u.Scheme)
 }
 
 func samePath(a, b string) bool {
@@ -599,22 +582,22 @@ func printResults(res *mapping.RunResult) {
 func readAPIKey(file string) (string, error) {
 	if file != "" {
 		if st, err := os.Stat(file); err == nil && st.Mode().Perm()&0o077 != 0 {
-			fmt.Fprintf(os.Stderr, "map: WARNING: %s is readable by other users (mode %v); chmod 600 it\n", file, st.Mode().Perm())
+			fmt.Fprintf(os.Stderr, "WARNING: %s is readable by other users (mode %v); chmod 600 it\n", file, st.Mode().Perm())
 		}
 		raw, err := os.ReadFile(file) // #nosec G304 -- operator-supplied path
 		if err != nil {
-			return "", fmt.Errorf("map: reading --api-key-file: %w", err)
+			return "", fmt.Errorf("reading --api-key-file: %w", err)
 		}
 		key := strings.TrimSpace(string(raw))
 		if key == "" {
-			return "", fmt.Errorf("map: --api-key-file %s is empty", file)
+			return "", fmt.Errorf("--api-key-file %s is empty", file)
 		}
 		return key, nil
 	}
 	if key := strings.TrimSpace(os.Getenv("VOICEML_API_KEY")); key != "" {
 		return key, nil
 	}
-	return "", fmt.Errorf("map: --execute needs an API key via --api-key-file or $VOICEML_API_KEY")
+	return "", fmt.Errorf("an API key is needed: pass it via --api-key-file or $VOICEML_API_KEY")
 }
 
 // parseKeyValues parses "a=b,c=d" into a map. Entries without '=' (or with

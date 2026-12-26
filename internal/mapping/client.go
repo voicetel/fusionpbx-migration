@@ -14,8 +14,7 @@ import (
 
 // Client is a minimal VoiceML tenant REST client: form-encoded POST/GET
 // against /2010-04-01/Accounts/{AccountSid}, authenticated with HTTP Basic
-// (AccountSid : API key). It only needs create/update/list — the migration
-// never deletes.
+// (AccountSid : API key).
 type Client struct {
 	BaseURL    string // e.g. https://node.example.com
 	AccountSid string
@@ -56,6 +55,13 @@ func (c *Client) Create(path string, form url.Values, idempotencyKey string) (ma
 // 5xx and transport errors.
 func (c *Client) Update(path string, form url.Values) (map[string]any, error) {
 	return c.do("POST", path, form, true, "")
+}
+
+// Delete removes a resource (idempotent, retried like Update). A missing
+// one is a 404 APIError.
+func (c *Client) Delete(path string) error {
+	_, err := c.do("DELETE", path, nil, true, "")
+	return err
 }
 
 // Get fetches an account-relative path (optionally with query); retried
@@ -199,6 +205,9 @@ func (c *Client) once(method, path string, form url.Values, idempotent bool, key
 		return nil, apiErr
 	}
 
+	if method == "DELETE" {
+		return nil, nil // 204, no body
+	}
 	var out map[string]any
 	if err := json.Unmarshal(raw, &out); err != nil {
 		return nil, fmt.Errorf("%s %s: decoding response: %w", method, path, err)
