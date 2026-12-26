@@ -5,6 +5,8 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"reflect"
+	"strings"
 	"testing"
 
 	"fusionpbx-migration/internal/model"
@@ -122,5 +124,51 @@ func TestUploadCoversRecordingsAndMailboxNames(t *testing.T) {
 	}
 	if cfg.Recordings[0].MigratedURL == "" {
 		t.Error("recording URL not set")
+	}
+}
+
+// Every field of the IR that names an extracted file must be uploaded, or
+// its audio is lost when the source is retired.
+func TestUploadCoversEveryMediaField(t *testing.T) {
+	dir := t.TempDir()
+	files := 0
+	var fill func(v reflect.Value, path string)
+	fill = func(v reflect.Value, path string) {
+		for i := range v.NumField() {
+			f, name := v.Field(i), v.Type().Field(i).Name
+			switch {
+			case f.Kind() == reflect.String && (name == "MediaFile" || strings.HasSuffix(name, "File") && name != "AttachFile"):
+				rel := "media/" + path + name + ".wav"
+				writeMedia(t, dir, rel, []byte(rel))
+				f.SetString(rel)
+				files++
+			case f.Kind() == reflect.Slice && f.Type().Elem().Kind() == reflect.Struct:
+				f.Set(reflect.MakeSlice(f.Type(), 1, 1))
+				fill(f.Index(0), path+name+"-")
+			}
+		}
+	}
+	cfg := &model.Config{}
+	fill(reflect.ValueOf(cfg).Elem(), "")
+	f := &fakePutter{}
+	n, err := Upload(context.Background(), cfg, dir, f, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if files < 5 || n != files {
+		t.Errorf("the IR names %d audio files, %d were uploaded: %v", files, n, f.keys)
+	}
+	if n, err = Upload(context.Background(), cfg, dir, f, ""); err != nil || n != 0 {
+		t.Errorf("second run uploaded %d (%v)", n, err)
+	}
+}
+
+func TestUploadKeepsWhatWasDoneBeforeAnError(t *testing.T) {
+	dir := t.TempDir()
+	writeMedia(t, dir, "a.wav", []byte("a"))
+	cfg := &model.Config{Recordings: []model.Recording{{MediaFile: "a.wav"}, {MediaFile: "missing.wav"}}}
+	n, err := Upload(context.Background(), cfg, dir, &fakePutter{}, "")
+	if err == nil || n != 1 || cfg.Recordings[0].MigratedURL == "" {
+		t.Errorf("n = %d, err = %v, %+v", n, err, cfg.Recordings)
 	}
 }

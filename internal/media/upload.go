@@ -9,6 +9,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -54,67 +55,61 @@ func (p *S3Putter) Put(ctx context.Context, key string, body io.Reader, contentT
 	}); err != nil {
 		return "", fmt.Errorf("media: put s3://%s/%s: %w", p.Bucket, key, err)
 	}
-	return fmt.Sprintf("https://%s.s3.%s.amazonaws.com/%s", p.Bucket, p.Region, key), nil
+	path := (&url.URL{Path: "/" + key}).EscapedPath()
+	return fmt.Sprintf("https://%s.s3.%s.amazonaws.com%s", p.Bucket, p.Region, path), nil
 }
 
-// Upload copies every voicemail greeting and message audio file referenced by
-// the IR from snapshotDir into the store and sets its MigratedURL. Identical
-// audio (same content hash, so same path) is uploaded once. Entries that
-// already carry a MigratedURL are skipped. It returns how many objects were
-// uploaded.
+// Upload copies every audio file the IR refers to (voicemail greetings,
+// mailbox names, messages and their introductions, the recording library)
+// from snapshotDir into the store and sets its URL. Identical audio (same
+// content hash, so same path) is uploaded once, and what has a URL is
+// skipped. It returns how many objects were uploaded; after an error, cfg
+// holds the URLs of those that were.
 func Upload(ctx context.Context, cfg *model.Config, snapshotDir string, putter Putter, prefix string) (int, error) {
 	seen := map[string]string{} // media file → url
 	n := 0
-	put := func(mediaFile string, setURL func(string)) error {
-		if mediaFile == "" {
+	// put uploads one file unless its URL is known already.
+	put := func(mediaFile string, url *string) error {
+		if mediaFile == "" || *url != "" {
 			return nil
 		}
-		if url, ok := seen[mediaFile]; ok {
-			setURL(url)
+		if known, ok := seen[mediaFile]; ok {
+			*url = known
 			return nil
 		}
-		url, err := uploadOne(ctx, putter, snapshotDir, prefix, mediaFile)
+		u, err := uploadOne(ctx, putter, snapshotDir, prefix, mediaFile)
 		if err != nil {
 			return err
 		}
-		seen[mediaFile] = url
-		setURL(url)
+		seen[mediaFile], *url = u, u
 		n++
 		return nil
 	}
 
 	for i := range cfg.VoicemailGreetings {
 		g := &cfg.VoicemailGreetings[i]
-		if g.MigratedURL != "" {
-			continue
-		}
-		if err := put(g.MediaFile, func(u string) { g.MigratedURL = u }); err != nil {
+		if err := put(g.MediaFile, &g.MigratedURL); err != nil {
 			return n, err
 		}
 	}
 	for i := range cfg.Voicemails {
 		box := &cfg.Voicemails[i]
-		if box.NameFile != "" && box.NameURL == "" {
-			if err := put(box.NameFile, func(u string) { box.NameURL = u }); err != nil {
-				return n, err
-			}
+		if err := put(box.NameFile, &box.NameURL); err != nil {
+			return n, err
 		}
 		for j := range box.Messages {
 			m := &box.Messages[j]
-			if m.MigratedURL != "" {
-				continue
+			if err := put(m.MediaFile, &m.MigratedURL); err != nil {
+				return n, err
 			}
-			if err := put(m.MediaFile, func(u string) { m.MigratedURL = u }); err != nil {
+			if err := put(m.IntroFile, &m.IntroURL); err != nil {
 				return n, err
 			}
 		}
 	}
 	for i := range cfg.Recordings {
 		r := &cfg.Recordings[i]
-		if r.MigratedURL != "" {
-			continue
-		}
-		if err := put(r.MediaFile, func(u string) { r.MigratedURL = u }); err != nil {
+		if err := put(r.MediaFile, &r.MigratedURL); err != nil {
 			return n, err
 		}
 	}

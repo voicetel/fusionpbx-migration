@@ -533,7 +533,8 @@ type VoicemailMessage struct {
 	Priority      string `json:"message_priority,omitempty"`
 	Transcription string `json:"message_transcription,omitempty"`
 	MediaFile     string `json:"media_file,omitempty"`   // relative path to extracted audio
-	IntroFile     string `json:"intro_file,omitempty"`   // caller's recorded name intro
+	IntroFile     string `json:"intro_file,omitempty"`   // introduction added when the message was forwarded
+	IntroURL      string `json:"intro_url,omitempty"`    // its media-store URL
 	MigratedURL   string `json:"migrated_url,omitempty"` // media-store URL after upload (Phase 5)
 }
 
