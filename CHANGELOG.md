@@ -9,6 +9,12 @@ workflow.
 
 ### Added
 
+- `fusion-runtime` runs `read`, `execute_extension`, `say`, `multiset` and
+  `multiunset`, and `${strepoch()}`.
+- Forward on busy, no answer and not registered: `fusion-runtime` runs
+  `app.lua failure_handler` after a failed bridge.
+- The report names every application and script that dialplans use and
+  `fusion-runtime` does not carry out.
 - Number translations (`v_number_translations`) are migrated: `fusion-runtime`
   runs the `translate` application and `${translate(number profile)}`.
 - `map --map-gateway <name or uuid>=byoc` keeps a customer's carrier for
