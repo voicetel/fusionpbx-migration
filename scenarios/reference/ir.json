@@ -1754,6 +1754,61 @@
           "enabled": true
         }
       ]
+    },
+    {
+      "uuid": "dp-disa",
+      "domain_uuid": "d1",
+      "name": "disa",
+      "context": "pbx.example.com",
+      "order": "420",
+      "enabled": true,
+      "details": [
+        {
+          "uuid": "dp-disa-1",
+          "group": "0",
+          "order": "10",
+          "tag": "condition",
+          "type": "destination_number",
+          "data": "^\\*(3472)$",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-disa-2",
+          "group": "0",
+          "order": "20",
+          "tag": "action",
+          "type": "answer",
+          "data": "",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-disa-3",
+          "group": "0",
+          "order": "30",
+          "tag": "action",
+          "type": "set",
+          "data": "pin_number=4711",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-disa-4",
+          "group": "0",
+          "order": "40",
+          "tag": "action",
+          "type": "set",
+          "data": "digit_min_length=4",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-disa-5",
+          "group": "0",
+          "order": "50",
+          "tag": "action",
+          "type": "lua",
+          "data": "disa.lua",
+          "enabled": true
+        }
+      ]
     }
   ],
   "ivr_menus": [
