@@ -76,6 +76,9 @@ type exec struct {
 	// depth is that of the plan item being run (planItem.Depth); nested
 	// counts the execute_extension actions of this request.
 	depth, nested int
+	// busy tells that the bridge being built has a user who does not want
+	// to be disturbed.
+	busy bool
 }
 
 func (e *exec) add(v ...*Verb) { e.verbs = append(e.verbs, v...) }

@@ -34,7 +34,7 @@ func (e *exec) actVoicemailApp(data string) {
 	id = strings.TrimSpace(id)
 	if id != "" && strings.Trim(id, "0123456789") != "" {
 		// A user that is not a number has its mailbox at the number alias.
-		if x := e.sn.findExtension(e.call.DomainUUID, id); x != nil && x.NumberAlias != "" {
+		if x := e.findExtension(e.call.DomainUUID, id); x != nil && x.NumberAlias != "" {
 			id = x.NumberAlias
 		}
 	}
