@@ -3,6 +3,7 @@ package report
 import (
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 
 	"fusionpbx-migration/internal/model"
@@ -64,24 +65,36 @@ func (b *builder) callerIDs(number func(*model.Config, *model.Extension) string)
 }
 
 // routesEmergency reports an enabled dialplan for 911 that bridges to a
-// gateway.
+// gateway. Only enabled condition/action details in the same condition group
+// can form such a route.
 func routesEmergency(dialplans []model.Dialplan) bool {
 	for _, dp := range dialplans {
 		if !dp.Enabled {
 			continue
 		}
-		matches, bridges := false, false
+		matches, bridges := map[int]bool{}, map[int]bool{}
 		for _, d := range dp.Details {
+			if !d.Enabled {
+				continue
+			}
+			group := 0
+			if n, err := strconv.Atoi(strings.TrimSpace(d.Group)); err == nil {
+				group = n
+			}
 			switch {
 			case d.Tag == "condition" && d.Type == "destination_number":
 				re, err := model.CompileExpression(d.Data)
-				matches = matches || err == nil && d.Data != "" && re.MatchString("911")
+				if err == nil && d.Data != "" && re.MatchString("911") {
+					matches[group] = true
+				}
 			case d.Tag == "action" && d.Type == "bridge" && strings.Contains(d.Data, "sofia/"):
-				bridges = true
+				bridges[group] = true
 			}
 		}
-		if matches && bridges {
-			return true
+		for group := range matches {
+			if bridges[group] {
+				return true
+			}
 		}
 	}
 	return false
