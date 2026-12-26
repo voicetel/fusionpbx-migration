@@ -595,5 +595,5 @@ func maskedLogf(format string, args ...any) {
 	msg = phoneLike.ReplaceAllStringFunc(msg, func(m string) string {
 		return strings.Repeat("•", len(m)-4) + m[len(m)-4:]
 	})
-	log.Printf("[fusion-runtime] %s", msg)
+	log.Printf("[fusion-runtime] %s", logSafe(msg)) // #nosec G706 -- CR/LF-escaped via logSafe
 }
