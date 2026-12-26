@@ -673,6 +673,7 @@ var luaScripts = []struct {
 		uuid, _ := e.vars.Get("ivr_menu_uuid")
 		e.startIVR(uuid, false) // the script does not ask for the PIN
 	}},
+	{[]string{"streamfile.lua"}, (*exec).actStreamfile},
 	{[]string{"pin_number.lua"}, func(e *exec, _ string) { e.actPINNumber() }},
 	{[]string{"app.lua voicemail", "voicemail/index.lua", "voicemail.lua"}, (*exec).actVoicemailApp},
 }
