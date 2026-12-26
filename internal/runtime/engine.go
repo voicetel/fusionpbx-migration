@@ -220,6 +220,8 @@ type leg struct {
 type dialStep struct {
 	Legs    []leg `json:"legs"`
 	Timeout int   `json:"timeout,omitempty"`
+	// Record starts the call's recording with this step (agent_record).
+	Record bool `json:"record,omitempty"`
 }
 
 // dialJob is a sequence of steps (FreeSWITCH's "|" failover, ring-group
@@ -254,7 +256,11 @@ func (e *exec) startDial(job *dialJob) {
 	}
 	d := Dial()
 	if job.Kind == "conference" {
-		d.Conference(job.Room, job.RoomAttrs...)
+		attrs := job.RoomAttrs
+		if e.sess.Recording {
+			attrs = recordRoom(attrs)
+		}
+		d.Conference(job.Room, attrs...)
 	} else {
 		st := job.Steps[job.Step]
 		if st.Timeout > 0 {
@@ -266,6 +272,9 @@ func (e *exec) startDial(job *dialJob) {
 			} else {
 				d.Number(l.Target, "")
 			}
+		}
+		if e.sess.Recording || st.Record {
+			d.Record(e.dialRecording())
 		}
 	}
 	if job.CallerID != "" {
@@ -313,10 +322,10 @@ func (e *exec) chunkSteps(steps []dialStep) []dialStep {
 		if len(out[i].Legs) <= maxDialTargets {
 			continue
 		}
-		st := dialStep{Legs: out[i].Legs, Timeout: out[i].Timeout}
+		st := out[i]
 		var chunks []dialStep
 		for len(st.Legs) > maxDialTargets {
-			chunks = append(chunks, dialStep{Legs: st.Legs[:maxDialTargets:maxDialTargets], Timeout: st.Timeout})
+			chunks = append(chunks, dialStep{Legs: st.Legs[:maxDialTargets:maxDialTargets], Timeout: st.Timeout, Record: st.Record})
 			st.Legs = st.Legs[maxDialTargets:]
 		}
 		chunks = append(chunks, st)

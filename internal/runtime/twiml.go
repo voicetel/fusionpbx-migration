@@ -149,6 +149,12 @@ func (d *DialBuilder) CallerID(cid string) *DialBuilder {
 	return d
 }
 
+// Record sets the recording mode.
+func (d *DialBuilder) Record(mode string) *DialBuilder {
+	d.set("record", mode)
+	return d
+}
+
 // Action sets the post-Dial callback URL.
 func (d *DialBuilder) Action(url string) *DialBuilder {
 	d.set("action", url)

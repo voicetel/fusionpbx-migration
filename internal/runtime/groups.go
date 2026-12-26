@@ -49,6 +49,12 @@ func (e *exec) actRingGroup(key string) {
 	}
 	strategy := strings.ToLower(strings.TrimSpace(rg.Strategy))
 	dests := append([]model.RingGroupDestination(nil), rg.Destinations...)
+	for _, d := range dests { // expanding the dial string starts the recording, whoever answers
+		if e.recordsUser(e.sn.findExtension(e.call.DomainUUID, strings.TrimSpace(d.Number))) {
+			e.vars.Set("record_stereo", "true")
+			e.sess.Recording = true
+		}
+	}
 	if strategy == "random" {
 		shuffle(dests, e.sess.CallSid)
 	}
@@ -162,6 +168,9 @@ func (e *exec) actCallCenter(data string) {
 		e.note("call-center queue %q not found in migrated config", data)
 		return
 	}
+	if strings.TrimSpace(q.RecordTemplate) != "" {
+		e.sess.Recording = true
+	}
 	job := &dialJob{Kind: "callcenter", Ref: q.UUID, CallerID: e.dialCallerID()}
 	strategy := strings.ToLower(q.Strategy)
 	agents := append([]model.QueueAgent(nil), q.Agents...)
@@ -189,12 +198,13 @@ func (e *exec) actCallCenter(data string) {
 		}
 		if strategy == "ring-all" || strategy == "ring-progressively" {
 			all.Legs = append(all.Legs, legs...)
+			all.Record = all.Record || ag.Record
 			if to > longest {
 				longest = to
 			}
 			continue
 		}
-		job.Steps = append(job.Steps, dialStep{Legs: legs, Timeout: clampTimeout(to)})
+		job.Steps = append(job.Steps, dialStep{Legs: legs, Timeout: clampTimeout(to), Record: ag.Record})
 	}
 	if len(all.Legs) > 0 {
 		all.Timeout = clampTimeout(longest)
@@ -311,6 +321,7 @@ func (e *exec) followMeLegs(fm *model.FollowMe) ([]leg, int) {
 		// domain is a local user (no recursive follow-me); anything else is
 		// an external number or dial string.
 		if x := e.sn.findExtension(fm.DomainUUID, num); x != nil {
+			e.sess.Recording = e.sess.Recording || e.recordsUser(x)
 			domain := e.in.DomainName(fm.DomainUUID)
 			legs = append(legs, leg{Kind: "sip", Target: e.sipTarget(x.Extension + "@" + domain)})
 			continue

@@ -64,6 +64,8 @@ type sessionState struct {
 	// Seq numbers every callback URL the session issues; a callback whose
 	// seq does not match Pending.Seq is stale (replayed or out of order).
 	Seq int `json:"seq,omitempty"`
+	// Recording is set while the dialplan has the call recorded.
+	Recording bool `json:"recording,omitempty"`
 	// Ended marks a call that was told to hang up: only a transfer that
 	// arrives within endedTTL may still use its state.
 	Ended bool `json:"ended,omitempty"`

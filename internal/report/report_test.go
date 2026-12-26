@@ -405,3 +405,16 @@ func TestVoicemailAudioCountsMessageAndIntroSeparately(t *testing.T) {
 		t.Errorf("no follow-up expected: %+v", fu)
 	}
 }
+
+func TestCallRecordingIsReported(t *testing.T) {
+	cfg := testConfig()
+	if got := find(t, Build(cfg, nil, now), "call_recording", StatusApproximated); len(got) != 0 {
+		t.Errorf("nothing is recorded: %+v", got)
+	}
+	cfg.Extensions = []model.Extension{{Vars: map[string]string{"user_record": "all"}}, {Vars: map[string]string{"user_record": "inbound"}}, {}}
+	cfg.Queues = []model.Queue{{RecordTemplate: "/r/${uuid}.wav", Agents: []model.QueueAgent{{Record: true}, {}}}}
+	got := find(t, Build(cfg, nil, now), "call_recording", StatusApproximated)
+	if len(got) != 1 || !strings.Contains(got[0].Detail, "2 extension(s), 1 queue(s) and 1 queue agent(s)") || !strings.Contains(got[0].Detail, "; 1 extension(s) ask for one direction only") {
+		t.Errorf("call recording: %+v", got)
+	}
+}
