@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 )
 
 // mediaDir is the subdirectory of a snapshot where extracted base64 audio is
@@ -18,12 +19,11 @@ const mediaDir = "media"
 // extractMedia decodes each media column of a table's rows and writes the
 // bytes to <outDir>/media/<table>/<sha256-prefix>.<ext>. The column value is
 // replaced with the relative path ("" stays ""). Identical audio is written
-// once. A column whose value does not decode as base64 is noted by leaving
-// the raw value in place is unsafe, so it is replaced with "" and the error
-// surfaced per-row.
-func extractMedia(outDir, table string, media []string, rows []map[string]string) ([]map[string]string, error) {
+// once. A value that is not base64 is left out, and damaged names it
+// ("v_recordings recording_base64 of <uuid>").
+func extractMedia(outDir, table string, media []string, rows []map[string]string) (damaged []string, err error) {
 	if len(media) == 0 {
-		return rows, nil
+		return nil, nil
 	}
 	dir := filepath.Join(outDir, mediaDir, table)
 	if err := os.MkdirAll(dir, 0o700); err != nil {
@@ -40,9 +40,9 @@ func extractMedia(outDir, table string, media []string, rows []map[string]string
 			}
 			b, err := decodeBase64(v)
 			if err != nil {
-				return nil, fmt.Errorf("ingest: %s %s: %w", table, col, err)
+				damaged = append(damaged, fmt.Sprintf("%s %s of %s", table, col, row[rowKey(table)]))
 			}
-			if len(b) == 0 {
+			if err != nil || len(b) == 0 {
 				row[col] = ""
 				continue
 			}
@@ -57,7 +57,12 @@ func extractMedia(outDir, table string, media []string, rows []map[string]string
 			row[col] = filepath.ToSlash(filepath.Join(mediaDir, table, name))
 		}
 	}
-	return rows, nil
+	return damaged, nil
+}
+
+// rowKey is the column with a row's UUID: recording_uuid for v_recordings.
+func rowKey(table string) string {
+	return strings.TrimSuffix(strings.TrimPrefix(table, "v_"), "s") + "_uuid"
 }
 
 // decodeBase64 accepts standard base64 with or without padding.
@@ -69,11 +74,14 @@ func decodeBase64(s string) ([]byte, error) {
 }
 
 // audioExt sniffs decoded audio bytes for the file extension. FusionPBX
-// stores voicemail as 8 kHz PCM WAV or MP3; anything else falls back to .bin
+// records WAV or MP3 and takes OGG uploads as well; anything else falls back to .bin
 // so the bytes are preserved even when the container is unknown.
 func audioExt(b []byte) string {
 	if len(b) >= 4 && string(b[:4]) == "RIFF" {
 		return ".wav"
+	}
+	if len(b) >= 4 && string(b[:4]) == "OggS" {
+		return ".ogg"
 	}
 	if len(b) >= 3 && string(b[:3]) == "ID3" {
 		return ".mp3"
