@@ -577,6 +577,9 @@ func (b *builder) ringGroups() {
 			b.unmapped("v_ring_group_destinations", s(row, "ring_group_destination_uuid"), "missing ring_group_uuid", row)
 			continue
 		}
+		if !flag(row, "destination_enabled", true) {
+			continue
+		}
 		destsByGroup[rg] = append(destsByGroup[rg], RingGroupDestination{
 			Number:     s(row, "destination_number"),
 			DelaySec:   s(row, "destination_delay"),
@@ -615,6 +618,8 @@ func (b *builder) ringGroups() {
 			TimeoutData:     s(row, "ring_group_timeout_data"),
 			ForwardEnabled:  flag(row, "ring_group_forward_enabled", false),
 			ForwardDest:     s(row, "ring_group_forward_destination"),
+			FollowForwards:  flag(row, "ring_group_call_forward_enabled", false),
+			FollowFollowMe:  flag(row, "ring_group_follow_me_enabled", false),
 			CallerIDName:    s(row, "ring_group_caller_id_name"),
 			CallerIDNumber:  s(row, "ring_group_caller_id_number"),
 			CIDNamePrefix:   s(row, "ring_group_cid_name_prefix"),

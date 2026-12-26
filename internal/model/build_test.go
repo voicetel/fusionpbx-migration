@@ -358,7 +358,8 @@ func TestBuildRingGroupOrdering(t *testing.T) {
 		"v_ring_groups": {
 			{"ring_group_uuid": "rg1", "domain_uuid": "d1", "ring_group_name": "Sales",
 				"ring_group_extension": "8000", "ring_group_strategy": "simultaneous",
-				"ring_group_call_timeout": "30", "ring_group_enabled": "true"},
+				"ring_group_call_timeout": "30", "ring_group_call_forward_enabled": "true",
+				"ring_group_follow_me_enabled": "true", "ring_group_enabled": "true"},
 		},
 		"v_ring_group_destinations": {
 			{"ring_group_destination_uuid": "rd3", "ring_group_uuid": "rg1",
@@ -367,6 +368,8 @@ func TestBuildRingGroupOrdering(t *testing.T) {
 				"destination_number": "1000", "destination_delay": "0"},
 			{"ring_group_destination_uuid": "rd2", "ring_group_uuid": "rg1",
 				"destination_number": "1001", "destination_delay": "10"},
+			{"ring_group_destination_uuid": "rd4", "ring_group_uuid": "rg1",
+				"destination_number": "1003", "destination_delay": "0", "destination_enabled": "false"},
 		},
 	})
 	cfg, _ := Build(sd)
@@ -374,6 +377,9 @@ func TestBuildRingGroupOrdering(t *testing.T) {
 		t.Fatalf("want 1 ring group, got %d", len(cfg.RingGroups))
 	}
 	want := []string{"1000", "1001", "1002"}
+	if rg := cfg.RingGroups[0]; !rg.FollowForwards || !rg.FollowFollowMe {
+		t.Errorf("following of member settings lost: %+v", rg)
+	}
 	got := cfg.RingGroups[0].Destinations
 	if len(got) != 3 {
 		t.Fatalf("want 3 destinations, got %d", len(got))
