@@ -141,16 +141,43 @@ func TestBridgeAnsweredHangsUpAfterBridge(t *testing.T) {
 	}
 }
 
-func TestBridgeFailureWithoutContinueOnFailHangsUp(t *testing.T) {
-	cfg := rcfg(dp("p", "public", "10",
-		detail("0", "condition", "destination_number", "^1000$", ""),
-		detail("0", "action", "bridge", "user/1000@pbx.example.com", ""),
-		detail("0", "action", "playback", "http://cdn/never.wav", ""),
-	))
-	in := rinterp(cfg)
-	in.RunVoice(destCall("1000"), "")
-	if got := body(in.RunDialResult(destCall("1000"), "no-answer")); got != `<Response><Hangup/></Response>` {
-		t.Fatalf("failed bridge without continue_on_fail: %s", got)
+func TestBridgeFailureDecidesWhetherTheDialplanGoesOn(t *testing.T) {
+	// What the outbound route wizard writes since FusionPBX 5.0.1.
+	const wizard = "continue_on_fail=1,2,3,6,18,21,27,28,31,34,38,41,42,44,58,88,111,403,501,602,607,809"
+	for _, c := range []struct {
+		set, status string
+		goesOn      bool
+	}{
+		{"", "no-answer", true},
+		{"", "canceled", true},
+		{"", "busy", false},
+		{"", "failed", false},
+		{"continue_on_fail=false", "no-answer", false},
+		{wizard, "failed", true},
+		{wizard, "busy", false},
+		{wizard, "no-answer", false},
+		{"continue_on_fail=user_busy, 19", "busy", true},
+		{"continue_on_fail=user_busy, 19", "no-answer", true},
+		{"continue_on_fail=user_busy, 19", "failed", false},
+		{"failure_causes=17", "busy", false},
+		{"failure_causes=17", "failed", true},
+	} {
+		first := []model.DialplanDetail{detail("0", "condition", "destination_number", "^18025550102$", "")}
+		if c.set != "" {
+			first = append(first, detail("0", "action", "set", c.set, ""))
+		}
+		first = append(first, detail("0", "action", "bridge", "sofia/gateway/one/18025550102", ""))
+		cfg := rcfg(dp("one", "public", "10", first...),
+			dp("two", "public", "20",
+				detail("0", "condition", "destination_number", "^18025550102$", ""),
+				detail("0", "action", "playback", "http://cdn/two.wav", "")))
+		cfg.Dialplans[0].Continue = true
+		in := rinterp(cfg)
+		in.RunVoice(destCall("18025550102"), "")
+		got := body(in.RunDialResult(destCall("18025550102"), c.status))
+		if strings.Contains(got, "two.wav") != c.goesOn {
+			t.Errorf("%q, %s: %s", c.set, c.status, got)
+		}
 	}
 }
 
