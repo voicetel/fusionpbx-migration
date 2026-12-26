@@ -431,6 +431,7 @@ type QueueAgent struct {
 	Status         string `json:"status,omitempty"`
 	MaxNoAnswer    string `json:"max_no_answer,omitempty"`
 	CallTimeoutSec string `json:"call_timeout_seconds,omitempty"`
+	Record         bool   `json:"record,omitempty"` // agent_record
 }
 
 type QueueTier struct {

@@ -1,0 +1,30 @@
+{
+  "description": "Extension 1002 has user_record=all: FusionPBX's stock user_record dialplan starts the recording, and every dial after that asks for one, also the one after a transfer to extension 1001.",
+  "call": {
+    "domain_uuid": "d1",
+    "destination": "1002",
+    "caller_extension": "1000"
+  },
+  "steps": [
+    {
+      "endpoint": "voice",
+      "expect": "\u003c?xml version=\"1.0\" encoding=\"UTF-8\"?\u003e\u003cResponse\u003e\u003cDial timeout=\"30\" record=\"record-from-answer-dual\" action=\"https://runtime.invalid/domain/d1/dial?seq=1\" method=\"POST\" referUrl=\"https://runtime.invalid/domain/d1/refer?context=pbx.example.com\" referMethod=\"POST\"\u003e\u003cSip\u003esip:1002@pbx.example.com\u003c/Sip\u003e\u003c/Dial\u003e\u003c/Response\u003e"
+    },
+    {
+      "endpoint": "dial",
+      "query": {
+        "seq": "1"
+      },
+      "dial_call_status": "completed",
+      "expect": "\u003c?xml version=\"1.0\" encoding=\"UTF-8\"?\u003e\u003cResponse\u003e\u003cHangup/\u003e\u003c/Response\u003e"
+    },
+    {
+      "endpoint": "refer",
+      "query": {
+        "context": "pbx.example.com"
+      },
+      "refer_transfer_target": "\u003csip:1001@pbx.example.com\u003e",
+      "expect": "\u003c?xml version=\"1.0\" encoding=\"UTF-8\"?\u003e\u003cResponse\u003e\u003cDial timeout=\"30\" record=\"record-from-answer-dual\" action=\"https://runtime.invalid/domain/d1/dial?seq=2\" method=\"POST\" referUrl=\"https://runtime.invalid/domain/d1/refer?context=pbx.example.com\" referMethod=\"POST\"\u003e\u003cSip\u003esip:1001@pbx.example.com\u003c/Sip\u003e\u003c/Dial\u003e\u003c/Response\u003e"
+    }
+  ]
+}

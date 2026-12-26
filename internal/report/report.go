@@ -67,6 +67,7 @@ func Build(cfg *model.Config, ledger *mapping.State, now time.Time) *Report {
 	b.destinations()
 	b.dialplans()
 	b.simpleFeatures()
+	b.callRecording()
 	b.queues()
 	b.accessControls()
 	b.phoneNumbers()
@@ -308,6 +309,41 @@ func (b *builder) dialplans() {
 		b.add("time_conditions", "", StatusApproximated,
 			fmt.Sprintf("%d time condition(s) evaluated server-side per call with FreeSWITCH datetime semantics in the domain's time zone (timezone variable, then domain/time_zone/name)", len(b.cfg.TimeConds)))
 	}
+}
+
+// callRecording reports what is recorded, since it needs consent and storage.
+func (b *builder) callRecording() {
+	var exts, directional, queues, agents int
+	for _, x := range b.cfg.Extensions {
+		switch x.Vars["user_record"] {
+		case "":
+		case "all":
+			exts++
+		default:
+			exts++
+			directional++
+		}
+	}
+	for _, q := range b.cfg.Queues {
+		if q.RecordTemplate != "" {
+			queues++
+		}
+		for _, a := range q.Agents {
+			if a.Record {
+				agents++
+			}
+		}
+	}
+	if exts+queues+agents == 0 {
+		return
+	}
+	detail := fmt.Sprintf("%d extension(s), %d queue(s) and %d queue agent(s) have their calls recorded. The runtime asks for a recording on each <Dial> and <Conference>, "+
+		"so prompts, menus and voicemail around them are not in it and a call dialed twice has two. Recordings go to the account's recording storage: set retention and the caller's consent notice there; "+
+		"muting a recording with *5/*6 and starting one with *2 are not reproduced", exts, queues, agents)
+	if directional > 0 {
+		detail += fmt.Sprintf("; %d extension(s) ask for one direction only, but FusionPBX's stock user_record dialplan records every direction for them, and so does the runtime", directional)
+	}
+	b.add("call_recording", "", StatusApproximated, detail)
 }
 
 // simpleFeatures are the RUNTIME-mapped features with one report line each.
