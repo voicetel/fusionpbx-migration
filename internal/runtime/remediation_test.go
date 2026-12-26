@@ -586,3 +586,27 @@ func TestReloadReplacesSIPDomains(t *testing.T) {
 	}
 	wg.Wait()
 }
+
+// mod_dialplan_xml: the last condition evaluated decides whether a dialplan
+// matched, and one whose anti-actions ran did.
+func TestLastConditionDecidesTheMatch(t *testing.T) {
+	first := func(second ...model.DialplanDetail) *model.Config {
+		return rcfg(
+			dp("a", "public", "10", append([]model.DialplanDetail{
+				detail("0", "condition", "destination_number", "^1000$", ""),
+				detail("1", "condition", "caller_id_number", "^nobody$", ""),
+				detail("1", "action", "playback", "http://cdn/never.wav", ""),
+			}, second...)...),
+			dp("b", "public", "20",
+				detail("0", "condition", "destination_number", "^1000$", ""),
+				detail("0", "action", "playback", "http://cdn/next.wav", "")),
+		)
+	}
+	if got := body(rinterp(first()).RunVoice(destCall("1000"), "")); !strings.Contains(got, "next.wav") {
+		t.Errorf("the hunt stopped at a dialplan that did not match: %s", got)
+	}
+	got := body(rinterp(first(detail("1", "anti-action", "playback", "http://cdn/anti.wav", ""))).RunVoice(destCall("1000"), ""))
+	if !strings.Contains(got, "anti.wav") || strings.Contains(got, "next.wav") {
+		t.Errorf("an anti-action counts as a match: %s", got)
+	}
+}
