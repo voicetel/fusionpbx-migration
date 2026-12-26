@@ -114,6 +114,19 @@ func TestVoicemailRetrieval_ExternalCallerPromptsForID(t *testing.T) {
 	if !strings.Contains(got, "Please enter your pin number") {
 		t.Fatalf("after mailbox id, PIN prompt:\n%s", got)
 	}
+
+	// Silence: asked three times, then let go.
+	in = vmInterp(t, cfg)
+	in.RunVoice(vmCallerCall("*97", ""), "")
+	for i := 1; i <= 3; i++ {
+		got = string(in.RunVoicemailDigits(vmCallerCall("*97", ""), ""))
+		if asks := strings.Contains(got, "<Gather"); asks != (i < 3) {
+			t.Fatalf("after %d timeouts:\n%s", i, got)
+		}
+	}
+	if !strings.Contains(got, "<Hangup/>") {
+		t.Errorf("the call goes on:\n%s", got)
+	}
 }
 
 func TestVoicemailRetrieval_DeleteHidesMessage(t *testing.T) {
