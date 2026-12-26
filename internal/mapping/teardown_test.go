@@ -145,3 +145,124 @@ func TestTeardownRevokesCodes(t *testing.T) {
 		t.Errorf("codes = %v", state.Codes)
 	}
 }
+
+func TestTeardownCodesStaleRowsPersistedAndReported(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		extra func(s *State)
+	}{
+		{"credential missing from ledger", func(s *State) {}},
+		{"credential replaced by new sid", func(s *State) {
+			s.Created["credential:ext-1"] = Created{Kind: "credential", Sid: "CRnew", Path: "/SIP/CredentialLists/CL1/Credentials/CRnew", Adopted: true}
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			_, base := newTenant(t)
+			state := emptyState()
+			state.AccountSid = "ACtest"
+			state.Created["sip_domain:d1"] = Created{Kind: "sip_domain", Sid: "SD1", Path: "/SIP/Domains/SD1", Adopted: true}
+			state.Codes = map[string]ProvisionCode{"ext-1": {Sid: "PGold", CredentialSid: "CRold"}}
+			tc.extra(state)
+			path := t.TempDir() + "/state.json"
+			if err := state.Save(path); err != nil {
+				t.Fatal(err)
+			}
+			e := executor(base, state)
+			e.Persist = func(s *State) error { return s.Save(path) }
+			res, err := e.Teardown(false)
+			if err != nil {
+				t.Fatal(err)
+			}
+			disk, err := LoadState(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, onDisk := disk.Codes["ext-1"]; onDisk || len(state.Codes) != 0 {
+				t.Fatalf("stale code survived teardown on disk: %+v (memory %+v)", disk.Codes, state.Codes)
+			}
+			foundNote := false
+			for _, r := range res {
+				if r.Key == "code:ext-1" && r.Status == "deleted" {
+					foundNote = true
+				}
+			}
+			if !foundNote {
+				t.Fatalf("no result row recorded for removing stale code: %+v", res)
+			}
+		})
+	}
+}
+
+func TestTeardownCodesMissingCredentialPathKept(t *testing.T) {
+	n, base := newTenant(t)
+	state := emptyState()
+	state.AccountSid = "ACtest"
+	state.Created["credential:ext-1"] = Created{Kind: "credential", Sid: "CR1", Path: ""}
+	state.Codes = map[string]ProvisionCode{"ext-1": {Sid: "PGlive", CredentialSid: "CR1"}}
+	path := t.TempDir() + "/state.json"
+	if err := state.Save(path); err != nil {
+		t.Fatal(err)
+	}
+	e := executor(base, state)
+	e.Persist = func(s *State) error { return s.Save(path) }
+	res, err := e.Teardown(false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	disk, err := LoadState(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := state.Codes["ext-1"]; !ok {
+		t.Fatal("live code dropped from in-memory ledger")
+	}
+	if _, ok := disk.Codes["ext-1"]; !ok {
+		t.Fatal("live code dropped from on-disk ledger")
+	}
+	foundKept := false
+	for _, r := range res {
+		if r.Key == "code:ext-1" && r.Status == "kept" {
+			foundKept = true
+		}
+	}
+	if !foundKept {
+		t.Fatalf("missing-path code not reported as kept: %+v", res)
+	}
+	for _, post := range n.posts {
+		if strings.Contains(post, "ProvisionCodes") {
+			t.Fatalf("code revocation attempted without credential path: %q", post)
+		}
+	}
+}
+
+func TestTeardownCodesDryRunNeverMutates(t *testing.T) {
+	state := emptyState()
+	state.Created["credential:a"] = Created{Kind: "credential", Sid: "CR1", Path: "/SIP/CredentialLists/CL1/Credentials/CR1", Adopted: true}
+	state.Created["credential:old"] = Created{Kind: "credential", Sid: "CR1old", Path: "", Adopted: true}
+	state.Codes = map[string]ProvisionCode{
+		"a":    {Sid: "PG1", CredentialSid: "CR1"},
+		"old":  {Sid: "PG2", CredentialSid: "CR1old"},
+		"gone": {Sid: "PG3", CredentialSid: "CRgone"},
+	}
+	before := len(state.Codes)
+	e := &Executor{Target: Target{DryRun: true, AccountSid: "ACtest"}, State: state}
+	res, err := e.Teardown(false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(state.Codes) != before {
+		t.Fatalf("dry run changed Codes in memory: before %d after %d", before, len(state.Codes))
+	}
+	countCodeRows := 0
+	for _, r := range res {
+		if strings.HasPrefix(r.Key, "code:") {
+			countCodeRows++
+			if r.Status != "planned" {
+				t.Errorf("code dry run emitted non-planned result: %+v", r)
+			}
+		}
+	}
+	if countCodeRows != 3 {
+		t.Fatalf("expected 3 code plan rows, got %d: %+v", countCodeRows, res)
+	}
+}
