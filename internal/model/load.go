@@ -3,8 +3,11 @@ package model
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
+	"strings"
 )
 
 // Load reads an IR document (runtime.json / ir.json) from disk.
@@ -71,65 +74,85 @@ func WriteFileAtomic(path string, data []byte, mode os.FileMode) error {
 	return nil
 }
 
-// StripSecrets returns a deep-enough copy of cfg with every credential the
-// runtime does not need removed: extension SIP passwords, device and device-line
-// passwords, gateway passwords and Unmapped raw rows. fusion-runtime only needs
-// routing data; the PINs it does evaluate (call-flow PINs, conference room PINs,
-// v_pin_numbers, and voicemail PINs — the *97 retrieval checks them) are kept
-// because the call path checks them.
+// StripSecrets returns a copy of cfg for fusion-runtime, without the secrets
+// it has no use for: SIP passwords of extensions, devices and gateways,
+// settings that hold a password or key (mail server, provisioning, API
+// providers), and Unmapped raw rows.
+//
+// The result is still confidential. It keeps the PINs the call path checks:
+// voicemail (*97), conference room, call flow and v_pin_numbers.
 func StripSecrets(cfg *Config) *Config {
 	out := *cfg
 	out.Meta.SecretsStripped = true
-	out.Extensions = append([]Extension(nil), cfg.Extensions...)
+	out.Domains = slices.Clone(cfg.Domains)
+	for i := range out.Domains {
+		out.Domains[i].Settings = maps.Clone(cfg.Domains[i].Settings)
+		maps.DeleteFunc(out.Domains[i].Settings, func(key, _ string) bool { return secretSetting(key) })
+	}
+	out.Extensions = slices.Clone(cfg.Extensions)
 	for i := range out.Extensions {
 		out.Extensions[i].Password = ""
 	}
-	out.Devices = append([]Device(nil), cfg.Devices...)
+	out.Devices = slices.Clone(cfg.Devices)
 	for i := range out.Devices {
-		out.Devices[i].Password = ""
-		out.Devices[i].Lines = append([]DeviceLine(nil), cfg.Devices[i].Lines...)
-		for j := range out.Devices[i].Lines {
-			out.Devices[i].Lines[j].Password = ""
+		d := &out.Devices[i]
+		d.Password = ""
+		d.Lines = slices.Clone(d.Lines)
+		for j := range d.Lines {
+			d.Lines[j].Password = ""
 		}
-		out.Devices[i].Keys = append([]DeviceKey(nil), cfg.Devices[i].Keys...)
-		out.Devices[i].Settings = append([]DeviceSetting(nil), cfg.Devices[i].Settings...)
+		d.Settings = withoutSecrets(d.Settings)
 	}
-	out.DeviceProfiles = append([]DeviceProfile(nil), cfg.DeviceProfiles...)
+	out.DeviceProfiles = slices.Clone(cfg.DeviceProfiles)
 	for i := range out.DeviceProfiles {
-		out.DeviceProfiles[i].Keys = append([]DeviceKey(nil), cfg.DeviceProfiles[i].Keys...)
-		out.DeviceProfiles[i].Settings = append([]DeviceSetting(nil), cfg.DeviceProfiles[i].Settings...)
+		out.DeviceProfiles[i].Settings = withoutSecrets(out.DeviceProfiles[i].Settings)
 	}
-	out.Gateways = append([]Gateway(nil), cfg.Gateways...)
+	out.Gateways = slices.Clone(cfg.Gateways)
 	for i := range out.Gateways {
 		out.Gateways[i].Password = ""
 	}
-	out.Voicemails = append([]Voicemail(nil), cfg.Voicemails...)
 	out.Unmapped = nil
 	return &out
 }
 
-// HasSecrets reports whether cfg still carries credentials StripSecrets
-// would remove.
+// HasSecrets reports whether cfg still carries something StripSecrets would
+// remove. The PINs it keeps do not count.
 func HasSecrets(cfg *Config) bool {
-	for _, e := range cfg.Extensions {
-		if e.Password != "" {
-			return true
-		}
-	}
-	for _, d := range cfg.Devices {
-		if d.Password != "" {
-			return true
-		}
-		for _, line := range d.Lines {
-			if line.Password != "" {
+	return slices.ContainsFunc(cfg.Domains, func(d Domain) bool {
+		for key := range d.Settings {
+			if secretSetting(key) {
 				return true
 			}
 		}
-	}
-	for _, g := range cfg.Gateways {
-		if g.Password != "" {
+		return false
+	}) ||
+		slices.ContainsFunc(cfg.Extensions, func(e Extension) bool { return e.Password != "" }) ||
+		slices.ContainsFunc(cfg.Devices, func(d Device) bool {
+			return d.Password != "" || slices.ContainsFunc(d.Settings, isSecretSetting) ||
+				slices.ContainsFunc(d.Lines, func(l DeviceLine) bool { return l.Password != "" })
+		}) ||
+		slices.ContainsFunc(cfg.DeviceProfiles, func(p DeviceProfile) bool { return slices.ContainsFunc(p.Settings, isSecretSetting) }) ||
+		slices.ContainsFunc(cfg.Gateways, func(g Gateway) bool { return g.Password != "" })
+}
+
+// secretSetting reports whether a setting holds a credential, by its name
+// (a "category/subcategory/name" key or a plain one). It errs on the side of
+// removing: policies such as password_length go too, and nothing in the
+// runtime reads them.
+func secretSetting(key string) bool {
+	k := strings.ToLower(key)
+	for _, word := range []string{"password", "passwd", "secret", "api_key", "apikey", "private_key", "token", "credential"} {
+		if strings.Contains(k, word) {
 			return true
 		}
 	}
 	return false
+}
+
+func isSecretSetting(s DeviceSetting) bool {
+	return secretSetting(s.Subcategory) || secretSetting(s.Name)
+}
+
+func withoutSecrets(in []DeviceSetting) []DeviceSetting {
+	return slices.DeleteFunc(slices.Clone(in), isSecretSetting)
 }

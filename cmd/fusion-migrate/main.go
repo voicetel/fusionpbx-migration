@@ -49,8 +49,9 @@ map runs as a DRY RUN by default: it prints the ordered provisioning plan and
 writes nothing anywhere. Pass --execute with --base-url (https),
 --account-sid, --runtime-base-url (https) and an API key (--api-key-file or
 $VOICEML_API_KEY) to provision for real; it then writes the state ledger
-after every created resource and the credential-free fusion-runtime
-document to --runtime-out.
+after every created resource and the fusion-runtime document to
+--runtime-out. That document has no passwords, but it holds the PINs callers
+enter (voicemail, conference, call flow): keep it private as well.
 
 codes creates a single-use code per migrated extension that signs a VoiceML
 app (browser, mobile, desktop) in, and writes the list to hand out (.csv or
@@ -274,7 +275,7 @@ func cmdMap(args []string) error {
 	assignPhones := fs.String("assign-phone", "", "comma-separated E164=domainUUIDorName; point existing tenant DIDs at the runtime")
 	assignDests := fs.Bool("assign-destinations", false, "also point every inbound destination's DID (v_destinations) at the runtime")
 	mapACL := fs.String("map-acl", "", "comma-separated aclName=domainName: opt a FusionPBX ACL into credential-free SIP-domain IP auth")
-	runtimeOut := fs.String("runtime-out", "runtime.json", "where --execute writes the credential-free fusion-runtime document")
+	runtimeOut := fs.String("runtime-out", "runtime.json", "where --execute writes the fusion-runtime document (no passwords; it does hold caller PINs)")
 	genPasswords := fs.String("generate-passwords", "none", "choose a new SIP password for extensions: missing (none in the source), weak (missing or refused by VoiceML), all, or none; kept in the --state ledger and reused by later runs")
 	checkTenant := fs.Bool("check-tenant", false, "dry run only: look up (read-only) which planned resources already exist on the tenant and would be adopted")
 	showForm := fs.Bool("show-form", false, "print plan form values (Password redacted)")
@@ -331,7 +332,7 @@ func cmdMap(args []string) error {
 			return fmt.Errorf("map: %w", err)
 		}
 		if samePath(*runtimeOut, *ir) {
-			return fmt.Errorf("map: --runtime-out must differ from --ir: the runtime document is stripped of credentials and cannot drive later map runs")
+			return fmt.Errorf("map: --runtime-out must differ from --ir: the runtime document has no passwords and cannot drive later map runs")
 		}
 	}
 
@@ -389,7 +390,7 @@ func cmdMap(args []string) error {
 	if err := mapping.WriteRuntimeConfig(*runtimeOut, cfg); err != nil {
 		return err
 	}
-	fmt.Printf("map: fusion-runtime document (credentials stripped) → %s\n", *runtimeOut)
+	fmt.Printf("map: fusion-runtime document (no passwords, but caller PINs: keep it private) → %s\n", *runtimeOut)
 
 	if res.Failed > 0 {
 		return fmt.Errorf("map: %d op(s) failed; fix the cause and re-run (state makes it idempotent)", res.Failed)
