@@ -56,7 +56,6 @@ var skippedApps = map[string]string{
 // skippedScripts say the same of FusionPBX's Lua scripts, by a part of the
 // command line. The first match counts.
 var skippedScripts = []struct{ part, missing string }{
-	{"app.lua call_block", ""}, // v_call_block is applied before the dialplan
 	{"app.lua caller_id", "caller ID names from the contacts"},
 	{"app.lua is_local", "calls to a number of another domain leave over the carrier"},
 	{"app.lua provision", "assigning a desk phone by feature code; use VoiceML Apps"},
@@ -115,6 +114,19 @@ func SkippedActions(dialplans []model.Dialplan) []Skipped {
 	}
 	slices.SortFunc(out, func(a, b Skipped) int { return strings.Compare(a.Name, b.Name) })
 	return out
+}
+
+// RunsCallBlock reports whether an enabled dialplan runs the call block script.
+func RunsCallBlock(dialplans []model.Dialplan) bool {
+	for _, dp := range dialplans {
+		for _, d := range dp.Details {
+			if dp.Enabled && d.Enabled && strings.EqualFold(strings.TrimSpace(d.Type), "lua") &&
+				(d.Tag == "action" || d.Tag == "anti-action") && strings.Contains(strings.ToLower(d.Data), "call_block") {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 func skippedAction(d model.DialplanDetail) (name, missing string, skipped bool) {

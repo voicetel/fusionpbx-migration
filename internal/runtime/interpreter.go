@@ -507,16 +507,6 @@ func (in *Interpreter) voice(sn *snapshot, sess *Session, c *Call, transferTo, c
 	}
 	e := in.newExec(sn, sess, c, true)
 
-	// Call blocking (v_call_block) runs before the dialplan on the initial
-	// inbound fetch, mirroring the built-in call-block dialplan.
-	if !reentry {
-		if bt, blocked := in.callBlocked(sn, c); blocked {
-			e.add(Reject(bt))
-			e.stop = true
-			return in.finish(e)
-		}
-	}
-
 	e.hunt()
 	if len(sess.Plan) == 0 {
 		e.note("no dialplan matched destination %q in context %q; hanging up", c.DestinationNumber, c.Context)
@@ -806,29 +796,4 @@ func (sn *snapshot) findVoicemailGreeting(box *model.Voicemail, number string) *
 		}
 	}
 	return nil
-}
-
-// callBlocked reports whether a CallBlock row matches this caller, and how it
-// wants the call rejected.
-func (in *Interpreter) callBlocked(sn *snapshot, c *Call) (blockType string, blocked bool) {
-	caller := strings.TrimPrefix(c.CallerIDNumber, "+")
-	for i := range sn.cfg.CallBlocks {
-		cb := &sn.cfg.CallBlocks[i]
-		if !cb.Enabled || cb.DomainUUID != c.DomainUUID || cb.Number == "" {
-			continue
-		}
-		// FusionPBX stores the number as entered; compare digits with and
-		// without the NANP country code.
-		n := strings.TrimPrefix(cb.Number, "+")
-		if n != caller && "1"+n != caller && n != "1"+caller {
-			continue
-		}
-		switch strings.ToLower(cb.BlockType) {
-		case "busy", "busy signal":
-			return "busy", true
-		default: // "reject", "hold" (hold music is not modeled) and anything else
-			return "rejected", true
-		}
-	}
-	return "", false
 }

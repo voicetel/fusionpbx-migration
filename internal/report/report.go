@@ -370,8 +370,11 @@ func (b *builder) simpleFeatures() {
 			fmt.Sprintf("%d follow-me rule(s) ring their destinations simultaneously (per-destination delay and confirm prompts are not reproduced; destinations beyond Twilio's 10-target <Dial> cap ring in rounds of 10); *21 is honored only from the user's authenticated VoiceML device", n))
 	}
 	if n := len(b.cfg.CallBlocks); n > 0 {
-		b.add("call_block", "", StatusApproximated,
-			fmt.Sprintf("%d call block rule(s) enforced at runtime via <Reject> (busy/rejected); hold-music blocks reject", n))
+		detail := fmt.Sprintf("%d call block rule(s) applied where the call_block dialplan runs them; hold rejects the call instead of playing music, and blocked calls are not counted", n)
+		if !runtime.RunsCallBlock(b.cfg.Dialplans) {
+			detail = fmt.Sprintf("%d call block rule(s), but no enabled dialplan runs them (call_block is disabled, as FusionPBX ships it): nothing is blocked, on FusionPBX or after the migration", n)
+		}
+		b.add("call_block", "", StatusApproximated, detail)
 	}
 	if n := len(b.cfg.Conferences); n > 0 {
 		b.add("conferences", "", StatusApproximated,
@@ -461,7 +464,7 @@ func (b *builder) queues() {
 			name = q.Extension + "-" + q.Name
 		}
 		b.add("queues", name, StatusApproximated,
-			fmt.Sprintf("call-center queue (strategy %q, %d agent(s)): VoiceML has no ACD, so fusion-runtime rings the logged-in agents directly in tier order (ring-all together) and then runs the queue's timeout action; hold music, announcements, agent state and wrap-up are not reproduced", q.Strategy, len(q.Agents)))
+			fmt.Sprintf("call-center queue (strategy %q, %d agent(s)): VoiceML has no ACD, so fusion-runtime rings the available agents directly in tier order (ring-all together) and then runs the queue's timeout action; hold music, announcements and wrap-up are not reproduced", q.Strategy, len(q.Agents)))
 	}
 }
 
