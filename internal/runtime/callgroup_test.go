@@ -27,6 +27,7 @@ func TestCallGroupDestination(t *testing.T) {
 		"group/sales":                   {"1000", "1001"},
 		"group/sales@other.example.com": {"2000"},
 		"group/nobody@pbx.example.com":  nil,
+		"group/sales@gone.example.com":  nil,
 		"group/@pbx.example.com":        nil,
 	} {
 		got := run(target)
