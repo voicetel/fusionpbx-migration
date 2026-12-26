@@ -44,6 +44,8 @@ workflow.
 
 ### Fixed
 
+- Several `fusion-runtime` instances on one PostgreSQL store no longer work
+  with old call state or undo each other's settings and voicemail changes.
 - Extensions with do not disturb on no longer ring; follow-me is off for them
   and for extensions with call forwarding on, as in FusionPBX.
 - Security hardening for gosec taint findings; removed unreachable runtime
