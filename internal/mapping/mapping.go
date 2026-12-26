@@ -30,6 +30,9 @@ type State struct {
 	// against another account.
 	AccountSid string             `json:"account_sid,omitempty"`
 	Created    map[string]Created `json:"created"`
+	// Passwords are the SIP passwords this tool generated, by extension
+	// UUID. They exist nowhere else in readable form.
+	Passwords map[string]GeneratedPassword `json:"passwords,omitempty"`
 }
 
 // Created records one provisioned VoiceML resource.

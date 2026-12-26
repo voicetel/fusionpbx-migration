@@ -11,6 +11,7 @@ package report
 
 import (
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -45,9 +46,19 @@ type Report struct {
 	Entries     []Entry        `json:"entries"`
 }
 
-// Build compiles the report from the IR. now is injectable for tests.
-func Build(cfg *model.Config, now time.Time) *Report {
-	b := &builder{cfg: cfg, executed: cfg.Provisioned.AccountSid != ""}
+// Build compiles the report from the IR and, when the caller has it, the map
+// phase's ledger (nil otherwise). now is injectable for tests.
+func Build(cfg *model.Config, ledger *mapping.State, now time.Time) *Report {
+	if ledger == nil {
+		ledger = &mapping.State{}
+	}
+	if !cfg.Meta.SecretsStripped {
+		withPasswords := *cfg
+		withPasswords.Extensions = slices.Clone(cfg.Extensions)
+		ledger.ApplyPasswords(&withPasswords)
+		cfg = &withPasswords
+	}
+	b := &builder{cfg: cfg, ledger: ledger, executed: cfg.Provisioned.AccountSid != ""}
 	b.domains()
 	b.extensions()
 	b.destinations()
@@ -102,6 +113,7 @@ func (r *Report) Text() string {
 
 type builder struct {
 	cfg      *model.Config
+	ledger   *mapping.State
 	executed bool // map ran with --execute (Provisioned carries sids)
 	entries  []Entry
 	summary  map[Status]int
@@ -182,6 +194,11 @@ func (b *builder) extensions() {
 		case c.AppProblem != "" && noDomain[e.DomainUUID] == "":
 			b.add("extensions", e.Extension, StatusManualFollowUp,
 				"works on a SIP phone, but cannot be activated in a VoiceML app: "+c.AppProblem)
+		}
+		if _, ok := b.ledger.Passwords[e.UUID]; ok && e.Enabled && checks[e.UUID].Refused == "" {
+			b.add("extensions", e.Extension, StatusManualFollowUp,
+				"has a generated SIP password (in the state ledger): devices that VoiceML provisions pick it up by themselves; "+
+					"one configured by hand (an ATA, a third-party softphone) stops registering until it is entered there")
 		}
 	}
 }
