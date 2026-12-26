@@ -70,8 +70,9 @@ media uploads the extracted audio (voicemail messages and greetings, the
 recording library, mailbox names) to an S3 bucket and records each file's URL
 (migrated_url) in the IR, so the runtime can <Play> greetings and messages.
 It needs --bucket, --region and the snapshot directory the audio was
-extracted into. FusionPBX keeps the recording library in files unless told
-otherwise: --recordings names a copy of its recordings directory.
+extracted into. FusionPBX keeps recordings and voicemail in files unless told
+otherwise: --recordings and --voicemail name copies of its recordings and
+storage/voicemail directories.
 
 status only reads: it lists the SIP registrations of the migrated extensions.
 --require fails the command when a named extension is not registered, --watch
@@ -262,14 +263,15 @@ func cmdMedia(args []string) error {
 	ir := fs.String("ir", "ir.json", "IR JSON path (the model phase's output)")
 	snapshot := fs.String("snapshot", "", "snapshot directory the audio was extracted into")
 	recordings := fs.String("recordings", "", "copy of the FusionPBX recordings directory (<domain>/<file>), for a library that is not in the database")
+	voicemail := fs.String("voicemail", "", "copy of the FusionPBX voicemail directory (storage/voicemail), for voicemail that is not in the database")
 	bucket := fs.String("bucket", "", "S3 bucket to upload the audio into")
 	region := fs.String("region", "", "S3 region of the bucket")
 	prefix := fs.String("prefix", "", "optional key prefix inside the bucket")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
-	if *bucket == "" || *region == "" || *snapshot == "" && *recordings == "" {
-		return fmt.Errorf("media: --bucket, --region and --snapshot or --recordings are required\n\n%s", usage)
+	if *bucket == "" || *region == "" || *snapshot == "" && *recordings == "" && *voicemail == "" {
+		return fmt.Errorf("media: --bucket, --region and one of --snapshot, --recordings and --voicemail are required\n\n%s", usage)
 	}
 
 	cfg, err := model.Load(*ir)
@@ -287,11 +289,17 @@ func cmdMedia(args []string) error {
 	if *snapshot != "" {
 		n, upErr = media.Upload(ctx, cfg, *snapshot, putter, *prefix)
 	}
-	if *recordings != "" && upErr == nil {
-		uploaded, missing, err := media.UploadRecordings(ctx, cfg, *recordings, putter, *prefix)
+	for _, tree := range []struct {
+		dir    string
+		upload func(context.Context, *model.Config, string, media.Putter, string) (int, []string, error)
+	}{{*recordings, media.UploadRecordings}, {*voicemail, media.UploadVoicemail}} {
+		if tree.dir == "" || upErr != nil {
+			continue
+		}
+		uploaded, missing, err := tree.upload(ctx, cfg, tree.dir, putter, *prefix)
 		n, upErr = n+uploaded, err
 		for _, name := range missing {
-			fmt.Printf("media: recording %s is not in %s\n", name, *recordings)
+			fmt.Printf("media: %s is not in %s\n", name, tree.dir)
 		}
 	}
 	if n > 0 {

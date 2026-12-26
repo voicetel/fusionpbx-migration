@@ -187,26 +187,31 @@ a `migrated_url`. Run it after `model` and before the final `map --execute`;
 if it runs after a map, re-run `map --execute` once so `runtime.json` picks up
 the URLs.
 
-**Recordings in files.** FusionPBX keeps the recording library (IVR and
-conference greetings, announcements) in files unless
-`recordings/storage_type` is `base64`. Copy the directory and upload it:
+**Audio in files.** FusionPBX keeps the recording library (IVR and conference
+greetings, announcements) and voicemail in files unless
+`recordings/storage_type` and `voicemail/storage_type` are `base64`. Copy the
+directories and upload them:
 
 ```bash
 rsync -a pbx-host:/var/lib/fusionpbx/recordings/ media/recordings/
-fusion-migrate media --ir ir.json --recordings media/recordings/ \
+rsync -a pbx-host:/var/lib/freeswitch/storage/voicemail/ media/voicemail/
+fusion-migrate media --ir ir.json \
+    --recordings media/recordings/ --voicemail media/voicemail/ \
     --bucket <bucket> --region <region> [--prefix <prefix>]
 ```
 
-It expects `<domain>/<file>` below the directory (the source path differs
-between installs) and names the recordings it does not find. The runtime
+It expects `<domain>/<file>` for recordings and
+`[default/]<domain>/<mailbox>/<file>` for voicemail (the source paths differ
+between installs), and names the recordings, greetings and messages it does
+not find. The bucket's access rules decide who can fetch voicemail by URL.
+The runtime
 finds the URL by domain and file name, also where a dialplan has the full
 path, so nothing in the IR needs editing. Common FreeSWITCH prompts are
 spoken instead. A sound that has no URL is left out; the report lists each
 one under `sounds` with where it is used. For such a file, set the reference
 in the IR to an `https://` URL, which is played as it is.
 
-Voicemail audio in files (`storage/voicemail/`) is not uploaded by the tool,
-and MOH files are a reported follow-up (the runtime does not play hold music).
+MOH files are a reported follow-up (the runtime does not play hold music).
 
 ## 7. Replay verification (offline)
 

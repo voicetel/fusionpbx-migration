@@ -201,3 +201,34 @@ func TestUploadRecordings(t *testing.T) {
 		t.Errorf("a path outside: uploaded %d, %v", n, err)
 	}
 }
+
+func TestUploadVoicemail(t *testing.T) {
+	for _, inner := range []string{"", "default/"} {
+		dir := t.TempDir()
+		box := inner + "pbx.example.com/1000/"
+		for _, name := range []string{"greeting_1.wav", "msg_m1.mp3", "intro_m1.wav", "recorded_name.wav"} {
+			writeMedia(t, dir, box+name, []byte("RIFF"))
+		}
+		cfg := &model.Config{
+			Domains: []model.Domain{{UUID: "d1", Name: "pbx.example.com"}},
+			VoicemailGreetings: []model.VoicemailGreeting{
+				{UUID: "g1", DomainUUID: "d1", Mailbox: "1000", GreetingID: "1"},
+				{UUID: "g2", DomainUUID: "d1", Mailbox: "1000", GreetingID: "2"},
+			},
+			Voicemails: []model.Voicemail{
+				{UUID: "v1", DomainUUID: "d1", Extension: "1000", Messages: []model.VoicemailMessage{{UUID: "m1"}, {UUID: "m2"}}},
+				{UUID: "v2", DomainUUID: "d1", Extension: "1001"},
+			},
+		}
+		n, missing, err := UploadVoicemail(context.Background(), cfg, dir, &fakePutter{}, "")
+		if err != nil || n != 4 || !reflect.DeepEqual(missing, []string{"pbx.example.com/1000/greeting_2.wav", "pbx.example.com/1000/msg_m2.wav"}) {
+			t.Fatalf("%q: uploaded %d, missing %v, %v", inner, n, missing, err)
+		}
+		const base = "https://media.example.com/voicemail/pbx.example.com/1000/"
+		v := cfg.Voicemails[0]
+		got := []string{cfg.VoicemailGreetings[0].MigratedURL, v.Messages[0].MigratedURL, v.Messages[0].IntroURL, v.NameURL}
+		if want := []string{base + "greeting_1.wav", base + "msg_m1.mp3", base + "intro_m1.wav", base + "recorded_name.wav"}; !reflect.DeepEqual(got, want) {
+			t.Errorf("urls = %v", got)
+		}
+	}
+}
