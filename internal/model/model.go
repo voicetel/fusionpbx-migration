@@ -497,18 +497,31 @@ type Gateway struct {
 // VoiceML feature, so the migration copies the mailbox config, greetings and
 // existing messages as data and the runtime emits the TwiML.
 type Voicemail struct {
-	UUID            string `json:"uuid"`
-	DomainUUID      string `json:"domain_uuid"`
-	Extension       string `json:"extension"`
-	Password        string `json:"password,omitempty"` // stripped from runtime documents
-	GreetingID      string `json:"greeting_id,omitempty"`
+	UUID       string `json:"uuid"`
+	DomainUUID string `json:"domain_uuid"`
+	Extension  string `json:"extension"`
+	Password   string `json:"password,omitempty"` // stripped from runtime documents
+	GreetingID string `json:"greeting_id,omitempty"`
+	// AltGreetingID (voicemail_alternate_greet_id) is the number the default
+	// greeting says instead of the mailbox's own, not a recorded greeting.
 	AltGreetingID   string `json:"alternate_greeting_id,omitempty"`
 	MailTo          string `json:"mail_to,omitempty"`
 	SMSTo           string `json:"sms_to,omitempty"`
 	Transcription   bool   `json:"transcription_enabled,omitempty"`
 	AttachFile      string `json:"attach_file,omitempty"`
 	LocalAfterEmail string `json:"local_after_email,omitempty"`
-	Enabled         bool   `json:"enabled"`
+	// DropAfterForward: voicemail_local_after_forward is false, so a message
+	// copied to other mailboxes is not kept in this one.
+	DropAfterForward bool `json:"drop_after_forward,omitempty"`
+	// SkipInstructions and SkipOptions: the mailbox turned off the "record
+	// your message at the tone" prompt (voicemail_recording_instructions) or
+	// the menu after a recording (voicemail_recording_options).
+	SkipInstructions bool `json:"skip_instructions,omitempty"`
+	SkipOptions      bool `json:"skip_options,omitempty"`
+	// AlternateDestination takes the call instead of a message
+	// (alternate_voicemail_destination, when enabled).
+	AlternateDestination string `json:"alternate_destination,omitempty"`
+	Enabled              bool   `json:"enabled"`
 	// NameFile is the mailbox owner's recorded name (voicemail_name_base64),
 	// extracted to a file during ingest.
 	NameFile string             `json:"name_file,omitempty"`
@@ -550,8 +563,12 @@ type VoicemailOption struct {
 
 // VoicemailGreeting is one greeting audio file (v_voicemail_greetings).
 type VoicemailGreeting struct {
-	UUID        string `json:"uuid"` // greeting_id
-	DomainUUID  string `json:"domain_uuid"`
+	UUID       string `json:"uuid"`
+	DomainUUID string `json:"domain_uuid"`
+	// GreetingID is the greeting's number (1 to 9) in its mailbox; Mailbox is
+	// that mailbox's voicemail_id.
+	GreetingID  string `json:"greeting_id,omitempty"`
+	Mailbox     string `json:"mailbox,omitempty"`
 	Name        string `json:"name,omitempty"`
 	Filename    string `json:"filename,omitempty"`
 	MediaFile   string `json:"media_file,omitempty"`   // relative path to extracted audio

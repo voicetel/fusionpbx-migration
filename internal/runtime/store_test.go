@@ -138,7 +138,7 @@ func TestStore_SessionsSurviveAcrossInterpreters(t *testing.T) {
 		t.Fatalf("UseStore B: %v", err)
 	}
 	got := string(b.RunVoicemailDigits(vmCallerCall("*97", "1000"), "1234"))
-	if !strings.Contains(got, "You have 1 new messages.") {
+	if !strings.Contains(got, "You have 1 new message.") {
 		t.Fatalf("B should resume the parked *97 session from the store:\n%s", got)
 	}
 }
@@ -227,7 +227,7 @@ func TestStore_StoreFailureDegradesToMemory(t *testing.T) {
 	if got := string(in.RunVoice(vmCallerCall("*97", "1000"), "")); !strings.Contains(got, "Please enter your pin number") {
 		t.Fatalf("PIN prompt:\n%s", got)
 	}
-	if got := string(in.RunVoicemailDigits(vmCallerCall("*97", "1000"), "1234")); !strings.Contains(got, "You have no messages.") {
+	if got := string(in.RunVoicemailDigits(vmCallerCall("*97", "1000"), "1234")); !strings.Contains(got, "You have 0 new messages.") {
 		t.Fatalf("in-memory session must keep working when the store is down:\n%s", got)
 	}
 }

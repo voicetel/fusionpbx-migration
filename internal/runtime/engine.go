@@ -27,6 +27,9 @@ type pending struct {
 	Tries    int
 	Timeouts int
 
+	// PINUser is the extension entered for pin_number.lua's voicemail mode.
+	PINUser string
+
 	// Dial job state.
 	Job *dialJob
 
@@ -37,10 +40,11 @@ type pending struct {
 	RecordBox string
 
 	// Voicemail retrieval state (*97 / voicemail.lua).
-	VMStage string   // id, pin, menu, message
+	VMStage string   // id, pin, menu, message, forward, forwarded, recorded
 	VMList  []string // message uuids of the current list (new/saved)
 	VMIndex int
 	VMTries int
+	VMKind  string // "" = the new messages are listed, "saved"
 }
 
 // exec carries the state for evaluating one webhook request.
@@ -343,7 +347,8 @@ func (e *exec) resumeDial(seq, status string, rec RecordResult) {
 	p := e.sess.Pending
 	if p != nil && p.Kind == "resume" && e.seqOK(seq) {
 		if p.RecordBox != "" {
-			e.vmFileNewMessage(p.RecordBox, rec) // a voicemail deposit landed
+			e.resumeDeposit(p, rec)
+			return
 		}
 		e.resume() // <Record>/<Conference> returned to the dialplan
 		return

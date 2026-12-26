@@ -46,6 +46,9 @@ func (e *exec) actVoicemailApp(data string) {
 			e.note("voicemail: %q has no enabled mailbox; no message taken", id)
 			return
 		}
+		if e.vmDivert(box) {
+			return
+		}
 		e.voicemailDeposit(box)
 	case action == "check" && id == "":
 		e.voicemailLogin(nil, false)
@@ -94,32 +97,57 @@ func (e *exec) voicemailLogin(box *model.Voicemail, authorized bool) {
 	e.vmGather(Say("Please enter your pin number, followed by the pound key.", "", ""))
 }
 
+// vmMaxTimeouts is index.lua's max_timeouts and max_tries.
+const vmMaxTimeouts = 3
+
 // resumeVoicemail handles the voicemail <Gather> callback for the current
-// stage. An empty Digits is a timeout and re-prompts the same stage.
+// stage. An empty Digits is a timeout.
 func (e *exec) resumeVoicemail(digits string) {
 	p := e.sess.Pending
+	digits = strings.TrimSpace(digits)
+	if p != nil && p.Kind == "resume" && p.RecordBox != "" {
+		e.vmDepositDigits(p, digits)
+		return
+	}
 	if p == nil || p.Kind != "voicemail" {
 		e.hangup()
 		return
 	}
-	digits = strings.TrimSpace(digits)
-	switch p.VMStage {
-	case "id":
+	if p.VMStage == "id" {
 		e.vmResolveID(digits)
+		return
+	}
+	box := e.sn.findVoicemail(e.call.DomainUUID, p.Ref)
+	if box == nil {
+		e.hangup()
+		return
+	}
+	switch p.VMStage {
 	case "pin":
-		e.vmCheckPIN(digits)
+		e.vmCheckPIN(box, digits)
 	case "menu":
-		e.vmMenuSelect(digits)
+		e.vmMenuSelect(box, digits)
 	case "message":
-		e.vmMessageOption(digits)
+		e.vmMessageOption(box, digits)
+	case "forward":
+		e.vmForward(box, digits)
+	case "forwarded":
+		e.vmForwarded(box, digits)
+	case "recorded":
+		e.vmRecorded(box, digits)
 	}
 }
 
-// vmGather emits a <Gather> whose callback re-enters the vm endpoint. The
-// prompt verbs are the Gather's children.
-func (e *exec) vmGather(prompts ...*Verb) {
+// vmGather asks for a number that ends with "#"; vmKey asks for one key
+// ("#" is itself an answer when finish is empty). The prompt verbs are the
+// <Gather>'s children, so a key interrupts them.
+func (e *exec) vmGather(prompts ...*Verb) { e.vmAsk(20, 5, "#", prompts) }
+
+func (e *exec) vmKey(finish string, prompts ...*Verb) { e.vmAsk(1, 3, finish, prompts) }
+
+func (e *exec) vmAsk(digits, timeout int, finish string, prompts []*Verb) {
 	action, seq := e.callbackURL(EndpointVM, nil)
-	g := Gather().NumDigits(20).Timeout(5).FinishOnKey("#").Input("dtmf")
+	g := Gather().NumDigits(digits).Timeout(timeout).FinishOnKey(finish).Input("dtmf")
 	if action != "" {
 		g.Action(action).Method("POST")
 	}
@@ -155,74 +183,70 @@ func (e *exec) vmResolveID(digits string) {
 // vmCheckPIN verifies the mailbox PIN (voicemail_password, kept in the
 // runtime document because this path checks it, like conference/call-flow
 // PINs). Three wrong attempts hang up.
-func (e *exec) vmCheckPIN(digits string) {
+func (e *exec) vmCheckPIN(box *model.Voicemail, digits string) {
 	p := e.sess.Pending
-	box := e.sn.findVoicemail(e.call.DomainUUID, p.Ref)
-	if box == nil {
-		e.hangup()
-		return
-	}
 	if digits != "" && box.Password == digits {
-		p.VMStage = "menu"
-		p.VMTries = 0
 		e.vmMenu(box)
 		return
 	}
-	p.VMTries++
-	if p.VMTries >= 3 {
-		e.playMedia(&e.verbs, "phrase:voicemail_fail_auth")
-		e.hangup()
+	e.playMedia(&e.verbs, "phrase:voicemail_fail_auth")
+	if p.VMTries++; p.VMTries >= vmMaxTimeouts {
+		e.vmGoodbye()
 		return
 	}
 	e.vmGather(Say("Please enter your pin number, followed by the pound key.", "", ""))
 }
 
-// vmMenu announces the mailbox's message counts and the menu options.
+// vmMenu is main_menu.lua: the message counts, then the choices. The
+// advanced menu (greetings, name, password) and the deletion queue are not
+// offered: the runtime has nowhere to keep what they change.
 func (e *exec) vmMenu(box *model.Voicemail) {
 	p := e.sess.Pending
-	p.VMStage = "menu"
-	newMsgs := e.vmMessages(box, "")
-	savedMsgs := e.vmMessages(box, "saved")
-
-	var prompts []*Verb
-	if n := len(newMsgs); n > 0 {
-		prompts = append(prompts, Say(fmt.Sprintf("You have %d new messages.", n), "", ""))
+	p.VMStage, p.VMTries = "menu", 0
+	newMsgs, saved := len(e.vmMessages(box, "")), len(e.vmMessages(box, "saved"))
+	prompts := []*Verb{Say(vmCount(newMsgs, "new"), "", ""), Say(vmCount(saved, "saved"), "", "")}
+	if newMsgs > 0 {
+		prompts = append(prompts, Say("To listen to new messages, press 1.", "", ""))
 	}
-	if n := len(savedMsgs); n > 0 {
-		prompts = append(prompts, Say(fmt.Sprintf("You have %d saved messages.", n), "", ""))
-	}
-	if len(prompts) == 0 {
-		prompts = append(prompts, Say("You have no messages.", "", ""))
-	}
-	if len(newMsgs) > 0 {
-		prompts = append(prompts, Say("To listen to your new messages, press 1.", "", ""))
-	}
-	if len(savedMsgs) > 0 {
-		prompts = append(prompts, Say("To listen to your saved messages, press 2.", "", ""))
+	if saved > 0 {
+		prompts = append(prompts, Say("To listen to saved messages, press 2.", "", ""))
 	}
 	prompts = append(prompts, Say("To exit, press star.", "", ""))
-	e.vmGather(prompts...)
+	e.vmKey("#", prompts...)
 }
 
-// vmMenuSelect routes the main-menu digit.
-func (e *exec) vmMenuSelect(digits string) {
-	p := e.sess.Pending
-	box := e.sn.findVoicemail(e.call.DomainUUID, p.Ref)
-	if box == nil {
-		e.hangup()
-		return
+func vmCount(n int, kind string) string {
+	if n == 1 {
+		return "You have 1 " + kind + " message."
 	}
+	return fmt.Sprintf("You have %d %s messages.", n, kind)
+}
+
+// vmMenuSelect routes the main-menu digit. The third wrong or missing answer
+// in a row ends the call.
+func (e *exec) vmMenuSelect(box *model.Voicemail, digits string) {
 	switch digits {
 	case "1":
 		e.vmList(box, "")
 	case "2":
 		e.vmList(box, "saved")
+	case "0":
+		e.vmMenu(box)
 	case "*":
-		e.playMedia(&e.verbs, "phrase:goodbye")
-		e.hangup()
+		e.vmGoodbye()
 	default:
+		p := e.sess.Pending
+		if p.Timeouts++; p.Timeouts >= vmMaxTimeouts {
+			e.vmGoodbye()
+			return
+		}
 		e.vmMenu(box)
 	}
+}
+
+func (e *exec) vmGoodbye() {
+	e.playMedia(&e.verbs, "phrase:voicemail_goodbye")
+	e.hangup()
 }
 
 // vmMsg is one message in the *97 list: a migrated FusionPBX message or a
@@ -230,8 +254,10 @@ func (e *exec) vmMenuSelect(digits string) {
 // status-override key (message uuid, or the platform RecordingSid).
 type vmMsg struct {
 	Key           string
+	SID           string    // the platform recording, if it is one
 	Created       time.Time // zero when the source has no timestamp
 	CallerNumber  string
+	IntroURL      string // introduction recorded when the message was forwarded
 	URL           string // playable media URL ("" when the audio is not reachable)
 	Transcription string
 }
@@ -240,6 +266,7 @@ type vmMsg struct {
 // the first message.
 func (e *exec) vmList(box *model.Voicemail, kind string) {
 	p := e.sess.Pending
+	p.Timeouts = 0
 	msgs := e.vmMessages(box, kind)
 	if len(msgs) == 0 {
 		e.vmMenu(box)
@@ -249,12 +276,12 @@ func (e *exec) vmList(box *model.Voicemail, kind string) {
 	for i, m := range msgs {
 		p.VMList[i] = m.Key
 	}
-	p.VMIndex = 0
-	p.VMStage = "message"
+	p.VMIndex, p.VMKind = 0, kind
 	e.vmPlay(box)
 }
 
-// vmPlay plays the current message and offers its options.
+// vmPlay is listen_to_recording.lua: the message number, the caller and the
+// time, the message, then its options. A key pressed meanwhile is an answer.
 func (e *exec) vmPlay(box *model.Voicemail) {
 	p := e.sess.Pending
 	m := e.vmView(box, p.VMList[p.VMIndex])
@@ -262,15 +289,13 @@ func (e *exec) vmPlay(box *model.Voicemail) {
 		e.vmAdvance(box)
 		return
 	}
-
-	// Intro: date/time then the caller, as voicemail.lua's listen_to_recording
-	// says created_epoch and caller_id_number before the audio.
-	if !m.Created.IsZero() {
-		e.add(Say("Message received "+m.Created.In(e.location()).Format("Monday January 2 at 3:04 PM")+".", "", ""))
+	kind := "New"
+	if p.VMKind == "saved" {
+		kind = "Saved"
 	}
-	if num := m.CallerNumber; num != "" {
-		e.add(Say("from "+num+".", "", ""))
-	}
+	prompts := []*Verb{Say(fmt.Sprintf("%s message number %d.", kind, p.VMIndex+1), "", "")}
+	callerAfter, dateAfter := e.vmSayAfter("message_caller_id_number", "vm_say_caller_id_number"), e.vmSayAfter("message_date_time", "vm_say_date_time")
+	prompts = append(prompts, e.vmEnvelope(m, !callerAfter, !dateAfter)...)
 
 	// The message audio: migrated messages play their media-store URL;
 	// post-migration messages play the platform recording's media URL.
@@ -283,53 +308,179 @@ func (e *exec) vmPlay(box *model.Voicemail) {
 	// fusionpbx-migration #12). Until then such a <Play> dead-medias the
 	// call exactly as any unreachable <Play> URL does. Without a URL the
 	// transcription is spoken, or the no-audio note.
+	if m.IntroURL != "" {
+		prompts = append(prompts, Play(m.IntroURL))
+	}
 	switch {
 	case m.URL != "":
-		e.add(Play(m.URL))
+		prompts = append(prompts, Play(m.URL))
 	case m.Transcription != "":
-		e.add(Say("Transcription: "+m.Transcription, "", ""))
+		prompts = append(prompts, Say("Transcription: "+m.Transcription, "", ""))
 	default:
-		e.add(Say("This message has no audio.", "", ""))
+		prompts = append(prompts, Say("This message has no audio.", "", ""))
 	}
-
-	e.vmGather(
-		Say("To listen to the message again, press 1.", "", ""),
-		Say("To save this message, press 2.", "", ""),
-		Say("To delete this message, press 3.", "", ""),
-		Say("For the next message, press 7.", "", ""),
-		Say("To exit, press star.", "", ""),
-	)
+	prompts = append(prompts, e.vmEnvelope(m, callerAfter, dateAfter)...)
+	p.VMTries = 0
+	e.vmOptions(m, prompts...)
 }
 
-// vmMessageOption handles the per-message digit.
-func (e *exec) vmMessageOption(digits string) {
+// vmSayAfter reports whether a part of the envelope is said after the
+// message: the setting decides, then the channel variable.
+func (e *exec) vmSayAfter(setting, variable string) bool {
+	v := e.setting("voicemail/" + setting + "/text")
+	if v == "" {
+		v, _ = e.vars.Get(variable)
+	}
+	return v == "after" || v == "last"
+}
+
+// vmEnvelope says who left the message and when.
+func (e *exec) vmEnvelope(m *vmMsg, caller, date bool) []*Verb {
+	var out []*Verb
+	if caller && m.CallerNumber != "" {
+		out = append(out, Say("From "+spell(m.CallerNumber)+".", "", ""))
+	}
+	if date && !m.Created.IsZero() {
+		out = append(out, Say(m.Created.In(e.location()).Format("Monday, January 2, 3:04 PM")+".", "", ""))
+	}
+	return out
+}
+
+// spell separates the characters of a number so that they are read one by
+// one (FreeSWITCH's "name_spelled").
+func spell(s string) string {
+	s = strings.TrimPrefix(strings.TrimSpace(s), "+")
+	return strings.Join(strings.Split(s, ""), " ")
+}
+
+// vmOptions asks what to do with the message, after the given prompts. Email
+// is not offered: neither the runtime nor the platform sends mail.
+func (e *exec) vmOptions(m *vmMsg, before ...*Verb) {
+	e.sess.Pending.VMStage = "message"
+	prompts := append(before,
+		Say("To listen to the recording, press 1.", "", ""),
+		Say("To save the recording, press 2.", "", ""),
+		Say("For the caller and the time of the message, press 3.", "", ""))
+	if m.CallerNumber != "" {
+		prompts = append(prompts, Say("To return the call, press 5.", "", ""))
+	}
+	e.vmKey("", append(prompts,
+		Say("To delete the recording, press 7.", "", ""),
+		Say("To forward this message, press 8.", "", ""))...)
+}
+
+// vmMessageOption handles the key pressed for a message. "#" leaves it as it
+// is; an unknown key, or no key after three prompts, saves it.
+func (e *exec) vmMessageOption(box *model.Voicemail, digits string) {
 	p := e.sess.Pending
-	box := e.sn.findVoicemail(e.call.DomainUUID, p.Ref)
-	if box == nil {
-		e.hangup()
+	key := p.VMList[p.VMIndex]
+	m := e.vmView(box, key)
+	if m == nil {
+		e.vmAdvance(box)
 		return
 	}
 	switch digits {
-	case "1": // replay
+	case "1":
 		e.vmPlay(box)
-	case "2": // save
-		e.vmSetStatus(p.VMList[p.VMIndex], "saved")
+	case "3":
+		p.VMTries = 0
+		e.vmOptions(m, append(e.vmEnvelope(m, true, true), Pause(1))...)
+	case "5":
+		if m.CallerNumber == "" {
+			e.vmOptions(m)
+			return
+		}
+		e.vmSetStatus(key, "saved")
+		e.actTransfer(m.CallerNumber + " XML " + e.call.Context)
+	case "0":
+		e.vmSetStatus(key, "saved")
+		e.actTransfer("0 XML " + e.call.Context)
+	case "7":
+		e.vmDelete(key)
 		e.vmAdvance(box)
-	case "3": // delete
-		// Deleting hides the message from *97. The platform Recording is
-		// left in place: destroying a customer recording is an owner
-		// decision (default hide), and migrated messages' IR audio is not
-		// the runtime's to delete either.
-		e.vmSetStatus(p.VMList[p.VMIndex], "deleted")
+	case "8":
+		p.VMStage, p.VMTries = "forward", 0
+		e.vmForwardPrompt()
+	case "9":
+		e.vmOptions(m, Say("Messages cannot be emailed from here.", "", ""))
+	case "*":
+		p.Timeouts = 0
+		e.vmMenu(box)
+	case "#":
 		e.vmAdvance(box)
-	case "7": // next
+	case "":
+		if p.VMTries++; p.VMTries < vmMaxTimeouts {
+			e.vmOptions(m)
+			return
+		}
+		e.vmSave(key)
 		e.vmAdvance(box)
-	case "*": // exit
-		e.playMedia(&e.verbs, "phrase:goodbye")
-		e.hangup()
 	default:
-		e.vmPlay(box)
+		e.vmSave(key)
+		e.vmAdvance(box)
 	}
+}
+
+func (e *exec) vmSave(key string) {
+	e.vmSetStatus(key, "saved")
+	e.add(Say("Message saved.", "", ""))
+}
+
+// vmDelete hides the message from *97. The platform Recording is left in
+// place: destroying a customer recording is an owner decision (default hide),
+// and migrated messages' IR audio is not the runtime's to delete either.
+func (e *exec) vmDelete(key string) {
+	e.vmSetStatus(key, "deleted")
+	e.add(Say("Message deleted.", "", ""))
+}
+
+func (e *exec) vmForwardPrompt() {
+	e.vmGather(Say("Enter the extension you wish to forward to, followed by the pound key.", "", ""))
+}
+
+// vmForward files the message in another mailbox too (forward_to_extension).
+// The new introduction FusionPBX offers to record is not.
+func (e *exec) vmForward(box *model.Voicemail, digits string) {
+	p := e.sess.Pending
+	key := p.VMList[p.VMIndex]
+	m := e.vmView(box, key)
+	if m == nil {
+		e.vmAdvance(box)
+		return
+	}
+	to := e.enabledVoicemail(digits)
+	if to == nil {
+		if digits != "" {
+			e.playMedia(&e.verbs, "phrase:voicemail_invalid_extension")
+		}
+		if p.VMTries++; p.VMTries < vmMaxTimeouts {
+			e.vmForwardPrompt()
+			return
+		}
+		p.VMTries = 0
+		e.vmOptions(m)
+		return
+	}
+	recording, _, _ := strings.Cut(key, "@")
+	e.vmFile(recording+"@"+to.UUID, &VMIndexEntry{
+		SID: m.SID, IntroURL: m.IntroURL, URL: m.URL, BoxUUID: to.UUID, DomainUUID: to.DomainUUID,
+		CallerNumber: m.CallerNumber, Created: m.Created, Transcription: m.Transcription,
+	})
+	p.VMStage = "forwarded"
+	e.vmKey("#", Say("Message forwarded.", "", ""),
+		Say("To delete the message, press 1.", "", ""),
+		Say("To save the message, press 2.", "", ""))
+}
+
+// vmForwarded settles the message that was forwarded: 1 deletes it.
+func (e *exec) vmForwarded(box *model.Voicemail, digits string) {
+	p := e.sess.Pending
+	if key := p.VMList[p.VMIndex]; digits == "1" {
+		e.vmDelete(key)
+	} else {
+		e.vmSave(key)
+	}
+	e.vmAdvance(box)
 }
 
 // vmAdvance moves to the next message, or back to the main menu.
@@ -419,6 +570,7 @@ func (e *exec) vmMessages(box *model.Voicemail, kind string) []*vmMsg {
 		msg := &vmMsg{
 			Key:           m.UUID,
 			CallerNumber:  strings.TrimSpace(m.CallerNumber),
+			IntroURL:      strings.TrimSpace(m.IntroURL),
 			URL:           strings.TrimSpace(m.MigratedURL),
 			Transcription: strings.TrimSpace(m.Transcription),
 		}
@@ -428,24 +580,26 @@ func (e *exec) vmMessages(box *model.Voicemail, kind string) []*vmMsg {
 		out = append(out, msg)
 	}
 
-	for _, entry := range index {
+	for key, entry := range index {
 		if entry == nil || entry.DomainUUID != box.DomainUUID || entry.BoxUUID != box.UUID {
 			continue
 		}
-		if !status(entry.SID, "") {
+		if !status(key, "") {
 			continue
 		}
 		out = append(out, &vmMsg{
-			Key:           entry.SID,
+			Key:           key,
+			SID:           entry.SID,
 			Created:       entry.Created,
 			CallerNumber:  strings.TrimSpace(entry.CallerNumber),
+			IntroURL:      entry.IntroURL,
 			URL:           strings.TrimSpace(entry.URL),
 			Transcription: entry.Transcription,
 		})
 	}
 
 	// voicemail.lua: ORDER BY created_epoch <message_order>.
-	desc := e.vmMessageOrderDesc(box)
+	desc := e.vmMessageOrderDesc()
 	sort.SliceStable(out, func(i, j int) bool {
 		if out[i].Created.Equal(out[j].Created) {
 			return false
@@ -458,18 +612,20 @@ func (e *exec) vmMessages(box *model.Voicemail, kind string) []*vmMsg {
 	return out
 }
 
-// vmMessageOrderDesc resolves FusionPBX's voicemail/message_order setting
-// for the mailbox's domain (domain setting, then the global default;
-// "desc" = newest first, anything else = the ascending default).
-func (e *exec) vmMessageOrderDesc(box *model.Voicemail) bool {
-	order := ""
-	if d := e.sn.domainsByUUID[box.DomainUUID]; d != nil {
-		order = d.Settings["voicemail/message_order/text"]
+// vmMessageOrderDesc reads voicemail/message_order: "desc" is newest first,
+// anything else the ascending default.
+func (e *exec) vmMessageOrderDesc() bool {
+	return strings.EqualFold(e.setting("voicemail/message_order/text"), "desc")
+}
+
+// setting reads a FusionPBX setting: the domain's, then the default.
+func (e *exec) setting(key string) string {
+	if d := e.sn.domainsByUUID[e.call.DomainUUID]; d != nil {
+		if v := strings.TrimSpace(d.Settings[key]); v != "" {
+			return v
+		}
 	}
-	if order == "" {
-		order = e.sn.global["voicemail/message_order/text"]
-	}
-	return strings.EqualFold(strings.TrimSpace(order), "desc")
+	return strings.TrimSpace(e.sn.global[key])
 }
 
 // vmView resolves a list key to its message, searching both kinds.
@@ -484,41 +640,6 @@ func (e *exec) vmView(box *model.Voicemail, key string) *vmMsg {
 	return nil
 }
 
-// vmFileNewMessage files a completed voicemail deposit into the mailbox's
-// *97 index: the audio and its metadata live in the platform's Recording
-// resource; the runtime keeps only this pointer. A deposit with no
-// recording (the caller hung up on the beep or stayed silent) is not
-// indexed.
-func (e *exec) vmFileNewMessage(boxUUID string, rec RecordResult) {
-	if rec.SID == "" {
-		return
-	}
-	box := e.sn.findVoicemail(e.call.DomainUUID, boxUUID)
-	if box == nil {
-		e.note("voicemail deposit for missing mailbox %q; not indexed", boxUUID)
-		return
-	}
-	e.in.toggles.mu.Lock()
-	defer e.in.toggles.mu.Unlock()
-	if e.in.toggles.VoicemailIndex == nil {
-		e.in.toggles.VoicemailIndex = map[string]*VMIndexEntry{}
-	}
-	e.in.toggles.VoicemailIndex[rec.SID] = &VMIndexEntry{
-		SID:           rec.SID,
-		URL:           strings.TrimSpace(rec.URL),
-		BoxUUID:       box.UUID,
-		DomainUUID:    box.DomainUUID,
-		CallerNumber:  strings.TrimSpace(e.call.CallerIDNumber),
-		Created:       e.call.Now,
-		Duration:      strings.TrimSpace(rec.Duration),
-		Transcription: rec.Transcription,
-	}
-	if err := e.in.toggles.persistLocked(); err != nil {
-		e.note("voicemail: persist new message: %v", err)
-	}
-	e.note("voicemail: filed new message %s into mailbox %s", rec.SID, box.Extension)
-}
-
 // vmEpochTime parses a FusionPBX created_epoch (unix seconds).
 func vmEpochTime(s string) (time.Time, bool) {
 	n, err := strconv.ParseInt(strings.TrimSpace(s), 10, 64)
@@ -529,8 +650,8 @@ func vmEpochTime(s string) (time.Time, bool) {
 }
 
 // vmTranscript handles the voicemail <Record>'s transcribeCallback request:
-// the transcription text is filed into the mailbox index entry the deposit's
-// action callback created (keyed by RecordingSid). The deposit call is
+// the transcription text is filed into the mailbox index entries of its
+// recording (the mailbox's own and any copies). The deposit call is
 // typically already over, so no per-call session is touched; the request is
 // signature-verified by the HTTP layer like every other route.
 func (in *Interpreter) vmTranscript(sn *snapshot, c *Call, r Request) []byte {
@@ -542,18 +663,24 @@ func (in *Interpreter) vmTranscript(sn *snapshot, c *Call, r Request) []byte {
 	}
 	in.toggles.mu.Lock()
 	defer in.toggles.mu.Unlock()
-	entry := in.toggles.VoicemailIndex[r.RecordingSid]
-	if entry == nil {
-		logf("vmtranscript: no index entry for recording %s; ignored", r.RecordingSid)
-		return Render(Response())
+	found := false
+	for key, entry := range in.toggles.VoicemailIndex {
+		if entry == nil || entry.SID != r.RecordingSid {
+			continue
+		}
+		found = true
+		if r.TranscriptionStatus == "completed" {
+			// Copy-on-write: replace the entry instead of mutating it in
+			// place, so a *97 reader holding a snapshot never sees a
+			// half-updated struct.
+			cp := *entry
+			cp.Transcription = strings.TrimSpace(r.TranscriptionText)
+			in.toggles.VoicemailIndex[key] = &cp
+		}
 	}
-	if r.TranscriptionStatus == "completed" {
-		// Copy-on-write: replace the entry instead of mutating it in place,
-		// so a *97 reader holding a snapshot never sees a half-updated
-		// struct.
-		cp := *entry
-		cp.Transcription = strings.TrimSpace(r.TranscriptionText)
-		in.toggles.VoicemailIndex[r.RecordingSid] = &cp
+	if !found {
+		logf("vmtranscript: no index entry for recording %s; ignored", r.RecordingSid)
+	} else if r.TranscriptionStatus == "completed" {
 		if err := in.toggles.persistLocked(); err != nil {
 			logf("vmtranscript: persist %s: %v", r.RecordingSid, err)
 		}

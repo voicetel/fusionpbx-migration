@@ -224,7 +224,7 @@ func TestStockVoicemailDialplans(t *testing.T) {
 		}
 		return cfg
 	}
-	const id, pin, menu, message, hangup = "enter your extension", "enter your pin", "You have no messages", "<Record", "<Hangup/>"
+	const id, pin, menu, message, hangup = "enter your extension", "enter your pin", "You have 0 new messages", "<Record", "<Hangup/>"
 
 	for name, tc := range map[string]struct {
 		device bool
