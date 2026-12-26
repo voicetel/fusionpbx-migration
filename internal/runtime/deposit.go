@@ -331,6 +331,7 @@ func (e *exec) vmFile(key string, entry *VMIndexEntry) {
 	if err != nil {
 		e.note("voicemail: persist new message: %v", err)
 	}
+	e.in.messagesChanged()
 	e.note("voicemail: filed message %s into mailbox %s", key, entry.BoxUUID)
 }
 
@@ -347,4 +348,5 @@ func (e *exec) vmUnfile(sid string) {
 	if err != nil {
 		e.note("voicemail: persist removed message: %v", err)
 	}
+	e.in.messagesChanged()
 }
