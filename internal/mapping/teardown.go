@@ -83,8 +83,9 @@ func (e *Executor) Teardown(includeAdopted bool) ([]TeardownResult, error) {
 			return t.out, err
 		}
 	}
-	if !e.Target.DryRun && len(e.State.Created) == 0 {
-		e.State.AccountSid = "" // an empty ledger belongs to nobody
+	if !e.Target.DryRun && len(e.State.Created) == 0 && len(e.State.Devices) == 0 {
+		e.State.ProvisioningAccess = nil // went with the domains
+		e.State.AccountSid = ""          // an empty ledger belongs to nobody
 		return t.out, e.persist()
 	}
 	return t.out, nil

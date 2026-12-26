@@ -516,7 +516,7 @@ func TestProfileKeyAndSettingRules(t *testing.T) {
 	d.Settings = []model.DeviceSetting{
 		{Name: "device_label", Value: "Device Wins Label", Enabled: true},
 		{Category: "location", Value: "Via Category", Enabled: true}, // device overrides via Category fallback
-		{Name: "time_zone", Enabled: false},                          // disabled on device removes profile value
+		{Name: "time_zone", Enabled: false},                          // a disabled row is not selected, so the profile value stays
 	}
 	prof := model.DeviceProfile{
 		UUID: "prof-1", DomainUUID: "dom-1", Enabled: true,
@@ -549,8 +549,8 @@ func TestProfileKeyAndSettingRules(t *testing.T) {
 	if rec.Settings["device_label"] != "Device Wins Label" || rec.Settings["location"] != "Via Category" || rec.Settings["admin_name"] != "adminFromSubcat" {
 		t.Fatalf("settings merge wrong: %+v", rec.Settings)
 	}
-	if _, hasTZ := rec.Settings["time_zone"]; hasTZ {
-		t.Fatal("disabled device setting did not suppress profile setting")
+	if rec.Settings["time_zone"] != "America/New_York" {
+		t.Fatal("a disabled device setting hid the profile's")
 	}
 	if rec.Settings["ntp_server_primary"] != nil {
 		t.Fatal("disabled profile setting applied")
