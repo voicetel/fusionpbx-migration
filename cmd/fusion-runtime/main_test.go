@@ -43,7 +43,7 @@ func testServer(t *testing.T) *server {
 	}
 	in := runtime.New(cfg)
 	in.BaseURL = testBase
-	s := &server{tenants: []*tenant{{label: "test", in: in, token: testToken}}, baseURL: testBase}
+	s := &server{tenants: []*tenant{newTenant("test", in, testToken)}, baseURL: testBase}
 	s.ready.Store(true)
 	return s
 }
@@ -228,7 +228,7 @@ func TestMultiTenantRouting(t *testing.T) {
 	}
 	inB := runtime.New(cfgB)
 	inB.BaseURL = testBase
-	b := &tenant{label: "tenant-b", in: inB, token: "other-tenant-key"}
+	b := newTenant("tenant-b", inB, "other-tenant-key")
 
 	s := &server{tenants: append(a.tenants, b), baseURL: testBase}
 	s.ready.Store(true)
@@ -283,5 +283,40 @@ func TestStoreLabelsRefuseTenantCollision(t *testing.T) {
 	single := &options{configs: configList{"/srv/site-a/runtime.json"}, storeTenant: "production"}
 	if labels, err := storeLabels(single, "postgres://db"); err != nil || len(labels) != 1 || labels[0] != "production" {
 		t.Errorf("single tenant label = %v, err = %v", labels, err)
+	}
+}
+
+func TestReloadReadsTheKeyAgain(t *testing.T) {
+	s := testServer(t)
+	dir := t.TempDir()
+	key := filepath.Join(dir, "key")
+	write := func(text string) {
+		if err := os.WriteFile(key, []byte(text), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// The config cannot be read: the key is replaced all the same.
+	o := &options{configs: configList{filepath.Join(dir, "none.json")}, authTokenFiles: configList{key}}
+	accepted := func(token string) bool {
+		return postSigned(t, s, "/domain/d1/voice", pstn(), token).Code == http.StatusOK
+	}
+
+	write("rotated\n")
+	done := make(chan struct{})
+	go func() { defer close(done); reload(o, s.tenants) }()
+	accepted(testToken) // a request meanwhile, for the race detector
+	<-done
+	if !accepted("rotated") || accepted(testToken) {
+		t.Error("the new key is not the one in use")
+	}
+	write(" \n")
+	if reload(o, s.tenants); !accepted("rotated") {
+		t.Error("an empty file replaced the key")
+	}
+	if err := os.Remove(key); err != nil {
+		t.Fatal(err)
+	}
+	if reload(o, s.tenants); !accepted("rotated") {
+		t.Error("a missing file replaced the key")
 	}
 }
