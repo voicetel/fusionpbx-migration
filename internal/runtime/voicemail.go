@@ -169,6 +169,10 @@ func (e *exec) vmAsk(digits, timeout int, finish string, prompts []*Verb) {
 // vmResolveID turns an entered mailbox id into the box (external callers).
 func (e *exec) vmResolveID(digits string) {
 	if digits == "" {
+		if e.sess.Pending.Timeouts++; e.sess.Pending.Timeouts >= vmMaxTimeouts {
+			e.vmGoodbye()
+			return
+		}
 		e.vmGather(Say("Please enter your extension number, followed by the pound key.", "", ""))
 		return
 	}
@@ -179,7 +183,7 @@ func (e *exec) vmResolveID(digits string) {
 		return
 	}
 	e.sess.Pending.Ref = box.UUID
-	e.sess.Pending.VMStage = "pin"
+	e.sess.Pending.VMStage, e.sess.Pending.Timeouts = "pin", 0
 	e.vmGather(Say("Please enter your pin number, followed by the pound key.", "", ""))
 }
 
@@ -300,17 +304,10 @@ func (e *exec) vmPlay(box *model.Voicemail) {
 	callerAfter, dateAfter := e.vmSayAfter("message_caller_id_number", "vm_say_caller_id_number"), e.vmSayAfter("message_date_time", "vm_say_date_time")
 	prompts = append(prompts, e.vmEnvelope(m, !callerAfter, !dateAfter)...)
 
-	// The message audio: migrated messages play their media-store URL;
-	// post-migration messages play the platform recording's media URL.
-	// Platform answer (recorded 2026-12-26, callBroadcast master):
-	// the audio cache fetches <Play> media with no credentials
-	// (internal/audio/cache.go fetch/clientFor) while a Recording media URL
-	// sits behind account auth (internal/httpapi authMiddleware), so live
-	// playback of a new message depends on the platform authorizing its own
-	// <Play> fetch of Recording URLs (filed in callBroadcast, linked from
-	// fusionpbx-migration #12). Until then such a <Play> dead-medias the
-	// call exactly as any unreachable <Play> URL does. Without a URL the
-	// transcription is spoken, or the no-audio note.
+	// The message audio: migrated messages play their media-store URL,
+	// post-migration messages the platform recording's, which the platform
+	// fetches with the call's own account (callBroadcast #832). Without a
+	// URL the transcription is spoken, or the no-audio note.
 	if m.IntroURL != "" {
 		prompts = append(prompts, Play(m.IntroURL))
 	}
