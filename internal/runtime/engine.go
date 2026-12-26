@@ -172,6 +172,12 @@ func (e *exec) collect() []planItem {
 	return plan
 }
 
+// isPublicContext reports whether calls from outside arrive in context: the
+// names for which FusionPBX's dialplan class exports call_direction=inbound.
+func isPublicContext(context string) bool {
+	return context == "" || context == "public" || strings.HasPrefix(context, "public@") || strings.HasSuffix(context, ".public")
+}
+
 // servedIn reports whether FusionPBX's dialplan.lua gives the switch a
 // dialplan of context for a call in callContext. The dialplans for every
 // domain are not for public calls.

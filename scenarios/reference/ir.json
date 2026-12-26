@@ -83,6 +83,16 @@
           "enabled": true
         },
         {
+          "uuid": "dp-did-direction",
+          "group": "0",
+          "order": "20",
+          "tag": "action",
+          "type": "export",
+          "data": "call_direction=inbound",
+          "inline": true,
+          "enabled": true
+        },
+        {
           "uuid": "dp-did-a1",
           "group": "0",
           "order": "20",
@@ -131,6 +141,16 @@
           "break_on": "never"
         },
         {
+          "uuid": "dp-tc-direction",
+          "group": "0",
+          "order": "40",
+          "tag": "action",
+          "type": "export",
+          "data": "call_direction=inbound",
+          "inline": true,
+          "enabled": true
+        },
+        {
           "uuid": "dp-tc-a1",
           "group": "0",
           "order": "40",
@@ -146,6 +166,16 @@
           "tag": "condition",
           "type": "destination_number",
           "data": "^8100$",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-tc-direction999",
+          "group": "999",
+          "order": "20",
+          "tag": "action",
+          "type": "export",
+          "data": "call_direction=inbound",
+          "inline": true,
           "enabled": true
         },
         {
@@ -174,6 +204,16 @@
           "tag": "condition",
           "type": "destination_number",
           "data": "^8200$",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-ivr-direction",
+          "group": "0",
+          "order": "20",
+          "tag": "action",
+          "type": "export",
+          "data": "call_direction=inbound",
+          "inline": true,
           "enabled": true
         },
         {
@@ -241,6 +281,16 @@
           "enabled": true
         },
         {
+          "uuid": "dp-rg-direction",
+          "group": "0",
+          "order": "20",
+          "tag": "action",
+          "type": "export",
+          "data": "call_direction=inbound",
+          "inline": true,
+          "enabled": true
+        },
+        {
           "uuid": "dp-rg-a1",
           "group": "0",
           "order": "20",
@@ -275,6 +325,16 @@
           "tag": "condition",
           "type": "destination_number",
           "data": "^8400$",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-queue-direction",
+          "group": "0",
+          "order": "20",
+          "tag": "action",
+          "type": "export",
+          "data": "call_direction=inbound",
+          "inline": true,
           "enabled": true
         },
         {
@@ -333,6 +393,16 @@
           "enabled": true
         },
         {
+          "uuid": "dp-conf-direction",
+          "group": "0",
+          "order": "20",
+          "tag": "action",
+          "type": "export",
+          "data": "call_direction=inbound",
+          "inline": true,
+          "enabled": true
+        },
+        {
           "uuid": "dp-conf-a1",
           "group": "0",
           "order": "20",
@@ -385,6 +455,16 @@
           "tag": "condition",
           "type": "destination_number",
           "data": "^8500$",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-vm-direction",
+          "group": "0",
+          "order": "20",
+          "tag": "action",
+          "type": "export",
+          "data": "call_direction=inbound",
+          "inline": true,
           "enabled": true
         },
         {
@@ -742,6 +822,37 @@
           "tag": "action",
           "type": "lua",
           "data": "app.lua voicemail",
+          "enabled": true
+        }
+      ]
+    },
+    {
+      "uuid": "dp-direction",
+      "domain_uuid": "d1",
+      "name": "call-direction",
+      "context": "pbx.example.com",
+      "order": "35",
+      "continue": true,
+      "enabled": true,
+      "details": [
+        {
+          "uuid": "dp-direction-1",
+          "group": "0",
+          "order": "10",
+          "tag": "condition",
+          "type": "${call_direction}",
+          "data": "^$",
+          "break_on": "never",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-direction-2",
+          "group": "0",
+          "order": "20",
+          "tag": "action",
+          "type": "export",
+          "data": "call_direction=local",
+          "inline": true,
           "enabled": true
         }
       ]

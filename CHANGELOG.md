@@ -81,6 +81,11 @@ workflow.
 
 ### Fixed
 
+- An outside call from an extension has the direction `outbound` from the start,
+  as FusionPBX's own dialplans set it: outbound call-block rules, the default
+  outbound caller ID and recording by direction apply to it. The runtime called
+  it `local` until the outbound route ran.
+
 - Dialplans in the context `${domain_name}` run for every domain; before, they
   never ran. Global dialplans no longer run for calls in the `public` context,
   as in FusionPBX.
