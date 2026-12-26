@@ -86,7 +86,7 @@ func (e *exec) actRingGroup(key string) {
 			if len(legs) == 0 {
 				continue
 			}
-			job.Steps = append(job.Steps, dialStep{Legs: legs, Timeout: clampTimeout(min(to, limit-delay))})
+			job.Steps = append(job.Steps, dialStep{Legs: legs, Offline: e.offlineLegs(rg, d), Timeout: clampTimeout(min(to, limit-delay))})
 		}
 		if strategy == "rollover" {
 			job.Each, job.Limit = last, callTimeout(rg)
@@ -108,6 +108,11 @@ func (e *exec) actRingGroup(key string) {
 				e.note("ring group %q member %q delay %ds cannot be expressed in a simultaneous <Dial>; rings immediately", rg.Name, d.Number, delay)
 			}
 			longest = max(longest, delay+to)
+			st.Offline = append(st.Offline, e.offlineLegs(rg, d)...)
+		}
+		if len(st.Offline) > 0 && len(st.Legs) > 1 {
+			e.note("ring group %q rings its members together: the \"not registered\" destinations of members whose phone is offline do not ring", rg.Name)
+			st.Offline = nil
 		}
 		if len(st.Legs) > 0 {
 			st.Timeout = clampTimeout(min(longest, limit))
@@ -160,6 +165,28 @@ func (e *exec) ringGroupLegs(rg *model.RingGroup, d model.RingGroupDestination, 
 		return nil
 	}
 	legs := e.memberLegs(d.Number)
+	if d.Prompt {
+		ask(legs, confirmLua())
+	}
+	return legs
+}
+
+// offlineLegs are the legs index.lua rings instead of a member whose phone is
+// not registered. The script looks that up before it dials; here it shows once
+// the phone was dialed.
+func (e *exec) offlineLegs(rg *model.RingGroup, d model.RingGroupDestination) []leg {
+	x := e.findExtension(rg.DomainUUID, strings.TrimSpace(e.vars.Expand(d.Number)))
+	if x == nil {
+		return nil
+	}
+	to := x.OfflineForward()
+	if to == "" {
+		return nil
+	}
+	if rg.FollowForwards {
+		to = e.followAllForward(rg.DomainUUID, to, ringGroupForwards)
+	}
+	legs := e.memberLegs(to)
 	if d.Prompt {
 		ask(legs, confirmLua())
 	}

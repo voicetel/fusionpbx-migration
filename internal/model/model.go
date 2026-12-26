@@ -147,6 +147,15 @@ type Extension struct {
 	ParamNames []string `json:"param_names,omitempty"`
 }
 
+// OfflineForward is where the extension's calls go while its phone is not
+// registered, or "" when that is off.
+func (x *Extension) OfflineForward() string {
+	if !flag(x.Vars, "forward_user_not_registered_enabled", false) {
+		return ""
+	}
+	return s(x.Vars, "forward_user_not_registered_destination")
+}
+
 // Device is a FusionPBX provisioning device (v_devices). Lines, keys and
 // settings are attached from their child tables; ProfileUUID refers to a
 // DeviceProfile when the installation uses profiles.
