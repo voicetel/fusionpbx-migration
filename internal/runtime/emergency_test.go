@@ -48,12 +48,20 @@ func TestEmergencyCalls(t *testing.T) {
 	}
 }
 
-// The customer's own carrier gets what the route says.
+// The customer's own carrier gets what the route says, and a caller ID.
 func TestEmergencyCallOverATrunk(t *testing.T) {
-	cfg := emergencyConfig(t, "sofia/gateway/g1/1$1", nil)
-	cfg.Provisioned.ByocTrunks = map[string]string{"g1": "BY1"}
-	if got := body(rinterp(cfg).RunVoice(deviceCall(cfg, "933"), "")); !strings.Contains(got, `<Number byoc="BY1">1933</Number>`) {
-		t.Error(got)
+	for _, tt := range []struct{ dialed, bridge, number string }{
+		{"911", "sofia/gateway/g1/$1", "911"},
+		{"911", "sofia/gateway/g1/1$1", "1911"},
+		{"933", "sofia/gateway/g1/$1", "933"},
+		{"933", "sofia/gateway/g1/1$1", "1933"},
+	} {
+		cfg := emergencyConfig(t, tt.bridge, map[string]string{"outbound_caller_id_number": "+12165285911"})
+		cfg.Provisioned.ByocTrunks = map[string]string{"g1": "BY1"}
+		got := body(rinterp(cfg).RunVoice(deviceCall(cfg, tt.dialed), ""))
+		if !strings.Contains(got, `<Number byoc="BY1">`+tt.number+`</Number>`) || !strings.Contains(got, `callerId="+12165285911"`) {
+			t.Errorf("%s over %s: %s", tt.dialed, tt.bridge, got)
+		}
 	}
 }
 
