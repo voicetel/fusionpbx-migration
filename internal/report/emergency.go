@@ -2,7 +2,6 @@ package report
 
 import (
 	"fmt"
-	"regexp"
 	"slices"
 	"strings"
 
@@ -75,7 +74,7 @@ func routesEmergency(dialplans []model.Dialplan) bool {
 		for _, d := range dp.Details {
 			switch {
 			case d.Tag == "condition" && d.Type == "destination_number":
-				re, err := regexp.Compile(d.Data)
+				re, err := model.CompileExpression(d.Data)
 				matches = matches || err == nil && d.Data != "" && re.MatchString("911")
 			case d.Tag == "action" && d.Type == "bridge" && strings.Contains(d.Data, "sofia/"):
 				bridges = true

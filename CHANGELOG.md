@@ -76,6 +76,9 @@ workflow.
 
 ### Fixed
 
+- Dialplan expressions written as `/…/i` or as `_1NXXNXXXXXX` match as on
+  FreeSWITCH, and `${1}` and `$10` in actions stand for the captures. Before,
+  such routes never matched and the report did not say so.
 - `fusion-migrate media --voicemail <dir>` uploads greetings, messages and
   mailbox names that FusionPBX keeps in files. The report called them copied
   when no audio had been found.
