@@ -34,7 +34,7 @@ type pending struct {
 	PINUser string
 
 	// Min is the least number of digits the read application takes; Ref is
-	// its variable.
+	// its variable, and the file of the record application.
 	Min int
 
 	// Dial job state.
@@ -264,6 +264,9 @@ type leg struct {
 	Target string `json:"target"`
 	// Byoc is the BYOC trunk a number is dialled over ("" = VoiceML's carrier).
 	Byoc string `json:"byoc,omitempty"`
+	// Confirm is the question for the called party (confirm.go), as the
+	// query of its document's URL.
+	Confirm string `json:"confirm,omitempty"`
 }
 
 // dialStep is one <Dial>: its legs ring simultaneously.
@@ -307,6 +310,11 @@ func (e *exec) startDial(job *dialJob) {
 		e.dialExhausted(job)
 		return
 	}
+	if job.Kind != "callcenter" && job.Kind != "conference" {
+		if q := e.confirmFor(func(name string) string { v, _ := e.vars.Get(name); return v }); q != nil {
+			ask(job.Steps[job.Step].Legs, q)
+		}
+	}
 	d := Dial()
 	callerID := job.CallerID
 	if job.Kind == "conference" {
@@ -323,9 +331,9 @@ func (e *exec) startDial(job *dialJob) {
 		}
 		for _, l := range st.Legs {
 			if l.Kind == "sip" {
-				d.Sip(l.Target, "")
+				d.Sip(l.Target, e.confirmURL(l))
 			} else {
-				d.Number(l.Target, l.Byoc)
+				d.Number(l.Target, l.Byoc, e.confirmURL(l))
 			}
 		}
 		if e.sess.Recording || st.Record {
@@ -400,6 +408,9 @@ func (e *exec) resumeDial(seq, status, sipCode string, rec RecordResult) {
 		if p.RecordBox != "" {
 			e.resumeDeposit(p, rec)
 			return
+		}
+		if p.Ref != "" {
+			e.vars.Set(recordedVar+p.Ref, strings.TrimSpace(rec.URL))
 		}
 		e.resume() // <Record>/<Conference> returned to the dialplan
 		return

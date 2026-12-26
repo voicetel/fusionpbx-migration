@@ -453,7 +453,7 @@ var endpoints = map[string]bool{
 	runtime.EndpointVoice: true, runtime.EndpointIVR: true, runtime.EndpointDial: true,
 	runtime.EndpointPIN: true, runtime.EndpointConfPIN: true, runtime.EndpointPINNumber: true, runtime.EndpointRead: true,
 	runtime.EndpointVM: true, runtime.EndpointVMTrans: true, runtime.EndpointRefer: true,
-	runtime.EndpointHangup: true,
+	runtime.EndpointConfirm: true, runtime.EndpointHangup: true,
 }
 
 // logSafe escapes CR/LF so request- and flag-derived values cannot forge
