@@ -1,5 +1,5 @@
 {
-  "description": "Voicemail (TwiML composition): greeting + <Record>; the recording is stored by the platform.",
+  "description": "Voicemail (TwiML composition): greeting + \u003cRecord\u003e; the recording is stored by the platform.",
   "call": {
     "domain_uuid": "d1",
     "destination": "8500"
@@ -7,7 +7,7 @@
   "steps": [
     {
       "endpoint": "voice",
-      "expect": "\u003c?xml version=\"1.0\" encoding=\"UTF-8\"?\u003e\u003cResponse\u003e\u003cSay\u003ePlease leave a message at the beep. Press the pound key when finished.\u003c/Say\u003e\u003cRecord maxLength=\"300\" timeout=\"3\" playBeep=\"true\" transcribe=\"true\" action=\"https://runtime.invalid/domain/d1/dial?seq=1\" method=\"POST\" transcribeCallback=\"https://runtime.invalid/domain/d1/vmtrans?seq=2\" transcribeCallbackMethod=\"POST\"/\u003e\u003c/Response\u003e"
+      "expect": "\u003c?xml version=\"1.0\" encoding=\"UTF-8\"?\u003e\u003cResponse\u003e\u003cGather numDigits=\"8\" timeout=\"1\" finishOnKey=\"#\" input=\"dtmf\" action=\"https://runtime.invalid/domain/d1/vm?seq=1\" method=\"POST\"\u003e\u003cSay\u003eThe person at extension 1 0 0 0 is not available.\u003c/Say\u003e\u003cSay\u003eRecord your message at the tone, press any key or stop talking to end the recording.\u003c/Say\u003e\u003c/Gather\u003e\u003cRecord maxLength=\"300\" timeout=\"3\" playBeep=\"true\" transcribe=\"true\" action=\"https://runtime.invalid/domain/d1/dial?seq=2\u0026amp;voicemail=vm-1000\" method=\"POST\" transcribeCallback=\"https://runtime.invalid/domain/d1/vmtrans?seq=3\" transcribeCallbackMethod=\"POST\"/\u003e\u003c/Response\u003e"
     }
   ]
 }

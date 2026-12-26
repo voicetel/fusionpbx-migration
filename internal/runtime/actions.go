@@ -603,6 +603,7 @@ var phraseText = map[string]string{
 	"voicemail_enter_pass":                   "Please enter your pin number, followed by the pound key.",
 	"voicemail_fail_auth":                    "Authentication failed.",
 	"goodbye":                                "Goodbye.",
+	"voicemail_goodbye":                      "Goodbye.",
 	"pin_number_start":                       "",
 	"pin_number_enter_extension":             "Please enter your extension number, followed by the pound key.",
 	"voicemail_invalid_extension":            "That extension is not valid.",
@@ -623,61 +624,6 @@ func (e *exec) actVoicemail(data string) {
 		ext = fields[len(fields)-1]
 	}
 	e.voicemailDeposit(e.enabledVoicemail(ext))
-}
-
-// voicemailDeposit takes a message for box (nil: for no mailbox).
-func (e *exec) voicemailDeposit(box *model.Voicemail) {
-	// Greeting: the mailbox's recorded greeting when its audio has been
-	// uploaded to the media store; otherwise the default prompt.
-	if box != nil {
-		if g := e.sn.findVoicemailGreeting(e.call.DomainUUID, box.GreetingID); g != nil && g.MigratedURL != "" {
-			e.add(Play(g.MigratedURL))
-			e.emitVoicemailRecord(box)
-			return
-		}
-	}
-	e.add(Say("Please leave a message at the beep. Press the pound key when finished.", "", ""))
-	e.emitVoicemailRecord(box)
-}
-
-// emitVoicemailRecord emits the <Record> for a voicemail: FusionPBX's
-// message_max_length (300s) and message_silence_seconds (3s), a beep, and
-// transcription when the mailbox enables it. The recording callback resumes
-// the dialplan (the action after `voicemail`, usually hangup) and files the
-// platform recording into the mailbox's *97 index; a transcription arrives
-// separately on the transcribeCallback request.
-func (e *exec) emitVoicemailRecord(box *model.Voicemail) {
-	attrs := []Attr{
-		{"maxLength", "300"},
-		{"timeout", "3"},
-		{"playBeep", "true"},
-	}
-	transcribe := box != nil && box.Transcription
-	if transcribe {
-		attrs = append(attrs, Attr{"transcribe", "true"})
-	}
-	e.note("voicemail: greeting + <Record> (recording stored by the platform)")
-	action, seq := e.callbackURL(EndpointDial, nil)
-	if action == "" {
-		e.add(Record(attrs...))
-		return
-	}
-	attrs = append(attrs, Attr{"action", action}, Attr{"method", "POST"})
-	if transcribe {
-		// The transcription result is POSTed to its own runtime endpoint
-		// (signature-verified like every other route) and filed into the
-		// mailbox index by RecordingSid.
-		if tURL, _ := e.callbackURL(EndpointVMTrans, nil); tURL != "" {
-			attrs = append(attrs, Attr{"transcribeCallback", tURL}, Attr{"transcribeCallbackMethod", "POST"})
-		}
-	}
-	var boxUUID string
-	if box != nil {
-		boxUUID = box.UUID
-	}
-	e.add(Record(attrs...))
-	e.sess.Pending = &pending{Kind: "resume", Seq: seq, RecordBox: boxUUID}
-	e.block = true
 }
 
 // actLua dispatches a "lua" dialplan action on its script name. Unknown
