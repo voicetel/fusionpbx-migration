@@ -1,6 +1,7 @@
 package runtime
 
 import (
+	"strings"
 	"testing"
 	"time"
 )
@@ -212,7 +213,7 @@ func TestFulldateCmp(t *testing.T) {
 }
 
 func TestFsTrue(t *testing.T) {
-	for _, s := range []string{"true", "TRUE", "yes", "on", "enabled", "1", "tru", "t"} {
+	for _, s := range []string{"true", "TRUE", "yes", "on", "enabled", "1", "t", "Active", "allow", "12"} {
 		if !fsTrue(s) {
 			t.Errorf("fsTrue(%q) = false, want true", s)
 		}
@@ -224,29 +225,42 @@ func TestFsTrue(t *testing.T) {
 	}
 }
 
-func TestStrftimeField(t *testing.T) {
-	now := at(2026, time.December, 8, 9, 5, 7) // Tuesday, YearDay 342
-	if _, ok := expandStrftimeField("destination_number", now); ok {
-		t.Error("plain field should not expand")
+func TestStrftime(t *testing.T) {
+	now := time.Date(2026, time.February, 8, 9, 5, 7, 0, time.UTC) // a Sunday
+	for args, want := range map[string]string{
+		"%H":                "09",
+		"%Y-%m-%d":          "2026-02-08",
+		"%w%u":              "07",
+		"%j":                "039",
+		"%e":                " 8",
+		"%F %T":             "2026-02-08 09:05:07",
+		"%D %R":             "02/08/26 09:05",
+		"%U %W %V":          "06 05 06",
+		"%k%l":              " 9 9",
+		"%%":                "%",
+		"":                  "2026-02-08 09:05:07",
+		"86400|%Y-%m-%d":    "1970-01-02",
+		"86400| %Y-%m-%d":   "1970-01-02",
+		"0|":                "1970-01-01 00:00:00",
+		"no specifier here": "no specifier here",
+	} {
+		if got := apiStrftime(args, now); got != want {
+			t.Errorf("%q: %q, want %q", args, got, want)
+		}
 	}
-	got, ok := expandStrftimeField("${strftime(%H)}", now)
-	if !ok || got != "09" {
-		t.Errorf("strftime %%H = %q, %v; want \"09\", true", got, ok)
-	}
-	if got, _ := expandStrftimeField("${strftime(%w)}", now); got != "2" {
-		t.Errorf("strftime %%w = %q, want 2 (Tuesday)", got)
-	}
-	if got, _ := expandStrftimeField("${strftime(%Y-%m-%d)}", now); got != "2026-12-08" {
-		t.Errorf("strftime date = %q, want 2026-12-08", got)
-	}
-	if got, _ := expandStrftimeField("${strftime(%u)}", at(2026, time.December, 6, 0, 0, 0)); got != "7" {
-		t.Errorf("strftime %%u on Sunday = %q, want 7", got)
-	}
-	if got, _ := expandStrftimeField("${strftime(%j)}", now); got != "342" {
-		t.Errorf("strftime %%j = %q, want 342", got)
-	}
-	if got, _ := expandStrftimeField("${strftime(%%)}", now); got != "%" {
-		t.Errorf("strftime %%%% = %q, want %%", got)
+}
+
+// Conditions on the time, in the forms that are not datetime attributes.
+func TestStrftimeConditions(t *testing.T) {
+	for _, field := range []string{"${strftime(%H)}${strftime(%M)}", "${strftime(%H%M)}", "${strftime %H%M}"} {
+		cfg := rcfg(dp("p", "public", "10", detail("0", "condition", field, "^0905$", ""),
+			detail("0", "action", "bridge", "user/1001@pbx.example.com", "")))
+		cfg.Domains[0].Settings = map[string]string{"timezone": "America/New_York"}
+		c := destCall("500")
+		c.Now = time.Date(2026, time.February, 8, 14, 5, 7, 0, time.UTC)
+		if got := body(rinterp(cfg).RunVoice(c, "")); !strings.Contains(got, "sip:1001@") {
+			t.Errorf("%s does not match: %s", field, got)
+		}
 	}
 }
 
