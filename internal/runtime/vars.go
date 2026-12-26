@@ -170,6 +170,12 @@ func (v *Vars) variable(ref string, depth int) string {
 	return val
 }
 
+// evaluatedAPIs are the API calls that api evaluates.
+var evaluatedAPIs = map[string]bool{
+	"hash": true, "strepoch": true, "strftime": true, "translate": true,
+	"user_data": true, "user_exists": true, "uuid_record": true,
+}
+
 // api evaluates an API call. ok=false leaves it verbatim.
 func (v *Vars) api(name, args string) (string, bool) {
 	switch {
