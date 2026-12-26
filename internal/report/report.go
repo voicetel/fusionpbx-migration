@@ -413,6 +413,20 @@ func (b *builder) simpleFeatures() {
 		}
 	}
 	b.gateways()
+	b.numberTranslations()
+}
+
+func (b *builder) numberTranslations() {
+	enabled := 0
+	for _, t := range b.cfg.NumberTranslations {
+		if t.Enabled {
+			enabled++
+		}
+	}
+	if enabled > 0 {
+		b.add("number_translations", "", StatusMigrated,
+			fmt.Sprintf("%d number translation(s): applied by fusion-runtime where a dialplan uses the translate application or ${translate(...)}", enabled))
+	}
 }
 
 func (b *builder) gateways() {
@@ -568,7 +582,6 @@ var gapDescriptions = map[string]string{
 	"v_email_logs":            "email logs/queue: no VoiceML counterpart",
 	"v_emails":                "email logs/queue: no VoiceML counterpart",
 	"v_emergency_logs":        "emergency/911 logs (5.6+): no VoiceML counterpart",
-	"v_number_translations":   "number translation: not applied by fusion-runtime; re-express the translations in the dialplans",
 	"v_sip_profiles":          "SIP profile tuning is platform-managed on VoiceML (OpenSIPS + FreeSWITCH); customer-tunable subset lives on the SIP Domain",
 	"v_sip_profile_settings":  "SIP profile tuning is platform-managed on VoiceML",
 	"v_sip_profile_domains":   "SIP profile tuning is platform-managed on VoiceML",
