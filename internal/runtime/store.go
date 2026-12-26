@@ -428,9 +428,26 @@ func (t *toggleState) refresh() {
 		return
 	}
 	if saved != nil {
-		t.adoptLocked(saved)
-		t.revision = revision
+		t.takeLocked(known, saved, revision)
 	}
+}
+
+// takeLocked adopts what a Store call that began at revision known brought;
+// t.mu must be held. If another request has adopted a state since, that one
+// may be the later: only the Store can tell, so its present state is read.
+func (t *toggleState) takeLocked(known string, saved *toggleState, revision string) {
+	if t.revision != known {
+		var err error
+		if saved, revision, err = t.store.LoadToggles(t.revision); err != nil {
+			logf("toggle store read failed (%v); continuing in memory", err)
+			return
+		}
+		if saved == nil {
+			return // memory has it
+		}
+	}
+	t.adoptLocked(saved)
+	t.revision = revision
 }
 
 // change applies edit and persists the result. edit may run more than once,
@@ -438,7 +455,7 @@ func (t *toggleState) refresh() {
 // hold, not change it in place, because readers keep it after unlocking.
 func (t *toggleState) change(edit func(*toggleState)) error {
 	t.mu.Lock()
-	store := t.store
+	store, known := t.store, t.revision
 	if store == nil {
 		defer t.mu.Unlock()
 		edit(t)
@@ -454,8 +471,7 @@ func (t *toggleState) change(edit func(*toggleState)) error {
 		t.unsent = append(t.unsent, edit)
 		return err
 	}
-	t.adoptLocked(saved)
-	t.revision = revision
+	t.takeLocked(known, saved, revision)
 	return nil
 }
 
