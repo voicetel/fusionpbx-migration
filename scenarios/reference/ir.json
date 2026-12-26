@@ -1955,6 +1955,9 @@
       "name": "support",
       "extension": "8400",
       "strategy": "top-down",
+      "max_wait_seconds": "60",
+      "no_agent_wait_seconds": "90",
+      "no_agent_grace_seconds": "30",
       "timeout_action": "transfer:8500 XML pbx.example.com",
       "agents": [
         {

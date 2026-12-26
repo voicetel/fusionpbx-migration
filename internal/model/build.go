@@ -1,6 +1,7 @@
 package model
 
 import (
+	"cmp"
 	"fmt"
 	"regexp"
 	"sort"
@@ -762,17 +763,19 @@ func (b *builder) queues() {
 			}
 		}
 		b.cfg.Queues = append(b.cfg.Queues, Queue{
-			UUID:           uuid,
-			DomainUUID:     s(row, "domain_uuid"),
-			Name:           s(row, "queue_name"),
-			Extension:      s(row, "queue_extension"),
-			Strategy:       s(row, "queue_strategy"),
-			MOHSound:       s(row, "queue_moh_sound"),
-			MaxWaitSec:     s(row, "queue_max_wait_time"),
-			RecordTemplate: s(row, "queue_record_template"),
-			TimeoutAction:  s(row, "queue_timeout_action"),
-			Agents:         agents,
-			Tiers:          tiers,
+			UUID:            uuid,
+			DomainUUID:      s(row, "domain_uuid"),
+			Name:            s(row, "queue_name"),
+			Extension:       s(row, "queue_extension"),
+			Strategy:        s(row, "queue_strategy"),
+			MOHSound:        s(row, "queue_moh_sound"),
+			MaxWaitSec:      s(row, "queue_max_wait_time"),
+			NoAgentWaitSec:  cmp.Or(s(row, "queue_max_wait_time_with_no_agent"), "0"),
+			NoAgentGraceSec: s(row, "queue_max_wait_time_with_no_agent_time_reached"),
+			RecordTemplate:  s(row, "queue_record_template"),
+			TimeoutAction:   s(row, "queue_timeout_action"),
+			Agents:          agents,
+			Tiers:           tiers,
 		})
 	}
 }
