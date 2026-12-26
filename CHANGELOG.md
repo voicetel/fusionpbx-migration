@@ -1,0 +1,62 @@
+# Changelog
+
+All notable changes to `fusionpbx-migration` are documented here. Releases are
+tagged `vMAJOR.MINOR.PATCH` (currently `v0.1.0`, `v0.2.0`, `v0.2.1`); binaries
+for linux/amd64 and linux/arm64 plus `SHA256SUMS` are attached by the Release
+workflow.
+
+## Unreleased
+
+### Added
+
+- CI now runs `gosec`, `govulncheck` and `deadcode -test`; the lint step fails
+  when `golangci-lint` is missing instead of silently skipping.
+- Release workflow builds `fusion-migrate` and `fusion-runtime` for
+  linux/amd64 and linux/arm64 with `SHA256SUMS` and publishes a GitHub
+  release from the matching CHANGELOG section.
+
+### Changed
+
+- Documentation refresh: README, mapping matrix, PLAN and cutover runbook now
+  reflect the shipped `media` and `verify` steps, credential-bearing task
+  outputs, current platform capabilities (desk-phone provisioning, BYOC
+  trunks, provision codes, per-domain recording/transfer, Voice SDK client
+  domains, multi-target sequential `<Dial>`), and the reference install
+  version (`4.4.0-baseline` / 4.4.0).
+- CI actions moved to Node 24 majors (`actions/checkout@v7`,
+  `actions/setup-go@v7`, `golangci/golangci-lint-action@v10`).
+- Go toolchain pinned to go1.26.12; product naming aligned on VoiceML.
+
+### Fixed
+
+- Security hardening for gosec taint findings; removed unreachable runtime
+  helpers flagged by `deadcode`.
+
+## v0.2.1 — 2026-12-09
+
+### Changed
+
+- Ingest extracts the recording library and mailbox name audio as media files
+  in addition to voicemail messages and greetings.
+- Model/report adjustments for media-backed recordings.
+
+## v0.2.0 — 2026-12-09
+
+### Added
+
+- `fusion-migrate media`: uploads database-extracted voicemail greetings,
+  message audio and mailbox names to S3 and records `migrated_url` in the IR.
+- `*97` voicemail retrieval as a TwiML `<Gather>` state machine, with a
+  reference scenario (`voicemail-retrieval`).
+- Report surfaces voicemail email delivery as a manual follow-up.
+
+## v0.1.0 — 2026-12-09
+
+### Added
+
+- Initial usable milestone: `ingest` (version detection; live PostgreSQL,
+  SQLite and plain `pg_dump` readers; base64 media extraction), `model`
+  (normalized IR), `map` (VoiceML provisioning plan, executor, state ledger),
+  `report`, and the `fusion-runtime` dialplan/IVR/call-flow interpreter.
+- Voicemail mailbox/greeting/message data copy and going-forward TwiML
+  `<Record>` composition.

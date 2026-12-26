@@ -1,0 +1,62 @@
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing tag to build and publish (for example v0.2.1)
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: Build binaries and publish release
+    runs-on: ubuntu-latest
+    env:
+      TAG: ${{ inputs.tag || github.ref_name }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.tag || github.ref }}
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Build linux binaries
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          for arch in amd64 arm64; do
+            for cmd in fusion-migrate fusion-runtime; do
+              CGO_ENABLED=0 GOOS=linux GOARCH="$arch" \
+                go build -trimpath -ldflags="-s -w" \
+                -o "dist/${cmd}_linux_${arch}" "./cmd/${cmd}"
+            done
+          done
+          (cd dist && sha256sum fusion-migrate_* fusion-runtime_* > SHA256SUMS)
+          ls -l dist
+
+      - name: Publish GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag="$TAG"
+          if gh release view "$tag" >/dev/null 2>&1; then
+            gh release upload "$tag" dist/* --clobber
+            exit 0
+          fi
+          notes=$(awk -v tag="$tag" 'BEGIN{p=0} /^## /{if(p) exit; if($2==tag) p=1} p' CHANGELOG.md || true)
+          if [ -n "$notes" ]; then
+            printf '%s\n' "$notes" > release-notes.md
+            gh release create "$tag" dist/* --title "fusionpbx-migration $tag" --notes-file release-notes.md
+          else
+            gh release create "$tag" dist/* --title "fusionpbx-migration $tag" --generate-notes
+          fi
