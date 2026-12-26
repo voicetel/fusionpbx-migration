@@ -56,7 +56,6 @@ var skippedApps = map[string]string{
 // skippedScripts say the same of FusionPBX's Lua scripts, by a part of the
 // command line. The first match counts.
 var skippedScripts = []struct{ part, missing string }{
-	{"app.lua agent_status", "call-center agents cannot log in, log out or take a break by phone; the runtime rings the agents that were available in the snapshot"},
 	{"app.lua call_block", ""}, // v_call_block is applied before the dialplan
 	{"app.lua caller_id", "caller ID names from the contacts"},
 	{"app.lua is_local", "calls to a number of another domain leave over the carrier"},

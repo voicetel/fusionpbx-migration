@@ -30,7 +30,7 @@ fusion-runtime \
   use only.
 - `--state-file` persists live operator state across restarts: call-flow
   (`*70`-style) and follow-me (`*21`) toggles, call forwarding and do not
-  disturb set by phone, `*97` message status flags
+  disturb set by phone, agents logged in and out, `*97` message status flags
   and the post-cutover voicemail index. Keep it on disk; without it a
   restart reverts toggles and forgets new voicemail messages.
 

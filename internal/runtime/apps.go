@@ -74,6 +74,24 @@ func (e *exec) actRead(data string) {
 	e.block = true
 }
 
+// askDigits asks for up to digits keys on behalf of the script that is
+// pending; resumeRead gets them.
+func (e *exec) askDigits(script string, digits, timeout int, sound string) {
+	action, seq := e.callbackURL(EndpointRead, nil)
+	if action == "" {
+		e.note("%s: runtime base URL not configured; cannot collect digits", script)
+		e.hangup()
+		return
+	}
+	e.sess.Pending.Tries++
+	e.sess.Pending.Seq = seq
+	g := Gather().NumDigits(max(digits, 1)).Timeout(timeout).FinishOnKey("#").Input("dtmf").Action(action).Method("POST")
+	e.playMedia(&g.verb.Children, sound)
+	e.add(g.Verb())
+	e.add(Redirect(action))
+	e.block = true
+}
+
 // resumeRead stores the digits and goes on with the dialplan. Too few digits
 // are stored as well; read_result tells.
 func (e *exec) resumeRead(seq, digits string) {
@@ -84,6 +102,10 @@ func (e *exec) resumeRead(seq, digits string) {
 	}
 	if p != nil && p.Kind == "disa" && e.seqOK(seq) {
 		e.resumeDISA(strings.TrimSpace(digits))
+		return
+	}
+	if p != nil && p.Kind == "agent" && e.seqOK(seq) {
+		e.resumeAgent(strings.TrimSpace(digits))
 		return
 	}
 	if p == nil || p.Kind != "read" || !e.seqOK(seq) {

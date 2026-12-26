@@ -687,6 +687,8 @@ func (b *builder) queues() {
 		agentsByUUID[uuid] = QueueAgent{
 			UUID:           uuid,
 			Name:           s(row, "agent_name"),
+			AgentID:        s(row, "agent_id"),
+			PIN:            s(row, "agent_password"),
 			Type:           s(row, "agent_type"),
 			Contact:        s(row, "agent_contact"),
 			Status:         s(row, "agent_status"),
