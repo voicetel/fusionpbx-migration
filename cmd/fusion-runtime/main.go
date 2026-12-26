@@ -18,8 +18,13 @@
 //
 // Every /domain request must carry a valid X-Twilio-Signature computed with
 // the tenant's API key (VoiceML signs webhooks with it), over --base-url +
-// the request path and query. Run one instance per tenant: per-call state
-// and live toggles are process-local (toggles persist in --state-file).
+// the request path and query. One process may serve several tenants:
+// repeat --config (and --auth-token-file, paired by order); each webhook is
+// routed by the domain UUID in its path to the tenant whose document holds
+// that domain, and verified against that tenant's key. Per-call state and
+// live toggles are process-local by default (toggles persist in
+// --state-file); --store=postgres moves sessions and toggles into a shared
+// PostgreSQL store, so a restart or a second instance keeps calls alive.
 package main
 
 import (
@@ -36,6 +41,7 @@ import (
 	"net/url"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"regexp"
 	"sort"
 	"strings"
@@ -57,21 +63,38 @@ func main() {
 }
 
 type options struct {
-	addr, config, baseURL, authTokenFile, stateFile string
-	tlsCert, tlsKey, defaultTZ                      string
-	maxSessions                                     int
-	insecureSkipSignature, allowHTTP, logPII        bool
-	allowCredentials                                bool
+	addr                                     string
+	configs, authTokenFiles                  configList
+	baseURL, stateFile                       string
+	storeMode, storeDSN, storeTenant         string
+	tlsCert, tlsKey, defaultTZ               string
+	maxSessions                              int
+	insecureSkipSignature, allowHTTP, logPII bool
+	allowCredentials                         bool
+}
+
+// configList collects repeated --config / --auth-token-file flags (one per
+// tenant, paired by order).
+type configList []string
+
+func (l *configList) String() string { return strings.Join(*l, ", ") }
+
+func (l *configList) Set(v string) error {
+	*l = append(*l, v)
+	return nil
 }
 
 func parseFlags(args []string) (*options, error) {
 	fs := flag.NewFlagSet("fusion-runtime", flag.ContinueOnError)
 	o := &options{}
 	fs.StringVar(&o.addr, "addr", ":8090", "listen address")
-	fs.StringVar(&o.config, "config", "", "path to runtime.json (written by fusion-migrate map --execute)")
+	fs.Var(&o.configs, "config", "path to runtime.json (written by fusion-migrate map --execute); repeat to serve several tenants from one process")
 	fs.StringVar(&o.baseURL, "base-url", "", "public https base URL of this runtime as VoiceML calls it (required)")
-	fs.StringVar(&o.authTokenFile, "auth-token-file", "", "file holding the tenant API key used to verify X-Twilio-Signature (or $FUSION_RUNTIME_AUTH_TOKEN)")
-	fs.StringVar(&o.stateFile, "state-file", "", "persist call-flow / follow-me toggles here (recommended)")
+	fs.Var(&o.authTokenFiles, "auth-token-file", "file holding a tenant API key used to verify X-Twilio-Signature (or $FUSION_RUNTIME_AUTH_TOKEN); repeat once per --config, paired by order")
+	fs.StringVar(&o.stateFile, "state-file", "", "persist call-flow / follow-me toggles here (single tenant; recommended)")
+	fs.StringVar(&o.storeMode, "store", "", `shared state store: "postgres" keeps sessions and toggles in PostgreSQL (--store-dsn), so a restart or a second instance keeps calls alive`)
+	fs.StringVar(&o.storeDSN, "store-dsn", "", "PostgreSQL DSN for --store=postgres (or $FUSION_RUNTIME_STORE_DSN)")
+	fs.StringVar(&o.storeTenant, "store-tenant", "", "label isolating co-hosted runtimes sharing one store database (default: derived from the --config file name)")
 	fs.StringVar(&o.tlsCert, "tls-cert", "", "serve TLS with this certificate (otherwise terminate TLS at a reverse proxy)")
 	fs.StringVar(&o.tlsKey, "tls-key", "", "TLS private key")
 	fs.StringVar(&o.defaultTZ, "default-tz", "", "IANA zone for time conditions when the domain sets none (default: host zone)")
@@ -84,10 +107,12 @@ func parseFlags(args []string) (*options, error) {
 		return nil, err
 	}
 	switch {
-	case o.config == "":
+	case len(o.configs) == 0:
 		return nil, errors.New("--config is required")
 	case o.baseURL == "":
 		return nil, errors.New("--base-url is required: every Gather, Dial and transfer callback is built from it")
+	case len(o.configs) > 1 && o.stateFile != "":
+		return nil, errors.New("--state-file serves a single tenant; serve several tenants with --store=postgres")
 	}
 	u, err := url.Parse(o.baseURL)
 	if err != nil || u.Host == "" || (u.Scheme != "https" && u.Scheme != "http") {
@@ -98,6 +123,17 @@ func parseFlags(args []string) (*options, error) {
 	}
 	if (o.tlsCert == "") != (o.tlsKey == "") {
 		return nil, errors.New("--tls-cert and --tls-key go together")
+	}
+	if o.storeMode != "" && o.storeMode != "postgres" {
+		return nil, fmt.Errorf("--store %q is not a known store (postgres)", o.storeMode)
+	}
+	if o.storeMode == "postgres" {
+		if o.storeDSN == "" {
+			o.storeDSN = strings.TrimSpace(os.Getenv("FUSION_RUNTIME_STORE_DSN"))
+		}
+		if o.storeDSN == "" {
+			return nil, errors.New("--store=postgres needs --store-dsn (or $FUSION_RUNTIME_STORE_DSN)")
+		}
 	}
 	return o, nil
 }
@@ -117,25 +153,111 @@ func loadConfig(path string, allowCredentials bool) (*model.Config, error) {
 	return cfg, nil
 }
 
-func readToken(o *options) (string, error) {
+// readTokenFiles resolves one signature key per tenant: one --auth-token-file
+// per --config (paired by order), or $FUSION_RUNTIME_AUTH_TOKEN for a single
+// tenant, or empty when signatures are disabled.
+func readTokenFiles(o *options) ([]string, error) {
 	if o.insecureSkipSignature {
 		log.Printf("fusion-runtime: WARNING: webhook signatures are NOT verified (--insecure-skip-signature)")
-		return "", nil
+		return make([]string, len(o.configs)), nil
 	}
-	if o.authTokenFile != "" {
-		raw, err := os.ReadFile(o.authTokenFile) // #nosec G304 G703 -- operator-supplied path
+	if len(o.authTokenFiles) > 0 {
+		if len(o.authTokenFiles) != len(o.configs) {
+			return nil, fmt.Errorf("got %d --auth-token-file(s) for %d --config(s): repeat --auth-token-file once per --config, paired by order",
+				len(o.authTokenFiles), len(o.configs))
+		}
+		tokens := make([]string, len(o.authTokenFiles))
+		for i, path := range o.authTokenFiles {
+			raw, err := os.ReadFile(path) // #nosec G304 G703 -- operator-supplied path
+			if err != nil {
+				return nil, fmt.Errorf("reading --auth-token-file: %w", err)
+			}
+			if tok := strings.TrimSpace(string(raw)); tok != "" {
+				tokens[i] = tok
+				continue
+			}
+			return nil, fmt.Errorf("--auth-token-file %s is empty", path)
+		}
+		return tokens, nil
+	}
+	if len(o.configs) == 1 {
+		if tok := strings.TrimSpace(os.Getenv("FUSION_RUNTIME_AUTH_TOKEN")); tok != "" {
+			return []string{tok}, nil
+		}
+	}
+	return nil, errors.New("webhook signature key missing: pass --auth-token-file per --config, or set $FUSION_RUNTIME_AUTH_TOKEN (the tenant API key)")
+}
+
+// storeTenantLabel derives the store-scoping label for a tenant: the flag
+// value for a single tenant, flag+"."+config-stem for several sharing one
+// database. Deterministic across restarts, distinct per document.
+func storeTenantLabel(o *options, configPath string) string {
+	base := strings.TrimSuffix(filepath.Base(configPath), filepath.Ext(configPath))
+	base = regexp.MustCompile(`[^A-Za-z0-9._-]+`).ReplaceAllString(base, "_")
+	if len(o.configs) == 1 && o.storeTenant != "" {
+		return o.storeTenant
+	}
+	label := o.storeTenant
+	if label == "" {
+		label = "fusion-runtime"
+	}
+	if len(o.configs) > 1 {
+		label = label + "." + base
+	}
+	return label
+}
+
+// tenant is one served runtime document with its own signature key.
+type tenant struct {
+	label string // log identity; also the shared-store scope
+	in    *runtime.Interpreter
+	token string // API key verifying this tenant's webhooks; "" = not verified
+}
+
+// buildTenants loads every --config into its own interpreter. storeDSN is
+// empty unless --store=postgres: then each tenant gets its own scoped store
+// (the label keeps tenants' sessions and toggles apart in one database).
+func buildTenants(o *options, tokens []string, storeDSN string) (tenants []*tenant, closers []interface{ Close() error }, err error) {
+	tenants = make([]*tenant, 0, len(o.configs))
+	for i, path := range o.configs {
+		cfg, err := loadConfig(path, o.allowCredentials)
 		if err != nil {
-			return "", fmt.Errorf("reading --auth-token-file: %w", err)
+			return nil, nil, err
 		}
-		if tok := strings.TrimSpace(string(raw)); tok != "" {
-			return tok, nil
+		in := runtime.New(cfg)
+		in.BaseURL = o.baseURL
+		in.SetMaxSessions(o.maxSessions)
+		if o.defaultTZ != "" {
+			loc, err := time.LoadLocation(o.defaultTZ)
+			if err != nil {
+				return nil, nil, fmt.Errorf("--default-tz: %w", err)
+			}
+			in.DefaultLocation = loc
 		}
-		return "", fmt.Errorf("--auth-token-file %s is empty", o.authTokenFile)
+		label := storeTenantLabel(o, path)
+		switch {
+		case storeDSN != "":
+			// The store lives as long as the process: closed on shutdown in
+			// run(), not here (a defer in this helper would close it as soon
+			// as the first tenant finished building).
+			tenStore, err := runtime.NewPostgresStore(context.Background(), storeDSN, label)
+			if err != nil {
+				return nil, nil, err
+			}
+			closers = append(closers, tenStore)
+			if err := in.UseStore(tenStore); err != nil {
+				return nil, nil, err
+			}
+		case o.stateFile != "":
+			if err := in.UseStateFile(o.stateFile); err != nil {
+				return nil, nil, err
+			}
+		default:
+			log.Printf("fusion-runtime: WARNING: no --state-file and no --store; call-flow and follow-me toggles reset on restart")
+		}
+		tenants = append(tenants, &tenant{label: label, in: in, token: tokens[i]})
 	}
-	if tok := strings.TrimSpace(os.Getenv("FUSION_RUNTIME_AUTH_TOKEN")); tok != "" {
-		return tok, nil
-	}
-	return "", errors.New("webhook signature key missing: pass --auth-token-file or set $FUSION_RUNTIME_AUTH_TOKEN (the tenant API key)")
+	return tenants, closers, nil
 }
 
 func run() error {
@@ -143,37 +265,24 @@ func run() error {
 	if err != nil {
 		return err
 	}
-	token, err := readToken(o)
-	if err != nil {
-		return err
-	}
-	cfg, err := loadConfig(o.config, o.allowCredentials)
+	tokens, err := readTokenFiles(o)
 	if err != nil {
 		return err
 	}
 	if !o.logPII {
 		runtime.Logf = maskedLogf
 	}
-
-	in := runtime.New(cfg)
-	in.BaseURL = o.baseURL
-	in.SetMaxSessions(o.maxSessions)
-	if o.defaultTZ != "" {
-		loc, err := time.LoadLocation(o.defaultTZ)
-		if err != nil {
-			return fmt.Errorf("--default-tz: %w", err)
-		}
-		in.DefaultLocation = loc
+	tenants, stores, err := buildTenants(o, tokens, o.storeDSN)
+	if err != nil {
+		return err
 	}
-	if o.stateFile != "" {
-		if err := in.UseStateFile(o.stateFile); err != nil {
-			return err
+	defer func() {
+		for _, st := range stores {
+			_ = st.Close()
 		}
-	} else {
-		log.Printf("fusion-runtime: WARNING: no --state-file; call-flow and follow-me toggles reset on restart")
-	}
+	}()
 
-	srv := &server{in: in, token: token, baseURL: strings.TrimRight(o.baseURL, "/"), logPII: o.logPII}
+	srv := &server{tenants: tenants, baseURL: strings.TrimRight(o.baseURL, "/"), logPII: o.logPII}
 	srv.ready.Store(true)
 	httpSrv := &http.Server{
 		Addr:              o.addr,
@@ -188,22 +297,25 @@ func run() error {
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 
-	// SIGHUP: reload the config atomically (live calls keep their state).
+	// SIGHUP: reload every config atomically (live calls keep their state).
 	hup := make(chan os.Signal, 1)
 	signal.Notify(hup, syscall.SIGHUP)
 	go func() {
 		for range hup {
-			next, err := loadConfig(o.config, o.allowCredentials)
-			if err != nil {
-				log.Printf("fusion-runtime: reload refused, keeping the current config: %v", err)
-				continue
+			for i, path := range o.configs {
+				next, err := loadConfig(path, o.allowCredentials)
+				if err != nil {
+					log.Printf("fusion-runtime: reload refused for %s, keeping the current config: %v", logSafe(path), err)
+					continue
+				}
+				tenants[i].in.Reload(next)
+				log.Printf("fusion-runtime: config %s reloaded (%d domains, %d dialplans)",
+					logSafe(path), len(next.Domains), len(next.Dialplans))
 			}
-			in.Reload(next)
-			log.Printf("fusion-runtime: config reloaded (%d domains, %d dialplans)", len(next.Domains), len(next.Dialplans))
 		}
 	}()
 
-	// Evict idle per-call sessions.
+	// Evict idle per-call sessions (memory and the shared store).
 	go func() {
 		t := time.NewTicker(time.Minute)
 		defer t.Stop()
@@ -212,8 +324,14 @@ func run() error {
 			case <-ctx.Done():
 				return
 			case <-t.C:
-				if n := in.SweepSessions(); n > 0 {
-					log.Printf("fusion-runtime: swept %d idle session(s); %d live", n, in.LiveSessions())
+				live := 0
+				swept := 0
+				for _, tn := range tenants {
+					swept += tn.in.SweepSessions()
+					live += tn.in.LiveSessions()
+				}
+				if swept > 0 {
+					log.Printf("fusion-runtime: swept %d idle session(s); %d live", swept, live)
 				}
 			}
 		}
@@ -221,8 +339,8 @@ func run() error {
 
 	errc := make(chan error, 1)
 	go func() {
-		log.Printf("fusion-runtime listening on %s (config %s, %d domains, %d dialplans, base %s)", // #nosec G706 -- flag-derived values, CR/LF-escaped via logSafe
-			logSafe(o.addr), logSafe(o.config), len(cfg.Domains), len(cfg.Dialplans), logSafe(o.baseURL))
+		log.Printf("fusion-runtime listening on %s (%d tenant(s), base %s)", // #nosec G706 -- flag-derived values, CR/LF-escaped via logSafe
+			logSafe(o.addr), len(tenants), logSafe(o.baseURL))
 		if o.tlsCert != "" {
 			errc <- httpSrv.ListenAndServeTLS(o.tlsCert, o.tlsKey)
 			return
@@ -246,11 +364,21 @@ func run() error {
 }
 
 type server struct {
-	in      *runtime.Interpreter
-	token   string // tenant API key; "" = signatures not verified
+	tenants []*tenant
 	baseURL string
 	logPII  bool
 	ready   atomic.Bool
+}
+
+// forDomain routes a webhook to the tenant whose document holds the domain
+// UUID in its path. nil = unknown domain.
+func (s *server) forDomain(domainUUID string) *tenant {
+	for _, t := range s.tenants {
+		if t.in.HasDomain(domainUUID) {
+			return t
+		}
+	}
+	return nil
 }
 
 func (s *server) routes() http.Handler {
@@ -281,7 +409,8 @@ var logEscaper = strings.NewReplacer("\n", "\\n", "\r", "\\r")
 
 func logSafe(s string) string { return logEscaper.Replace(s) }
 
-// handleDomain serves /domain/{uuid}/{endpoint}.
+// handleDomain serves /domain/{uuid}/{endpoint}, routed to the tenant whose
+// document holds the domain UUID.
 func (s *server) handleDomain(w http.ResponseWriter, r *http.Request) {
 	start := time.Now()
 	domainUUID, endpoint := r.PathValue("uuid"), r.PathValue("endpoint")
@@ -296,6 +425,11 @@ func (s *server) handleDomain(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, msg, code)
 	}
 
+	tn := s.forDomain(domainUUID)
+	if tn == nil {
+		fail(http.StatusNotFound, "unknown domain")
+		return
+	}
 	if !endpoints[endpoint] {
 		fail(http.StatusNotFound, "unknown endpoint")
 		return
@@ -305,7 +439,7 @@ func (s *server) handleDomain(w http.ResponseWriter, r *http.Request) {
 		fail(http.StatusBadRequest, "bad form")
 		return
 	}
-	if !s.validSignature(r) {
+	if !tn.validSignature(s.baseURL, r) {
 		fail(http.StatusForbidden, "invalid or missing X-Twilio-Signature")
 		return
 	}
@@ -316,15 +450,15 @@ func (s *server) handleDomain(w http.ResponseWriter, r *http.Request) {
 		// state ends the call.
 		switch r.PostForm.Get("CallStatus") {
 		case "", "completed", "busy", "failed", "no-answer", "canceled":
-			s.in.DropSession(callSid)
+			tn.in.DropSession(callSid)
 		}
 		status = http.StatusNoContent
 		w.WriteHeader(status)
 		return
 	}
 
-	call := s.buildCall(domainUUID, r)
-	out, err := s.in.Handle(runtime.Request{
+	call := tn.buildCall(domainUUID, r)
+	out, err := tn.in.Handle(runtime.Request{
 		Endpoint:            endpoint,
 		Call:                call,
 		Query:               r.URL.Query(),
@@ -362,13 +496,13 @@ func (s *server) handleDomain(w http.ResponseWriter, r *http.Request) {
 // an internal call: it runs in the extension's user context with the
 // extension's directory variables, as FreeSWITCH would after
 // authentication. Every other call is an inbound call in the public context.
-func (s *server) buildCall(domainUUID string, r *http.Request) *runtime.Call {
+func (t *tenant) buildCall(domainUUID string, r *http.Request) *runtime.Call {
 	f := r.PostForm
 	from, to := f.Get("From"), f.Get("To")
 	c := &runtime.Call{
 		CallSid:           f.Get("CallSid"),
 		DomainUUID:        domainUUID,
-		DomainName:        s.in.DomainName(domainUUID),
+		DomainName:        t.in.DomainName(domainUUID),
 		Context:           "public",
 		DestinationNumber: strings.TrimPrefix(to, "+"),
 		CallerIDNumber:    strings.TrimPrefix(from, "+"),
@@ -376,7 +510,7 @@ func (s *server) buildCall(domainUUID string, r *http.Request) *runtime.Call {
 		To:                to,
 		From:              from,
 	}
-	if x, dialed, ok := s.in.ResolveSIPCaller(domainUUID, from, to); ok {
+	if x, dialed, ok := t.in.ResolveSIPCaller(domainUUID, from, to); ok {
 		c.Caller = x
 		c.CallerIDNumber = x.Extension
 		c.DestinationNumber = dialed
@@ -388,12 +522,12 @@ func (s *server) buildCall(domainUUID string, r *http.Request) *runtime.Call {
 	return c
 }
 
-// validSignature checks X-Twilio-Signature: base64(HMAC-SHA1(key, URL +
-// for POST each form parameter name+value, sorted by name)). The URL is the
-// public URL VoiceML called: --base-url's origin (and path prefix) plus the
-// request path and query.
-func (s *server) validSignature(r *http.Request) bool {
-	if s.token == "" {
+// validSignature checks X-Twilio-Signature with THIS tenant's API key:
+// base64(HMAC-SHA1(key, URL + for POST each form parameter name+value,
+// sorted by name)). The URL is the public URL VoiceML called: --base-url's
+// origin (and path prefix) plus the request path and query.
+func (t *tenant) validSignature(baseURL string, r *http.Request) bool {
+	if t.token == "" {
 		return true
 	}
 	got := r.Header.Get("X-Twilio-Signature")
@@ -412,8 +546,8 @@ func (s *server) validSignature(r *http.Request) bool {
 			params.WriteString(v)
 		}
 	}
-	for _, candidate := range s.signedURLs(r) {
-		mac := hmac.New(sha1.New, []byte(s.token))
+	for _, candidate := range t.signedURLs(baseURL, r) {
+		mac := hmac.New(sha1.New, []byte(t.token))
 		mac.Write([]byte(candidate + params.String()))
 		want := base64.StdEncoding.EncodeToString(mac.Sum(nil))
 		if subtle.ConstantTimeCompare([]byte(want), []byte(got)) == 1 {
@@ -426,8 +560,8 @@ func (s *server) validSignature(r *http.Request) bool {
 // signedURLs lists the URL forms VoiceML may have signed: the base URL with
 // its path prefix (runtime mounted under a prefix the proxy strips) and the
 // bare origin.
-func (s *server) signedURLs(r *http.Request) []string {
-	u, _ := url.Parse(s.baseURL)
+func (t *tenant) signedURLs(baseURL string, r *http.Request) []string {
+	u, _ := url.Parse(baseURL)
 	origin := u.Scheme + "://" + u.Host
 	reqURI := r.URL.RequestURI()
 	out := []string{origin + reqURI}
