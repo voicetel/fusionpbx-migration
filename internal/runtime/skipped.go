@@ -13,7 +13,7 @@ import (
 // that nobody notices.
 var skippedApps = map[string]string{
 	"api": "", "bgsystem": "", "break": "", "curl": "", "db": "", "esl": "", "eval": "", "event": "",
-	"expr": "", "hash": "", "info": "", "jitterbuffer": "", "presence": "", "sched_broadcast": "",
+	"expr": "", "info": "", "jitterbuffer": "", "presence": "", "sched_broadcast": "",
 	"send_display": "", "set_audio_level": "", "set_profile_var": "", "set_user": "", "show": "",
 	"start_dtmf": "", "stop_dtmf": "", "spandsp_start_dtmf": "", "system": "", "undef": "",
 	"unbind_digit_action": "", "digit_action_set_realm": "", "unbind_meta_app": "",
