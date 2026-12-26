@@ -349,6 +349,43 @@ func TestPINNumberLua(t *testing.T) {
 	}
 }
 
+// pin_number=voicemail asks for an extension and checks its mailbox password.
+func TestPINNumberLuaVoicemail(t *testing.T) {
+	cfg := rcfg(dp("pin", "public", "10",
+		detail("0", "condition", "destination_number", `^9(\d+)$`, ""),
+		detail("0", "action", "set", "pin_number=voicemail", ""),
+		detail("0", "action", "lua", "pin_number.lua", ""),
+		detail("0", "action", "bridge", "$1", ""),
+	))
+	cfg.Voicemails = []model.Voicemail{
+		{UUID: "v1", DomainUUID: "d1", Extension: "1000", Password: "1234", Enabled: true},
+		{UUID: "v2", DomainUUID: "d1", Extension: "1001", Password: "5678"},
+		{UUID: "v3", DomainUUID: "d1", Extension: "1002", Enabled: true},
+	}
+	const ext, pin, fail, through = "enter your extension", "enter your pin", "Authentication failed.", "<Number>+18025550102</Number>"
+	for name, steps := range map[string][][2]string{
+		"right":             {{"1000", pin}, {"1234", through}},
+		"wrong, then right": {{"1000", pin}, {"0000", fail}, {"1000", pin}, {"1234", through}},
+		"three wrong":       {{"1000", pin}, {"0000", ext}, {"1000", pin}, {"0000", ext}, {"1000", pin}, {"0000", "<Hangup/>"}},
+		"mailbox off":       {{"1001", pin}, {"5678", fail}},
+		"no password set":   {{"1002", pin}, {"", fail}},
+		"no extension":      {{"", ext}, {"", ext}, {"", "<Hangup/>"}},
+		"mailbox uuid":      {{"v1", pin}, {"1234", fail}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			in := rinterp(cfg)
+			if got := body(in.RunVoice(destCall("98025550102"), "")); !strings.Contains(got, ext) {
+				t.Fatalf("extension prompt: %s", got)
+			}
+			for i, s := range steps {
+				if got := body(cb(in, EndpointPINNumber, destCall("98025550102"), "", s[0])); !strings.Contains(got, s[1]) {
+					t.Fatalf("step %d (%q): got %s, want %q", i+1, s[0], got, s[1])
+				}
+			}
+		})
+	}
+}
+
 // ---------------------------------------------------------------------------
 // request handling, sessions, state
 // ---------------------------------------------------------------------------
