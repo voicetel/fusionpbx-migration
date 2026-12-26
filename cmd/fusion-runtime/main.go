@@ -94,7 +94,7 @@ func parseFlags(args []string) (*options, error) {
 	fs.StringVar(&o.stateFile, "state-file", "", "persist call-flow / follow-me toggles here (single tenant; recommended)")
 	fs.StringVar(&o.storeMode, "store", "", `shared state store: "postgres" keeps sessions and toggles in PostgreSQL (--store-dsn), so a restart or a second instance keeps calls alive`)
 	fs.StringVar(&o.storeDSN, "store-dsn", "", "PostgreSQL DSN for --store=postgres (or $FUSION_RUNTIME_STORE_DSN)")
-	fs.StringVar(&o.storeTenant, "store-tenant", "", "label isolating co-hosted runtimes sharing one store database (default: derived from the --config file name)")
+	fs.StringVar(&o.storeTenant, "store-tenant", "", "label isolating co-hosted runtimes sharing one store database (default: fusion-runtime; with several --config files each adds its file name)")
 	fs.StringVar(&o.tlsCert, "tls-cert", "", "serve TLS with this certificate (otherwise terminate TLS at a reverse proxy)")
 	fs.StringVar(&o.tlsKey, "tls-key", "", "TLS private key")
 	fs.StringVar(&o.defaultTZ, "default-tz", "", "IANA zone for time conditions when the domain sets none (default: host zone)")

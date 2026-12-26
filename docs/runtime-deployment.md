@@ -16,8 +16,9 @@ fusion-runtime \
   --state-file /srv/fusion/state.json
 ```
 
-- `--config` is the credential-free `runtime.json` written by
-  `fusion-migrate map --execute`. Reload it without downtime with `SIGHUP`
+- `--config` is the `runtime.json` written by `fusion-migrate map --execute`.
+  It has no passwords, but it holds the PINs callers enter: keep it `0600`.
+  Reload it without downtime with `SIGHUP`
   (re-run `map --execute` after changing the migration, then `kill -HUP`).
 - `--base-url` must be the public https URL VoiceML dials; every callback
   (`<Gather>`, `<Dial action>`, the voicemail transcription callback) is
@@ -57,17 +58,24 @@ fusion-runtime \
   the database is read or written. Grant the role CREATE on the schema (or
   create the table yourself and grant SELECT/INSERT/UPDATE/DELETE).
 - `--store-tenant` scopes the rows when several runtimes share one database;
-  the default derives from the `--config` file name. Sessions expire after
+  the default is `fusion-runtime`. Sessions expire after
   4 idle hours and are swept every minute by every running instance.
 - Availability: run a second instance (another host or another port behind a
   load balancer) against the same store and tenant; both serve the same
-  calls. Webhooks for one call are last-writer-wins on the shared state —
-  the platform delivers a call's webhooks in practice one at a time, so
-  this is not hit in normal operation.
+  calls. A call's webhooks are handled one at a time, also across instances
+  (an advisory lock), and each reads the call's state from the database.
+  Settings changed by phone and new voicemail are applied one change at a
+  time and are seen by every instance from its next webhook on. Update all
+  instances to the same version: older ones overwrite each other's changes.
+- Connections: up to 24 per tenant in each process. A transaction pooler
+  (PgBouncer) in front has to support prepared statements, or add
+  `default_query_exec_mode=exec` to the DSN.
 - Failure mode: if PostgreSQL becomes unreachable at startup, the process
   refuses to start (fix the DSN). If it dies mid-run, calls continue on the
-  in-memory path and a log line (`session store ... failed`) says so; state
-  written since the failure is process-local until the store returns.
+  in-memory path and a log line (`session store ... failed`) says so. Each
+  instance then has only its own state; it tries the database again after
+  10 seconds and sends the settings changed in between. Changes made during
+  the outage are lost if the instance stops before that.
 
 ## Several tenants on one process
 
@@ -85,8 +93,11 @@ fusion-runtime \
 ```
 
 With more than one `--config`, `--state-file` is refused — use the store
-(each tenant's rows are scoped by its derived label, `<--store-tenant>.<config
-stem>`). `SIGHUP` reloads every tenant.
+(each tenant's rows are scoped by its label, `<--store-tenant>.<config stem>`,
+or `fusion-runtime.<config stem>` without the flag). The labels must differ:
+with the store, two files of the same name in different directories are refused
+at startup. Rename one, or run separate processes with their own
+`--store-tenant`. `SIGHUP` reloads every tenant.
 
 ## systemd unit
 
@@ -125,7 +136,7 @@ with `/srv/fusion/secrets/store.env` (0600) holding
 - Sessions idle longer than 4 hours are swept; a call that has not sent a
   webhook in that window is over.
 - `LiveSessions` (log line `swept N idle session(s); N live`) is the live
-  call count; the `-max-sessions` ceiling answers webhooks with 503 +
+  call count; the `--max-sessions` ceiling answers webhooks with 503 +
   `Retry-After: 5` when hit.
 - Logs mask phone-number-like digit runs unless `--log-pii` is passed.
 - The signature covers the public URL VoiceML dialed. A reverse proxy must
