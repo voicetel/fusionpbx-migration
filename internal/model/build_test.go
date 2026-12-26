@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 
 	"fusionpbx-migration/internal/ingest"
@@ -739,5 +740,37 @@ func TestBuildQueueWaits(t *testing.T) {
 	// Without a value mod_callcenter has no such limit.
 	if q := cfg.Queues[1]; q.MaxWaitSec != "" || q.NoAgentWaitSec != "0" || q.NoAgentGraceSec != "" {
 		t.Errorf("no limits: %+v", q)
+	}
+}
+
+func TestBuildWarnsOfDroppedRouting(t *testing.T) {
+	sd := snapshot(t, "5.0", map[string][]map[string]string{
+		"v_domains": {{"domain_uuid": "d1", "domain_name": "example.com"}},
+		"v_extensions": {
+			{"extension_uuid": "own", "domain_uuid": "d1", "extension": "1000", "dial_string": "{sip_auth_password=hunter2}sofia/gateway/g/100"},
+			{"extension_uuid": "busy", "domain_uuid": "d1", "extension": "1001", "dial_string": "error/user_busy"},
+			{"extension_uuid": "dnd", "domain_uuid": "d1", "extension": "1002", "dial_string": "error/user_busy", "do_not_disturb": "true"},
+			{"extension_uuid": "off", "domain_uuid": "d1", "extension": "1003", "dial_string": "loopback/1", "enabled": "false"},
+			{"extension_uuid": "plain", "domain_uuid": "d1", "extension": "1004"},
+		},
+		"v_dialplans": {
+			{"dialplan_uuid": "host", "domain_uuid": "d1", "dialplan_name": "night", "hostname": "pbx2"},
+			{"dialplan_uuid": "hostoff", "domain_uuid": "d1", "dialplan_name": "old", "hostname": "pbx2", "dialplan_enabled": "false"},
+			{"dialplan_uuid": "all", "domain_uuid": "d1", "dialplan_name": "day"},
+		},
+	})
+	cfg, err := Build(sd)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]string{}
+	for _, w := range cfg.Warnings {
+		got[w.ObjectID] = w.Detail
+	}
+	if len(got) != 3 || !strings.Contains(got["own"], "extension 1000 ") || got["busy"] == "" || !strings.Contains(got["host"], `"night" ran on the server "pbx2" only`) {
+		t.Errorf("warnings: %v", got)
+	}
+	if strings.Contains(got["own"], "hunter2") {
+		t.Errorf("the dial string is repeated: %s", got["own"])
 	}
 }
