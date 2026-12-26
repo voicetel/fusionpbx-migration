@@ -44,6 +44,20 @@ fusion-migrate ingest --source pbx.sql --out snapshot/
 fusion-migrate model  --snapshot snapshot/ --out ir.json
 ```
 
+A FusionPBX server often hosts several customers, one domain each. In one
+VoiceML account they would share bills, numbers and the extension directory that
+desk phones download, so build one IR per customer and give each its own
+account, `state.json` and `fusion-runtime`:
+
+```bash
+fusion-migrate model --snapshot snapshot/ --domain a.example.com --out a/ir.json
+fusion-migrate model --snapshot snapshot/ --domain b.example.com --out b/ir.json
+```
+
+Domains that belong together can stay in one IR. Then `map --client-domain`
+chooses the one that Voice SDK clients are called on, which is the first SIP
+domain the account ever had.
+
 Check the model log for a `baseline` note: the supported version window starts
 at the reference install's commit (`4.4.0-baseline`, 4.4.0). Older installs may
 have missing or renamed columns; the ingester fails loudly rather than
