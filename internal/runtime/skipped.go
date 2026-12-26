@@ -65,7 +65,6 @@ var skippedScripts = []struct{ part, missing string }{
 	{"app.lua valet_park", "call parking"},
 	{"ring_groups/resources/scripts/call_forward.lua", "ring groups cannot be forwarded by phone"},
 	{"directory.lua", "the dial-by-name directory"},
-	{"disa.lua", "dialling out through the PBX from outside (DISA)"},
 	{"eavesdrop.lua", "listening in on a call"},
 	{"emergency_calls.lua", "the list of recent emergency calls"},
 	{"extension_queue.lua", "FIFO queues and call parking"},

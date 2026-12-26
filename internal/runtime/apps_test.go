@@ -247,7 +247,7 @@ func TestSkippedActions(t *testing.T) {
 		detail("0", "action", "echo", "", ""),
 		detail("0", "action", "hash", "insert/a/b/c", ""),
 		detail("0", "action", "lua", "app.lua failure_handler", ""),
-		detail("0", "action", "lua", "disa.lua", ""),
+		detail("0", "action", "lua", "page.lua", ""),
 		detail("0", "anti-action", "frobnicate", "x", "")),
 		dp("a", "public", "20",
 			detail("0", "action", "echo", "", ""),
@@ -262,7 +262,7 @@ func TestSkippedActions(t *testing.T) {
 			t.Errorf("%s: no text", s.Name)
 		}
 	}
-	if !slices.Equal(names, []string{"echo", "frobnicate", "lua custom.lua", "lua disa.lua"}) {
+	if !slices.Equal(names, []string{"echo", "frobnicate", "lua custom.lua", "lua page.lua"}) {
 		t.Errorf("names = %v", names)
 	}
 	if !slices.Equal(got[0].Dialplans, []string{"a", "b"}) {
