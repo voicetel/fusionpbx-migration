@@ -270,13 +270,38 @@ func TestTimeFieldTZAndDST(t *testing.T) {
 	if !timeFieldMatch("tz-offset", "-5", winter) {
 		t.Error("tz-offset -5 should match NY in January")
 	}
-	if !timeFieldMatch("dst", "true", summer) {
-		t.Error("dst=true should match NY in July")
-	}
-	if !timeFieldMatch("dst", "false", winter) {
-		t.Error("dst=false should match NY in January")
-	}
 	if timeFieldMatch("tz-offset", "bogus", summer) {
 		t.Error("non-numeric tz-offset should not match")
+	}
+}
+
+func TestTimeFieldDST(t *testing.T) {
+	for zone, dst := range map[string]struct{ january, july bool }{
+		"America/New_York": {july: true},
+		"Australia/Sydney": {january: true},
+		"Pacific/Auckland": {january: true},
+		"America/Phoenix":  {},
+		"UTC":              {},
+	} {
+		loc, err := time.LoadLocation(zone)
+		if err != nil {
+			t.Skipf("no tzdata: %v", err)
+		}
+		for month, want := range map[time.Month]bool{time.January: dst.january, time.July: dst.july} {
+			now := time.Date(2026, month, 1, 12, 0, 0, 0, loc)
+			if got := timeFieldMatch("dst", "true", now); got != want {
+				t.Errorf("dst=true in %s, %s: %v, want %v", zone, month, got, want)
+			}
+			if timeFieldMatch("dst", "false", now) {
+				t.Errorf("dst=false matched in %s, %s; FreeSWITCH never matches it", zone, month)
+			}
+		}
+	}
+	// The hour on both sides of a change: Sydney's clocks go back at 03:00
+	// on 5 April 2026.
+	sydney, _ := time.LoadLocation("Australia/Sydney")
+	change := time.Date(2026, time.April, 4, 16, 0, 0, 0, time.UTC)
+	if !timeFieldMatch("dst", "true", change.Add(-time.Second).In(sydney)) || timeFieldMatch("dst", "true", change.In(sydney)) {
+		t.Error("dst does not follow the change of the clocks in Sydney")
 	}
 }
