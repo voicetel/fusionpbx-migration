@@ -145,6 +145,7 @@ func TestFailureHandlerForwards(t *testing.T) {
 		{"declined", "forward_busy_enabled=true forward_busy_destination=1001", "busy", "603", "after.wav"},
 		{"no answer", "forward_no_answer_enabled=true forward_no_answer_destination=1001", "no-answer", "", "transfer_to=1001<"},
 		{"not registered", "forward_user_not_registered_enabled=true forward_user_not_registered_destination=1001", "no-answer", "480", "transfer_to=1001<"},
+		{"not registered, forwarding off", "forward_no_answer_enabled=true forward_no_answer_destination=1001", "no-answer", "480", "after.wav"},
 		{"no answer is not unregistered", "forward_user_not_registered_enabled=true forward_user_not_registered_destination=1001", "no-answer", "", "after.wav"},
 	} {
 		cfg := rcfg(stock(t, "10", forwardVars), stock(t, "890", stockLocalExtension), stock(t, "900", `<extension name="after">
