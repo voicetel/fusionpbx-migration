@@ -325,7 +325,7 @@ func (e *exec) actFollowMe() {
 	// 500_follow-me-destinations.xml runs "unset call_timeout": the
 	// per-destination timeouts rule.
 	legs, timeout := e.followMeLegs(fm)
-	if len(legs) == 0 {
+	if len(legs) == 0 { // do not disturb everywhere: index.lua dials nobody and ends
 		e.note("follow-me for extension %q produced no dialable destinations", fm.Extension)
 		return
 	}
