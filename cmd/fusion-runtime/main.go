@@ -309,8 +309,7 @@ func run() error {
 					continue
 				}
 				tenants[i].in.Reload(next)
-				log.Printf("fusion-runtime: config %s reloaded (%d domains, %d dialplans)",
-					logSafe(path), len(next.Domains), len(next.Dialplans))
+				log.Printf("fusion-runtime: config %s reloaded (%d domains, %d dialplans)", logSafe(path), len(next.Domains), len(next.Dialplans)) // #nosec G706 -- flag-derived path, CR/LF-escaped via logSafe
 			}
 		}
 	}()
