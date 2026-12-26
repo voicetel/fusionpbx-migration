@@ -224,3 +224,62 @@ func TestForwardAllTurnsFollowMeOff(t *testing.T) {
 	in.Reload(cfg)
 	reaches(t, in, "phone", "sip:1000@")
 }
+
+func TestRingGroupFollowsMembers(t *testing.T) {
+	ext := func(id, name, forward string) model.Extension {
+		return model.Extension{UUID: id, DomainUUID: "d1", Extension: name, Enabled: true, ForwardEnabled: forward != "", ForwardDest: forward}
+	}
+	cfg := rcfg()
+	cfg.Extensions = []model.Extension{
+		ext("a", "1000", ""), ext("b", "1001", "1002"), ext("c", "1002", ""), ext("d", "1003", ""), ext("e", "1004", ""),
+		ext("f", "1010", "1011"), ext("g", "1011", "1012"), ext("h", "1012", "1013"), ext("i", "1013", "1014"), ext("j", "1014", ""),
+	}
+	cfg.FollowMes = []model.FollowMe{
+		{UUID: "fm3", DomainUUID: "d1", Extension: "1003", Enabled: true, Destinations: []model.FollowMeDestination{
+			{DestNumber: "1004", TimeoutSec: "10"}, {DestNumber: "1000", TimeoutSec: "0"}, {DestNumber: "12165550101", TimeoutSec: "50"}}},
+		// Not followed from 1003's rule.
+		{UUID: "fm4", DomainUUID: "d1", Extension: "1004", Enabled: true, Destinations: []model.FollowMeDestination{{DestNumber: "1014"}}},
+	}
+	for _, tt := range []struct {
+		name               string
+		forwards, followMe bool
+		members, want      string
+	}{
+		{"neither", false, false, "1001 1003 1000", "1001/20 1003/20 1000/20"},
+		{"forwards", true, false, "1001 1003 1000", "1002/20 1003/20 1000/20"},
+		{"follow-me", false, true, "1001 1003 1000", "1001/20 1004/10 1000/20 12165550101/20"},
+		{"both", true, true, "1001 1003 1000", "1002/20 1004/10 1000/20 12165550101/20"},
+		{"three forwards at most", true, false, "1010", "1013/20"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			var dests []model.RingGroupDestination
+			for _, n := range strings.Fields(tt.members) {
+				dests = append(dests, model.RingGroupDestination{Number: n, TimeoutSec: "20"})
+			}
+			rg := &model.RingGroup{UUID: "rg", DomainUUID: "d1", Enabled: true, FollowForwards: tt.forwards, FollowFollowMe: tt.followMe, Destinations: dests}
+			in := rinterp(cfg)
+			var got []string
+			e := in.newExec(in.snap(), &Session{sessionState: sessionState{Vars: map[string]string{}}}, pstnCall("8300"), true)
+			for _, d := range e.ringGroupMembers(rg, dests) {
+				got = append(got, d.Number+"/"+d.TimeoutSec)
+			}
+			if s := strings.Join(got, " "); s != tt.want {
+				t.Errorf("rings %s, want %s", s, tt.want)
+			}
+		})
+	}
+
+	// Set by phone, over the whole path.
+	live := settingsConfig(t)
+	live.Dialplans = append(live.Dialplans, dp("ring", "pbx.example.com", "1100",
+		detail("0", "condition", "destination_number", "^8300$", ""),
+		detail("0", "action", "set", "ring_group_uuid=rg", ""),
+		detail("0", "action", "lua", "app.lua ring_groups", "")))
+	live.RingGroups = []model.RingGroup{{UUID: "rg", DomainUUID: "d1", Enabled: true, FollowForwards: true,
+		Destinations: []model.RingGroupDestination{{Number: "1000"}}}}
+	in := rinterp(live)
+	fromPhone(in, live, "*721001")
+	if got := body(in.RunVoice(pstnCall("8300"), "")); !strings.Contains(got, "sip:1001@") || strings.Contains(got, "sip:1000@") {
+		t.Errorf("forwarded by phone: %s", got)
+	}
+}
