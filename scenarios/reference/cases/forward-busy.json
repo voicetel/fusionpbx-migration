@@ -1,0 +1,31 @@
+{
+  "description": "Forward on busy: app.lua failure_handler transfers the caller after the bridge failed.",
+  "call": {
+    "domain_uuid": "d1",
+    "destination": "1003",
+    "caller_extension": "1000"
+  },
+  "steps": [
+    {
+      "endpoint": "voice",
+      "expect": "\u003c?xml version=\"1.0\" encoding=\"UTF-8\"?\u003e\u003cResponse\u003e\u003cDial timeout=\"30\" action=\"https://runtime.invalid/domain/d1/dial?seq=1\" method=\"POST\" referUrl=\"https://runtime.invalid/domain/d1/refer?context=pbx.example.com\" referMethod=\"POST\"\u003e\u003cSip\u003esip:1003@pbx.example.com\u003c/Sip\u003e\u003c/Dial\u003e\u003c/Response\u003e"
+    },
+    {
+      "endpoint": "dial",
+      "query": {
+        "seq": "1"
+      },
+      "dial_call_status": "busy",
+      "dial_sip_response_code": "486",
+      "expect": "\u003c?xml version=\"1.0\" encoding=\"UTF-8\"?\u003e\u003cResponse\u003e\u003cRedirect\u003ehttps://runtime.invalid/domain/d1/voice?context=pbx.example.com\u0026amp;transfer_to=1001\u003c/Redirect\u003e\u003c/Response\u003e"
+    },
+    {
+      "endpoint": "voice",
+      "query": {
+        "context": "pbx.example.com",
+        "transfer_to": "1001"
+      },
+      "expect": "\u003c?xml version=\"1.0\" encoding=\"UTF-8\"?\u003e\u003cResponse\u003e\u003cDial timeout=\"30\" action=\"https://runtime.invalid/domain/d1/dial?seq=2\" method=\"POST\" referUrl=\"https://runtime.invalid/domain/d1/refer?context=pbx.example.com\" referMethod=\"POST\"\u003e\u003cSip\u003esip:1001@pbx.example.com\u003c/Sip\u003e\u003c/Dial\u003e\u003c/Response\u003e"
+    }
+  ]
+}

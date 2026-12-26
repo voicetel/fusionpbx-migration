@@ -1,0 +1,15 @@
+{
+  "description": "Talking clock (*9172): say CURRENT_DATE_TIME, in the domain's time zone.",
+  "call": {
+    "domain_uuid": "d1",
+    "destination": "*9172",
+    "now": "2026-12-26T19:05:00Z",
+    "caller_extension": "1000"
+  },
+  "steps": [
+    {
+      "endpoint": "voice",
+      "expect": "\u003c?xml version=\"1.0\" encoding=\"UTF-8\"?\u003e\u003cResponse\u003e\u003cPause length=\"1\"/\u003e\u003cSay\u003eSaturday, December 26, 2026 at 7:05 PM\u003c/Say\u003e\u003cHangup/\u003e\u003c/Response\u003e"
+    }
+  ]
+}

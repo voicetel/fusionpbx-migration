@@ -17,6 +17,7 @@ func (in *Interpreter) Webhook(domainUUID, endpoint string, query, form url.Valu
 		Query:               query,
 		Digits:              form.Get("Digits"),
 		DialCallStatus:      form.Get("DialCallStatus"),
+		DialSipResponseCode: form.Get("DialSipResponseCode"),
 		RecordingSid:        form.Get("RecordingSid"),
 		RecordingURL:        form.Get("RecordingUrl"),
 		RecordingDuration:   form.Get("RecordingDuration"),
