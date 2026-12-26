@@ -152,13 +152,42 @@ func TestBuildDomainSettings(t *testing.T) {
 	}
 }
 
+func TestBuildHasVoicemail(t *testing.T) {
+	cfg, err := Build(snapshot(t, "5.0", map[string][]map[string]string{
+		"v_domains": {{"domain_uuid": "d1", "domain_name": "example.com"}},
+		"v_extensions": {
+			{"extension_uuid": "on", "domain_uuid": "d1", "extension": "1000"},
+			{"extension_uuid": "off", "domain_uuid": "d1", "extension": "1001"},
+			{"extension_uuid": "none", "domain_uuid": "d1", "extension": "1002"},
+			{"extension_uuid": "alias", "domain_uuid": "d1", "extension": "alice", "number_alias": "1003"},
+		},
+		"v_voicemails": {
+			{"voicemail_uuid": "v0", "domain_uuid": "d1", "voicemail_id": "1000", "voicemail_enabled": "true"},
+			{"voicemail_uuid": "v1", "domain_uuid": "d1", "voicemail_id": "1001", "voicemail_enabled": "false"},
+			{"voicemail_uuid": "v3", "domain_uuid": "d1", "voicemail_id": "1003", "voicemail_enabled": "true"},
+		},
+	}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]struct {
+		box string
+		has bool
+	}{"on": {"v0", true}, "off": {"v1", false}, "none": {"", false}, "alias": {"v3", true}}
+	for _, x := range cfg.Extensions {
+		if w := want[x.UUID]; x.VoicemailUUID != w.box || x.HasVoicemail != w.has {
+			t.Errorf("%s: mailbox %q, has voicemail %v; want %+v", x.UUID, x.VoicemailUUID, x.HasVoicemail, w)
+		}
+	}
+}
+
 func TestBuildExtensionVoicemailMatch(t *testing.T) {
 	sd := snapshot(t, "5.0", map[string][]map[string]string{
 		"v_domains": {{"domain_uuid": "d1", "domain_name": "example.com"}},
 		"v_extensions": {
 			{"extension_uuid": "e1", "domain_uuid": "d1", "extension": "1000",
 				"password": "pw", "effective_caller_id_name": "Alice",
-				"effective_caller_id_number": "1000", "vm_enabled": "true"},
+				"effective_caller_id_number": "1000"},
 			{"extension_uuid": "e2", "domain_uuid": "d1", "extension": "1001"},
 		},
 		"v_voicemails": {
