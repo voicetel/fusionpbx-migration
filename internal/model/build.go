@@ -403,6 +403,7 @@ func (b *builder) extensions() {
 			ForwardDest:      s(row, "forward_all_destination"),
 			Enabled:          flag(row, "enabled", true),
 			DirectoryVisible: flag(row, "directory_visible", false),
+			Virtual:          strings.EqualFold(s(row, "extension_type"), "virtual"),
 			UserContext:      s(row, "user_context"),
 			CallGroup:        s(row, "call_group"),
 			Vars:             extensionVars(row),

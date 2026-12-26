@@ -941,3 +941,22 @@ func TestDestinationAreaCodeAndE164(t *testing.T) {
 		}
 	}
 }
+
+func TestExtensionType(t *testing.T) {
+	cfg, err := Build(snapshot(t, "5.6", map[string][]map[string]string{
+		"v_domains": {{"domain_uuid": "d1", "domain_name": "example.com"}},
+		"v_extensions": {
+			{"extension_uuid": "a", "domain_uuid": "d1", "extension": "700", "extension_type": "virtual"},
+			{"extension_uuid": "b", "domain_uuid": "d1", "extension": "701", "extension_type": "default"},
+			{"extension_uuid": "c", "domain_uuid": "d1", "extension": "702"},
+		},
+	}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, x := range cfg.Extensions {
+		if x.Virtual != (x.Extension == "700") {
+			t.Errorf("extension %s: Virtual = %v", x.Extension, x.Virtual)
+		}
+	}
+}
