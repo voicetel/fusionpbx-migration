@@ -285,32 +285,24 @@ func (b *builder) destinations() {
 		if !d.Enabled || (d.Type != "" && !strings.EqualFold(d.Type, "inbound")) {
 			continue
 		}
-		if e := d.E164(); e != "" {
-			dids = append(dids, e)
+		e164, problem := d.ResolveE164()
+		if e164 != "" {
+			dids = append(dids, e164)
 			continue
 		}
-		num := strings.TrimPrefix(strings.TrimSpace(d.Number), "+")
-		prefix := strings.TrimPrefix(strings.TrimSpace(d.Prefix), "+")
-		area := strings.TrimPrefix(strings.TrimSpace(d.AreaCode), "+")
-		if num == "" || strings.Trim(num, "0123456789") != "" || strings.Trim(prefix, "0123456789") != "" || strings.Trim(area, "0123456789") != "" {
+		if problem == "" {
 			patterns = append(patterns, d.Number)
 			continue
 		}
-		// A plain numeric destination whose E.164 form could not be built:
-		// never pass it off as a regex pattern.
-		joined := num
-		if area != "" {
-			joined = area + num
+		// The digits as FusionPBX has them, without a "+": they are not an
+		// international number.
+		label := strings.TrimSpace(d.Number)
+		if !strings.HasPrefix(label, "+") {
+			label = strings.TrimPrefix(strings.TrimSpace(d.Prefix), "+") + strings.TrimSpace(d.AreaCode) + label
 		}
-		if prefix != "" {
-			joined = prefix + joined
-		}
-		label := "+" + joined
-		detail := "numeric inbound destination has no valid E.164 form: destination_prefix (country code) is empty and the area code is not a NANP area code"
+		detail := "numeric inbound destination has no valid E.164 form: " + problem
 		if d.TrunkPrefix != "" {
 			detail += fmt.Sprintf(" (destination_trunk_prefix %q is a national dialing prefix from FusionPBX's national match form, not a country code)", d.TrunkPrefix)
-		} else if prefix != "" {
-			detail = fmt.Sprintf("numeric inbound destination %s has a prefix/length that cannot form one valid E.164 number", label)
 		}
 		detail += "; assign its real E.164 DID explicitly with map --assign-phone"
 		noCountry = append(noCountry, unprefixedDest{id: label, detail: detail})
