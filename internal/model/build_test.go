@@ -616,3 +616,39 @@ func TestBuildVoicemailDataCopy(t *testing.T) {
 		t.Errorf("greetings = %+v", cfg.VoicemailGreetings)
 	}
 }
+
+// TestBuildBooleanSpellings: FusionPBX master declares flag columns boolean,
+// so a data-only pg_dump carries t/f (no column types to convert from) and
+// SQLite carries 0/1 — flag() must treat them as the true/false spellings
+// they are (task #51).
+func TestBuildBooleanSpellings(t *testing.T) {
+	sd := snapshot(t, "5.3", map[string][]map[string]string{
+		"v_domains": {{"domain_uuid": "d1", "domain_name": "example.com"}},
+		"v_extensions": {
+			{"extension_uuid": "e1", "domain_uuid": "d1", "extension": "1000", "enabled": "t"},
+			{"extension_uuid": "e2", "domain_uuid": "d1", "extension": "1001", "enabled": "1"},
+			{"extension_uuid": "e3", "domain_uuid": "d1", "extension": "1002", "enabled": "true"},
+			{"extension_uuid": "e4", "domain_uuid": "d1", "extension": "1003", "enabled": "f"},
+			{"extension_uuid": "e5", "domain_uuid": "d1", "extension": "1004", "enabled": "0"},
+			{"extension_uuid": "e6", "domain_uuid": "d1", "extension": "1005", "enabled": "false"},
+		},
+	})
+	cfg, err := Build(sd)
+	if err != nil {
+		t.Fatalf("build: %v", err)
+	}
+	got := map[string]bool{}
+	for _, x := range cfg.Extensions {
+		got[x.Extension] = x.Enabled
+	}
+	for _, ext := range []string{"1000", "1001", "1002"} {
+		if !got[ext] {
+			t.Errorf("extension %s with truthy spelling should be enabled", ext)
+		}
+	}
+	for _, ext := range []string{"1003", "1004", "1005"} {
+		if got[ext] {
+			t.Errorf("extension %s with falsy spelling should be disabled", ext)
+		}
+	}
+}

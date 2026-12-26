@@ -129,13 +129,20 @@ func s(row map[string]string, key string) string { return strings.TrimSpace(row[
 
 // flag reads a FusionPBX "true"/"false" column. A missing column or empty
 // value defaults to def (baseline schemas predate some enabled columns, whose
-// FusionPBX default is enabled).
+// FusionPBX default is enabled). FusionPBX master declares the flag columns
+// boolean, whose pg_dump COPY values are t/f; data-only dumps carry no
+// column types (the t survives ingestion), and SQLite stores 0/1 — so the
+// truthy spellings are accepted here as well.
 func flag(row map[string]string, key string, def bool) bool {
 	v, ok := row[key]
 	if !ok || strings.TrimSpace(v) == "" {
 		return def
 	}
-	return strings.EqualFold(strings.TrimSpace(v), "true")
+	switch strings.ToLower(strings.TrimSpace(v)) {
+	case "true", "t", "1", "yes", "on":
+		return true
+	}
+	return false
 }
 
 // numLess orders numeric strings ascending (non-numeric last, stable).
@@ -303,7 +310,7 @@ func (b *builder) extensions() {
 			ForwardEnabled:   flag(row, "forward_all_enabled", false),
 			ForwardDest:      s(row, "forward_all_destination"),
 			Enabled:          flag(row, "enabled", true),
-			DirectoryVisible: strings.EqualFold(s(row, "directory_visible"), "true"),
+			DirectoryVisible: flag(row, "directory_visible", false),
 			UserContext:      s(row, "user_context"),
 			Vars:             extensionVars(row),
 		}
@@ -391,7 +398,7 @@ func (b *builder) dialplans() {
 			Tag:     s(row, "dialplan_detail_tag"),
 			Type:    s(row, "dialplan_detail_type"),
 			Data:    s(row, "dialplan_detail_data"),
-			Inline:  strings.EqualFold(s(row, "dialplan_detail_inline"), "true"),
+			Inline:  flag(row, "dialplan_detail_inline", false),
 			BreakOn: s(row, "dialplan_detail_break"),
 			// The column does not exist at baseline → enabled.
 			Enabled: flag(row, "dialplan_detail_enabled", true),
@@ -418,7 +425,7 @@ func (b *builder) dialplans() {
 			Name:       s(row, "dialplan_name"),
 			Context:    s(row, "dialplan_context"),
 			Order:      s(row, "dialplan_order"),
-			Continue:   strings.EqualFold(s(row, "dialplan_continue"), "true"),
+			Continue:   flag(row, "dialplan_continue", false),
 			Enabled:    flag(row, "dialplan_enabled", true),
 			Details:    detailsByDP[uuid],
 		}
@@ -1018,7 +1025,7 @@ func (b *builder) followMe() {
 				DestNumber: s(row, "follow_me_destination"),
 				DelaySec:   s(row, "follow_me_delay"),
 				TimeoutSec: s(row, "follow_me_timeout"),
-				Prompt:     strings.EqualFold(s(row, "follow_me_prompt"), "true"),
+				Prompt:     flag(row, "follow_me_prompt", false),
 			},
 		})
 	}
