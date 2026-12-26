@@ -733,3 +733,32 @@ func TestLastConditionDecidesTheMatch(t *testing.T) {
 		t.Errorf("an anti-action counts as a match: %s", got)
 	}
 }
+
+func TestDialplansForEveryDomain(t *testing.T) {
+	for _, c := range []struct {
+		dialplan, call string
+		runs           bool
+	}{
+		{"${domain_name}", "pbx.example.com", true},
+		{"global", "pbx.example.com", true},
+		{"global", "custom", true},
+		{"pbx.example.com", "pbx.example.com", true},
+		{"public", "public", true},
+		{"public@pbx.example.com", "public@pbx.example.com", true},
+		{"${domain_name}", "public", false},
+		{"global", "public", false},
+		{"global", "public@pbx.example.com", false},
+		{"public", "pbx.example.com", false},
+	} {
+		every := dp("p", c.dialplan, "10",
+			detail("0", "condition", "destination_number", "^1000$", ""),
+			detail("0", "action", "playback", "http://cdn/ran.wav", ""))
+		every.DomainUUID = ""
+		call := destCall("1000")
+		call.Context = c.call
+		got := body(rinterp(rcfg(every)).RunVoice(call, ""))
+		if strings.Contains(got, "ran.wav") != c.runs {
+			t.Errorf("dialplan in %q, call in %q: %s", c.dialplan, c.call, got)
+		}
+	}
+}
