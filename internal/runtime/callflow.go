@@ -108,15 +108,16 @@ func (e *exec) gatherCallFlowPIN(f *model.CallFlow) {
 
 // resumeCallFlowPIN handles the PIN <Gather> callback: a correct PIN
 // toggles the flow; a wrong one plays the auth failure and hangs up WITHOUT
-// toggling.
-func (e *exec) resumeCallFlowPIN(flowUUID, digits string) {
+// toggling. Without its prompt pending the request is a repeated one, and
+// would toggle the flow back.
+func (e *exec) resumeCallFlowPIN(flowUUID, seq, digits string) {
 	f := e.sn.findCallFlow(e.call.DomainUUID, flowUUID)
 	if f == nil {
 		e.note("call-flow PIN callback for unknown flow %q; hanging up", flowUUID)
 		e.hangup()
 		return
 	}
-	if p := e.sess.Pending; p != nil && (p.Kind != "flowpin" || p.Ref != f.UUID) {
+	if p := e.sess.Pending; p == nil || p.Kind != "flowpin" || p.Ref != f.UUID || !e.seqOK(seq) {
 		e.note("call-flow PIN callback for %q does not match the pending prompt; hanging up", flowUUID)
 		e.hangup()
 		return
