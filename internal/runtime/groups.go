@@ -50,7 +50,7 @@ func (e *exec) actRingGroup(key string) {
 	strategy := strings.ToLower(strings.TrimSpace(rg.Strategy))
 	dests := append([]model.RingGroupDestination(nil), rg.Destinations...)
 	for _, d := range dests { // expanding the dial string starts the recording, whoever answers
-		if e.recordsUser(e.sn.findExtension(e.call.DomainUUID, strings.TrimSpace(d.Number))) {
+		if e.recordsUser(e.findExtension(e.call.DomainUUID, strings.TrimSpace(d.Number))) {
 			e.vars.Set("record_stereo", "true")
 			e.sess.Recording = true
 		}
@@ -117,7 +117,10 @@ func (e *exec) memberLegs(number string) []leg {
 	if number == "" {
 		return nil
 	}
-	if x := e.sn.findExtension(e.call.DomainUUID, number); x != nil {
+	if x := e.findExtension(e.call.DomainUUID, number); x != nil {
+		if doNotDisturb(x) {
+			return nil
+		}
 		return []leg{{Kind: "sip", Target: e.sipTarget(x.Extension + "@" + e.call.DomainName)}}
 	}
 	if isDigitString(strings.TrimPrefix(number, "+")) {
@@ -268,6 +271,10 @@ func (e *exec) followMeFor(userAtDomain string) *model.FollowMe {
 	if !e.in.followMeEnabled(domainUUID, fm.Extension, fm) {
 		return nil
 	}
+	// directory.lua turns follow-me off for these.
+	if x := e.findExtension(domainUUID, ext); x != nil && (doNotDisturb(x) || x.ForwardEnabled) {
+		return nil
+	}
 	return fm
 }
 
@@ -320,7 +327,10 @@ func (e *exec) followMeLegs(fm *model.FollowMe) ([]leg, int) {
 		// user_exists id <num> <domain>: a migrated extension on the rule's
 		// domain is a local user (no recursive follow-me); anything else is
 		// an external number or dial string.
-		if x := e.sn.findExtension(fm.DomainUUID, num); x != nil {
+		if x := e.findExtension(fm.DomainUUID, num); x != nil {
+			if doNotDisturb(x) {
+				continue
+			}
 			e.sess.Recording = e.sess.Recording || e.recordsUser(x)
 			domain := e.in.DomainName(fm.DomainUUID)
 			legs = append(legs, leg{Kind: "sip", Target: e.sipTarget(x.Extension + "@" + domain)})
@@ -345,7 +355,7 @@ func (e *exec) followMeLegs(fm *model.FollowMe) ([]leg, int) {
 // cycle (lua has no bound and would recurse until the stack dies).
 func (e *exec) followAllForward(domainUUID, num string) string {
 	for i := 0; i < 8; i++ {
-		x := e.sn.findExtension(domainUUID, num)
+		x := e.findExtension(domainUUID, num)
 		if x == nil || !x.ForwardEnabled || strings.TrimSpace(x.ForwardDest) == "" {
 			return num
 		}
