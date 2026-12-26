@@ -315,6 +315,7 @@ const (
 	EndpointPIN       = "pin"       // call-flow PIN <Gather> callback
 	EndpointConfPIN   = "confpin"   // conference-center PIN <Gather> callback
 	EndpointPINNumber = "pinnumber" // pin_number.lua <Gather> callback
+	EndpointRead      = "read"      // read application <Gather> callback
 	EndpointVM        = "vm"        // voicemail retrieval <Gather> callback (*97)
 	EndpointVMTrans   = "vmtrans"   // voicemail <Record> transcribeCallback
 	EndpointRefer     = "refer"     // <Dial referUrl>: the called phone transfers the caller
@@ -332,6 +333,8 @@ type Request struct {
 	// Digits and DialCallStatus are the webhook form values.
 	Digits         string
 	DialCallStatus string
+	// DialSipResponseCode is the called phone's final SIP status.
+	DialSipResponseCode string
 	// RecordingSid/URL/Duration are the <Record> action callback's form
 	// values (empty when the caller left no recording).
 	RecordingSid      string
@@ -412,13 +415,15 @@ func (in *Interpreter) Handle(r Request) ([]byte, error) {
 		if box := q.Get("voicemail"); box != "" && sess.Pending == nil && len(sess.Plan) == 0 {
 			return in.callback(sn, sess, c, func(e *exec) { e.resumeDeposit(&pending{RecordBox: box}, rec) }, false), nil
 		}
-		return in.callback(sn, sess, c, func(e *exec) { e.resumeDial(q.Get("seq"), r.DialCallStatus, rec) }, true), nil
+		return in.callback(sn, sess, c, func(e *exec) { e.resumeDial(q.Get("seq"), r.DialCallStatus, r.DialSipResponseCode, rec) }, true), nil
 	case EndpointPIN:
 		return in.callback(sn, sess, c, func(e *exec) { e.resumeCallFlowPIN(q.Get("call_flow_pin"), r.Digits) }, false), nil
 	case EndpointConfPIN:
 		return in.callback(sn, sess, c, func(e *exec) { e.resumeConferencePIN(q.Get("center"), q.Get("seq"), r.Digits) }, true), nil
 	case EndpointPINNumber:
 		return in.callback(sn, sess, c, func(e *exec) { e.resumePINNumber(q.Get("seq"), r.Digits) }, true), nil
+	case EndpointRead:
+		return in.callback(sn, sess, c, func(e *exec) { e.resumeRead(q.Get("seq"), r.Digits) }, true), nil
 	case EndpointRefer:
 		return in.refer(sn, sess, c, r.ReferTransferTarget, q.Get("context")), nil
 	case EndpointVM:
@@ -557,6 +562,7 @@ func (in *Interpreter) newExec(sn *snapshot, sess *Session, c *Call, fresh bool)
 	e := &exec{in: in, sn: sn, sess: sess, call: c}
 	e.vars = in.buildVars(sn, c, sess, fresh)
 	e.vars.uuidRecord = e.uuidRecord
+	e.vars.strepoch = func() string { return strconv.FormatInt(c.Now.Unix(), 10) }
 	e.vars.strftime = func(format string) string { return cStrftime(c.Now.In(e.location()), format) }
 	return e
 }
