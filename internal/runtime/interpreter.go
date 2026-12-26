@@ -554,8 +554,12 @@ func (in *Interpreter) buildVars(sn *snapshot, c *Call, sess *Session, fresh boo
 		for k, val := range c.Caller.Vars {
 			channel[k] = val
 		}
+		channel["extension_uuid"] = c.Caller.UUID
 		channel["user_name"] = c.Caller.Extension
 		channel["sip_from_user"] = c.Caller.Extension
+		// The device registers with VoiceML's SIP domain; dialplans compare
+		// and look up the FusionPBX domain it stands for.
+		channel["sip_from_host"] = c.DomainName
 		channel["call_direction"] = "local"
 	}
 	for k, val := range sess.Vars {
@@ -576,11 +580,26 @@ func (in *Interpreter) buildVars(sn *snapshot, c *Call, sess *Session, fresh boo
 	for k, val := range seeds {
 		channel[k] = val
 	}
-	if _, ok := channel["call_direction"]; !ok {
-		channel["call_direction"] = "inbound"
+	// Set once per call: they describe the INVITE and survive a transfer.
+	fromUser, fromHost, isSIP := splitSIPURI(c.From)
+	if !isSIP {
+		fromUser = c.CallerIDNumber // PSTN: a user of no domain of ours
 	}
-	if _, ok := channel["sip_from_user"]; !ok {
-		channel["sip_from_user"] = c.CallerIDNumber
+	for _, d := range [][2]string{
+		{"call_direction", "inbound"},
+		{"sip_from_user", fromUser},
+		{"sip_from_host", fromHost},
+		{"sip_to_host", c.DomainName},
+		{"sip_req_user", c.DestinationNumber},
+		{"sip_req_host", c.DomainName},
+	} {
+		if _, ok := channel[d[0]]; !ok {
+			channel[d[0]] = d[1]
+		}
+	}
+	// The caller profile's username is the From user, authenticated or not.
+	if _, ok := channel["username"]; !ok {
+		channel["username"] = channel["sip_from_user"]
 	}
 	var domainSettings map[string]string
 	if d := sn.domainsByUUID[c.DomainUUID]; d != nil {
