@@ -322,7 +322,7 @@ func (b *builder) simpleFeatures() {
 	}
 	if n := len(b.cfg.CallFlows); n > 0 {
 		b.add("call_flows", "", StatusApproximated,
-			fmt.Sprintf("%d call flow(s) with live status toggles and PINs; the toggle state persists in the runtime's --state-file (single runtime instance), presence lamps are not reproduced", n))
+			fmt.Sprintf("%d call flow(s) with live status toggles and PINs; the toggle state persists in the runtime's --state-file, or in PostgreSQL with --store=postgres (shared across instances), presence lamps are not reproduced", n))
 	}
 	if n := len(b.cfg.FollowMes); n > 0 {
 		b.add("follow_me", "", StatusApproximated,
