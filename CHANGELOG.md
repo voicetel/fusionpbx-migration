@@ -86,6 +86,10 @@ workflow.
 
 ### Fixed
 
+- IVR menus behave as FreeSWITCH's `ivr` application, which FusionPBX uses
+  unless it is set to `ivr_menu.lua`: silent prompts and wrong entries are
+  counted apart, extensions of 6 to 11 digits can be dialled, sounds and calls
+  that fail return to the menu, and sub-menus, "back", "top" and "exit" work.
 - A follow-me call that the called party rejects by pressing 2 no longer goes
   to voicemail or the no-answer destination. It returns to the dialplan as in
   FusionPBX, which can tell a rejected call from an unanswered one.

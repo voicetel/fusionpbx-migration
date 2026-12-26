@@ -694,6 +694,7 @@ var phraseText = map[string]string{
 	"ivr-thank_you_for_calling":              "Thank you for calling.",
 	"ivr-hold_connect_call":                  "Please hold while I connect your call.",
 	"ivr-call_cannot_be_completed_as_dialed": "Your call cannot be completed as dialed.",
+	"ivr-call_being_transferred":             "Your call is being transferred.",
 	"vm-goodbye":                             "Goodbye.",
 	"vm-not_available_no_voicemail":          "The person you are trying to reach is not available and does not have voicemail.",
 	"ivr-recording_started":                  "Recording started.",
@@ -742,7 +743,7 @@ var luaScripts = []struct {
 	{[]string{"app.lua conference_center", "conference_center/index.lua"}, func(e *exec, _ string) { e.actConferenceCenter() }},
 	{[]string{"ivr_menu.lua"}, func(e *exec, _ string) {
 		uuid, _ := e.vars.Get("ivr_menu_uuid")
-		e.startIVR(uuid, false) // the script does not ask for the PIN
+		e.startIVR(uuid)
 	}},
 	{[]string{"streamfile.lua"}, (*exec).actStreamfile},
 	{[]string{"pin_number.lua"}, func(e *exec, _ string) { e.actPINNumber() }},
