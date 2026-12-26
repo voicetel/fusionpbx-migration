@@ -671,6 +671,7 @@ var phraseText = map[string]string{
 	"voicemail_invalid_extension":            "That extension is not valid.",
 	"conference_enter_pin":                   "Please enter the conference pin number, followed by the pound key.",
 	"ivr-enter_destination_telephone_number": "Please enter the destination telephone number, followed by the pound key.",
+	"ivr-recording_started":                  "Recording started.",
 	"ivr-please_enter_pin_followed_by_pound": "Please enter your pin number, followed by the pound key.",
 	"ivr-pin_or_extension_is-invalid":        "The pin or extension you entered is not valid. I'm sorry.",
 	"ivr-dnd_activated":                      "Do not disturb activated.",
