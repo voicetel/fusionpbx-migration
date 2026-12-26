@@ -104,7 +104,8 @@ workflow.
   report names the members of the other groups, where VoiceML cannot do it.
 - Ring groups ring as long as FusionPBX rings them: the group's call timeout
   ends the ringing, a member set to 0 seconds is not rung, and a rollover group
-  goes to its timeout destination in time.
+  goes to its timeout destination in time. Enterprise groups of FusionPBX before
+  March 2025, which ignored the call timeout, can ring shorter than before.
 - **Security:** a call flow with a PIN but no feature code asks every caller
   for the PIN, as FusionPBX does; before, everybody was let through. A wrong PIN
   can be entered again, three times in all, and disabled call flows stay
