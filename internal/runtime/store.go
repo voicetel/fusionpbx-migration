@@ -167,7 +167,9 @@ func (st *sessionStore) acquire(callSid string, now time.Time) (*Session, error)
 
 // loadShared locks the call in the Store and takes its state from there.
 // Store errors leave what memory has: the call continues (and the state-less
-// re-entry path handles a lost plan).
+// re-entry path handles a lost plan). Without the lock the state is read, so
+// that the caller gets the right answer, and not written back (saveShared):
+// another instance may be changing it.
 func (st *sessionStore) loadShared(s *Session) {
 	unlock, err := st.store.LockSession(s.CallSid)
 	if err != nil {
@@ -217,6 +219,11 @@ func (st *sessionStore) drop(callSid string) {
 // saveShared writes a session through to the Store.
 func (st *sessionStore) saveShared(s *Session) {
 	if st.store == nil {
+		return
+	}
+	if s.unlock == nil {
+		s.unsaved = true
+		logf("%s: session not saved, for want of its lock", s.CallSid)
 		return
 	}
 	err := st.store.SaveSession(&s.sessionState, s.ttl())
