@@ -1,5 +1,13 @@
 # Project plan
 
+Status (reviewed 2026-12-26, repository at v0.2.1 plus post-release commits):
+Phases 0–4 and the offline half of Phase 6 are shipped; Phase 5 covers
+database-held audio and leaves filesystem media to the runbook; the live
+reference-install run (Phase 1 input and Phase 6 live A/B) is still pending
+task #19. Open follow-ups are tracked in the projectMCP `fusionpbx-migration`
+project; the phase sections below keep the original design and mark what
+shipped.
+
 ## Phase 0 — Scaffold (done with initial commit)
 
 Repo, plan, mapping matrix, compiling skeleton.
@@ -27,6 +35,9 @@ Reader core that produces JSON snapshots of every `v_*` table.
 
 Deliverable: `fusion-migrate ingest --source <dsn|file> --out <dir>`; run
 against a dump of the reference install (www.pbx.voicetel.com, `ce872e84`).
+**Status: shipped** (live PostgreSQL, SQLite file and plain `pg_dump`
+readers, version fingerprinting, policy exclusions, base64 audio extraction).
+The run against the reference dump is still pending access (task #19).
 
 ## Phase 2 — Model (IR)
 
@@ -51,6 +62,10 @@ Rules:
 
 Deliverable: `fusion-migrate model --snapshot <dir> --out <ir.json>` +
 validation report (unknown tables/columns, dangling references).
+**Status: shipped** for the call-handling core; unmapped rows/tables and
+model warnings are preserved in the IR and listed by `report`. Device
+inventory (#1), number translations (#17) and multi-domain provisioning
+choices (#18) remain open tasks.
 
 ## Phase 3 — Map (VoiceML provisioning)
 
@@ -74,8 +89,14 @@ validation report (unknown tables/columns, dangling references).
 Idempotent: every create is recorded in a state file keyed by FusionPBX UUID;
 re-runs update instead of duplicating. Teardown-by-state supported.
 
-Deliverable: `fusion-migrate map --ir <ir.json> --api <base> --account <sid>
---key <key> --state <state.json> [--dry-run]`.
+Deliverable: `fusion-migrate map --ir <ir.json> --state <state.json>` (dry run
+by default) and with `--execute --base-url <url> --account-sid <sid>
+--api-key-file <file> --runtime-base-url <url> [--runtime-out runtime.json]`.
+**Status: shipped** (plan/executor/state ledger, credential-free
+`runtime.json`, ACL opt-in, strong-password check). Open follow-ups: strict
+input validation (#4), generated passwords (#5), provision codes (#6),
+idempotency/adopt-on-duplicate (#7), teardown-by-state (#8), credential-list
+caller-ID identity (#9) and desk-phone import (#1–#3).
 
 ## Phase 4 — fusion-runtime
 
@@ -99,6 +120,11 @@ Webhook service (`cmd/fusion-runtime`), the fidelity heart of the project:
 
 Deliverable: runtime passing scenario tests replayed from the reference
 install's real dialplan (golden TwiML assertions).
+**Status: shipped** (`cmd/fusion-runtime` with signature verification, reload
+on SIGHUP, persisted toggles with `--state-file`, and the TwiML action
+ladder). Remaining work: post-cutover voicemail retrieval (#12), durable/multi
+-instance state (#13), BYOC gateways (#10), multi-`<Sip>` sequencing (#11) and
+number translations (#17).
 
 ## Phase 5 — Media migration
 
@@ -107,6 +133,14 @@ install's real dialplan (golden TwiML assertions).
 - Voicemail message audio (if the operator wants history) → archive export.
 - Source access: rsync/scp of `/var/lib/fusionpbx/recordings`,
   `/var/lib/fusionpbx/storage` — arranged per site.
+
+**Status: shipped for database-held audio** — ingest extracts base64 media
+(voicemail messages/greetings, mailbox names, recording library) to
+`snapshot/media/`; `fusion-migrate media --ir ir.json --snapshot snapshot/
+--bucket <bucket> --region <region> [--prefix <prefix>]` uploads it to S3 and
+writes `migrated_url` into the IR. Filesystem-held media (IVR announcements,
+MOH files, recordings outside the database) is still copied by hand and
+URL-mapped as described in `docs/cutover-runbook.md` step 6.
 
 ## Phase 6 — Report & verification
 
@@ -120,17 +154,33 @@ install's real dialplan (golden TwiML assertions).
 - Cutover runbook per site (number porting/carrier switch is out of scope of
   the tool, in scope of the runbook).
 
+**Status: offline half shipped** — `fusion-migrate report` and the replay
+harness `fusion-migrate verify --suite scenarios/reference` (`make verify`)
+with the shipped reference suite. The live A/B half against a real FusionPBX
+install and VoiceML tenant is still pending access (task #19). The runbook is
+`docs/cutover-runbook.md`.
+
 ## Ordering & dependencies
 
 P1 → P2 → P3/P4 (parallelizable) → P5 → P6. The reference install's dump
-(P1 input) gates everything; DB access to www.pbx.voicetel.com is the first
-operator-side dependency.
+(P1 input) gates full validation; DB access to www.pbx.voicetel.com is the
+first operator-side dependency (task #19). The offline toolchain, mapping,
+runtime, media upload and replay verification are already built against
+fixtures and the reference suite.
 
 ## Out of scope (unless the operator reopens)
 
 - FusionPBX older than `ce872e84` (2020-02-10), the reference install's floor.
 - Number porting / carrier migration mechanics.
-- Reimplementing fax, presence/BLF, operator panel, meetings on VoiceML.
+- Reimplementing fax, operator panel / BLF / presence, meetings on VoiceML.
+  Desk-phone keys/settings are no longer a dead end on the platform (VoiceML
+  Apps provisions desk phones from the FusionPBX template corpus), but
+  presence/BLF lamps and the operator panel remain unimplemented; device
+  inventory migration is in scope as tasks #1–#3.
 - VoiceML platform changes — if gaps justify new platform features
   (voicemail being the obvious candidate), those become separate VoiceML
-  MCP tasks.
+  MCP tasks. Platform capabilities that already exist (BYOC trunks, per-domain
+  recording/transfer settings, provision codes, Voice SDK client domains) are
+  used where the tracker tasks (#6, #10, #16, #18) land them; the Voice v2
+  configuration resources are not offered on VoiceML and are not a migration
+  target.

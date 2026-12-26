@@ -31,14 +31,18 @@ recreates the same features and functionality on the VoiceML platform
 
 ## Layout
 
-    cmd/fusion-migrate    migration assistant CLI (ingest → model → map → report)
-    cmd/fusion-runtime    VoiceML webhook service interpreting migrated configs
-    internal/ingest       DB/dump readers, version detection, table snapshots
-    internal/model        normalized intermediate representation (IR)
-    internal/mapping      IR → VoiceML resource provisioning
-    internal/report       migration report generation
-    internal/runtime      dialplan/IVR/call-flow interpreter → TwiML
-    docs/mapping-matrix.md FusionPBX feature → VoiceML mechanism matrix
+    cmd/fusion-migrate       migration assistant CLI (ingest → model → map → media → report → verify)
+    cmd/fusion-runtime       VoiceML webhook service interpreting migrated configs
+    internal/ingest          DB/dump readers, version detection, table snapshots, audio extraction
+    internal/model           normalized intermediate representation (IR)
+    internal/mapping         IR → VoiceML resource provisioning
+    internal/media           S3 upload of database-extracted audio, migrated_url write-back
+    internal/report          migration report generation
+    internal/runtime         dialplan/IVR/call-flow interpreter → TwiML
+    internal/verify          offline scenario replay and TwiML golden comparison
+    scenarios/reference      shipped reference scenario suite (ir.json + cases/*.json)
+    docs/mapping-matrix.md   FusionPBX feature → VoiceML mechanism matrix
+    docs/cutover-runbook.md  per-site migration and cutover procedure
 
 ## Pipeline
 
@@ -51,28 +55,60 @@ recreates the same features and functionality on the VoiceML platform
    recordings, follow-me, call blocking, music on hold, PIN numbers, ACLs.
 3. **map** — provision VoiceML resources via the tenant REST API and emit the
    fusion-runtime config document for rule-driven features.
-4. **runtime** — `fusion-runtime` serves as the VoiceUrl/webhook for migrated
+4. **media** — `fusion-migrate media --ir ir.json --snapshot snapshot/
+   --bucket <bucket> --region <region> [--prefix <prefix>]` uploads the
+   database-held audio extracted at ingest (voicemail greetings and messages,
+   mailbox names, the recording library) to S3 and records each `migrated_url`
+   in the IR. Filesystem-held media (for example `recordings/` and `storage/`
+   trees outside the database) are copied and URL-mapped separately — see
+   `docs/cutover-runbook.md` step 6.
+5. **runtime** — `fusion-runtime` serves as the VoiceUrl/webhook for migrated
    numbers: it resolves the inbound destination, walks the migrated dialplan,
-   and returns TwiML that VoiceML's interpreter executes.
-5. **report** — per-feature status with manual follow-ups (voicemail audio,
+   and returns TwiML that VoiceML's interpreter executes. It verifies
+   `X-Twilio-Signature` with the tenant API key (`--auth-token-file` or
+   `$FUSION_RUNTIME_AUTH_TOKEN`), and persists call-flow/follow-me toggles in
+   `--state-file`.
+6. **report** — per-feature status with manual follow-ups (voicemail audio,
    hardware phone re-provisioning, fax, presence/BLF).
+7. **verify** — `fusion-migrate verify --suite scenarios/reference` (or
+   `make verify`) replays the scenario suite against the runtime interpreter
+   and compares the emitted TwiML against the pinned golden expects.
 
-## Known gaps (no VoiceML counterpart today)
+## Known gaps and approximations
 
 See `docs/mapping-matrix.md` for the full matrix. Headlines:
 
-- **Voicemail** as a native system (boxes, greetings, MWI, message UI) —
-  candidate for a new VoiceML feature or an app-hosted runtime equivalent.
-- **Hardware phone provisioning** for FusionPBX-supported brands (Yealink,
-  Polycom, Grandstream, …) — VoiceML provisions its own app ecosystem
-  (browser/mobile/desktop, activation codes); physical phones need
-  re-provisioning decisions per site.
-- **Fax**, **operator panel / BLF / presence**, **meetings (video)**.
-- **Gateways/BYO trunks** — VoiceML models ByocTrunks/ConnectionPolicies
-  (v1 API) but enforcement is incomplete (platform tasks 337 and 363).
+- **Voicemail** migrates as TwiML composition, not as a native platform
+  feature. Shipped in v0.1.0–v0.2.1: mailbox configuration, greetings and
+  existing messages are copied as data; going-forward calls get a greeting plus
+  `<Record>` (the recording lands in the platform's Recording resource);
+  `*97` retrieval plays migrated messages, and `fusion-migrate media` uploads
+  their audio to S3. There is no native mailbox system, message-waiting
+  indicator or server-side email delivery; messages recorded *after* cutover
+  are not yet listed by `*97` (tracked as task #12), and email delivery is the
+  customer's own recording-callback wiring.
+- **Hardware desk phones** are no longer an unsupported dead end: VoiceML Apps
+  serves desk phones from a FusionPBX-compatible template corpus (387
+  vendor/family models), with FusionPBX-compatible provisioning URLs and
+  keys/settings. The migration of the FusionPBX device inventory (devices,
+  lines, keys, settings, profiles) is being added in tasks #1–#3; `map` does
+  not yet create desk-phone records automatically (task #3 is blocked on a
+  machine write endpoint in apps.voiceml.org). Phones still require
+  re-provisioning with the migrated credentials and provisioning URL.
+- **Fax**, **operator panel / BLF / presence**, **meetings (video)** remain
+  gaps.
+- **Gateways/BYO trunks** — VoiceML now carries BYOC trunks
+  (`<Number byoc="…">`, `POST /Calls Byoc=`, conference participants; v1
+  `/ByocTrunks`, `/ConnectionPolicies`, `/SourceIpMappings`), so a gateway can
+  be mapped to a BYOC trunk instead of falling back to VoiceML's carrier.
+  `fusion-runtime` does not yet emit `<Number byoc>` for mapped gateways
+  (tracked as task #10); today gateway bridges dial as plain numbers over the
+  VoiceML carrier.
 
 ## Reference install
 
-`www.pbx.voicetel.com` (FusionPBX 5.0.x) is the first migration target and the
-schema reference. HTTPS reachable; SSH/DB access path to be arranged with the
-operator.
+`www.pbx.voicetel.com` is the first migration target and the schema reference.
+It runs FusionPBX `ce872e84` (2020-02-10, `git describe` `4.4.0-5098` — the
+"4.5" development line between tags 4.4.1 and 5.0.1, not a 5.0.x tag), which is
+the supported floor of the version range above. HTTPS reachable; SSH/DB access
+path still to be arranged with the operator (live validation is task #19).
