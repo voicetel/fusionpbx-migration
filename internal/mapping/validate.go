@@ -88,10 +88,10 @@ func credentialRefusal(e *model.Extension, noSecrets bool) string {
 	case noSecrets:
 		return ""
 	case e.Password == "":
-		return "it has no password in the source; set one and re-run"
+		return "it has no password in the source; set one, or run map with --generate-passwords, and re-run"
 	case !StrongPassword(e.Password):
 		return "its FusionPBX password does not meet VoiceML's SIP credential rule (12+ characters with a digit, " +
-			"an upper- and a lower-case letter); set a strong password on the device and in the IR, then re-run"
+			"an upper- and a lower-case letter); run map with --generate-passwords=weak, or set a strong password on the device and in the IR, and re-run"
 	}
 	return ""
 }

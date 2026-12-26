@@ -108,3 +108,23 @@ func TestMediaRequiresBucketRegionSnapshot(t *testing.T) {
 		}
 	}
 }
+
+func TestDryRunNeverWritesGeneratedPasswords(t *testing.T) {
+	dir := t.TempDir()
+	snap, ir, state := filepath.Join(dir, "snapshot"), filepath.Join(dir, "ir.json"), filepath.Join(dir, "state.json")
+	if err := cmdIngest([]string{"--source", fixtureDB(t), "--out", snap}); err != nil {
+		t.Fatal(err)
+	}
+	if err := cmdModel([]string{"--snapshot", snap, "--out", ir}); err != nil {
+		t.Fatal(err)
+	}
+	if err := cmdMap([]string{"--ir", ir, "--state", state, "--generate-passwords", "all"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(state); !os.IsNotExist(err) {
+		t.Error("the dry run wrote the ledger")
+	}
+	if err := cmdMap([]string{"--ir", ir, "--state", state, "--generate-passwords", "some"}); err == nil {
+		t.Error("an unknown mode was accepted")
+	}
+}
