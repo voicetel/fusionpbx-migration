@@ -90,6 +90,10 @@ workflow.
 
 ### Fixed
 
+- **Security:** a conference with a PIN (FusionPBX's Conferences app) let
+  everybody in without it. The runtime asks for the PIN now, three times as
+  FreeSWITCH does. Its flags (`mute`, `moderator`, `wait-mod`, `endconf`) apply
+  too; written in quotes, as FusionPBX writes them, they were ignored.
 - IVR menus behave as FreeSWITCH's `ivr` application, which FusionPBX uses
   unless it is set to `ivr_menu.lua`: silent prompts and wrong entries are
   counted apart, extensions of 6 to 11 digits can be dialled, sounds and calls
