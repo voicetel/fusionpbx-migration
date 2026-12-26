@@ -378,7 +378,7 @@ func (b *builder) simpleFeatures() {
 	}
 	if n := len(b.cfg.PINNumbers); n > 0 {
 		b.add("pin_numbers", "", StatusApproximated,
-			fmt.Sprintf("%d PIN number(s) checked by the runtime's pin_number.lua equivalent (database and list modes; voicemail-password mode is not supported)", n))
+			fmt.Sprintf("%d PIN number(s) checked by the runtime's pin_number.lua equivalent (database, list and voicemail-password modes)", n))
 	}
 	if n := len(b.cfg.Voicemails); n > 0 {
 		var msgs, greets, withEmail int
