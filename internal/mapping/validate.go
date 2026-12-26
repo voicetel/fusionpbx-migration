@@ -64,6 +64,10 @@ func CheckCredentials(cfg *model.Config) map[string]CredentialCheck {
 		if !e.Enabled {
 			continue
 		}
+		if e.Virtual {
+			out[e.UUID] = CredentialCheck{Refused: "it is a virtual extension, which no phone may register as"}
+			continue
+		}
 		c := CredentialCheck{Refused: credentialRefusal(e, cfg.Meta.SecretsStripped)}
 		if c.Refused == "" {
 			key := e.DomainUUID + "\x00" + strings.ToLower(e.Extension)
