@@ -90,6 +90,9 @@ workflow.
 
 ### Fixed
 
+- A ring-group member whose phone is offline is replaced by that extension's
+  "not registered" destination in groups that ring one member after another. The
+  report names the members of the other groups, where VoiceML cannot do it.
 - Ring groups ring as long as FusionPBX rings them: the group's call timeout
   ends the ringing, a member set to 0 seconds is not rung, and a rollover group
   goes to its timeout destination in time.
