@@ -166,8 +166,15 @@ func numLess(a, b string) bool {
 }
 
 // variables reads v_vars the way FusionPBX writes vars.xml from it
-// (save_var_xml). A variable for one server of a cluster serves where no other
-// has its name.
+// (resources/switch.php save_var_xml: global rows plus the host's rows,
+// ordered by var_category and var_order, applied as successive set commands
+// where switch_core_set_variable makes the later set win).
+//
+// When the snapshot holds v_vars rows for more than one hostname (a shared
+// database across cluster servers), the single Variables map cannot be
+// per-host, so this deterministically selects the lexicographically smallest
+// hostname's rows alongside global rows and records a Warning naming the
+// hosts used and left out.
 func (b *builder) variables() {
 	rows := slices.Clone(b.rows("v_vars"))
 	slices.SortStableFunc(rows, func(x, y map[string]string) int {
@@ -182,10 +189,33 @@ func (b *builder) variables() {
 		}
 		return 0
 	})
-	all, ofHost := map[string]string{}, map[string]string{}
+
+	hostSet := map[string]bool{}
+	for _, row := range rows {
+		if h := s(row, "var_hostname"); h != "" {
+			hostSet[h] = true
+		}
+	}
+	chosenHost := ""
+	if len(hostSet) > 0 {
+		hosts := slices.Sorted(maps.Keys(hostSet))
+		chosenHost = hosts[0]
+		if len(hosts) > 1 {
+			b.cfg.Warnings = append(b.cfg.Warnings, Warning{
+				Feature: "variables", ObjectID: "",
+				Detail: fmt.Sprintf("v_vars has rows for %d hostnames (%s); applied global rows and %s, left out %s — if fusion-runtime serves another host's site, review host-specific switch variables",
+					len(hosts), strings.Join(hosts, ", "), chosenHost, strings.Join(hosts[1:], ", ")),
+			})
+		}
+	}
+
+	vars := map[string]string{}
 	for _, row := range rows {
 		name, category := s(row, "var_name"), s(row, "var_category")
 		if name == "" || category == "Provision" || !flag(row, "var_enabled", false) {
+			continue
+		}
+		if h := s(row, "var_hostname"); h != "" && h != chosenHost {
 			continue
 		}
 		if cmd := s(row, "var_command"); category == "Exec-Set" || cmd != "" && cmd != "set" {
@@ -193,15 +223,10 @@ func (b *builder) variables() {
 				Detail: fmt.Sprintf("the switch computes the variable %q when it starts; it is empty in fusion-runtime — if a dialplan uses it, set it there", name)})
 			continue
 		}
-		if s(row, "var_hostname") != "" {
-			ofHost[name] = s(row, "var_value")
-		} else {
-			all[name] = s(row, "var_value")
-		}
+		vars[name] = s(row, "var_value")
 	}
-	maps.Copy(ofHost, all)
-	if len(ofHost) > 0 {
-		b.cfg.Variables = ofHost
+	if len(vars) > 0 {
+		b.cfg.Variables = vars
 	}
 }
 

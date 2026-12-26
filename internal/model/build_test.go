@@ -801,7 +801,9 @@ func TestBuildVariables(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := map[string]string{"later": "2", "areacode": "802", "site": "north", "default_password": "hunter2"}
+	// Global areacode row and host areacode row share category/order, so stable
+	// emission keeps global first and host ("999") last: the later set wins.
+	want := map[string]string{"later": "2", "areacode": "999", "site": "north", "default_password": "hunter2"}
 	if !maps.Equal(cfg.Variables, want) {
 		t.Errorf("variables = %v, want %v", cfg.Variables, want)
 	}
@@ -814,5 +816,75 @@ func TestBuildVariables(t *testing.T) {
 	out := StripSecrets(cfg)
 	if _, kept := out.Variables["default_password"]; kept || len(out.Variables) != 3 || len(cfg.Variables) != 4 || !HasSecrets(cfg) || HasSecrets(out) {
 		t.Errorf("stripped: %v", out.Variables)
+	}
+}
+
+func TestBuildVariablesHostPrecedence(t *testing.T) {
+	row := func(name, value, order, host string) map[string]string {
+		return map[string]string{
+			"var_uuid": name + "/" + host + "/" + order, "var_name": name, "var_value": value,
+			"var_category": "Defaults", "var_order": order, "var_hostname": host, "var_command": "set", "var_enabled": "true",
+		}
+	}
+	buildWith := func(rows []map[string]string) *Config {
+		cfg, err := Build(snapshot(t, "5.0", map[string][]map[string]string{
+			"v_domains": {{"domain_uuid": "d1", "domain_name": "example.com"}},
+			"v_vars":    rows,
+		}))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return cfg
+	}
+
+	// (a) Host row sorted after global row -> host value wins.
+	if got := buildWith([]map[string]string{
+		row("areacode", "802", "1", ""), row("areacode", "999", "2", "pbx-a"),
+	}).Variables; got["areacode"] != "999" {
+		t.Errorf("(a) host after global: variables = %v, want areacode 999", got)
+	}
+
+	// (b) Global row sorted after host row -> global value wins.
+	if got := buildWith([]map[string]string{
+		row("areacode", "999", "1", "pbx-a"), row("areacode", "802", "2", ""),
+	}).Variables; got["areacode"] != "802" {
+		t.Errorf("(b) global after host: variables = %v, want areacode 802", got)
+	}
+
+	// Category also orders emission (category comes before var_order).
+	if got := buildWith([]map[string]string{
+		row("areacode", "802", "99", ""), // category Defaults (D) sorts before ZHost (Z)
+		{"var_uuid": "h1", "var_name": "areacode", "var_value": "999", "var_category": "ZHost", "var_order": "1", "var_hostname": "pbx-a", "var_command": "set", "var_enabled": "true"},
+	}).Variables; got["areacode"] != "999" {
+		t.Errorf("category order: variables = %v, want later-category host row 999", got)
+	}
+
+	// (c) Several hostnames in one snapshot: deterministic lexicographically
+	// smallest host chosen, other hosts' exclusive rows excluded, warning
+	// names chosen and omitted hosts, independent of input row order.
+	multi := []map[string]string{
+		row("areacode", "802", "1", ""), row("areacode", "999", "2", "pbx-b"),
+		row("areacode", "555", "2", "pbx-a"), row("only-b", "b-only", "3", "pbx-b"),
+	}
+	cfg1 := buildWith(multi)
+	if cfg1.Variables["areacode"] != "555" {
+		t.Errorf("(c) expected chosen host pbx-a value 555, got %v", cfg1.Variables)
+	}
+	if _, leaked := cfg1.Variables["only-b"]; leaked {
+		t.Errorf("(c) other host's exclusive variable leaked: %v", cfg1.Variables)
+	}
+	foundHostWarning := false
+	for _, w := range cfg1.Warnings {
+		if w.Feature == "variables" && strings.Contains(w.Detail, "pbx-a") && strings.Contains(w.Detail, "pbx-b") {
+			foundHostWarning = true
+		}
+	}
+	if !foundHostWarning {
+		t.Errorf("(c) expected multi-host selection warning, got %+v", cfg1.Warnings)
+	}
+	reversed := slices.Clone(multi)
+	slices.Reverse(reversed)
+	if cfg2 := buildWith(reversed); !maps.Equal(cfg1.Variables, cfg2.Variables) {
+		t.Errorf("(c) variables depend on row order: %v vs %v", cfg1.Variables, cfg2.Variables)
 	}
 }
