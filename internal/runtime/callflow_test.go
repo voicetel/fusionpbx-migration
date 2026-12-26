@@ -149,12 +149,18 @@ func TestRunVoice_CallFlow_PIN(t *testing.T) {
 	got := string(in.RunVoice(destCall("*7000"), ""))
 	want := xmlHeader + `<Response><Gather numDigits="4" timeout="5" finishOnKey="#" input="dtmf" ` +
 		`action="https://rt.example.com/domain/d1/pin?call_flow_pin=cf1&amp;seq=1" method="POST">` +
-		`<Say>Please enter your pin number, followed by the pound key.</Say></Gather></Response>`
+		`<Say>Please enter your pin number, followed by the pound key.</Say></Gather>` +
+		`<Redirect>https://rt.example.com/domain/d1/pin?call_flow_pin=cf1&amp;seq=1</Redirect></Response>`
 	if got != want {
 		t.Fatalf("PIN gather:\n got %s\nwant %s", got, want)
 	}
 
-	// Wrong PIN: auth failure, no toggle.
+	// Three wrong PINs: auth failure, no toggle.
+	for range 2 {
+		if got = string(in.RunCallFlowPIN(destCall("*7000"), "cf1", "9999")); !strings.HasPrefix(got, xmlHeader+"<Response><Gather") {
+			t.Fatalf("a wrong PIN can be entered again: %s", got)
+		}
+	}
 	got = string(in.RunCallFlowPIN(destCall("*7000"), "cf1", "9999"))
 	want = xmlHeader + `<Response><Say>Authentication failed.</Say><Hangup/></Response>`
 	if got != want {
@@ -201,6 +207,51 @@ func TestRunVoice_CallFlow_PIN(t *testing.T) {
 	want = xmlHeader + `<Response><Hangup/></Response>`
 	if got != want {
 		t.Fatalf("unknown flow:\n got %s\nwant %s", got, want)
+	}
+}
+
+// A flow without a feature code has its PIN for the callers.
+func TestCallFlowPINWithoutFeatureCode(t *testing.T) {
+	cfg := rcfg(dp("flow", "public", "333",
+		detail("0", "condition", "destination_number", "^9000$", ""),
+		detail("0", "action", "set", "call_flow_uuid=cf1", ""),
+		detail("0", "action", "lua", "call_flow.lua", ""),
+		detail("0", "action", "playback", "http://cdn/after.wav", ""),
+	))
+	f := testCallFlow("")
+	f.FeatureCode, f.PinNumbers = "", "1234"
+	cfg.CallFlows = []model.CallFlow{f}
+	const again, failed = "<Response><Gather", "<Response><Say>Authentication failed.</Say><Hangup/></Response>"
+	const joined = "<Response><Play>http://cdn/first.wav</Play><Play>http://cdn/after.wav</Play><Hangup/></Response>"
+	for name, tc := range map[string]struct {
+		digits []string
+		want   string
+	}{
+		"asked first":           {nil, again},
+		"right":                 {[]string{"1234"}, joined},
+		"right the third time":  {[]string{"1111", "2222", "1234"}, joined},
+		"three wrong":           {[]string{"1111", "2222", "3333"}, failed},
+		"silence is no try":     {[]string{"", "12", "1111", "2222", ""}, again},
+		"nine times too little": {[]string{"", "", "", "", "1", "", "", "", ""}, failed},
+	} {
+		in := rinterp(cfg)
+		got := body(in.RunVoice(destCall("9000"), ""))
+		for i, d := range tc.digits {
+			got = body(cb(in, EndpointPIN, destCall("9000"), fmt.Sprintf("call_flow_pin=cf1&seq=%d", i+1), d))
+		}
+		if !strings.HasPrefix(got, tc.want) || in.flowStatus(&cfg.CallFlows[0]) != "true" {
+			t.Errorf("%s: %s", name, got)
+		}
+	}
+
+	// With a feature code, ordinary calls go through without the PIN.
+	cfg.CallFlows[0].FeatureCode = "*7000"
+	if got := body(rinterp(cfg).RunVoice(destCall("9000"), "")); got != joined {
+		t.Errorf("flow with a feature code: %s", got)
+	}
+	cfg.CallFlows[0].Enabled = false
+	if got := body(rinterp(cfg).RunVoice(destCall("9000"), "")); got != "<Response><Hangup/></Response>" {
+		t.Errorf("disabled flow: %s", got)
 	}
 }
 
