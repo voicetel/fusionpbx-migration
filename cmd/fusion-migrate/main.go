@@ -198,6 +198,9 @@ func cmdIngest(args []string) error {
 		sort.Strings(skipped)
 		fmt.Printf("ingest: counted but not captured (policy): %s\n", strings.Join(skipped, ", "))
 	}
+	for _, m := range meta.DamagedMedia {
+		fmt.Printf("ingest: WARNING: audio left out, it is not valid base64: %s\n", m)
+	}
 	fmt.Printf("ingest: the snapshot contains SIP credentials — keep %s private and delete it after cutover\n", *out)
 	return nil
 }
