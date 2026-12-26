@@ -399,7 +399,8 @@ func (s *server) routes() http.Handler {
 var endpoints = map[string]bool{
 	runtime.EndpointVoice: true, runtime.EndpointIVR: true, runtime.EndpointDial: true,
 	runtime.EndpointPIN: true, runtime.EndpointConfPIN: true, runtime.EndpointPINNumber: true,
-	runtime.EndpointVM: true, runtime.EndpointVMTrans: true, runtime.EndpointHangup: true,
+	runtime.EndpointVM: true, runtime.EndpointVMTrans: true, runtime.EndpointRefer: true,
+	runtime.EndpointHangup: true,
 }
 
 // logSafe escapes CR/LF so request- and flag-derived values cannot forge
@@ -468,6 +469,7 @@ func (s *server) handleDomain(w http.ResponseWriter, r *http.Request) {
 		RecordingDuration:   r.PostForm.Get("RecordingDuration"),
 		TranscriptionText:   r.PostForm.Get("TranscriptionText"),
 		TranscriptionStatus: r.PostForm.Get("TranscriptionStatus"),
+		ReferTransferTarget: r.PostForm.Get("ReferTransferTarget"),
 	})
 	switch {
 	case errors.Is(err, runtime.ErrUnknownDomain):
