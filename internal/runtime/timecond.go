@@ -84,14 +84,10 @@ func timeFieldMatch(field, data string, now time.Time) bool {
 		_, off := now.Zone()
 		return n == off/3600
 	case "dst":
-		// FS: tm_isdst > 0 && switch_true(attr). Go exposes no tm_isdst; the
-		// best portable equivalent is comparing the current offset with the
-		// standard-time offset observed in January for the same location.
-		want := fsTrue(data)
-		_, janOff := time.Date(now.Year(), time.January, 1, 0, 0, 0, 0, now.Location()).Zone()
-		_, curOff := now.Zone()
-		isDST := curOff > janOff
-		return isDST == want
+		// FS: tm_isdst > 0 && switch_true(attr), so dst="false" never matches.
+		// FS reads tm_isdst in the switch's own zone; this host's zone says
+		// nothing about the old switch, so the call's zone decides here.
+		return now.IsDST() && fsTrue(data)
 	}
 	log.Printf("[fusion-runtime] unhandled time field %q; treating as no-match", field)
 	return false
