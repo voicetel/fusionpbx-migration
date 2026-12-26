@@ -92,11 +92,11 @@ re-runs update instead of duplicating. Teardown-by-state supported.
 Deliverable: `fusion-migrate map --ir <ir.json> --state <state.json>` (dry run
 by default) and with `--execute --base-url <url> --account-sid <sid>
 --api-key-file <file> --runtime-base-url <url> [--runtime-out runtime.json]`.
-**Status: shipped** (plan/executor/state ledger, credential-free
-`runtime.json`, ACL opt-in, strong-password check). Open follow-ups: strict
-input validation (#4), generated passwords (#5), provision codes (#6),
-idempotency/adopt-on-duplicate (#7), teardown-by-state (#8), credential-list
-caller-ID identity (#9) and desk-phone import (#1–#3).
+**Status: shipped**: plan, executor and state ledger, input validation,
+adoption of existing resources, generated passwords, app provision codes,
+teardown, ACL opt-in, and a `runtime.json` without passwords (it keeps the PINs
+callers enter). Open: credential-list caller-ID identity (#9) and desk-phone
+import (#2, #3).
 
 ## Phase 4 — fusion-runtime
 
