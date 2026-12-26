@@ -8,14 +8,14 @@
   "steps": [
     {
       "endpoint": "voice",
-      "expect": "\u003c?xml version=\"1.0\" encoding=\"UTF-8\"?\u003e\u003cResponse\u003e\u003cGather numDigits=\"4\" timeout=\"10\" finishOnKey=\"#\" input=\"dtmf\" action=\"https://runtime.invalid/domain/d1/read?seq=1\" method=\"POST\"/\u003e\u003cRedirect\u003ehttps://runtime.invalid/domain/d1/read?seq=1\u003c/Redirect\u003e\u003c/Response\u003e"
+      "expect": "\u003c?xml version=\"1.0\" encoding=\"UTF-8\"?\u003e\u003cResponse\u003e\u003cGather numDigits=\"4\" timeout=\"10\" finishOnKey=\"#\" input=\"dtmf\" action=\"https://runtime.invalid/domain/d1/read?seq=1\" method=\"POST\"\u003e\u003cPlay\u003etone_stream://%(10000,0,350,440)\u003c/Play\u003e\u003c/Gather\u003e\u003cRedirect\u003ehttps://runtime.invalid/domain/d1/read?seq=1\u003c/Redirect\u003e\u003c/Response\u003e"
     },
     {
       "endpoint": "read",
       "query": {
         "seq": "1"
       },
-      "expect": "\u003c?xml version=\"1.0\" encoding=\"UTF-8\"?\u003e\u003cResponse\u003e\u003cGather numDigits=\"4\" timeout=\"10\" finishOnKey=\"#\" input=\"dtmf\" action=\"https://runtime.invalid/domain/d1/read?seq=2\" method=\"POST\"/\u003e\u003cRedirect\u003ehttps://runtime.invalid/domain/d1/read?seq=2\u003c/Redirect\u003e\u003c/Response\u003e"
+      "expect": "\u003c?xml version=\"1.0\" encoding=\"UTF-8\"?\u003e\u003cResponse\u003e\u003cGather numDigits=\"4\" timeout=\"10\" finishOnKey=\"#\" input=\"dtmf\" action=\"https://runtime.invalid/domain/d1/read?seq=2\" method=\"POST\"\u003e\u003cPlay\u003etone_stream://%(10000,0,350,440)\u003c/Play\u003e\u003c/Gather\u003e\u003cRedirect\u003ehttps://runtime.invalid/domain/d1/read?seq=2\u003c/Redirect\u003e\u003c/Response\u003e"
     },
     {
       "endpoint": "read",

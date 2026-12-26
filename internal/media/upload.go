@@ -7,10 +7,13 @@ package media
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"net/url"
 	"os"
+	"path"
 	"path/filepath"
 	"strings"
 
@@ -114,6 +117,44 @@ func Upload(ctx context.Context, cfg *model.Config, snapshotDir string, putter P
 		}
 	}
 	return n, nil
+}
+
+// UploadRecordings uploads the recording library from a copy of FusionPBX's
+// recordings directory (<dir>/<domain>/<file>), where it is unless the
+// database holds the audio. What has a URL is skipped. It returns how many
+// files were uploaded and the ones dir does not have.
+func UploadRecordings(ctx context.Context, cfg *model.Config, dir string, putter Putter, prefix string) (n int, missing []string, err error) {
+	root, err := os.OpenRoot(dir) // file names come from the database: none may lead out of dir
+	if err != nil {
+		return 0, nil, fmt.Errorf("media: %w", err)
+	}
+	defer func() { _ = root.Close() }()
+	domains := map[string]string{}
+	for _, d := range cfg.Domains {
+		domains[d.UUID] = d.Name
+	}
+	for i := range cfg.Recordings {
+		r := &cfg.Recordings[i]
+		if r.MigratedURL != "" || r.Filename == "" {
+			continue
+		}
+		name := path.Join(domains[r.DomainUUID], r.Filename)
+		f, err := root.Open(filepath.FromSlash(name))
+		if errors.Is(err, fs.ErrNotExist) {
+			missing = append(missing, name)
+			continue
+		}
+		if err != nil {
+			return n, missing, fmt.Errorf("media: %w", err)
+		}
+		r.MigratedURL, err = putter.Put(ctx, path.Join(prefix, "recordings", name), f, contentType(name))
+		_ = f.Close()
+		if err != nil {
+			return n, missing, err
+		}
+		n++
+	}
+	return n, missing, nil
 }
 
 func uploadOne(ctx context.Context, putter Putter, snapshotDir, prefix, mediaFile string) (string, error) {
