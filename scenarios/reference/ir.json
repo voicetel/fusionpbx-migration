@@ -1403,7 +1403,25 @@
           "media_file": "media/v_voicemail_messages/vm-msg-1.wav"
         }
       ],
-      "transcription_enabled": true
+      "transcription_enabled": true,
+      "options": [
+        {
+          "digits": "0",
+          "action": "menu-exec-app",
+          "param": "transfer 1001 XML pbx.example.com",
+          "order": "0"
+        }
+      ],
+      "copies": [
+        "vm-1001"
+      ]
+    },
+    {
+      "uuid": "vm-1001",
+      "domain_uuid": "d1",
+      "extension": "1001",
+      "password": "5678",
+      "enabled": true
     }
   ],
   "recordings": [],

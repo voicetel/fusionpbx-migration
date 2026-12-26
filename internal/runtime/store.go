@@ -273,7 +273,8 @@ type toggleState struct {
 	// IR's status wins.
 	Voicemail map[string]string `json:"voicemail_messages"`
 	// VoicemailIndex is the *97 index of post-migration messages, keyed by
-	// the platform RecordingSid. A message left through the mailbox <Record>
+	// the platform RecordingSid; another mailbox's copy of the message has
+	// "@" and that mailbox's uuid after it. A message left through the mailbox <Record>
 	// lands in the platform's Recording resource; the runtime stores only
 	// this pointer (sid, media URL, mailbox, status flags) — never the
 	// audio or a metadata copy. Entries whose status override says
@@ -286,7 +287,7 @@ type toggleState struct {
 // recording a caller left through the mailbox's <Record>, filed into the
 // mailbox it belongs to. Created is when the deposit callback arrived.
 type VMIndexEntry struct {
-	SID           string    `json:"sid"`      // platform RecordingSid (RE…)
+	SID           string    `json:"sid"`      // platform RecordingSid (RE…); empty for a forwarded FusionPBX message
 	URL           string    `json:"url"`      // media URL from the callback
 	BoxUUID       string    `json:"box_uuid"` // mailbox (voicemail) uuid
 	DomainUUID    string    `json:"domain_uuid"`
