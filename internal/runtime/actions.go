@@ -340,16 +340,15 @@ func (e *exec) userLegs(userAtDomain string) []leg {
 func (e *exec) gatewayLegs(rest string) []leg {
 	gw, number, _ := strings.Cut(rest, "/")
 	number, _, _ = strings.Cut(number, "@")
-	legs := e.numberLeg(number)
 	trunk := e.sn.trunkFor(e.call.DomainUUID, gw)
 	if trunk == "" {
 		e.note("gateway %q is not mapped to a BYOC trunk; dialing %s over VoiceML's carrier", gw, number)
-		return legs
+		return e.numberLeg(number)
 	}
-	for i := range legs {
-		legs[i].Byoc = trunk
+	if number = normalizeNumber(number); number == "" {
+		return nil
 	}
-	return legs
+	return []leg{{Kind: "number", Target: number, Byoc: trunk}}
 }
 
 func (e *exec) numberLeg(n string) []leg {
@@ -357,7 +356,7 @@ func (e *exec) numberLeg(n string) []leg {
 	if n == "" {
 		return nil
 	}
-	return []leg{{Kind: "number", Target: n}}
+	return []leg{{Kind: "number", Target: carrierServiceNumber(n)}}
 }
 
 // normalizeNumber renders a dialed number in the E.164 form VoiceML's
