@@ -90,6 +90,10 @@ workflow.
 
 ### Fixed
 
+- **Security:** a call flow with a PIN but no feature code asks every caller
+  for the PIN, as FusionPBX does; before, everybody was let through. A wrong PIN
+  can be entered again, three times in all, and disabled call flows stay
+  disabled. Run `model` and `map` again for the last.
 - The report gives the real reason why an inbound destination is no complete
   phone number (too short, too long, beginning with 0, no country code).
 - Direct dial in an IVR menu takes as many digits as the settings

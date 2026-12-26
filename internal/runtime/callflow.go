@@ -52,21 +52,33 @@ func pinMatches(pins, digits string) bool {
 func (e *exec) actCallFlow() {
 	uuid, _ := e.vars.Get("call_flow_uuid")
 	f := e.sn.findCallFlow(e.call.DomainUUID, uuid)
-	if f == nil {
-		e.note("call_flow.lua: call flow %q not found in migrated config; hanging up", uuid)
+	if f == nil || !f.Enabled {
+		e.note("call_flow.lua: call flow %q not found in migrated config or disabled; hanging up", uuid)
 		e.hangup()
 		return
 	}
-	if fc, _ := e.vars.Get("feature_code"); isTrue(fc) {
-		// Feature-code call: toggle the flow, behind a PIN when protected.
-		if strings.TrimSpace(f.PinNumbers) != "" {
-			e.gatherCallFlowPIN(f)
-			return
-		}
+	// The PIN protects the feature code or, in a flow without one, the
+	// destinations.
+	if strings.TrimSpace(f.PinNumbers) != "" && (e.isFeatureCode() || strings.TrimSpace(f.FeatureCode) == "") {
+		e.sess.Pending = &pending{Kind: "flowpin", Ref: f.UUID}
+		e.gatherCallFlowPIN(f)
+		return
+	}
+	e.runCallFlow(f)
+}
+
+func (e *exec) isFeatureCode() bool {
+	v, _ := e.vars.Get("feature_code")
+	return isTrue(v)
+}
+
+// runCallFlow toggles the flow for its feature code; any other call goes to
+// the destination that the status selects.
+func (e *exec) runCallFlow(f *model.CallFlow) {
+	if e.isFeatureCode() {
 		e.toggleCallFlow(f)
 		return
 	}
-	// Normal call: route to the destination the current status selects.
 	app, data := f.FirstDestApp, f.FirstDestData
 	if !isTrue(e.in.flowStatus(f)) {
 		app, data = f.AltDestApp, f.AltDestData
@@ -78,6 +90,10 @@ func (e *exec) actCallFlow() {
 	}
 	e.runApp(strings.ToLower(app), data)
 }
+
+// callFlowPINTries is how often call_flow.lua checks a PIN, and how often it
+// asks each time while the caller enters too little.
+const callFlowPINTries = 3
 
 // gatherCallFlowPIN emits the PIN prompt. call_flow.lua uses
 // playAndGetDigits(len, len+1, tries, digit_timeout, "#",
@@ -102,13 +118,14 @@ func (e *exec) gatherCallFlowPIN(f *model.CallFlow) {
 	g := Gather().NumDigits(pinLen).Timeout(5).FinishOnKey("#").Input("dtmf").Action(action).Method("POST")
 	e.playMedia(&g.verb.Children, "phrase:voicemail_enter_pass")
 	e.add(g.Verb())
-	e.sess.Pending = &pending{Kind: "flowpin", Ref: f.UUID, Seq: seq}
+	e.add(Redirect(action)) // timeout → empty PIN
+	e.sess.Pending.Seq = seq
 	e.block = true
 }
 
-// resumeCallFlowPIN handles the PIN <Gather> callback: a correct PIN
-// toggles the flow; a wrong one plays the auth failure and hangs up WITHOUT
-// toggling. Without its prompt pending the request is a repeated one, and
+// resumeCallFlowPIN handles the PIN <Gather> callback: a correct PIN goes on
+// with the flow; after the last wrong one the auth failure plays and the call
+// ends. Without its prompt pending the request is a repeated one, and
 // would toggle the flow back.
 func (e *exec) resumeCallFlowPIN(flowUUID, seq, digits string) {
 	f := e.sn.findCallFlow(e.call.DomainUUID, flowUUID)
@@ -122,14 +139,38 @@ func (e *exec) resumeCallFlowPIN(flowUUID, seq, digits string) {
 		e.hangup()
 		return
 	}
-	e.sess.Pending = nil
+	p := e.sess.Pending
 	if !pinMatches(f.PinNumbers, digits) {
+		p.Timeouts++
+		if len(strings.TrimSpace(digits)) >= shortestPIN(f.PinNumbers) || p.Timeouts >= callFlowPINTries {
+			p.Tries, p.Timeouts = p.Tries+1, 0
+		}
+		if p.Tries < callFlowPINTries {
+			e.gatherCallFlowPIN(f)
+			return
+		}
+		e.sess.Pending = nil
 		e.note("call flow %q: PIN mismatch; no status change", f.Name)
 		e.playMedia(&e.verbs, "phrase:voicemail_fail_auth")
 		e.hangup()
 		return
 	}
-	e.toggleCallFlow(f)
+	e.sess.Pending = nil
+	e.runCallFlow(f)
+	if !e.halted() {
+		e.run()
+	}
+}
+
+// shortestPIN is the length from which digits count as an entered PIN.
+func shortestPIN(pins string) int {
+	least := 0
+	for _, p := range strings.Split(pins, ",") {
+		if n := len(strings.TrimSpace(p)); n > 0 && (least == 0 || n < least) {
+			least = n
+		}
+	}
+	return max(least, 1)
 }
 
 // toggleCallFlow flips the flow's status and plays the confirmation, per

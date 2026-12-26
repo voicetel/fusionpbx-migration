@@ -806,8 +806,8 @@ func (b *builder) callFlows() {
 			b.unmapped("v_call_flows", "", "missing call_flow_uuid", row)
 			continue
 		}
-		// The baseline schema has no enabled column; call_flow_status is the
-		// pin toggle ("true" = first destination active). An empty status
+		// FusionPBX of 2020 has no enabled column. call_flow_status is the
+		// feature code's toggle ("true" = first destination active). An empty status
 		// behaves as "true" in the call-flow dialplan template.
 		status := s(row, "call_flow_status")
 		if status == "" {
@@ -827,7 +827,7 @@ func (b *builder) callFlows() {
 			AltSound:      s(row, "call_flow_alternate_sound"),
 			PinNumbers:    s(row, "call_flow_pin_number"),
 			Status:        status,
-			Enabled:       true,
+			Enabled:       flag(row, "call_flow_enabled", true),
 		})
 	}
 }
