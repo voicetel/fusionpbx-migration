@@ -27,6 +27,9 @@ type pending struct {
 	Tries    int
 	Timeouts int
 
+	// PINUser is the extension entered for pin_number.lua's voicemail mode.
+	PINUser string
+
 	// Dial job state.
 	Job *dialJob
 
