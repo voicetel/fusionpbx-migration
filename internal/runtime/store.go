@@ -58,6 +58,9 @@ type sessionState struct {
 	Destination string     `json:"destination,omitempty"`
 	Plan        []planItem `json:"plan,omitempty"`
 	Cursor      int        `json:"cursor,omitempty"`
+	// Menus are the menus of the ivr application the caller is in, the
+	// present one last.
+	Menus []menuState `json:"menus,omitempty"`
 
 	// Pending describes what the last blocking verb is waiting for.
 	Pending *pending `json:"pending,omitempty"`
