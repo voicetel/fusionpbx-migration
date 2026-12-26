@@ -9,6 +9,8 @@ workflow.
 
 ### Added
 
+- `${regex(…)}`, `${cond(…)}` and `${strftime_tz(…)}` in dialplans are
+  evaluated.
 - Call return (`*69`) and redial (`*870`) work: the runtime keeps the switch's
   `hash` table.
 - A call group chosen as a destination (`bridge:group/sales@…`) rings its
@@ -17,7 +19,7 @@ workflow.
   dialplan, call flow or ring group runs it, and in phrases of installations
   that keep recordings in the database. Voicemail greetings in OGG files are
   uploaded.
-- The report names the API calls in dialplans (`${cond(…)}`, `${db(…)}`, …) that
+- The report names the API calls in dialplans (`${db(…)}`, `${curl(…)}`, …) that
   the runtime does not evaluate.
 - The report names what the runtime skips in IVR options and in the
   destinations of call flows and ring groups too, not only in dialplans.
