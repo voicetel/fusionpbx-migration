@@ -44,6 +44,12 @@ func (e *exec) runAction(a model.DialplanDetail) {
 		e.actCallCenter(data)
 	case "ivr":
 		e.actIVR(data)
+	case "record_session":
+		e.sess.Recording = strings.TrimSpace(data) != ""
+	case "stop_record_session":
+		e.sess.Recording = false
+	case "mkdir":
+		// The directory of a recording; the platform stores those.
 	case "record":
 		e.actRecord(data)
 	case "voicemail":
@@ -56,7 +62,7 @@ func (e *exec) runAction(a model.DialplanDetail) {
 		"eavesdrop", "three_way", "page", "valet_park", "park", "unpark", "fifo",
 		"bind_digit_action", "unbind_digit_action", "digit_action_set_realm", "socket", "redirect_socket",
 		"multicast", "system", "api", "hash", "db", "limit", "event", "info",
-		"show", "expr", "curl", "esl", "presence", "record_session", "stop_record_session",
+		"show", "expr", "curl", "esl", "presence",
 		"sched_api", "sched_broadcast", "sched_hangup", "sched_transfer", "undef",
 		"break", "call_limit", "voicemail_check", "tone_detect", "set_user", "eval",
 		"set_profile_var", "send_display", "privacy", "set_audio_level", "start_dtmf",
