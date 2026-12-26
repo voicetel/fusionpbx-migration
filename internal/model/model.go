@@ -124,6 +124,8 @@ type Extension struct {
 	// evaluated in (v_extensions.user_context; FusionPBX defaults it to the
 	// domain name).
 	UserContext string `json:"user_context,omitempty"`
+	// CallGroup names the call groups the extension is in, separated by commas.
+	CallGroup string `json:"call_group,omitempty"`
 	// Vars are the directory variables FusionPBX exposes for the user
 	// (outbound_caller_id_*, forward_*, do_not_disturb, toll_allow,
 	// call_timeout, user_record, …): what ${user_data(<ext>@<domain> var

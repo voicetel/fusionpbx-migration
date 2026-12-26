@@ -191,10 +191,14 @@ func TestMigratedDoNotDisturb(t *testing.T) {
 	own.FollowMes = []model.FollowMe{{UUID: "f", DomainUUID: "d1", Extension: "1000", Enabled: true,
 		Destinations: []model.FollowMeDestination{{DestNumber: "1001"}}}}
 
+	group := action("bridge", "group/sales@pbx.example.com")
+	group.Extensions[0].CallGroup, group.Extensions[1].CallGroup = "sales", "support, Sales"
+
 	for name, tc := range map[string]struct {
 		cfg  *model.Config
 		want string
 	}{
+		"call group":        {group, "sip:1001@"},
 		"bridge":            {action("bridge", "user/1000@pbx.example.com"), "USER_BUSY.wav"},
 		"next step":         {action("bridge", "user/1000@pbx.example.com|user/1001@pbx.example.com"), "sip:1001@"},
 		"error/user_busy":   {action("bridge", "error/user_busy"), "USER_BUSY.wav"},

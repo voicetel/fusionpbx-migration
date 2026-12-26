@@ -9,6 +9,8 @@ workflow.
 
 ### Added
 
+- A call group chosen as a destination (`bridge:group/sales@…`) rings its
+  extensions; before, nobody rang. Run `model` and `map` again.
 - A recording chosen as a destination (`streamfile.lua`) plays wherever a
   dialplan, call flow or ring group runs it, and in phrases of installations
   that keep recordings in the database. Voicemail greetings in OGG files are

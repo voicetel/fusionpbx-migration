@@ -128,7 +128,7 @@ func (e *exec) actPlayback(data string) {
 //	a,b            legs ringing simultaneously (also ":_:" enterprise)
 //	a|b            failover: b rings only when a fails
 //
-// Leg forms: user/<u>@<d> (follow-me aware), sofia/<profile>/<u>@<d>,
+// Leg forms: user/<u>@<d> (follow-me aware), group/<call group>@<d>, sofia/<profile>/<u>@<d>,
 // sofia/gateway/<gw>/<number>, loopback/<dest>, a bare number or extension.
 func (e *exec) actBridge(data string) {
 	data = strings.TrimSpace(data)
@@ -284,7 +284,9 @@ func (e *exec) legsFor(target string) []leg {
 	case lower == "error/user_busy":
 		e.busy = true
 		return nil
-	case strings.HasPrefix(lower, "group/"), strings.HasPrefix(lower, "directory/"),
+	case strings.HasPrefix(lower, "group/"):
+		return e.callGroupLegs(target[len("group/"):])
+	case strings.HasPrefix(lower, "directory/"),
 		strings.HasPrefix(lower, "error/"), strings.HasPrefix(lower, "fifo/"):
 		e.note("bridge target %q has no TwiML counterpart; skipped", target)
 		return nil
@@ -333,6 +335,37 @@ func (e *exec) userLegs(userAtDomain string) []leg {
 		return legs
 	}
 	return []leg{{Kind: "sip", Target: e.sipTarget(userAtDomain)}}
+}
+
+// callGroupLegs resolves "<group>@<domain>": the extensions whose call_group
+// names the group ring together (group_call.lua). A "+F" for ringing them in
+// turn, which FusionPBX does not write, is ignored.
+func (e *exec) callGroupLegs(target string) []leg {
+	target, _, _ = strings.Cut(target, "+")
+	group, domain, _ := strings.Cut(target, "@")
+	d := e.sn.domainsByName[strings.ToLower(domain)]
+	domainUUID := e.call.DomainUUID
+	if d != nil {
+		domainUUID = d.UUID
+	} else {
+		domain = e.call.DomainName
+	}
+	var legs []leg
+	for _, x := range e.sn.cfg.Extensions {
+		if !x.Enabled || x.DomainUUID != domainUUID {
+			continue
+		}
+		for _, g := range strings.Split(x.CallGroup, ",") {
+			if g = strings.TrimSpace(g); g != "" && strings.EqualFold(g, strings.TrimSpace(group)) {
+				legs = append(legs, e.userLegs(x.Extension+"@"+domain)...)
+				break
+			}
+		}
+	}
+	if len(legs) == 0 {
+		e.note("call group %q has nobody to ring", target)
+	}
+	return legs
 }
 
 // gatewayLegs resolves "<gateway>/<number>": over the gateway's BYOC trunk
