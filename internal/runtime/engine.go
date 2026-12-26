@@ -288,6 +288,7 @@ func (e *exec) startDial(job *dialJob) {
 		return
 	}
 	d := Dial()
+	callerID := job.CallerID
 	if job.Kind == "conference" {
 		attrs := job.RoomAttrs
 		if e.sess.Recording {
@@ -296,6 +297,7 @@ func (e *exec) startDial(job *dialJob) {
 		d.Conference(job.Room, attrs...)
 	} else {
 		st := job.Steps[job.Step]
+		callerID = e.stepCallerID(job, st)
 		if st.Timeout > 0 {
 			d.Timeout(st.Timeout)
 		}
@@ -310,8 +312,8 @@ func (e *exec) startDial(job *dialJob) {
 			d.Record(e.dialRecording())
 		}
 	}
-	if job.CallerID != "" {
-		d.CallerID(job.CallerID)
+	if callerID != "" {
+		d.CallerID(callerID)
 	}
 	action, seq := e.callbackURL(EndpointDial, nil)
 	if action == "" {

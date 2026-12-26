@@ -102,7 +102,8 @@ drift baseline→master: 6 removed, 7 added; core call-handling tables unchanged
 | Active calls / active conferences views | Calls/Conferences resources | FULL |
 | Fax (`v_fax`, `v_fax_files`, `v_fax_users`) | None (Twilio Fax is deprecated platform-side too) | GAP |
 | Contacts (`v_contacts` family) | Mobile/desktop apps keep device contacts; no server-side contact model | GAP (optional import) |
-| Emergency/911 (`v_emergency_logs` 5.6+) | None | GAP |
+| Emergency calls (911) | Runtime: the migrated route, as `<Number>911</Number>` over VoiceML's carrier. Without an emergency caller ID the extension's outbound one is presented; with neither, VoiceML refuses the call. 933 goes to 922, which reads back the address registered for the calling number. A gateway mapped to a BYOC trunk gets the number the route dials | RUNTIME — an emergency address has to be registered for each number; the report names the extensions without a usable one (#67) |
+| Emergency logs and notifications (`v_emergency_logs` 5.6+) | None | GAP |
 
 ## Platform capabilities added after the 2026-12-08 review
 

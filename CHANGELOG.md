@@ -9,6 +9,11 @@ workflow.
 
 ### Added
 
+- Emergency calls: a 911 call without an emergency caller ID presents the
+  extension's outbound one instead of being refused, a prefix added by the
+  route is dropped, and 933 reaches VoiceML's address check (922). The report
+  names extensions whose 911 calls VoiceML would refuse, and the runbook has a
+  step for emergency addresses.
 - The report names extensions with a dial string of their own and dialplans
   that ran on one server of a cluster only.
 - Callers wait in a call-center queue: agents ring round after round until the

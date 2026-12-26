@@ -160,10 +160,10 @@ fusion-migrate report --ir runtime.json --state state.json --out report.json
 ```
 
 Walk the report with the operator: `migrated` rows need no action;
-`approximated` rows name the behavioral difference (e.g. call-center ACD
-strategy → platform queue); `not-migratable` rows are gaps (fax, presence/BLF,
+`approximated` rows name the behavioral difference (e.g. a call-center queue
+without an ACD); `not-migratable` rows are gaps (fax, presence/BLF,
 operator panel); `manual-follow-up` rows are tasks (device re-provisioning,
-media uploads, queue membership). Voicemail appears as approximated/migrated
+media uploads, emergency addresses). Voicemail appears as approximated/migrated
 for deposit, migrated messages and `*97` retrieval; post-cutover messages are
 filed into the mailbox index by the `<Record>` action and listed by `*97`
 (#12 shipped; live playback of the platform Recording URL waits on
@@ -265,7 +265,8 @@ side of its boundary.
 3. As each number lands on the tenant, re-run
    `fusion-migrate map --execute` — the previously-skipped phone-number
    updates now apply (voice webhook → fusion-runtime).
-4. Move the endpoints. Desk phones first:
+4. Settle emergency calls (step 10), then move the endpoints. Desk phones
+   first:
 
    ```bash
    fusion-migrate devices --ir ir.json --state state.json        # dry run
@@ -312,7 +313,24 @@ side of its boundary.
    once and fails if one is not.
 6. Smoke-test every scenario from step 8 on the real DIDs.
 
-## 10. Rollback
+## 10. Emergency calls
+
+Do this before the phones move (step 9.4); VoiceML refuses a 911 call that
+presents no number, or one that is not the account's.
+
+1. Work off the report's `emergency_calls` rows: every extension needs an
+   emergency or outbound caller ID number that the account owns, and a dialplan
+   has to send 911 out.
+2. Have an emergency address registered with VoiceML for each of those numbers.
+   The registration with the present carrier does not move with the number.
+3. From a phone at each site, dial 933 (or 922): it reads the registered
+   address back. **Never test with 911.**
+
+A gateway mapped to a BYOC trunk sends 911 to the customer's own carrier, where
+the address must be registered instead; a call the trunk cannot place goes out
+over VoiceML's carrier, so register it on both sides.
+
+## 11. Rollback
 
 Keep the source FusionPBX install running and untouched through a burn-in
 period (recommend ≥ 1 week). Rollback = repoint carrier inbound routing to
