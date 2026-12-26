@@ -193,6 +193,54 @@ func ivrCfg() *model.Config {
 	return cfg
 }
 
+// ivrPINCfg is ivrCfg with a PIN, run by the ivr application.
+func ivrPINCfg() *model.Config {
+	cfg := ivrCfg()
+	cfg.IVRMenus[0].PIN = "4321"
+	cfg.Dialplans[0].Details[2] = detail("0", "action", "ivr", "m1", "")
+	return cfg
+}
+
+func TestIVRPIN(t *testing.T) {
+	const (
+		asks  = `<Gather numDigits="4" timeout="5" finishOnKey="#" input="dtmf" action="https://rt.example.com/domain/d1/read?seq=`
+		wrong = `<Response><Say>That pin number is not valid.</Say>`
+		menu  = "http://cdn/long.wav"
+	)
+	in := rinterp(ivrPINCfg())
+	if got := body(in.RunVoice(destCall("8200"), "")); !strings.Contains(got, asks+"1") || strings.Contains(got, menu) {
+		t.Fatalf("the PIN is not asked for: %s", got)
+	}
+	if got := body(cb(in, EndpointRead, destCall("8200"), "seq=1", "1111")); !strings.HasPrefix(got, wrong+asks+"2") {
+		t.Fatalf("wrong PIN: %s", got)
+	}
+	if got := body(cb(in, EndpointRead, destCall("8200"), "seq=2", "4321")); !strings.Contains(got, menu) {
+		t.Fatalf("right PIN: %s", got)
+	}
+
+	// Three wrong ones, silence counting as one: the dialplan goes on.
+	in = rinterp(ivrPINCfg())
+	in.RunVoice(destCall("8200"), "")
+	cb(in, EndpointRead, destCall("8200"), "seq=1", "")
+	cb(in, EndpointRead, destCall("8200"), "seq=2", "4322")
+	if got := body(cb(in, EndpointRead, destCall("8200"), "seq=3", "43")); !strings.HasPrefix(got, wrong+"<Redirect>") || !strings.Contains(got, "transfer_to=1001") {
+		t.Fatalf("after three wrong PINs: %s", got)
+	}
+
+	// A menu request without a live prompt does not open the menu.
+	in = rinterp(ivrPINCfg())
+	if got := body(cb(in, EndpointIVR, destCall("8200"), "menu=m1&seq=1", "1")); !strings.Contains(got, asks) || strings.Contains(got, "transfer_to") {
+		t.Fatalf("menu request without a call state: %s", got)
+	}
+
+	// ivr_menu.lua has no PIN.
+	cfg := ivrCfg()
+	cfg.IVRMenus[0].PIN = "4321"
+	if got := body(rinterp(cfg).RunVoice(destCall("8200"), "")); !strings.Contains(got, menu) {
+		t.Fatalf("ivr_menu.lua: %s", got)
+	}
+}
+
 func TestIVRMenuExecApp(t *testing.T) {
 	in := rinterp(ivrCfg())
 	got := body(in.RunVoice(destCall("8200"), ""))
