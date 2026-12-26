@@ -9,6 +9,8 @@ workflow.
 
 ### Added
 
+- Call return (`*69`) and redial (`*870`) work: the runtime keeps the switch's
+  `hash` table.
 - A call group chosen as a destination (`bridge:group/sales@…`) rings its
   extensions; before, nobody rang. Run `model` and `map` again.
 - A recording chosen as a destination (`streamfile.lua`) plays wherever a
