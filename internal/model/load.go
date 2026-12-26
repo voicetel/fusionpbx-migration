@@ -92,6 +92,9 @@ func StripSecrets(cfg *Config) *Config {
 	out.Extensions = slices.Clone(cfg.Extensions)
 	for i := range out.Extensions {
 		out.Extensions[i].Password = ""
+		out.Extensions[i].Vars = maps.Clone(out.Extensions[i].Vars)
+		maps.DeleteFunc(out.Extensions[i].Vars, func(name, _ string) bool { return secretSetting(name) })
+		out.Extensions[i].ParamNames = slices.Clone(out.Extensions[i].ParamNames)
 	}
 	out.Devices = slices.Clone(cfg.Devices)
 	for i := range out.Devices {
@@ -133,7 +136,17 @@ func HasSecrets(cfg *Config) bool {
 		}
 		return false
 	}) ||
-		slices.ContainsFunc(cfg.Extensions, func(e Extension) bool { return e.Password != "" }) ||
+		slices.ContainsFunc(cfg.Extensions, func(e Extension) bool {
+			if e.Password != "" {
+				return true
+			}
+			for name := range e.Vars {
+				if secretSetting(name) {
+					return true
+				}
+			}
+			return false
+		}) ||
 		slices.ContainsFunc(cfg.Devices, func(d Device) bool {
 			return d.Password != "" || slices.ContainsFunc(d.Settings, isSecretSetting) ||
 				slices.ContainsFunc(d.Lines, func(l DeviceLine) bool { return l.Password != "" })
