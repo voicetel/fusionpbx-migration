@@ -11,6 +11,7 @@ package report
 
 import (
 	"fmt"
+	"maps"
 	"slices"
 	"sort"
 	"strings"
@@ -68,6 +69,7 @@ func Build(cfg *model.Config, ledger *mapping.State, now time.Time) *Report {
 	b.codes(now)
 	b.devices()
 	b.destinations()
+	b.siteCountry()
 	b.dialplans()
 	b.simpleFeatures()
 	b.callRecording()
@@ -323,6 +325,28 @@ func (b *builder) destinations() {
 	}
 	for _, u := range noCountry {
 		b.add("destinations", u.id, StatusManualFollowUp, u.detail)
+	}
+}
+
+// siteCountry says how fusion-runtime reads outside numbers without a country
+// code where that is not plainly North America.
+func (b *builder) siteCountry() {
+	country := runtime.CountryCode(b.cfg.Variables[runtime.CountryCodeVar])
+	if country != "1" {
+		b.add("dialplans", "", StatusApproximated,
+			fmt.Sprintf("fusion-runtime reads numbers without a country code as numbers of country %s (%s in the switch variables), for dialing and for caller IDs; check a national and an international call before cutover", country, runtime.CountryCodeVar))
+		return
+	}
+	foreign := map[string]bool{}
+	for _, d := range b.cfg.Destinations {
+		if p := strings.TrimPrefix(strings.TrimSpace(d.Prefix), "+"); d.Enabled && runtime.CountryCode(p) != "1" {
+			foreign[p] = true
+		}
+	}
+	if len(foreign) > 0 {
+		b.add("dialplans", "", StatusManualFollowUp,
+			fmt.Sprintf("the site has inbound numbers of country %s, but its switch variable %s is 1 or missing, so fusion-runtime takes ten dialed digits for a North American number; if users dial national numbers of another country, set the variable to its country code and run ingest, model and map again",
+				strings.Join(slices.Sorted(maps.Keys(foreign)), ", "), runtime.CountryCodeVar))
 	}
 }
 

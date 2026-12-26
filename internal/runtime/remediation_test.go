@@ -660,7 +660,7 @@ func TestNormalizeNumber(t *testing.T) {
 		"(802) 988-6911":  "+18029886911",
 	}
 	for in, want := range cases {
-		if got := normalizeNumber(in); got != want {
+		if got := NewVars(nil, nil, nil).normalizeNumber(in); got != want {
 			t.Errorf("normalizeNumber(%q) = %q, want %q", in, got, want)
 		}
 	}

@@ -90,6 +90,10 @@ workflow.
 
 ### Fixed
 
+- Sites outside North America: numbers without a country code get the one of
+  FusionPBX's `default_countrycode`, not always +1, when dialed and as caller
+  ID. The report says which country applies, and where the setting does not fit
+  the inbound numbers.
 - A ring-group member whose phone is offline is replaced by that extension's
   "not registered" destination in groups that ring one member after another. The
   report names the members of the other groups, where VoiceML cannot do it.
