@@ -367,6 +367,8 @@ func run() error {
 		}
 	}()
 
+	startLamps(ctx, o, tenants)
+
 	// Evict idle per-call sessions (memory and the shared store).
 	go func() {
 		t := time.NewTicker(time.Minute)
@@ -593,5 +595,5 @@ func maskedLogf(format string, args ...any) {
 	msg = phoneLike.ReplaceAllStringFunc(msg, func(m string) string {
 		return strings.Repeat("•", len(m)-4) + m[len(m)-4:]
 	})
-	log.Printf("[fusion-runtime] %s", msg)
+	log.Printf("[fusion-runtime] %s", logSafe(msg)) // #nosec G706 -- CR/LF-escaped via logSafe
 }

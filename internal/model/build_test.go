@@ -162,7 +162,7 @@ func TestBuildHasVoicemail(t *testing.T) {
 			{"extension_uuid": "on", "domain_uuid": "d1", "extension": "1000"},
 			{"extension_uuid": "off", "domain_uuid": "d1", "extension": "1001"},
 			{"extension_uuid": "none", "domain_uuid": "d1", "extension": "1002"},
-			{"extension_uuid": "alias", "domain_uuid": "d1", "extension": "alice", "number_alias": "1003"},
+			{"extension_uuid": "alias", "domain_uuid": "d1", "extension": "alice", "number_alias": "1003", "mwi_account": "1000@example.com"},
 		},
 		"v_voicemails": {
 			{"voicemail_uuid": "v0", "domain_uuid": "d1", "voicemail_id": "1000", "voicemail_enabled": "true"},
@@ -180,6 +180,9 @@ func TestBuildHasVoicemail(t *testing.T) {
 	for _, x := range cfg.Extensions {
 		if w := want[x.UUID]; x.VoicemailUUID != w.box || x.HasVoicemail != w.has {
 			t.Errorf("%s: mailbox %q, has voicemail %v; want %+v", x.UUID, x.VoicemailUUID, x.HasVoicemail, w)
+		}
+		if x.UUID == "alias" && x.MWIAccount != "1000@example.com" {
+			t.Errorf("MWI account = %q", x.MWIAccount)
 		}
 	}
 }

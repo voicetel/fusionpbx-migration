@@ -391,6 +391,7 @@ func fillProvisioned(cfg *model.Config, plan *PlanResult, res *RunResult, t Targ
 	}
 	p := &cfg.Provisioned
 	p.AccountSid = t.AccountSid
+	p.APIBaseURL = t.BaseURL
 	p.RuntimeBaseURL = opts.RuntimeBaseURL
 	p.SIPDomains = plan.SIPDomains
 	setSid := func(dst *map[string]string, key, sid string) {
@@ -412,6 +413,7 @@ func fillProvisioned(cfg *model.Config, plan *PlanResult, res *RunResult, t Targ
 		}
 	}
 	for _, d := range cfg.Domains {
+		setSid(&p.SIPDomainSids, d.UUID, byKey["sip_domain:"+d.UUID])
 		setSid(&p.Applications, d.UUID, byKey["application:"+d.UUID])
 		setSid(&p.CredentialLists, d.UUID, byKey["credential_list:"+d.UUID])
 	}

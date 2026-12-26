@@ -499,6 +499,7 @@ func (e *exec) vmSetStatus(uuid, status string) {
 	if err := e.in.toggles.change(func(t *toggleState) { t.Voicemail[uuid] = status }); err != nil {
 		e.note("voicemail: persist message status: %v", err)
 	}
+	e.in.messagesChanged()
 }
 
 // vmSnapshot returns a private copy of the persisted voicemail state: the
@@ -508,15 +509,15 @@ func (e *exec) vmSetStatus(uuid, status string) {
 // Reading the shared maps after unlocking would be a data race — the Go
 // runtime fatal for a concurrent map access is unrecoverable and takes
 // every live call on the process down.
-func (e *exec) vmSnapshot() (map[string]string, map[string]*VMIndexEntry) {
-	e.in.toggles.mu.Lock()
-	defer e.in.toggles.mu.Unlock()
-	overrides := make(map[string]string, len(e.in.toggles.Voicemail))
-	for k, v := range e.in.toggles.Voicemail {
+func (in *Interpreter) vmSnapshot() (map[string]string, map[string]*VMIndexEntry) {
+	in.toggles.mu.Lock()
+	defer in.toggles.mu.Unlock()
+	overrides := make(map[string]string, len(in.toggles.Voicemail))
+	for k, v := range in.toggles.Voicemail {
 		overrides[k] = v
 	}
-	index := make(map[string]*VMIndexEntry, len(e.in.toggles.VoicemailIndex))
-	for k, entry := range e.in.toggles.VoicemailIndex {
+	index := make(map[string]*VMIndexEntry, len(in.toggles.VoicemailIndex))
+	for k, entry := range in.toggles.VoicemailIndex {
 		if entry != nil {
 			cp := *entry
 			index[k] = &cp
@@ -542,21 +543,8 @@ func (e *exec) vmSnapshot() (map[string]string, map[string]*VMIndexEntry) {
 // list, absent leaves the IR's static status for migrated messages and "new"
 // for indexed ones.
 func (e *exec) vmMessages(box *model.Voicemail, kind string) []*vmMsg {
-	overrides, index := e.vmSnapshot()
-
-	status := func(key, static string) bool {
-		s := strings.ToLower(strings.TrimSpace(static))
-		if ov, ok := overrides[key]; ok {
-			s = ov
-		}
-		if s == "deleted" {
-			return false
-		}
-		if kind == "" {
-			return s != "saved"
-		}
-		return s == "saved"
-	}
+	overrides, index := e.in.vmSnapshot()
+	status := func(key, static string) bool { return vmStatus(overrides, key, static) == kind }
 
 	out := make([]*vmMsg, 0, len(box.Messages)+len(index))
 	for i := range box.Messages {
@@ -608,6 +596,19 @@ func (e *exec) vmMessages(box *model.Voicemail, kind string) []*vmMsg {
 		return out[i].Created.Before(out[j].Created)
 	})
 	return out
+}
+
+// vmStatus is a message's status: "" (new), "saved" or "deleted". What was
+// chosen by phone wins over the static status of a migrated message.
+func vmStatus(overrides map[string]string, key, static string) string {
+	s, ok := overrides[key]
+	if !ok {
+		s = strings.ToLower(strings.TrimSpace(static))
+	}
+	if s != "saved" && s != "deleted" {
+		return ""
+	}
+	return s
 }
 
 // vmMessageOrderDesc reads voicemail/message_order: "desc" is newest first,

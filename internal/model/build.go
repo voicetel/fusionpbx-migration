@@ -404,6 +404,7 @@ func (b *builder) extensions() {
 			Enabled:          flag(row, "enabled", true),
 			DirectoryVisible: flag(row, "directory_visible", false),
 			Virtual:          strings.EqualFold(s(row, "extension_type"), "virtual"),
+			MWIAccount:       s(row, "mwi_account"),
 			UserContext:      s(row, "user_context"),
 			CallGroup:        s(row, "call_group"),
 			Vars:             extensionVars(row),
