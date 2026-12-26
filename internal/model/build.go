@@ -44,6 +44,7 @@ func Build(sd *ingest.SnapshotDir) (*Config, error) {
 	b.voicemails()
 	b.voicemailGreetings()
 	b.recordings()
+	b.phrases()
 	b.followMe()
 	b.callBlocks()
 	b.musicOnHold()
@@ -1027,6 +1028,34 @@ func (b *builder) voicemailGreetings() {
 	}
 }
 
+func (b *builder) phrases() {
+	details := map[string][]map[string]string{}
+	for _, row := range b.rows("v_phrase_details") {
+		details[s(row, "phrase_uuid")] = append(details[s(row, "phrase_uuid")], row)
+	}
+	for _, row := range b.rows("v_phrases") {
+		uuid := s(row, "phrase_uuid")
+		if uuid == "" {
+			b.unmapped("v_phrases", "", "missing phrase_uuid", row)
+			continue
+		}
+		if !flag(row, "phrase_enabled", true) {
+			continue
+		}
+		rows := details[uuid]
+		sort.SliceStable(rows, func(i, j int) bool {
+			return numLess(rows[i]["phrase_detail_order"], rows[j]["phrase_detail_order"])
+		})
+		p := Phrase{UUID: uuid, DomainUUID: s(row, "domain_uuid"), Name: s(row, "phrase_name")}
+		for _, d := range rows {
+			if function := s(d, "phrase_detail_function"); function != "" {
+				p.Actions = append(p.Actions, PhraseAction{Function: function, Data: s(d, "phrase_detail_data")})
+			}
+		}
+		b.cfg.Phrases = append(b.cfg.Phrases, p)
+	}
+}
+
 func (b *builder) recordings() {
 	for _, row := range b.rows("v_recordings") {
 		uuid := s(row, "recording_uuid")
@@ -1265,6 +1294,7 @@ var modeledTables = map[string]bool{
 	"v_number_translations": true, "v_number_translation_details": true,
 	"v_access_controls": true, "v_access_control_nodes": true,
 	"v_destinations": true, "v_meetings": true,
+	"v_phrases": true, "v_phrase_details": true,
 }
 
 func (b *builder) unmappedTables() {
