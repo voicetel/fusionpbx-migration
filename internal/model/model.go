@@ -614,17 +614,22 @@ type FollowMeDestination struct {
 	Prompt     bool   `json:"prompt,omitempty"`
 }
 
-// CallBlock (v_call_block). BlockType is call_block_app, whose baseline UI
-// values are "reject", "busy" and "hold" (call_block_edit.php splits the
-// posted "app:data" select value into call_block_app/call_block_data).
+// CallBlock (v_call_block). BlockType is call_block_app: reject, busy, hold,
+// or extension, ivr, ring_group, voicemail with the number in Action
+// (call_block_data). A rule without a domain is for all of them, one with an
+// extension only for that extension's calls. Direction is inbound (also when
+// empty: older versions have no such column) or outbound.
 type CallBlock struct {
-	UUID       string `json:"uuid"`
-	DomainUUID string `json:"domain_uuid"`
-	Name       string `json:"name"`
-	Number     string `json:"number,omitempty"`
-	BlockType  string `json:"block_type,omitempty"` // reject / busy / hold
-	Action     string `json:"action,omitempty"`     // call_block_data (hold destination etc.)
-	Enabled    bool   `json:"enabled"`
+	UUID          string `json:"uuid"`
+	DomainUUID    string `json:"domain_uuid"`
+	ExtensionUUID string `json:"extension_uuid,omitempty"`
+	Direction     string `json:"direction,omitempty"`
+	Name          string `json:"name"`
+	CountryCode   string `json:"country_code,omitempty"`
+	Number        string `json:"number,omitempty"`
+	BlockType     string `json:"block_type,omitempty"`
+	Action        string `json:"action,omitempty"`
+	Enabled       bool   `json:"enabled"`
 }
 
 // MusicOnHold playlist (v_music_on_hold); files migrate as media.
