@@ -9,6 +9,9 @@ workflow.
 
 ### Added
 
+- FusionPBX's switch variables (`v_vars`) are migrated, so `${name}` in a
+  dialplan finds them; among them are the site-wide default caller IDs. Run
+  `model` and `map` again.
 - Emergency calls: a 911 call without an emergency caller ID presents the
   extension's outbound one instead of being refused, a prefix added by the
   route is dropped, and 933 reaches VoiceML's address check (922). The report
