@@ -20,7 +20,6 @@ import (
 type Target struct {
 	BaseURL    string // e.g. https://<node> (tenant REST API)
 	AccountSid string
-	APIKey     string
 	DryRun     bool
 }
 
@@ -33,12 +32,15 @@ type State struct {
 	// Passwords are the SIP passwords this tool generated, by extension
 	// UUID. They exist nowhere else in readable form.
 	Passwords map[string]GeneratedPassword `json:"passwords,omitempty"`
+	// Codes are the app provision codes created so far, by extension UUID.
+	Codes map[string]ProvisionCode `json:"codes,omitempty"`
 }
 
 // Created records one provisioned VoiceML resource.
 type Created struct {
 	Kind string `json:"kind"` // sip_domain, credential_list, credential, application, …
 	Sid  string `json:"sid"`
+	Name string `json:"name,omitempty"` // a SIP domain's full name
 }
 
 // LoadState reads a state ledger; a missing file yields an empty ledger.
@@ -111,11 +113,8 @@ func (e *Executor) Run(plan *PlanResult, cfg *model.Config, opts Options) (*RunR
 	}
 	opts.withDefaults()
 	out := &RunResult{}
-	if !e.Target.DryRun {
-		if owner := e.State.AccountSid; owner != "" && owner != e.Target.AccountSid {
-			return nil, fmt.Errorf("mapping: the state ledger belongs to account %s, not %s; use a separate --state file per account", owner, e.Target.AccountSid)
-		}
-		e.State.AccountSid = e.Target.AccountSid
+	if err := e.bindAccount(); err != nil {
+		return nil, err
 	}
 
 	for _, op := range plan.Ops {
@@ -129,7 +128,7 @@ func (e *Executor) Run(plan *PlanResult, cfg *model.Config, opts Options) (*RunR
 			continue
 		}
 		before := len(e.State.Created)
-		prevSid := e.State.Created[op.Key].Sid
+		prev := e.State.Created[op.Key]
 		res := e.execute(op)
 		out.Results = append(out.Results, res)
 		switch res.Status {
@@ -146,7 +145,7 @@ func (e *Executor) Run(plan *PlanResult, cfg *model.Config, opts Options) (*RunR
 		case "failed":
 			out.Failed++
 		}
-		if e.Persist != nil && (len(e.State.Created) != before || e.State.Created[op.Key].Sid != prevSid) {
+		if e.Persist != nil && (len(e.State.Created) != before || e.State.Created[op.Key] != prev) {
 			if err := e.Persist(e.State); err != nil {
 				return out, fmt.Errorf("mapping: persisting the state ledger after %s: %w (resources created so far are recorded up to the previous op)", op.Kind, err)
 			}
@@ -155,6 +154,19 @@ func (e *Executor) Run(plan *PlanResult, cfg *model.Config, opts Options) (*RunR
 
 	fillProvisioned(cfg, plan, out, e.Target, opts)
 	return out, nil
+}
+
+// bindAccount ties the ledger to the target account and refuses one that
+// belongs to another. A dry run binds nothing.
+func (e *Executor) bindAccount() error {
+	if e.Target.DryRun {
+		return nil
+	}
+	if owner := e.State.AccountSid; owner != "" && owner != e.Target.AccountSid {
+		return fmt.Errorf("mapping: the state ledger belongs to account %s, not %s; use a separate --state file per account", owner, e.Target.AccountSid)
+	}
+	e.State.AccountSid = e.Target.AccountSid
+	return nil
 }
 
 // updateFields lists, per kind, the form fields a Twilio-compatible update
@@ -204,6 +216,7 @@ func (e *Executor) execute(op Op) OpResult {
 		_, err := e.Client.Update(path+"/"+prev.Sid, updateForm(op.Kind, form))
 		switch {
 		case err == nil:
+			e.State.Created[op.Key] = created(op, prev.Sid)
 			return OpResult{Op: op, Status: "updated", Sid: prev.Sid}
 		case !isNotFound(err):
 			return OpResult{Op: op, Status: "failed", Sid: prev.Sid, Error: err.Error()}
@@ -212,6 +225,11 @@ func (e *Executor) execute(op Op) OpResult {
 		delete(e.State.Created, op.Key)
 	}
 	return e.create(op, path, form)
+}
+
+// created is the ledger entry of an op's resource.
+func created(op Op, sid string) Created {
+	return Created{Kind: op.Kind, Sid: sid, Name: op.Form.Get("DomainName")}
 }
 
 // updateForm is the part of a create form an update of the kind accepts.
