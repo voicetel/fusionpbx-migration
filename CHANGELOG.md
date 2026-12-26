@@ -46,6 +46,8 @@ workflow.
 
 ### Fixed
 
+- Phrases made in FusionPBX (`v_phrases`) are migrated and play as greetings
+  and in dialplans. Run `map` again.
 - A ring group's greeting plays before its members ring, and the report names
   the groups that use an exit key, missed-call email, call screening or a wait
   announcement. Run `map` again.

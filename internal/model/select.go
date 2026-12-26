@@ -53,6 +53,7 @@ func SelectDomains(cfg *Config, names []string) (*Config, error) {
 	out.Gateways = pick(s, cfg.Gateways, func(x Gateway) (string, string) { return x.DomainUUID, x.UUID })
 	out.Voicemails = pick(s, cfg.Voicemails, func(x Voicemail) (string, string) { return x.DomainUUID, x.UUID })
 	out.VoicemailGreetings = pick(s, cfg.VoicemailGreetings, func(x VoicemailGreeting) (string, string) { return x.DomainUUID, x.UUID })
+	out.Phrases = pick(s, cfg.Phrases, func(x Phrase) (string, string) { return x.DomainUUID, x.UUID })
 	out.Recordings = pick(s, cfg.Recordings, func(x Recording) (string, string) { return x.DomainUUID, x.UUID })
 	out.FollowMes = pick(s, cfg.FollowMes, func(x FollowMe) (string, string) { return x.DomainUUID, x.UUID })
 	out.CallBlocks = pick(s, cfg.CallBlocks, func(x CallBlock) (string, string) { return x.DomainUUID, x.UUID })
