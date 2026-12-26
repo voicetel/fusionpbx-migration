@@ -2,7 +2,10 @@ package runtime
 
 import (
 	"path/filepath"
+	"strconv"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 
 	"fusionpbx-migration/internal/model"
@@ -94,5 +97,67 @@ func TestHashOperations(t *testing.T) {
 	}
 	if got := e.hash("select"); !strings.HasPrefix(got, "-ERR Usage") {
 		t.Errorf("no realm: %q", got)
+	}
+}
+
+// Two instances with one store, whose view of the table is as old as their
+// last request.
+func TestHashIsDecidedInTheStore(t *testing.T) {
+	st := newMemStore()
+	var execs [2]*exec
+	for i := range execs {
+		in := rinterp(rcfg())
+		if err := in.UseStore(st); err != nil {
+			t.Fatal(err)
+		}
+		execs[i] = in.newExec(in.snap(), &Session{}, destCall("1"), true)
+	}
+	a, b := execs[0], execs[1]
+	for _, step := range []struct {
+		e          *exec
+		args, want string
+	}{
+		{a, "insert_ifempty/r/k/1", "+OK"},
+		{b, "insert_ifempty/r/k/2", "-ERR key already exists"},
+		{b, "select/r/k", "1"},
+		{b, "insert/r/k/3", "+OK"},
+		{a, "delete_ifmatch/r/k/1", "-ERR Doesn't match"},
+		{a, "delete/r/k", "+OK"},
+		{b, "delete_ifmatch/r/k/3", "-ERR Not found"},
+	} {
+		if got := step.e.hash(step.args); got != step.want {
+			t.Errorf("%s: %q, want %q", step.args, got, step.want)
+		}
+	}
+
+	// At once: one of them gets the key, and the table has a limit.
+	if _, _, err := st.UpdateToggles(func(s *toggleState) {
+		for i := range maxHashEntries - 3 {
+			s.Hash[strconv.Itoa(i)] = "x"
+		}
+	}); err != nil {
+		t.Fatal(err)
+	}
+	var wg sync.WaitGroup
+	var won, added atomic.Int32
+	for i := range 8 {
+		wg.Go(func() {
+			e := *execs[i%2]
+			e.sess = &Session{}
+			if e.hash("insert_ifempty/r/k/"+strconv.Itoa(i+2)) == hashOK {
+				won.Add(1)
+			}
+			if e.hash("insert/r/"+strconv.Itoa(i)+"/v") == hashOK {
+				added.Add(1)
+			}
+		})
+	}
+	wg.Wait()
+	saved, _, err := st.LoadToggles("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if won.Load() != 1 || added.Load() != 2 || len(saved.Hash) != maxHashEntries {
+		t.Errorf("%d got the key, %d new entries, %d in all", won.Load(), added.Load(), len(saved.Hash))
 	}
 }
