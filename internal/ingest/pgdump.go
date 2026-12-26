@@ -99,6 +99,7 @@ func (p *pgdumpSource) parse() error {
 
 	inCopy := false
 	capture := false
+	skipCopy := false // inside a non-v_/unrecognized COPY block: skip rows until \.
 	var copyTable string
 	var activeCols []string // columns of the COPY block being read
 	var curTable string     // inside CREATE TABLE
@@ -116,9 +117,12 @@ func (p *pgdumpSource) parse() error {
 		switch {
 		case inCopy:
 			if line == `\.` {
-				inCopy = false
+				inCopy, skipCopy = false, false
 				copyTable = ""
 				activeCols = nil
+				continue
+			}
+			if skipCopy {
 				continue
 			}
 			p.counts[copyTable]++
@@ -133,11 +137,23 @@ func (p *pgdumpSource) parse() error {
 		case strings.HasPrefix(line, "COPY "):
 			table, cols, ok := parseCopyLine(line)
 			if !ok {
+				if strings.HasSuffix(line, copySuffix) {
+					// A COPY block for a table name we do not parse (or cannot
+					// safely use): still skip its data rows until \. so they
+					// are never interpreted as SQL.
+					inCopy, skipCopy, capture = true, true, false
+					copyTable, activeCols = "", nil
+				}
 				continue // not a table COPY we understand
 			}
 			if !strings.HasPrefix(table, "v_") {
+				// Non-FusionPBX table: its rows are arbitrary text and must
+				// never reach the SQL branch below.
+				inCopy, skipCopy, capture = true, true, false
+				copyTable, activeCols = "", nil
 				continue
 			}
+			skipCopy = false
 			if len(cols) == 0 {
 				cols = p.columns[table] // column order from CREATE TABLE
 			}
@@ -154,9 +170,12 @@ func (p *pgdumpSource) parse() error {
 			p.counts[table] += 0
 			inCopy, copyTable, activeCols = true, table, cols
 		case strings.HasPrefix(line, "INSERT INTO "):
-			if t := unqualify(strings.Fields(line)[2]); strings.HasPrefix(t, "v_") {
-				return fmt.Errorf("ingest: %s uses INSERT statements (pg_dump --inserts / --column-inserts); "+
-					"re-dump with the default COPY format (pg_dump -Fp without --inserts)", p.path)
+			fields := strings.Fields(line)
+			if len(fields) >= 3 {
+				if t := unqualify(fields[2]); strings.HasPrefix(t, "v_") {
+					return fmt.Errorf("ingest: %s uses INSERT statements (pg_dump --inserts / --column-inserts); "+
+						"re-dump with the default COPY format (pg_dump -Fp without --inserts)", p.path)
+				}
 			}
 		case strings.HasPrefix(line, "CREATE TABLE "):
 			table, ok := parseCreateTableLine(line)
@@ -191,7 +210,11 @@ func (p *pgdumpSource) parse() error {
 		}
 	}
 	if inCopy {
-		return fmt.Errorf("ingest: %s: COPY %s is truncated (no terminating \\.) — the dump file is incomplete", p.path, copyTable)
+		table := copyTable
+		if table == "" {
+			table = "(non-v_ block)"
+		}
+		return fmt.Errorf("ingest: %s: COPY %s is truncated (no terminating \\.) — the dump file is incomplete", p.path, table)
 	}
 	return nil
 }
