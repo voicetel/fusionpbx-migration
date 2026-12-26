@@ -32,6 +32,7 @@ Usage:
   fusion-migrate codes   --ir <ir.json> --state <state.json> --out <codes.csv>  create app provision codes
   fusion-migrate media   --ir <ir.json> --snapshot <dir>     upload extracted audio (voicemail, recordings) to S3
   fusion-migrate report  --ir <ir.json> [--out report.json]  migration report
+  fusion-migrate teardown --state <state.json>               undo what map and codes created
   fusion-migrate verify  --suite <dir> [--update]            replay call scenarios against the runtime
 
 --source accepts a PostgreSQL DSN (postgres://… or "host=… dbname=…"; keep
@@ -62,6 +63,11 @@ recording library, mailbox names) to an S3 bucket and records each file's URL
 (migrated_url) in the IR, so the runtime can <Play> greetings and messages.
 It needs --bucket, --region and the snapshot directory the audio was
 extracted into.
+
+teardown restores the voice routing of the phone numbers and deletes the
+resources recorded in the state ledger, and only those. Resources that were on
+the tenant before the migration are kept unless --include-adopted is given. It
+is a dry run without --execute.
 
 verify replays a scenario suite (<suite>/ir.json + <suite>/cases/*.json)
 against the fusion-runtime interpreter and compares the emitted TwiML
@@ -99,6 +105,10 @@ func main() {
 		}
 	case "report":
 		if err := cmdReport(os.Args[2:]); err != nil {
+			fatal(err)
+		}
+	case "teardown":
+		if err := cmdTeardown(os.Args[2:]); err != nil {
 			fatal(err)
 		}
 	case "verify":
@@ -256,7 +266,7 @@ func cmdMedia(args []string) error {
 func cmdMap(args []string) error {
 	fs := flag.NewFlagSet("map", flag.ContinueOnError)
 	ir := fs.String("ir", "", "path to the IR JSON written by model")
-	statePath := fs.String("state", "state.json", "state ledger (idempotent re-runs, teardown-by-state)")
+	statePath := fs.String("state", "state.json", "state ledger: what this tool created, for re-runs and teardown")
 	tenant := addTenantFlags(fs, "actually provision (default: dry run, prints the plan and writes nothing)")
 	runtimeBase := fs.String("runtime-base-url", "", "public https base URL of fusion-runtime, e.g. https://fusion.example.com")
 	sipSuffix := fs.String("sip-domain-suffix", "", "VoiceML SIP domain suffix (default vml.voice.tel)")
