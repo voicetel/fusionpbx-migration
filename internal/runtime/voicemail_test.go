@@ -63,13 +63,13 @@ func TestVoicemailRetrieval_PINPromptAndMenu(t *testing.T) {
 
 	// Correct PIN → main menu with the message count.
 	got = string(in.RunVoicemailDigits(vmCallerCall("*97", "1000"), "1234"))
-	if !strings.Contains(got, "You have 1 new messages.") || !strings.Contains(got, "press 1") {
+	if !strings.Contains(got, "You have 1 new message.") || !strings.Contains(got, "press 1") {
 		t.Fatalf("main menu:\n%s", got)
 	}
 
 	// "1" → play the new message + options.
 	got = string(in.RunVoicemailDigits(vmCallerCall("*97", "1000"), "1"))
-	if !strings.Contains(got, "Message received") || !strings.Contains(got, "press 3") || !strings.Contains(got, "press 7") {
+	if !strings.Contains(got, "New message number 1.") || !strings.Contains(got, "From 1 2 1 6 5 5 5 0 1 0 1.") || !strings.Contains(got, "press 7") {
 		t.Fatalf("message play:\n%s", got)
 	}
 }
@@ -131,8 +131,8 @@ func TestVoicemailRetrieval_DeleteHidesMessage(t *testing.T) {
 	in.RunVoicemailDigits(vmCallerCall("*97", "1000"), "1")
 
 	// Delete the first message → advance to the second (not back to menu).
-	got := string(in.RunVoicemailDigits(vmCallerCall("*97", "1000"), "3"))
-	if !strings.Contains(got, "+12165550105") {
+	got := string(in.RunVoicemailDigits(vmCallerCall("*97", "1000"), "7"))
+	if !strings.Contains(got, "Message deleted.") || !strings.Contains(got, "1 2 1 6 5 2 8 0 9 1 1") {
 		t.Fatalf("after delete, should play the second message:\n%s", got)
 	}
 
@@ -171,7 +171,7 @@ func vmDepositCall() *Call {
 func vmDeposit(t *testing.T, in *Interpreter, rec RecordResult) {
 	t.Helper()
 	got := string(in.RunVoice(vmDepositCall(), ""))
-	for _, want := range []string{"<Record", `maxLength="300"`, `playBeep="true"`, "Please leave a message"} {
+	for _, want := range []string{"<Record", `maxLength="300"`, `playBeep="true"`, "Record your message"} {
 		if !strings.Contains(got, want) {
 			t.Fatalf("deposit should offer the mailbox <Record> (%q):\n%s", want, got)
 		}
@@ -242,15 +242,15 @@ func TestVoicemailRetrieval_NewMessageListedAndPlayed(t *testing.T) {
 	in.RunVoice(vmCallerCall("*97", "1000"), "")
 	in.RunVoicemailDigits(vmCallerCall("*97", "1000"), "1234")
 	got := string(in.RunVoicemailDigits(vmCallerCall("*97", "1000"), "1"))
-	if !strings.Contains(got, "from +12165550101") {
+	if !strings.Contains(got, "From 1 2 1 6 5 5 5 0 1 0 1") {
 		t.Fatalf("the migrated message (older) is listed first:\n%s", got)
 	}
-	// Next (7) → the new message plays from its platform recording URL.
-	got = string(in.RunVoicemailDigits(vmCallerCall("*97", "1000"), "7"))
+	// Next (#) → the new message plays from its platform recording URL.
+	got = string(in.RunVoicemailDigits(vmCallerCall("*97", "1000"), "#"))
 	if !strings.Contains(got, "<Play>"+url+"</Play>") {
 		t.Fatalf("the new message should play its platform recording URL:\n%s", got)
 	}
-	if !strings.Contains(got, "from +12165550107") {
+	if !strings.Contains(got, "From 1 2 1 6 5 5 5 0 1 0 7") {
 		t.Fatalf("the new message intro says the depositing caller:\n%s", got)
 	}
 }
@@ -312,15 +312,15 @@ func TestVoicemailNewMessage_SaveAndDelete(t *testing.T) {
 	in.RunVoicemailDigits(vmCallerCall("*97", "1000"), "1234")
 	in.RunVoicemailDigits(vmCallerCall("*97", "1000"), "1")
 	got := string(in.RunVoicemailDigits(vmCallerCall("*97", "1000"), "2"))
-	if !strings.Contains(got, "You have 1 saved messages") || strings.Contains(got, "new messages") {
+	if !strings.Contains(got, "You have 1 saved message.") || !strings.Contains(got, "You have 0 new messages.") {
 		t.Fatalf("saving moves the message to the saved list:\n%s", got)
 	}
 
 	// Delete from the saved list hides it (the platform recording stays;
 	// deletion hides until the owner decides otherwise).
 	in.RunVoicemailDigits(vmCallerCall("*97", "1000"), "2")
-	got = string(in.RunVoicemailDigits(vmCallerCall("*97", "1000"), "3"))
-	if !strings.Contains(got, "You have no messages") {
+	got = string(in.RunVoicemailDigits(vmCallerCall("*97", "1000"), "7"))
+	if !strings.Contains(got, "You have 0 saved messages") {
 		t.Fatalf("deleting hides the message:\n%s", got)
 	}
 	in.toggles.mu.Lock()

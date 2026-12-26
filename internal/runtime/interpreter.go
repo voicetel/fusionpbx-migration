@@ -377,6 +377,9 @@ func (in *Interpreter) Handle(r Request) ([]byte, error) {
 		if r.TranscriptionStatus == "completed" {
 			rec.Transcription = strings.TrimSpace(r.TranscriptionText)
 		}
+		if box := q.Get("voicemail"); box != "" && sess.Pending == nil && len(sess.Plan) == 0 {
+			return in.callback(sn, sess, c, func(e *exec) { e.resumeDeposit(&pending{RecordBox: box}, rec) }, false), nil
+		}
 		return in.callback(sn, sess, c, func(e *exec) { e.resumeDial(q.Get("seq"), r.DialCallStatus, rec) }, true), nil
 	case EndpointPIN:
 		return in.callback(sn, sess, c, func(e *exec) { e.resumeCallFlowPIN(q.Get("call_flow_pin"), r.Digits) }, false), nil
@@ -752,14 +755,16 @@ func (sn *snapshot) findVoicemail(domainUUID, key string) *model.Voicemail {
 	return nil
 }
 
-// findVoicemailGreeting looks up a greeting by id on a domain.
-func (sn *snapshot) findVoicemailGreeting(domainUUID, greetingID string) *model.VoicemailGreeting {
-	if greetingID == "" {
-		return nil
-	}
+// findVoicemailGreeting looks up a mailbox's greeting by its number. Every
+// mailbox numbers its greetings from 1. A document built before greetings
+// carried their mailbox has the number as the UUID and no mailbox.
+func (sn *snapshot) findVoicemailGreeting(box *model.Voicemail, number string) *model.VoicemailGreeting {
 	for i := range sn.cfg.VoicemailGreetings {
 		g := &sn.cfg.VoicemailGreetings[i]
-		if g.DomainUUID == domainUUID && g.UUID == greetingID {
+		if g.DomainUUID != box.DomainUUID {
+			continue
+		}
+		if g.GreetingID == number && g.Mailbox == box.Extension || g.Mailbox == "" && g.UUID == number {
 			return g
 		}
 	}

@@ -562,6 +562,7 @@ func TestBuildVoicemailDataCopy(t *testing.T) {
 			"voicemail_transcription_enabled": "true",
 			"voicemail_attach_file":           "true",
 			"voicemail_alternate_greet_id":    "g2",
+			"voicemail_local_after_forward":   "false", "voicemail_recording_instructions": "false", "alternate_voicemail_enabled": "true", "alternate_voicemail_destination": "*991001",
 		}},
 		"v_voicemail_messages": {{
 			"voicemail_message_uuid": "m1", "voicemail_uuid": "v1",
@@ -570,7 +571,7 @@ func TestBuildVoicemailDataCopy(t *testing.T) {
 			"message_transcription": "hi this is a test",
 		}},
 		"v_voicemail_greetings": {{
-			"greeting_id": "g1", "domain_uuid": "d1", "greeting_name": "default",
+			"voicemail_greeting_uuid": "vg1", "voicemail_id": "1000", "greeting_id": "1", "domain_uuid": "d1", "greeting_name": "default",
 			"greeting_filename": "greeting.wav", "greeting_base64": "media/v_voicemail_greetings/cd.wav",
 		}},
 		"v_voicemail_options": {{
@@ -604,6 +605,12 @@ func TestBuildVoicemailDataCopy(t *testing.T) {
 	}
 	if len(v.Copies) != 1 || v.Copies[0] != "v2" {
 		t.Errorf("copies = %+v", v.Copies)
+	}
+	if g := cfg.VoicemailGreetings; len(g) == 1 && (g[0].UUID != "vg1" || g[0].GreetingID != "1" || g[0].Mailbox != "1000") {
+		t.Errorf("greeting = %+v", g[0])
+	}
+	if !v.DropAfterForward || !v.SkipInstructions || v.SkipOptions || v.AlternateDestination != "*991001" {
+		t.Errorf("recording settings = %+v", v)
 	}
 	if len(cfg.VoicemailGreetings) != 1 || cfg.VoicemailGreetings[0].MediaFile != "media/v_voicemail_greetings/cd.wav" {
 		t.Errorf("greetings = %+v", cfg.VoicemailGreetings)
