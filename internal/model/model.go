@@ -430,6 +430,8 @@ type Queue struct {
 type QueueAgent struct {
 	UUID           string `json:"uuid"`
 	Name           string `json:"name"`
+	AgentID        string `json:"agent_id,omitempty"`
+	PIN            string `json:"pin,omitempty"`  // agent_password, for logging in by phone
 	Type           string `json:"type,omitempty"` // callback or uuid-standby
 	Contact        string `json:"contact,omitempty"`
 	Status         string `json:"status,omitempty"`

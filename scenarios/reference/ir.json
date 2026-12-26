@@ -1756,6 +1756,71 @@
       ]
     },
     {
+      "uuid": "dp-agent",
+      "domain_uuid": "d1",
+      "name": "agent_status",
+      "context": "pbx.example.com",
+      "order": "200",
+      "enabled": true,
+      "details": [
+        {
+          "uuid": "dp-agent-1",
+          "group": "0",
+          "order": "10",
+          "tag": "condition",
+          "type": "destination_number",
+          "data": "^\\*22$",
+          "enabled": true,
+          "break_on": "on-true"
+        },
+        {
+          "uuid": "dp-agent-2",
+          "group": "0",
+          "order": "20",
+          "tag": "action",
+          "type": "set",
+          "data": "agent_id=${sip_from_user}",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-agent-3",
+          "group": "0",
+          "order": "30",
+          "tag": "action",
+          "type": "lua",
+          "data": "app.lua agent_status",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-agent-5",
+          "group": "1",
+          "order": "40",
+          "tag": "condition",
+          "type": "destination_number",
+          "data": "^\\*23$",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-agent-6",
+          "group": "1",
+          "order": "50",
+          "tag": "action",
+          "type": "set",
+          "data": "agent_id=",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-agent-7",
+          "group": "1",
+          "order": "60",
+          "tag": "action",
+          "type": "lua",
+          "data": "app.lua agent_status",
+          "enabled": true
+        }
+      ]
+    },
+    {
       "uuid": "dp-disa",
       "domain_uuid": "d1",
       "name": "disa",
@@ -1895,6 +1960,8 @@
         {
           "uuid": "ag1",
           "name": "alice",
+          "agent_id": "1000",
+          "pin": "2580",
           "type": "callback",
           "contact": "user/1000@pbx.example.com",
           "status": "Available",
@@ -1903,6 +1970,8 @@
         {
           "uuid": "ag2",
           "name": "bob",
+          "agent_id": "1001",
+          "pin": "1470",
           "type": "callback",
           "contact": "user/1001@pbx.example.com",
           "status": "Available",

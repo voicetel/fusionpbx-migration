@@ -214,6 +214,7 @@ func TestRuntimeDocumentContract(t *testing.T) {
 		Voicemails:     []Voicemail{{UUID: "v1", Password: "PIN-vm"}},
 		CallFlows:      []CallFlow{{UUID: "c1", PinNumbers: "PIN-flow"}},
 		Conferences:    []Conference{{UUID: "c", Rooms: []ConferenceRoom{{UUID: "r1", ModeratorPIN: "PIN-mod", ParticipantPIN: "PIN-part"}}}},
+		Queues:         []Queue{{UUID: "q", Agents: []QueueAgent{{UUID: "a", PIN: "PIN-agent"}}}},
 		PINNumbers:     []PINNumber{{UUID: "n1", PIN: "PIN-number"}},
 	}
 	before, err := json.Marshal(cfg)
@@ -241,7 +242,7 @@ func TestRuntimeDocumentContract(t *testing.T) {
 	if strings.Contains(string(raw), "HUNTER") {
 		t.Errorf("secret left in the runtime document: %s", raw)
 	}
-	for _, keep := range []string{"PIN-vm", "PIN-flow", "PIN-mod", "PIN-part", "PIN-number", "America/New_York", "desc", "ntp_server_primary"} {
+	for _, keep := range []string{"PIN-vm", "PIN-flow", "PIN-mod", "PIN-part", "PIN-number", "PIN-agent", "America/New_York", "desc", "ntp_server_primary"} {
 		if !strings.Contains(string(raw), keep) {
 			t.Errorf("%s is missing", keep)
 		}

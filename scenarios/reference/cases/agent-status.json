@@ -1,0 +1,89 @@
+{
+  "description": "Call-center agents by phone: 1000 logs out (*22) with a PIN and the queue rings the next agent only; logged in again from another phone (*23, with the id), the queue rings them.",
+  "call": {
+    "domain_uuid": "d1",
+    "destination": "8400"
+  },
+  "steps": [
+    {
+      "endpoint": "voice",
+      "call": {
+        "call_sid": "verify-agent-out",
+        "domain_uuid": "d1",
+        "destination": "*22",
+        "caller_extension": "1000"
+      },
+      "expect": "\u003c?xml version=\"1.0\" encoding=\"UTF-8\"?\u003e\u003cResponse\u003e\u003cPause length=\"1\"/\u003e\u003cGather numDigits=\"20\" timeout=\"5\" finishOnKey=\"#\" input=\"dtmf\" action=\"https://runtime.invalid/domain/d1/read?seq=1\" method=\"POST\"\u003e\u003cSay\u003ePlease enter your pin number, followed by the pound key.\u003c/Say\u003e\u003c/Gather\u003e\u003cRedirect\u003ehttps://runtime.invalid/domain/d1/read?seq=1\u003c/Redirect\u003e\u003c/Response\u003e"
+    },
+    {
+      "endpoint": "read",
+      "query": {
+        "seq": "1"
+      },
+      "digits": "2580",
+      "call": {
+        "call_sid": "verify-agent-out",
+        "domain_uuid": "d1",
+        "destination": "*22",
+        "caller_extension": "1000"
+      },
+      "expect": "\u003c?xml version=\"1.0\" encoding=\"UTF-8\"?\u003e\u003cResponse\u003e\u003cSay\u003eYou are now logged out.\u003c/Say\u003e\u003cPause length=\"2\"/\u003e\u003cHangup/\u003e\u003c/Response\u003e"
+    },
+    {
+      "endpoint": "voice",
+      "call": {
+        "call_sid": "verify-agent-queue-1",
+        "domain_uuid": "d1",
+        "destination": "8400"
+      },
+      "expect": "\u003c?xml version=\"1.0\" encoding=\"UTF-8\"?\u003e\u003cResponse\u003e\u003cDial timeout=\"15\" action=\"https://runtime.invalid/domain/d1/dial?seq=1\" method=\"POST\" referUrl=\"https://runtime.invalid/domain/d1/refer?context=public\" referMethod=\"POST\"\u003e\u003cSip\u003esip:1001@pbx.example.com\u003c/Sip\u003e\u003c/Dial\u003e\u003c/Response\u003e"
+    },
+    {
+      "endpoint": "voice",
+      "call": {
+        "call_sid": "verify-agent-in",
+        "domain_uuid": "d1",
+        "destination": "*23",
+        "caller_extension": "1002"
+      },
+      "expect": "\u003c?xml version=\"1.0\" encoding=\"UTF-8\"?\u003e\u003cResponse\u003e\u003cPause length=\"1\"/\u003e\u003cGather numDigits=\"20\" timeout=\"5\" finishOnKey=\"#\" input=\"dtmf\" action=\"https://runtime.invalid/domain/d1/read?seq=1\" method=\"POST\"\u003e\u003cSay\u003ePlease enter your ID, followed by the pound key.\u003c/Say\u003e\u003c/Gather\u003e\u003cRedirect\u003ehttps://runtime.invalid/domain/d1/read?seq=1\u003c/Redirect\u003e\u003c/Response\u003e"
+    },
+    {
+      "endpoint": "read",
+      "query": {
+        "seq": "1"
+      },
+      "digits": "1000",
+      "call": {
+        "call_sid": "verify-agent-in",
+        "domain_uuid": "d1",
+        "destination": "*23",
+        "caller_extension": "1002"
+      },
+      "expect": "\u003c?xml version=\"1.0\" encoding=\"UTF-8\"?\u003e\u003cResponse\u003e\u003cGather numDigits=\"20\" timeout=\"5\" finishOnKey=\"#\" input=\"dtmf\" action=\"https://runtime.invalid/domain/d1/read?seq=2\" method=\"POST\"\u003e\u003cSay\u003ePlease enter your pin number, followed by the pound key.\u003c/Say\u003e\u003c/Gather\u003e\u003cRedirect\u003ehttps://runtime.invalid/domain/d1/read?seq=2\u003c/Redirect\u003e\u003c/Response\u003e"
+    },
+    {
+      "endpoint": "read",
+      "query": {
+        "seq": "2"
+      },
+      "digits": "2580",
+      "call": {
+        "call_sid": "verify-agent-in",
+        "domain_uuid": "d1",
+        "destination": "*23",
+        "caller_extension": "1002"
+      },
+      "expect": "\u003c?xml version=\"1.0\" encoding=\"UTF-8\"?\u003e\u003cResponse\u003e\u003cSay\u003eYou are now logged in.\u003c/Say\u003e\u003cPause length=\"2\"/\u003e\u003cHangup/\u003e\u003c/Response\u003e"
+    },
+    {
+      "endpoint": "voice",
+      "call": {
+        "call_sid": "verify-agent-queue-2",
+        "domain_uuid": "d1",
+        "destination": "8400"
+      },
+      "expect": "\u003c?xml version=\"1.0\" encoding=\"UTF-8\"?\u003e\u003cResponse\u003e\u003cDial timeout=\"15\" action=\"https://runtime.invalid/domain/d1/dial?seq=1\" method=\"POST\" referUrl=\"https://runtime.invalid/domain/d1/refer?context=public\" referMethod=\"POST\"\u003e\u003cSip\u003esip:1000@pbx.example.com\u003c/Sip\u003e\u003c/Dial\u003e\u003c/Response\u003e"
+    }
+  ]
+}

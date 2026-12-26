@@ -209,11 +209,11 @@ func shuffle[T any](s []T, seed string) {
 
 // actCallCenter approximates mod_callcenter. VoiceML has no ACD, so the
 // caller is not parked in a queue with agents dequeuing; instead the
-// runtime rings the queue's logged-in agents directly: ring-all and
+// runtime rings the queue's available agents directly: ring-all and
 // ring-progressively together, every other strategy one agent at a time in
 // tier order (level, position). When no agent answers the app returns to the
 // dialplan, where FusionPBX places the queue's timeout action. Hold music,
-// announcements, agent state and wrap-up are not modelled.
+// announcements and wrap-up are not modelled.
 func (e *exec) actCallCenter(data string) {
 	key := strings.TrimSpace(data)
 	if at := strings.Index(key, "@"); at >= 0 {
@@ -236,7 +236,7 @@ func (e *exec) actCallCenter(data string) {
 	var all dialStep
 	longest := 0
 	for _, ag := range agents {
-		if strings.EqualFold(strings.TrimSpace(ag.Status), "Logged Out") {
+		if !e.in.agentTakesCalls(&ag) {
 			continue
 		}
 		contact := strings.TrimSpace(e.vars.Expand(ag.Contact))
@@ -266,7 +266,7 @@ func (e *exec) actCallCenter(data string) {
 		all.Timeout = clampTimeout(longest)
 		job.Steps = append(job.Steps, all)
 	}
-	e.note("call-center queue %q (strategy %q): agents rung directly — VoiceML has no ACD; hold music, announcements and agent state are not reproduced", q.Name, q.Strategy)
+	e.note("call-center queue %q (strategy %q): agents rung directly — VoiceML has no ACD; hold music, announcements and wrap-up are not reproduced", q.Name, q.Strategy)
 	e.startDial(job)
 }
 
