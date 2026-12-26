@@ -9,6 +9,8 @@ workflow.
 
 ### Added
 
+- The report names extensions with a dial string of their own and dialplans
+  that ran on one server of a cluster only.
 - Callers wait in a call-center queue: agents ring round after round until the
   queue's maximum wait is over. Before, the timeout action ran after the first
   round. Run `map` again: `runtime.json` now holds the limits for a queue
