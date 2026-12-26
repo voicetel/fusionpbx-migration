@@ -64,7 +64,7 @@ func (e *Executor) Endpoints(cfg *model.Config, source map[string]bool) ([]Endpo
 	}
 	var out []Endpoint
 	for _, x := range cfg.Extensions {
-		if !x.Enabled {
+		if !x.Enabled || x.Virtual {
 			continue
 		}
 		p := Endpoint{Extension: x.Extension, Domain: domains[x.DomainUUID],

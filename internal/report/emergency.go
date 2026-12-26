@@ -13,7 +13,7 @@ import (
 // emergencyCalls names what must be settled before a phone may have to call
 // for help over VoiceML.
 func (b *builder) emergencyCalls() {
-	if !slices.ContainsFunc(b.cfg.Extensions, func(x model.Extension) bool { return x.Enabled }) {
+	if !slices.ContainsFunc(b.cfg.Extensions, func(x model.Extension) bool { return x.Enabled && !x.Virtual }) {
 		return
 	}
 	without, foreign := b.callerIDs(runtime.EmergencyCallerID)
@@ -51,7 +51,7 @@ func (b *builder) outsideCalls() {
 func (b *builder) callerIDs(number func(*model.Config, *model.Extension) string) (without, foreign []string) {
 	for i := range b.cfg.Extensions {
 		x := &b.cfg.Extensions[i]
-		if !x.Enabled {
+		if !x.Enabled || x.Virtual {
 			continue
 		}
 		switch n := number(b.cfg, x); {

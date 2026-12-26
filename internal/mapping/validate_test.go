@@ -113,3 +113,24 @@ func TestPlanSkipsWhatCannotBeCreated(t *testing.T) {
 		t.Error("a domain without a label got a SIP domain name")
 	}
 }
+
+// No phone may register as a virtual extension: it gets neither credential
+// nor password, and does not take the name from one that may.
+func TestVirtualExtensionGetsNoCredential(t *testing.T) {
+	cfg := &model.Config{
+		Domains: []model.Domain{{UUID: "d", Name: "pbx.example.com"}},
+		Extensions: []model.Extension{
+			{UUID: "v", DomainUUID: "d", Extension: "700", Virtual: true, Enabled: true},
+			{UUID: "x", DomainUUID: "d", Extension: "701", Enabled: true},
+		},
+	}
+	s := &State{}
+	s.GeneratePasswords(cfg, PasswordsAll)
+	if len(s.Passwords) != 1 || s.Passwords["x"].Password == "" {
+		t.Errorf("passwords = %v, want one, for 701", s.Passwords)
+	}
+	checks := CheckCredentials(cfg)
+	if !strings.Contains(checks["v"].Refused, "virtual") || checks["x"].Refused != "" {
+		t.Errorf("checks = %+v", checks)
+	}
+}
