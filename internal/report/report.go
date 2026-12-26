@@ -412,9 +412,26 @@ func (b *builder) simpleFeatures() {
 				fmt.Sprintf("%d mailbox(es) have a voicemail_mail_to address: email delivery is the customer's own recording-callback wiring (as on Twilio, the migration does not send mail)", withEmail))
 		}
 	}
-	if n := len(b.cfg.Gateways); n > 0 {
+	b.gateways()
+}
+
+func (b *builder) gateways() {
+	unmapped := 0
+	for _, g := range b.cfg.Gateways {
+		sid := b.cfg.Provisioned.ByocTrunks[g.UUID]
+		if sid == "" {
+			unmapped++
+			continue
+		}
+		b.add("gateways", g.Name, StatusApproximated,
+			"mapped by operator choice (map --map-gateway): outbound calls through it go over the BYOC trunk "+sid+". The carrier has to admit VoiceML's addresses, because VoiceML neither registers nor answers a password challenge; "+
+				"it receives the number in E.164; and a call the trunk cannot place (unreachable, 5xx, 401, 403, …) goes out over VoiceML's carrier, before any other gateway of the bridge")
+		b.add("gateways", g.Name, StatusManualFollowUp,
+			"calls from the carrier do not come in over the trunk: port the numbers to VoiceML, or have the carrier send them to the domain's SIP address and admit its addresses with map --map-acl")
+	}
+	if unmapped > 0 {
 		b.add("gateways", "", StatusManualFollowUp,
-			fmt.Sprintf("%d SIP gateway(s): site decision required — route through VoiceML's carrier (default) or model as v1 ByocTrunks + ConnectionPolicies (enforcement incomplete upstream)", n))
+			fmt.Sprintf("%d SIP gateway(s): site decision required — calls through them go over VoiceML's carrier; map --map-gateway <name>=byoc keeps a carrier instead", unmapped))
 	}
 }
 

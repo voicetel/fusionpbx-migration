@@ -128,8 +128,8 @@ ladder). Post-cutover voicemail retrieval (#12) shipped on task-12: the
 mailbox index in the state file, `*97` merged lists, transcription callback.
 Ring-group/follow-me multi-target dialling and the 10-noun `<Dial>` cap
 shipped on #11 (oversized simultaneous groups ring in rounds). Remaining
-open work lives in the tracker: durable/multi-instance state (#13), BYOC
-gateways (#10), number translations (#17), runtime recording (#36), and the
+open work lives in the tracker: durable/multi-instance state (#13), a live
+call over a BYOC trunk (#10, mapping shipped), number translations (#17), runtime recording (#36), and the
 dialplan/voicemail fidelity tasks.
 
 ## Phase 5 — Media migration
@@ -189,5 +189,5 @@ fixtures and the reference suite.
   recording/transfer settings, provision codes, Voice SDK client domains) are
   used where the tracker tasks landed them (provision codes #6, client domain
   selection #18; per-domain recording/transfer intentionally unused, #16;
-  gateways #10 open); the Voice v2 configuration resources are not offered on
+  gateways `map --map-gateway` #10); the Voice v2 configuration resources are not offered on
   VoiceML and are not a migration target.

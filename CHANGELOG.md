@@ -9,6 +9,9 @@ workflow.
 
 ### Added
 
+- `map --map-gateway <name or uuid>=byoc` keeps a customer's carrier for
+  outbound calls: the gateway becomes a VoiceML BYOC trunk, and
+  `fusion-runtime` dials its bridges as `<Number byoc="…">`.
 - CI now runs `gosec`, `govulncheck` and `deadcode -test`; the lint step fails
   when `golangci-lint` is missing instead of silently skipping.
 - Release workflow builds `fusion-migrate` and `fusion-runtime` for

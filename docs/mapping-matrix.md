@@ -68,7 +68,7 @@ drift baseline→master: 6 removed, 7 added; core call-handling tables unchanged
 
 | FusionPBX (tables) | VoiceML mechanism | Status |
 |---|---|---|
-| Gateways (`v_gateways`) | v1 `/ByocTrunks` + `/ConnectionPolicies` (targets) + `/SourceIpMappings`; calls carry BYOC via `<Number byoc="…">`, `POST /Calls Byoc=`, conference participants; default path = VoiceML's own carrier | PARTIAL — BYOC enforcement now exists upstream; fusion-runtime still dials a gateway bridge as a plain number over the VoiceML carrier. Gateway→BYOC mapping and `<Number byoc>` are task #10 |
+| Gateways (`v_gateways`) | `map --map-gateway <name or uuid>=byoc`: a v1 ConnectionPolicy whose target is the gateway's outbound proxy, proxy or realm (with its transport), and a ByocTrunk bound to it; fusion-runtime dials `sofia/gateway/<gateway>/<number>` as `<Number byoc="…">`. Not mapped = VoiceML's carrier | PARTIAL — outbound only and opt-in. The username and password do not migrate: VoiceML neither registers nor answers a password challenge. The carrier gets the number in E.164, without a prefix it may expect in another form. A call the trunk cannot place goes out over VoiceML's carrier, before the bridge's next gateway. Inbound calls do not come in over a trunk (nothing on the platform reads its VoiceUrl or the SourceIpMappings, and IpRecords refuses every address with 403 20003): port the number, or have the carrier call the SIP domain, admitted with `--map-acl` (checked in the platform source 2026-12-26; no live call yet) |
 | SIP profiles (`v_sip_profiles`, `v_sip_profile_settings`, `v_sip_profile_domains`) | Platform-managed (OpenSIPS + FreeSWITCH); customer-tunable subset → SIP Domain settings | PARTIAL — most profile tuning is not customer-facing on VoiceML |
 | Transfers from a phone (REFER) | FreeSWITCH runs the transfer target through the dialplan for the **caller**, in the caller's current context and with the caller's variables (`switch_ivr_session_transfer`). `<Dial referUrl>` hands the target to `fusion-runtime`, which does the same, so ring groups, IVRs, `*99` and time conditions can be transfer targets; the platform then ignores the domain's `TransferMode` | RUNTIME for a blind transfer by a **called** phone. An attended transfer is joined by the platform without the dialplan, so its target must be reached by an ordinary call first. A transfer by the **calling** phone never reaches the runtime, because `referUrl` only covers the called party. No transfer out of a conference (405). `map` leaves `TransferMode` / `TransferCallerId` at their defaults on purpose: FusionPBX has no such per-domain setting |
 | Recording — per SIP domain | `GET`/`POST /SIP/Domains/{Sid}/Recording` (`mode`, `trim`), a VoiceML extension | Not used, on purpose. It records calls that a registered device places straight to the carrier. A migrated domain has a VoiceUrl, so its calls go through TwiML and never take that path; the setting would have no effect. The runtime records these calls itself (see *Recordings — per call*) |
@@ -113,13 +113,13 @@ apps.voiceml.org `fc7635dc`:
 - **Voice SDK client domains**: token-only clients register under `<account-sid-lower>.vml.voice.tel`; the first-created registration-enabled `*.vml.voice.tel` domain supplies the account's client domain and `client:<identity>` routing. Shipped as `map --client-domain` plus `model --domain` (#18).
 - **Multi-`<Sip>`/`<Number>`/`<Client>` dialling** with `<Dial sequential="true">` (2–10 children, one at a time, each with the full timeout) or simultaneous (default). fusion-runtime keeps FusionPBX's per-member timeouts and chunks groups over 10 nouns into rounds (#11 shipped).
 - **Desk-phone provisioning corpus** (apps.voiceml.org): 388 catalogue model IDs, FusionPBX-compatible `/app/provision/*` URL alias, MAC-keyed device records with lines/keys/settings, rate limit 30 requests/min/IP and 10-miss/10-min IP ban shared with the SIP edge. Imported by `fusion-migrate devices` (#1–#3 shipped; see docs/devices.md).
-- **BYOC trunks carry calls**: `<Number byoc="…">`, `POST /Calls Byoc=`, conference participants, `/v1/ByocTrunks`, `/v1/ConnectionPolicies` + Targets, `/v1/SourceIpMappings`. Task #10.
+- **BYOC trunks carry outbound calls**: `<Number byoc="…">`, `POST /Calls Byoc=`, conference participants, `/v1/ByocTrunks`, `/v1/ConnectionPolicies` + Targets. Shipped as `map --map-gateway` (#10).
 
 ## Coverage estimate
 
 For a typical small/medium FusionPBX install (extensions, inbound routes, IVR,
 ring groups, time conditions, queues, conferencing, recording, follow-me):
 ~80% FULL/RUNTIME/PARTIAL by feature count, with the residual concentrated in
-voicemail post-cutover retrieval/UX, presence/BLF and fax, BYOC runtime
-routing, and the not-yet-imported desk-phone inventory — all report-visible so
+voicemail post-cutover retrieval/UX, presence/BLF and fax, inbound calls from
+a customer's own carrier, and the not-yet-imported desk-phone inventory — all report-visible so
 nothing is silently dropped.

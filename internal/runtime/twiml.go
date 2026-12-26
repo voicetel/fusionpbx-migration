@@ -187,11 +187,11 @@ func (d *DialBuilder) set(k, v string) {
 	d.verb.Attrs = append(d.verb.Attrs, Attr{k, v})
 }
 
-// Number nests a <Number url="…">target</Number>.
-func (d *DialBuilder) Number(target, url string) *DialBuilder {
+// Number nests a <Number byoc="…">target</Number>.
+func (d *DialBuilder) Number(target, byoc string) *DialBuilder {
 	n := &Verb{Name: "Number", Text: target}
-	if url != "" {
-		n.Attrs = append(n.Attrs, Attr{"url", url})
+	if byoc != "" {
+		n.Attrs = append(n.Attrs, Attr{"byoc", byoc})
 	}
 	d.verb.Children = append(d.verb.Children, n)
 	return d

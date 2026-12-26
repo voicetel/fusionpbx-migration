@@ -46,6 +46,9 @@ var collections = []struct {
 	{"/Applications", "applications", "AP", "FriendlyName", "friendly_name", 0},
 	{"/SIP/IpAccessControlLists", "ip_access_control_lists", "AL", "FriendlyName", "friendly_name", 0},
 	{"/IpAddresses", "ip_addresses", "IP", "IpAddress", "ip_address", 0},
+	{"/v1/ConnectionPolicies", "connection_policies", "NY", "FriendlyName", "friendly_name", 0},
+	{"/Targets", "targets", "NE", "FriendlyName", "friendly_name", 0},
+	{"/v1/ByocTrunks", "byoc_trunks", "BY", "FriendlyName", "friendly_name", 0},
 }
 
 func (n *tenant) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -172,6 +175,13 @@ func (n *tenant) list(answer func(int, map[string]any), path, key string, q url.
 	if end < len(rows) {
 		next = fmt.Sprintf("%s%s.json?PageSize=1&Page=%d", acct, path, page+1)
 	}
+	if strings.HasPrefix(path, v1Prefix) {
+		if next != nil { // the platform's v1 links name Twilio's host
+			next = fmt.Sprintf("https://voice.twilio.com%s?PageSize=1&Page=%d", path, page+1)
+		}
+		answer(200, map[string]any{key: rows[page:end], "meta": map[string]any{"next_page_url": next}})
+		return
+	}
 	answer(200, map[string]any{key: rows[page:end], "next_page_uri": next})
 }
 
@@ -196,8 +206,11 @@ func newTenant(t *testing.T) (*tenant, string) {
 
 func execute(t *testing.T, base string, state *State) *RunResult {
 	t.Helper()
-	cfg := testConfig()
-	o := opts()
+	return executeConfig(t, base, state, testConfig(), opts())
+}
+
+func executeConfig(t *testing.T, base string, state *State, cfg *model.Config, o Options) *RunResult {
+	t.Helper()
 	o.PhoneAssignments = nil
 	plan, err := Plan(cfg, o)
 	if err != nil {
@@ -259,21 +272,29 @@ func TestRerunAndLostLedgerCreateNothingTwice(t *testing.T) {
 }
 
 func TestCreateWithUnknownOutcome(t *testing.T) {
+	const all = planned + 3 // and a gateway's policy, target and trunk
+	run := func(t *testing.T, base string) *RunResult {
+		t.Helper()
+		cfg, o := testConfig(), opts()
+		cfg.Gateways = []model.Gateway{{UUID: "g-uuid-1", Name: "acme", Proxy: "sip.acme.example", Enabled: true}}
+		o.Gateways = map[string]string{"acme": "byoc"}
+		return executeConfig(t, base, emptyState(), cfg, o)
+	}
 	for _, c := range collections {
 		t.Run("done"+c.suffix, func(t *testing.T) {
 			n, base := newTenant(t)
 			n.drop = c.suffix
-			wantCounts(t, execute(t, base, emptyState()), planned-1, 1, 0, 4, 0)
-			if n.total() != planned {
-				t.Errorf("tenant has %d resources, want %d", n.total(), planned)
+			wantCounts(t, run(t, base), all-1, 1, 0, 4, 0)
+			if n.total() != all {
+				t.Errorf("tenant has %d resources, want %d", n.total(), all)
 			}
 		})
 		t.Run("not done"+c.suffix, func(t *testing.T) {
 			n, base := newTenant(t)
 			n.refuse = c.suffix
-			wantCounts(t, execute(t, base, emptyState()), planned, 0, 0, 4, 0)
-			if n.total() != planned {
-				t.Errorf("tenant has %d resources, want %d", n.total(), planned)
+			wantCounts(t, run(t, base), all, 0, 0, 4, 0)
+			if n.total() != all {
+				t.Errorf("tenant has %d resources, want %d", n.total(), all)
 			}
 		})
 	}
