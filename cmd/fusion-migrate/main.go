@@ -258,6 +258,7 @@ func cmdMap(args []string) error {
 	mapACL := fs.String("map-acl", "", "comma-separated aclName=domainName: opt a FusionPBX ACL into credential-free SIP-domain IP auth")
 	runtimeOut := fs.String("runtime-out", "runtime.json", "where --execute writes the credential-free fusion-runtime document")
 	allowHTTP := fs.Bool("allow-insecure-http", false, "permit http:// base URLs (lab use only: credentials travel in clear text)")
+	genPasswords := fs.String("generate-passwords", "none", "choose a new SIP password for extensions: missing (none in the source), weak (missing or refused by VoiceML), all, or none; kept in the --state ledger and reused by later runs")
 	checkTenant := fs.Bool("check-tenant", false, "dry run only: look up (read-only) which planned resources already exist on the tenant and would be adopted")
 	maxRPS := fs.Float64("max-rps", 0, "limit requests per second to the VoiceML API (0 = no limit)")
 	showForm := fs.Bool("show-form", false, "print plan form values (Password redacted)")
@@ -273,6 +274,10 @@ func cmdMap(args []string) error {
 		return err
 	}
 
+	pwMode, err := mapping.ParsePasswordMode(*genPasswords)
+	if err != nil {
+		return fmt.Errorf("map: --generate-passwords: %w", err)
+	}
 	labels, err := parseKeyValues(*domainLabels, "domain-label")
 	if err != nil {
 		return err
@@ -327,14 +332,23 @@ func cmdMap(args []string) error {
 		}
 	}
 
+	state, err := mapping.LoadState(*statePath)
+	if err != nil {
+		return err
+	}
+	state.GeneratePasswords(cfg, pwMode)
+	opts.Generated = state.Passwords
+
 	plan, err := mapping.Plan(cfg, opts)
 	if err != nil {
 		return err
 	}
-
-	state, err := mapping.LoadState(*statePath)
-	if err != nil {
-		return err
+	if *execute && len(state.Passwords) > 0 {
+		// Before the first one is sent: a password lost after its credential
+		// was created cannot be recovered.
+		if err := state.Save(*statePath); err != nil {
+			return err
+		}
 	}
 
 	exec := &mapping.Executor{Target: target, State: state}
@@ -429,6 +443,7 @@ func cmdReport(args []string) error {
 	fs := flag.NewFlagSet("report", flag.ContinueOnError)
 	ir := fs.String("ir", "", "IR JSON path (the map phase's enriched output)")
 	out := fs.String("out", "", "optional path for the machine-readable JSON report")
+	statePath := fs.String("state", "", "the map phase's state ledger: also report the extensions whose password was generated")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
@@ -440,7 +455,16 @@ func cmdReport(args []string) error {
 	if err != nil {
 		return err
 	}
-	rep := report.Build(cfg, time.Now())
+	var ledger *mapping.State
+	if *statePath != "" {
+		if _, err := os.Stat(*statePath); err != nil {
+			return fmt.Errorf("report: --state: %w", err)
+		}
+		if ledger, err = mapping.LoadState(*statePath); err != nil {
+			return err
+		}
+	}
+	rep := report.Build(cfg, ledger, time.Now())
 	fmt.Print(rep.Text())
 
 	if *out != "" {

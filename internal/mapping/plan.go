@@ -61,6 +61,9 @@ type Options struct {
 	// SIP domain lets every listed address place calls WITHOUT credentials,
 	// so nothing is mapped unless the operator names it here.
 	ACLDomains map[string]string
+	// Generated names the extensions whose password this tool chose
+	// (State.Passwords), so that the plan can say so.
+	Generated map[string]GeneratedPassword
 }
 
 func (o *Options) withDefaults() {
@@ -167,6 +170,10 @@ func Plan(cfg *model.Config, opts Options) (*PlanResult, error) {
 				})
 				continue
 			}
+			note := "extension " + e.Extension + "@" + d.Name
+			if _, ok := opts.Generated[e.UUID]; ok {
+				note += ", generated password"
+			}
 			warning := ""
 			if check.AppProblem != "" {
 				warning = "works on a SIP phone, but cannot be activated in a VoiceML app: " + check.AppProblem
@@ -180,7 +187,7 @@ func Plan(cfg *model.Config, opts Options) (*PlanResult, error) {
 					"Username": {e.Extension},
 					"Password": {e.Password},
 				},
-				Note:    "extension " + e.Extension + "@" + d.Name,
+				Note:    note,
 				Warning: warning,
 			})
 		}
