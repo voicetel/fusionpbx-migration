@@ -377,14 +377,14 @@ func TestVoicemailAudioCountsMessageAndIntroSeparately(t *testing.T) {
 		},
 	}}
 	r := Build(cfg, nil, now)
-	// Audio files: msg1 + intro1 + msg2 + intro2 + intro3 + msg4 + intro4 = 7;
-	// pending: msg1, intro1, intro2, intro3 = 4.
+	// Audio files: 4 messages, one of them not in the database, and 4
+	// introductions; pending: msg1, intro1, intro2, msg3, intro3.
 	vm := find(t, r, "voicemail", StatusMigrated)
-	if len(vm) != 1 || !strings.Contains(vm[0].Detail, "4 of 7 audio file(s) still need upload") {
+	if len(vm) != 1 || !strings.Contains(vm[0].Detail, "5 of 8 audio file(s) still need upload") {
 		t.Errorf("voicemail migrated detail = %+v", vm)
 	}
 	fu := find(t, r, "voicemail", StatusManualFollowUp)
-	if len(fu) != 1 || !strings.Contains(fu[0].Detail, "4 of 7 voicemail audio file(s)") {
+	if len(fu) != 1 || !strings.Contains(fu[0].Detail, "5 of 8 voicemail audio file(s)") {
 		t.Errorf("voicemail pending follow-up = %+v", fu)
 	}
 
@@ -474,5 +474,17 @@ func TestRingGroupSettingsLeftOut(t *testing.T) {
 	got := find(t, Build(cfg, nil, now), "ring_groups", StatusNotMigratable)
 	if len(got) != 1 || got[0].ObjectID != "2000-sales" || !strings.Contains(got[0].Detail, "exit key 0, call screening") {
 		t.Errorf("entries = %+v", got)
+	}
+}
+
+// FusionPBX keeps voicemail audio in files by default: the database then has
+// the rows without any audio.
+func TestVoicemailAudioInFilesIsPending(t *testing.T) {
+	cfg := testConfig()
+	cfg.Voicemails = []model.Voicemail{{UUID: "v1", Messages: []model.VoicemailMessage{{UUID: "m1"}}}}
+	cfg.VoicemailGreetings = []model.VoicemailGreeting{{UUID: "g1"}}
+	got := find(t, Build(cfg, nil, now), "voicemail", StatusManualFollowUp)
+	if len(got) != 1 || !strings.Contains(got[0].Detail, "2 of 2 voicemail audio file(s)") || !strings.Contains(got[0].Detail, "--voicemail") {
+		t.Errorf("follow-up = %+v", got)
 	}
 }

@@ -123,38 +123,132 @@ func Upload(ctx context.Context, cfg *model.Config, snapshotDir string, putter P
 // recordings directory (<dir>/<domain>/<file>), where it is unless the
 // database holds the audio. What has a URL is skipped. It returns how many
 // files were uploaded and the ones dir does not have.
-func UploadRecordings(ctx context.Context, cfg *model.Config, dir string, putter Putter, prefix string) (n int, missing []string, err error) {
-	root, err := os.OpenRoot(dir) // file names come from the database: none may lead out of dir
+func UploadRecordings(ctx context.Context, cfg *model.Config, dir string, putter Putter, prefix string) (int, []string, error) {
+	t, err := openTree(ctx, dir, putter, path.Join(prefix, "recordings"))
 	if err != nil {
-		return 0, nil, fmt.Errorf("media: %w", err)
+		return 0, nil, err
 	}
-	defer func() { _ = root.Close() }()
-	domains := map[string]string{}
-	for _, d := range cfg.Domains {
-		domains[d.UUID] = d.Name
-	}
+	defer t.close()
+	domains := domainNames(cfg)
 	for i := range cfg.Recordings {
 		r := &cfg.Recordings[i]
-		if r.MigratedURL != "" || r.Filename == "" {
+		if r.Filename == "" {
 			continue
 		}
-		name := path.Join(domains[r.DomainUUID], r.Filename)
-		f, err := root.Open(filepath.FromSlash(name))
+		if err := t.put(&r.MigratedURL, true, path.Join(domains[r.DomainUUID], r.Filename)); err != nil {
+			return t.uploaded, t.missing, err
+		}
+	}
+	return t.uploaded, t.missing, nil
+}
+
+// UploadVoicemail does the same for greetings, messages, their introductions
+// and mailbox names, from a copy of FusionPBX's voicemail directory
+// (<dir>/<domain>/<mailbox>/<file>, or below default/ in it). Introductions
+// and names are optional: missing ones are not returned.
+func UploadVoicemail(ctx context.Context, cfg *model.Config, dir string, putter Putter, prefix string) (int, []string, error) {
+	if inner := filepath.Join(dir, "default"); isDir(inner) {
+		dir = inner
+	}
+	t, err := openTree(ctx, dir, putter, path.Join(prefix, "voicemail"))
+	if err != nil {
+		return 0, nil, err
+	}
+	defer t.close()
+	domains := domainNames(cfg)
+	// Each file is a WAV or an MP3, as voicemail/message_type was then.
+	put := func(url *string, required bool, box string, names ...string) error {
+		var files []string
+		for _, name := range names {
+			files = append(files, path.Join(box, name+".wav"), path.Join(box, name+".mp3"))
+		}
+		return t.put(url, required, files...)
+	}
+	for i := range cfg.VoicemailGreetings {
+		g := &cfg.VoicemailGreetings[i]
+		if err := put(&g.MigratedURL, true, path.Join(domains[g.DomainUUID], g.Mailbox), "greeting_"+g.GreetingID); err != nil {
+			return t.uploaded, t.missing, err
+		}
+	}
+	for i := range cfg.Voicemails {
+		box := &cfg.Voicemails[i]
+		dir := path.Join(domains[box.DomainUUID], box.Extension)
+		err := put(&box.NameURL, false, dir, "recorded_name")
+		for j := range box.Messages {
+			m := &box.Messages[j]
+			err = errors.Join(err, put(&m.MigratedURL, true, dir, "msg_"+m.UUID),
+				put(&m.IntroURL, false, dir, "intro_"+m.UUID, "intro_msg_"+m.UUID))
+			if err != nil {
+				break
+			}
+		}
+		if err != nil {
+			return t.uploaded, t.missing, err
+		}
+	}
+	return t.uploaded, t.missing, nil
+}
+
+func domainNames(cfg *model.Config) map[string]string {
+	names := map[string]string{}
+	for _, d := range cfg.Domains {
+		names[d.UUID] = d.Name
+	}
+	return names
+}
+
+func isDir(name string) bool {
+	info, err := os.Stat(name)
+	return err == nil && info.IsDir()
+}
+
+// tree uploads files of one directory. The names come from the database, so
+// none may lead out of it.
+type tree struct {
+	ctx      context.Context
+	root     *os.Root
+	putter   Putter
+	prefix   string
+	uploaded int
+	missing  []string
+}
+
+func openTree(ctx context.Context, dir string, putter Putter, prefix string) (*tree, error) {
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		return nil, fmt.Errorf("media: %w", err)
+	}
+	return &tree{ctx: ctx, root: root, putter: putter, prefix: prefix}, nil
+}
+
+func (t *tree) close() { _ = t.root.Close() }
+
+// put uploads the first of names that exists, unless url is known already.
+func (t *tree) put(url *string, required bool, names ...string) error {
+	if *url != "" {
+		return nil
+	}
+	for _, name := range names {
+		f, err := t.root.Open(filepath.FromSlash(name))
 		if errors.Is(err, fs.ErrNotExist) {
-			missing = append(missing, name)
 			continue
 		}
 		if err != nil {
-			return n, missing, fmt.Errorf("media: %w", err)
+			return fmt.Errorf("media: %w", err)
 		}
-		r.MigratedURL, err = putter.Put(ctx, path.Join(prefix, "recordings", name), f, contentType(name))
+		u, err := t.putter.Put(t.ctx, path.Join(t.prefix, name), f, contentType(name))
 		_ = f.Close()
 		if err != nil {
-			return n, missing, err
+			return err
 		}
-		n++
+		*url = u
+		t.uploaded++
+		return nil
 	}
-	return n, missing, nil
+	if required {
+		t.missing = append(t.missing, names[0])
+	}
+	return nil
 }
 
 func uploadOne(ctx context.Context, putter Putter, snapshotDir, prefix, mediaFile string) (string, error) {
