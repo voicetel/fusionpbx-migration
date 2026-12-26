@@ -338,6 +338,30 @@ func TestVoicemailMessageKeys(t *testing.T) {
 	}
 }
 
+// The introduction recorded when a message was forwarded plays before it, and
+// goes along when it is forwarded again.
+func TestVoicemailIntroduction(t *testing.T) {
+	in := vmInterp(t, vmDepositConfig(func(c *model.Config) {
+		c.Voicemails[0].Messages = []model.VoicemailMessage{{UUID: "m1", CreatedEpoch: "1733750000",
+			IntroURL: "https://media.example/intro.wav", MigratedURL: "https://media.example/m1.wav"}}
+	}))
+	const both = "<Play>https://media.example/intro.wav</Play><Play>https://media.example/m1.wav</Play>"
+	press, got := checkMail(in)
+	if !strings.Contains(got, both) {
+		t.Fatalf("got %s", got)
+	}
+	press("8")
+	press("1001")
+	c := vmCallerCall("*97", "1001")
+	c.CallSid = "CA-1001"
+	c.Caller.VoicemailUUID = "v2"
+	in.RunVoice(c, "")
+	in.RunVoicemailDigits(c, "5678")
+	if got := body(in.RunVoicemailDigits(c, "1")); !strings.Contains(got, both) {
+		t.Errorf("forwarded: %s", got)
+	}
+}
+
 func TestVoicemailEnvelopeOrder(t *testing.T) {
 	order := func(settings map[string]string) string {
 		in := vmInterp(t, vmDepositConfig(func(c *model.Config) {

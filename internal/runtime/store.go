@@ -287,9 +287,10 @@ type toggleState struct {
 // recording a caller left through the mailbox's <Record>, filed into the
 // mailbox it belongs to. Created is when the deposit callback arrived.
 type VMIndexEntry struct {
-	SID           string    `json:"sid"`      // platform RecordingSid (RE…); empty for a forwarded FusionPBX message
-	URL           string    `json:"url"`      // media URL from the callback
-	BoxUUID       string    `json:"box_uuid"` // mailbox (voicemail) uuid
+	SID           string    `json:"sid"`                 // platform RecordingSid (RE…); empty for a forwarded FusionPBX message
+	URL           string    `json:"url"`                 // media URL from the callback
+	IntroURL      string    `json:"intro_url,omitempty"` // a forwarded message's introduction
+	BoxUUID       string    `json:"box_uuid"`            // mailbox (voicemail) uuid
 	DomainUUID    string    `json:"domain_uuid"`
 	CallerNumber  string    `json:"caller_number,omitempty"`
 	Created       time.Time `json:"created"`
