@@ -38,8 +38,8 @@ func TestReportNamesUnprefixedNonNANDestinationsSeparatelyFromPatterns(t *testin
 		}
 		if strings.Contains(e.Detail, "destination_trunk_prefix") {
 			sawUnprefixed = true
-			if e.ObjectID != "+2079460000" {
-				t.Errorf("unprefixed ObjectID = %q, want +2079460000 (national form for operator reference, not E164)", e.ObjectID)
+			if e.ObjectID != "2079460000" {
+				t.Errorf("unprefixed ObjectID = %q, want 2079460000 (national form for operator reference, not E164)", e.ObjectID)
 			}
 			for _, want := range []string{"destination_prefix", "national dialing prefix", "map --assign-phone"} {
 				if !strings.Contains(e.Detail, want) {
@@ -68,5 +68,45 @@ func TestReportOnlyUnprefixedNonNANDestinationStillReported(t *testing.T) {
 	entries := find(t, r, "destinations", StatusManualFollowUp)
 	if len(entries) != 1 || !strings.Contains(entries[0].Detail, "map --assign-phone") || strings.Contains(entries[0].Detail, "matches a pattern") {
 		t.Fatalf("site with only an unprefixed non-NANP destination did not get specific report entry: %+v", entries)
+	}
+}
+
+func TestReportSaysWhyADestinationHasNoNumber(t *testing.T) {
+	const country, trunk = "destination_prefix (country code) is empty", "destination_trunk_prefix"
+	for name, tc := range map[string]struct {
+		d         model.Destination
+		id        string
+		want, not []string
+	}{
+		"short code": {model.Destination{Number: "1234"}, "1234",
+			[]string{"1234 is too short"}, []string{country, trunk, "area code"}},
+		"plus, too short": {model.Destination{Number: "+123456"}, "+123456",
+			[]string{"123456 is too short"}, []string{country, "area code"}},
+		"too long with prefix and area": {model.Destination{Number: "7946000012345", Prefix: "44", AreaCode: "20"}, "44207946000012345",
+			[]string{"44207946000012345 is too long"}, []string{country}},
+		"zero as country code": {model.Destination{Number: "79460000", Prefix: "0", TrunkPrefix: "0"}, "079460000",
+			[]string{"destination_prefix 0 is not a country code", trunk + ` "0" is a national dialing prefix`}, []string{country}},
+		"national number with its zero": {model.Destination{Number: "02079460000"}, "02079460000",
+			[]string{"begins with 0"}, []string{country, "destination_prefix"}},
+		"national number, no country code": {model.Destination{Number: "79460000", AreaCode: "20", TrunkPrefix: "0"}, "2079460000",
+			[]string{country, "area code 20 is not a NANP", trunk}, []string{"short"}},
+	} {
+		tc.d.Enabled, tc.d.Type = true, "inbound"
+		cfg := &model.Config{Domains: []model.Domain{{UUID: "d1", Name: "pbx.example.com"}}, Destinations: []model.Destination{tc.d}}
+		entries := find(t, Build(cfg, nil, time.Date(2026, 12, 26, 12, 0, 0, 0, time.UTC)), "destinations", StatusManualFollowUp)
+		if len(entries) != 1 || entries[0].ObjectID != tc.id {
+			t.Errorf("%s: %+v", name, entries)
+			continue
+		}
+		for _, want := range append(tc.want, "map --assign-phone") {
+			if !strings.Contains(entries[0].Detail, want) {
+				t.Errorf("%s: %q lacks %q", name, entries[0].Detail, want)
+			}
+		}
+		for _, not := range tc.not {
+			if strings.Contains(entries[0].Detail, not) {
+				t.Errorf("%s: %q must not say %q", name, entries[0].Detail, not)
+			}
+		}
 	}
 }
