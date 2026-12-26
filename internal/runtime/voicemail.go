@@ -104,14 +104,15 @@ const vmMaxTimeouts = 3
 
 // resumeVoicemail handles the voicemail <Gather> callback for the current
 // stage. An empty Digits is a timeout.
-func (e *exec) resumeVoicemail(digits string) {
+func (e *exec) resumeVoicemail(seq, digits string) {
 	p := e.sess.Pending
 	digits = strings.TrimSpace(digits)
-	if p != nil && p.Kind == "resume" && p.RecordBox != "" {
+	if p != nil && p.Kind == "resume" && p.RecordBox != "" && seqIs(seq, p.KeySeq) {
 		e.vmDepositDigits(p, digits)
 		return
 	}
-	if p == nil || p.Kind != "voicemail" {
+	if p == nil || p.Kind != "voicemail" || !e.seqOK(seq) {
+		e.note("digits do not match the pending voicemail prompt (seq %q); hanging up", seq)
 		e.hangup()
 		return
 	}
