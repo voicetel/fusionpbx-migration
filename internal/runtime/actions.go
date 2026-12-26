@@ -384,50 +384,18 @@ func (e *exec) gatewayLegs(rest string) []leg {
 		e.note("gateway %q is not mapped to a BYOC trunk; dialing %s over VoiceML's carrier", gw, number)
 		return e.numberLeg(number)
 	}
-	if number = normalizeNumber(number); number == "" {
+	if number = e.vars.normalizeNumber(number); number == "" {
 		return nil
 	}
 	return []leg{{Kind: "number", Target: number, Byoc: trunk}}
 }
 
 func (e *exec) numberLeg(n string) []leg {
-	n = normalizeNumber(n)
+	n = e.vars.normalizeNumber(n)
 	if n == "" {
 		return nil
 	}
 	return []leg{{Kind: "number", Target: carrierServiceNumber(n)}}
-}
-
-// normalizeNumber renders a dialed number in the E.164 form VoiceML's
-// <Number> expects: NANP 10-digit and 1+10-digit numbers gain +1, a 011
-// international prefix becomes +. Anything else (short codes, extensions)
-// passes through unchanged.
-func normalizeNumber(n string) string {
-	n = strings.TrimSpace(n)
-	if n == "" {
-		return ""
-	}
-	plus := strings.HasPrefix(n, "+")
-	digits := strings.Map(func(r rune) rune {
-		if r >= '0' && r <= '9' {
-			return r
-		}
-		return -1
-	}, n)
-	if digits == "" {
-		return n
-	}
-	switch {
-	case plus:
-		return "+" + digits
-	case len(digits) == 10 && digits[0] >= '2':
-		return "+1" + digits
-	case len(digits) == 11 && digits[0] == '1':
-		return "+" + digits
-	case strings.HasPrefix(digits, "011") && len(digits) > 7:
-		return "+" + digits[3:]
-	}
-	return digits
 }
 
 // sipTarget converts "user@fusiondomain" to "sip:user@voicemldomain", applying
@@ -476,7 +444,7 @@ func clampTimeout(n int) int {
 // numbers; anything else is the platform's call to refuse.
 func (e *exec) dialCallerID() string {
 	if cid, ok := e.vars.Get("effective_caller_id_number"); ok && strings.TrimSpace(cid) != "" {
-		return normalizeNumber(cid)
+		return e.vars.normalizeNumber(cid)
 	}
 	return ""
 }

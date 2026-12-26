@@ -53,7 +53,7 @@ func (e *exec) actRingGroup(key string) {
 
 	job := &dialJob{Kind: "ringgroup", Ref: rg.UUID}
 	if rg.CallerIDNumber != "" {
-		job.CallerID = normalizeNumber(rg.CallerIDNumber)
+		job.CallerID = e.vars.normalizeNumber(rg.CallerIDNumber)
 	}
 	strategy := strings.ToLower(strings.TrimSpace(rg.Strategy))
 	dests := append([]model.RingGroupDestination(nil), rg.Destinations...)
