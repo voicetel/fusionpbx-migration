@@ -5,8 +5,10 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"maps"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -122,15 +124,29 @@ func (l *lamps) report(ctx context.Context) {
 		}
 	}
 	refused, example := 0, error(nil)
+	unknown := map[string]bool{} // SIP domains VoiceML does not have
 	for _, c := range counts {
 		path := lampPath(c)
+		if unknown[c.DomainSid] && due[path] {
+			continue
+		}
 		if have, ok := l.sent[path]; !ok || have != c {
 			if ctx.Err() != nil {
 				return
 			}
 			err := l.send(path, c)
 			switch {
-			case refusedCount(err):
+			case apiStatus(err) == http.StatusNotFound:
+				// The domain, not the user, is unknown: a wrong SID, or a
+				// VoiceML without the resource. Its users stay due; one
+				// request per look finds out whether that has changed.
+				if due[path] {
+					unknown[c.DomainSid] = true
+					delete(l.sent, path)
+					continue
+				}
+			case apiStatus(err) == http.StatusBadRequest:
+				// This one user's counts are refused.
 				refused, example = refused+1, err
 			case err != nil:
 				// The next user's report would fail too. All of it is due
@@ -147,6 +163,11 @@ func (l *lamps) report(ctx context.Context) {
 	if refused > 0 {
 		l.logf("%d report(s) refused, not sent again until the messages change: %v", refused, example)
 	}
+	if len(unknown) > 0 {
+		l.say(fmt.Sprintf("VoiceML does not know SIP domain(s) %s (HTTP 404); tried again every minute, run map --execute again if they were replaced",
+			strings.Join(slices.Sorted(maps.Keys(unknown)), ", ")))
+		return
+	}
 	l.say("")
 }
 
@@ -161,9 +182,11 @@ func (l *lamps) send(path string, c runtime.MessageCount) error {
 	return err
 }
 
-// refusedCount reports whether VoiceML refused this one user's counts, as
-// opposed to a failure to report at all.
-func refusedCount(err error) bool {
-	var refusal *mapping.APIError
-	return errors.As(err, &refusal) && (refusal.Status == http.StatusBadRequest || refusal.Status == http.StatusNotFound)
+// apiStatus is the HTTP status VoiceML refused a request with, 0 if it did
+// not answer or accepted it.
+func apiStatus(err error) int {
+	if refusal, ok := errors.AsType[*mapping.APIError](err); ok {
+		return refusal.Status
+	}
+	return 0
 }
