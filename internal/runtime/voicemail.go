@@ -2,6 +2,7 @@ package runtime
 
 import (
 	"fmt"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -168,6 +169,17 @@ func (e *exec) vmMenuSelect(digits string) {
 	}
 }
 
+// vmMsg is one message in the *97 list: a migrated FusionPBX message or a
+// post-migration recording filed into the mailbox's index. Key is the
+// status-override key (message uuid, or the platform RecordingSid).
+type vmMsg struct {
+	Key           string
+	Created       time.Time // zero when the source has no timestamp
+	CallerNumber  string
+	URL           string // playable media URL ("" when the audio is not reachable)
+	Transcription string
+}
+
 // vmList loads the chosen kind (new/saved) into the pending state and plays
 // the first message.
 func (e *exec) vmList(box *model.Voicemail, kind string) {
@@ -179,7 +191,7 @@ func (e *exec) vmList(box *model.Voicemail, kind string) {
 	}
 	p.VMList = make([]string, len(msgs))
 	for i, m := range msgs {
-		p.VMList[i] = m.UUID
+		p.VMList[i] = m.Key
 	}
 	p.VMIndex = 0
 	p.VMStage = "message"
@@ -189,7 +201,7 @@ func (e *exec) vmList(box *model.Voicemail, kind string) {
 // vmPlay plays the current message and offers its options.
 func (e *exec) vmPlay(box *model.Voicemail) {
 	p := e.sess.Pending
-	m := e.vmMessage(box, p.VMList[p.VMIndex])
+	m := e.vmView(box, p.VMList[p.VMIndex])
 	if m == nil {
 		e.vmAdvance(box)
 		return
@@ -197,22 +209,29 @@ func (e *exec) vmPlay(box *model.Voicemail) {
 
 	// Intro: date/time then the caller, as voicemail.lua's listen_to_recording
 	// says created_epoch and caller_id_number before the audio.
-	if t, ok := vmEpochTime(m.CreatedEpoch); ok {
-		e.add(Say("Message received "+t.In(e.location()).Format("Monday January 2 at 3:04 PM")+".", "", ""))
+	if !m.Created.IsZero() {
+		e.add(Say("Message received "+m.Created.In(e.location()).Format("Monday January 2 at 3:04 PM")+".", "", ""))
 	}
-	if num := strings.TrimSpace(m.CallerNumber); num != "" {
+	if num := m.CallerNumber; num != "" {
 		e.add(Say("from "+num+".", "", ""))
 	}
 
-	// The message audio: the migrated recording URL when the media store has
-	// it; otherwise its transcription, or a note. New (post-migration)
-	// messages land in the platform's Recording resource, outside this
-	// runtime's copy, so only migrated messages are listed here.
+	// The message audio: migrated messages play their media-store URL;
+	// post-migration messages play the platform recording's media URL.
+	// Platform answer (recorded 2026-12-26, VoiceML master):
+	// the audio cache fetches <Play> media with no credentials
+	// (internal/audio/cache.go fetch/clientFor) while a Recording media URL
+	// sits behind account auth (internal/httpapi authMiddleware), so live
+	// playback of a new message depends on the platform authorizing its own
+	// <Play> fetch of Recording URLs (filed in VoiceML, linked from
+	// fusionpbx-migration #12). Until then such a <Play> dead-medias the
+	// call exactly as any unreachable <Play> URL does. Without a URL the
+	// transcription is spoken, or the no-audio note.
 	switch {
-	case m.MigratedURL != "":
-		e.add(Play(m.MigratedURL))
-	case strings.TrimSpace(m.Transcription) != "":
-		e.add(Say("Transcription: "+strings.TrimSpace(m.Transcription), "", ""))
+	case m.URL != "":
+		e.add(Play(m.URL))
+	case m.Transcription != "":
+		e.add(Say("Transcription: "+m.Transcription, "", ""))
 	default:
 		e.add(Say("This message has no audio.", "", ""))
 	}
@@ -241,6 +260,10 @@ func (e *exec) vmMessageOption(digits string) {
 		e.vmSetStatus(p.VMList[p.VMIndex], "saved")
 		e.vmAdvance(box)
 	case "3": // delete
+		// Deleting hides the message from *97. The platform Recording is
+		// left in place: destroying a customer recording is an owner
+		// decision (default hide), and migrated messages' IR audio is not
+		// the runtime's to delete either.
 		e.vmSetStatus(p.VMList[p.VMIndex], "deleted")
 		e.vmAdvance(box)
 	case "7": // next
@@ -275,39 +298,148 @@ func (e *exec) vmSetStatus(uuid, status string) {
 }
 
 // vmMessages returns the mailbox's messages of the given kind ("" = new,
-// "saved" = saved), skipping deleted ones. The runtime's persisted toggle
-// overrides the IR's static message_status.
-func (e *exec) vmMessages(box *model.Voicemail, kind string) []*model.VoicemailMessage {
+// "saved" = saved), skipping deleted ones, merging the two sources:
+//
+//   - migrated FusionPBX messages (v_voicemail_messages rows), and
+//   - post-migration messages: recordings callers left through the mailbox's
+//     <Record> since cutover, filed into the index by the deposit callback.
+//
+// Both lists run through voicemail.lua's order (message_count.lua):
+// ORDER BY created_epoch <message_order>, where the voicemail/message_order
+// setting ("desc") is read domain-first then from the global defaults, and
+// empty — the FusionPBX default — is ascending, oldest first. The sort is
+// stable: migrated messages keep the IR's row order on equal timestamps and
+// indexed ones sort by RecordingSid. The runtime's persisted status override
+// wins for both sources: "deleted" hides, "saved" files under the saved
+// list, absent leaves the IR's static status for migrated messages and "new"
+// for indexed ones.
+func (e *exec) vmMessages(box *model.Voicemail, kind string) []*vmMsg {
 	e.in.toggles.mu.Lock()
 	overrides := e.in.toggles.Voicemail
+	index := e.in.toggles.VoicemailIndex
 	e.in.toggles.mu.Unlock()
-	out := make([]*model.VoicemailMessage, 0, len(box.Messages))
+
+	status := func(key, static string) bool {
+		s := strings.ToLower(strings.TrimSpace(static))
+		if ov, ok := overrides[key]; ok {
+			s = ov
+		}
+		if s == "deleted" {
+			return false
+		}
+		if kind == "" {
+			return s != "saved"
+		}
+		return s == "saved"
+	}
+
+	out := make([]*vmMsg, 0, len(box.Messages)+len(index))
 	for i := range box.Messages {
 		m := &box.Messages[i]
-		status := strings.ToLower(strings.TrimSpace(m.Status))
-		if ov, ok := overrides[m.UUID]; ok {
-			status = ov
-		}
-		if status == "deleted" {
+		if !status(m.UUID, m.Status) {
 			continue
 		}
-		if kind == "" && status == "" {
-			out = append(out, m)
-		} else if kind == "saved" && status == "saved" {
-			out = append(out, m)
+		msg := &vmMsg{
+			Key:           m.UUID,
+			CallerNumber:  strings.TrimSpace(m.CallerNumber),
+			URL:           strings.TrimSpace(m.MigratedURL),
+			Transcription: strings.TrimSpace(m.Transcription),
 		}
+		if t, ok := vmEpochTime(m.CreatedEpoch); ok {
+			msg.Created = t
+		}
+		out = append(out, msg)
 	}
+
+	for _, entry := range index {
+		if entry == nil || entry.DomainUUID != box.DomainUUID || entry.BoxUUID != box.UUID {
+			continue
+		}
+		if !status(entry.SID, "") {
+			continue
+		}
+		out = append(out, &vmMsg{
+			Key:           entry.SID,
+			Created:       entry.Created,
+			CallerNumber:  strings.TrimSpace(entry.CallerNumber),
+			URL:           strings.TrimSpace(entry.URL),
+			Transcription: entry.Transcription,
+		})
+	}
+
+	// voicemail.lua: ORDER BY created_epoch <message_order>.
+	desc := e.vmMessageOrderDesc(box)
+	sort.SliceStable(out, func(i, j int) bool {
+		if out[i].Created.Equal(out[j].Created) {
+			return false
+		}
+		if desc {
+			return out[i].Created.After(out[j].Created)
+		}
+		return out[i].Created.Before(out[j].Created)
+	})
 	return out
 }
 
-// vmMessage returns a message by uuid, or nil.
-func (e *exec) vmMessage(box *model.Voicemail, uuid string) *model.VoicemailMessage {
-	for i := range box.Messages {
-		if box.Messages[i].UUID == uuid {
-			return &box.Messages[i]
+// vmMessageOrderDesc resolves FusionPBX's voicemail/message_order setting
+// for the mailbox's domain (domain setting, then the global default;
+// "desc" = newest first, anything else = the ascending default).
+func (e *exec) vmMessageOrderDesc(box *model.Voicemail) bool {
+	order := ""
+	if d := e.sn.domainsByUUID[box.DomainUUID]; d != nil {
+		order = d.Settings["voicemail/message_order/text"]
+	}
+	if order == "" {
+		order = e.sn.global["voicemail/message_order/text"]
+	}
+	return strings.EqualFold(strings.TrimSpace(order), "desc")
+}
+
+// vmView resolves a list key to its message, searching both kinds.
+func (e *exec) vmView(box *model.Voicemail, key string) *vmMsg {
+	for _, kind := range []string{"", "saved"} {
+		for _, m := range e.vmMessages(box, kind) {
+			if m.Key == key {
+				return m
+			}
 		}
 	}
 	return nil
+}
+
+// vmFileNewMessage files a completed voicemail deposit into the mailbox's
+// *97 index: the audio and its metadata live in the platform's Recording
+// resource; the runtime keeps only this pointer. A deposit with no
+// recording (the caller hung up on the beep or stayed silent) is not
+// indexed.
+func (e *exec) vmFileNewMessage(boxUUID string, rec RecordResult) {
+	if rec.SID == "" {
+		return
+	}
+	box := e.sn.findVoicemail(e.call.DomainUUID, boxUUID)
+	if box == nil {
+		e.note("voicemail deposit for missing mailbox %q; not indexed", boxUUID)
+		return
+	}
+	e.in.toggles.mu.Lock()
+	defer e.in.toggles.mu.Unlock()
+	if e.in.toggles.VoicemailIndex == nil {
+		e.in.toggles.VoicemailIndex = map[string]*VMIndexEntry{}
+	}
+	e.in.toggles.VoicemailIndex[rec.SID] = &VMIndexEntry{
+		SID:           rec.SID,
+		URL:           strings.TrimSpace(rec.URL),
+		BoxUUID:       box.UUID,
+		DomainUUID:    box.DomainUUID,
+		CallerNumber:  strings.TrimSpace(e.call.CallerIDNumber),
+		Created:       e.call.Now,
+		Duration:      strings.TrimSpace(rec.Duration),
+		Transcription: rec.Transcription,
+	}
+	if err := e.in.toggles.persistLocked(); err != nil {
+		e.note("voicemail: persist new message: %v", err)
+	}
+	e.note("voicemail: filed new message %s into mailbox %s", rec.SID, box.Extension)
 }
 
 // vmEpochTime parses a FusionPBX created_epoch (unix seconds).
@@ -317,4 +449,32 @@ func vmEpochTime(s string) (time.Time, bool) {
 		return time.Time{}, false
 	}
 	return time.Unix(n, 0), true
+}
+
+// vmTranscript handles the voicemail <Record>'s transcribeCallback request:
+// the transcription text is filed into the mailbox index entry the deposit's
+// action callback created (keyed by RecordingSid). The deposit call is
+// typically already over, so no per-call session is touched; the request is
+// signature-verified by the HTTP layer like every other route.
+func (in *Interpreter) vmTranscript(sn *snapshot, c *Call, r Request) []byte {
+	if sn.domainsByUUID[c.DomainUUID] == nil {
+		return Render(Response(Hangup()))
+	}
+	if r.RecordingSid == "" {
+		return Render(Response())
+	}
+	in.toggles.mu.Lock()
+	defer in.toggles.mu.Unlock()
+	entry := in.toggles.VoicemailIndex[r.RecordingSid]
+	if entry == nil {
+		logf("vmtranscript: no index entry for recording %s; ignored", r.RecordingSid)
+		return Render(Response())
+	}
+	if r.TranscriptionStatus == "completed" {
+		entry.Transcription = strings.TrimSpace(r.TranscriptionText)
+		if err := in.toggles.persistLocked(); err != nil {
+			logf("vmtranscript: persist %s: %v", r.RecordingSid, err)
+		}
+	}
+	return Render(Response())
 }
