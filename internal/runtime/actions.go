@@ -539,19 +539,44 @@ func (e *exec) actConference(data string) {
 }
 
 // actRecord emits a <Record>. FreeSWITCH's record app takes
-// "<path> [<time_limit_secs>] [<silence_thresh>] [<silence_hits>]".
+// "<path> [+<time_limit_secs>] [<silence_thresh>] [<silence_hits>]"
+// (mod_dptools record_function: argv[1] limit, argv[2] thresh, argv[3]
+// silence_hits). The faithful Twilio mapping:
+//
+//   - limit → maxLength;
+//   - FreeSWITCH arms its trailing-silence stop only when thresh > 0
+//     (switch_ivr_play_say.c: the counter is samplerate*silence_hits/
+//     samples_per_packet 20 ms frames — exactly silence_hits seconds, with
+//     a 3-second default when silence_hits is omitted or 0), and Twilio's
+//     <Record timeout> is the same "seconds of silence" semantic with
+//     timeout="0" disabling it (docs/voice/twiml/record, fetched
+//     2026-12-26): thresh armed → timeout = silence_hits (or 3), no
+//     threshold → timeout="0", because Twilio's 5-second default would
+//     cut a recording FreeSWITCH would have kept running;
+//   - the threshold value itself has no Twilio counterpart: the platform's
+//     silence monitor uses its own fixed energy threshold.
 func (e *exec) actRecord(data string) {
 	var attrs []Attr
 	f := strings.Fields(data)
 	if len(f) >= 2 {
-		if n, err := strconv.Atoi(f[1]); err == nil && n > 0 {
+		if n, err := strconv.Atoi(strings.TrimPrefix(f[1], "+")); err == nil && n > 0 {
 			attrs = append(attrs, Attr{"maxLength", strconv.Itoa(n)})
 		}
 	}
-	if len(f) >= 4 {
-		if n, err := strconv.Atoi(f[3]); err == nil && n > 0 {
-			attrs = append(attrs, Attr{"timeout", strconv.Itoa(n)})
+	timeout := 0 // FreeSWITCH without a threshold never stops on silence
+	if len(f) >= 3 {
+		if thresh, err := strconv.Atoi(f[2]); err == nil && thresh > 0 {
+			timeout = 3 // FreeSWITCH's default when silence_hits is omitted or 0
+			if len(f) >= 4 {
+				if n, err := strconv.Atoi(f[3]); err == nil && n > 0 {
+					timeout = n
+				}
+			}
+			e.note("record %q: silence threshold %q has no Twilio counterpart; the platform silence monitor uses its own fixed energy threshold", data, f[2])
 		}
+	}
+	if timeout >= 0 {
+		attrs = append(attrs, Attr{"timeout", strconv.Itoa(timeout)})
 	}
 	e.note("record %q: recording storage follows platform defaults (the FreeSWITCH path does not migrate)", data)
 	action, seq := e.callbackURL(EndpointDial, nil)
