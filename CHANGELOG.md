@@ -94,6 +94,16 @@ workflow.
 - An inbound number whose local part begins with the digits of its area code,
   or whose area code begins like the country code, is reported and assigned as
   the right number. Run `map` again.
+- Inbound numbers whose area code FusionPBX keeps in a field of its own are
+  assigned with it. Run `model` and `map` again.
+- A ring group that forwards its calls passes on its toll permission and caller
+  ID, so the outbound route no longer refuses the forward. Run `model` and
+  `map` again.
+- Variables set for a single extension (`v_extension_settings`) apply to its
+  calls, and the report names the parameters that do not. Run `model` and `map`
+  again.
+- A desk phone whose first line names an unknown extension is left out and
+  reported; before, it could be set up with another user's extension.
 - An outside call from an extension has the direction `outbound` from the start,
   as FusionPBX's own dialplans set it: outbound call-block rules, the default
   outbound caller ID and recording by direction apply to it. The runtime called
