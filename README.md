@@ -80,8 +80,8 @@ recreates the same features and functionality on the VoiceML platform
    --bucket <bucket> --region <region> [--prefix <prefix>]` uploads the
    database-held audio extracted at ingest (voicemail greetings and messages,
    mailbox names, the recording library) to S3 and records each `migrated_url`
-   in the IR. Filesystem-held media (for example `recordings/` and `storage/`
-   trees outside the database) are copied and URL-mapped separately — see
+   in the IR. `--recordings <dir>` uploads the recording library from a copy
+   of FusionPBX's recordings directory, where most installs keep it — see
    `docs/cutover-runbook.md` step 6.
 6. **runtime** — `fusion-runtime` serves as the VoiceUrl/webhook for migrated
    numbers: it resolves the inbound destination, walks the migrated dialplan,
