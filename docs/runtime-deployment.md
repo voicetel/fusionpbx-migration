@@ -146,7 +146,8 @@ with `/srv/fusion/secrets/store.env` (0600) holding
   account and the SIP domains that `map --execute` wrote into `runtime.json`;
   the host needs outgoing HTTPS. Counts go out when a message is left, heard or
   deleted, and all of them at a start. A failed report is logged once and tried
-  again every minute. With `--insecure-skip-signature`, or a `runtime.json`
+  again every minute. If the log says that VoiceML does not know a SIP domain,
+  run `map --execute` again and reload. With `--insecure-skip-signature`, or a `runtime.json`
   from before this existed, the lamps are off and the log says so.
 - Logs mask phone-number-like digit runs unless `--log-pii` is passed.
 - The signature covers the public URL VoiceML dialed. A reverse proxy must
