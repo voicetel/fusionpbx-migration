@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 
 	"fusionpbx-migration/internal/ingest"
@@ -665,5 +666,28 @@ func TestBuildBooleanSpellings(t *testing.T) {
 		if got[ext] {
 			t.Errorf("extension %s with falsy spelling should be disabled", ext)
 		}
+	}
+}
+
+// Version 4.4 has neither moderator_endconf nor the announce_* columns.
+func TestBuildConferenceRoomSettings(t *testing.T) {
+	sd := snapshot(t, "5.0", map[string][]map[string]string{
+		"v_conference_centers": {{"conference_center_uuid": "c1", "domain_uuid": "d1", "conference_center_extension": "3000"}},
+		"v_conference_rooms": {
+			{"conference_room_uuid": "old", "conference_center_uuid": "c1", "record": "true", "sounds": "false", "announce": "true"},
+			{"conference_room_uuid": "new", "conference_center_uuid": "c1", "record": "true", "sounds": "", "announce": "true",
+				"announce_name": "false", "announce_recording": "false", "moderator_endconf": "true"},
+			{"conference_room_uuid": "sounds", "conference_center_uuid": "c1", "record": "true", "sounds": "true",
+				"announce_name": "true", "announce_recording": "true", "moderator_endconf": "false"},
+		},
+	})
+	cfg, _ := Build(sd)
+	want := []ConferenceRoom{
+		{UUID: "old", Record: true, Announce: true, AnnounceRecording: true, Enabled: true},
+		{UUID: "new", Record: true, ModeratorEnds: true, Silent: true, Enabled: true},
+		{UUID: "sounds", Record: true, Announce: true, AnnounceRecording: true, Enabled: true},
+	}
+	if len(cfg.Conferences) != 1 || !slices.Equal(cfg.Conferences[0].Rooms, want) {
+		t.Errorf("rooms:\n got %+v\nwant %+v", cfg.Conferences, want)
 	}
 }
