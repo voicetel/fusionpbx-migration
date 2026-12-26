@@ -311,6 +311,7 @@ func cmdMap(args []string) error {
 	clientDomain := fs.String("client-domain", "", "FusionPBX domain whose SIP domain is created first: VoiceML sends calls for Voice SDK clients (client:<identity>) to the account's first one")
 	listCallerIDs := fs.String("list-caller-id", "", "comma-separated domainName=E164: the number the domain's VoiceML apps send texts from; it must be on the tenant")
 	mapACL := fs.String("map-acl", "", "comma-separated aclName=domainName: opt a FusionPBX ACL into credential-free SIP-domain IP auth")
+	mapGateway := fs.String("map-gateway", "", "comma-separated gatewayNameOrUUID=byoc: send calls through a FusionPBX gateway to its carrier over a BYOC trunk, not over VoiceML's carrier")
 	runtimeOut := fs.String("runtime-out", "runtime.json", "where --execute writes the fusion-runtime document (no passwords; it does hold caller PINs)")
 	genPasswords := fs.String("generate-passwords", "none", "choose a new SIP password for extensions: missing (none in the source), weak (missing or refused by VoiceML), all, or none; kept in the --state ledger and reused by later runs")
 	checkTenant := fs.Bool("check-tenant", false, "dry run only: look up (read-only) which planned resources already exist on the tenant and would be adopted")
@@ -347,6 +348,10 @@ func cmdMap(args []string) error {
 	if err != nil {
 		return err
 	}
+	gateways, err := parseKeyValues(*mapGateway, "map-gateway")
+	if err != nil {
+		return err
+	}
 	opts := mapping.Options{
 		RuntimeBaseURL:     *runtimeBase,
 		SIPDomainSuffix:    *sipSuffix,
@@ -356,6 +361,7 @@ func cmdMap(args []string) error {
 		PhoneAssignments:   phones,
 		AssignDestinations: *assignDests,
 		ACLDomains:         acls,
+		Gateways:           gateways,
 	}
 
 	execute := tenant.execute
