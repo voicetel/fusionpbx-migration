@@ -67,7 +67,10 @@ recreates the same features and functionality on the VoiceML platform
    and returns TwiML that VoiceML's interpreter executes. It verifies
    `X-Twilio-Signature` with the tenant API key (`--auth-token-file` or
    `$FUSION_RUNTIME_AUTH_TOKEN`), and persists call-flow/follow-me toggles in
-   `--state-file`.
+   `--state-file`. One process can serve several tenants (repeat `--config`,
+   routed by domain UUID), and `--store=postgres` keeps sessions and toggles
+   in PostgreSQL so a restart, deploy or second instance keeps calls alive —
+   see `docs/runtime-deployment.md`.
 6. **report** — per-feature status with manual follow-ups (voicemail audio,
    hardware phone re-provisioning, fax, presence/BLF).
 7. **verify** — `fusion-migrate verify --suite scenarios/reference` (or
