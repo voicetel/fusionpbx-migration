@@ -78,6 +78,8 @@ workflow.
 
 ### Fixed
 
+- A default caller ID that refers to another switch variable
+  (`$${main_number}`) counts, for 911 calls and in the report.
 - A caller who does not enter a mailbox number is let go after three prompts.
 - `${strftime(…)}` formats as on the switch (`%F`, `%T`, padded `%j` and `%e`,
   `<epoch>|<format>`), and a condition may use it more than once.
