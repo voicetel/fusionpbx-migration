@@ -337,7 +337,8 @@ func TestBuildCallBlockTypeFromApp(t *testing.T) {
 				"call_block_number": "+15551234567", "call_block_app": "busy",
 				"call_block_data": "", "call_block_enabled": "true"},
 			{"call_block_uuid": "cb2", "domain_uuid": "d1", "call_block_name": "Hold",
-				"call_block_app": "hold", "call_block_data": "music/1000",
+				"call_block_app": "extension", "call_block_data": "1000",
+				"call_block_direction": "outbound", "extension_uuid": "e1", "call_block_country_code": "1",
 				"call_block_enabled": "true"},
 		},
 	})
@@ -348,8 +349,10 @@ func TestBuildCallBlockTypeFromApp(t *testing.T) {
 	if cfg.CallBlocks[0].BlockType != "busy" || cfg.CallBlocks[0].Number != "+15551234567" {
 		t.Errorf("busy block wrong: %+v", cfg.CallBlocks[0])
 	}
-	if cfg.CallBlocks[1].BlockType != "hold" || cfg.CallBlocks[1].Action != "music/1000" {
-		t.Errorf("hold block wrong: %+v", cfg.CallBlocks[1])
+	want := CallBlock{UUID: "cb2", DomainUUID: "d1", ExtensionUUID: "e1", Direction: "outbound",
+		Name: "Hold", CountryCode: "1", BlockType: "extension", Action: "1000", Enabled: true}
+	if cfg.CallBlocks[1] != want {
+		t.Errorf("extension block wrong: %+v", cfg.CallBlocks[1])
 	}
 }
 

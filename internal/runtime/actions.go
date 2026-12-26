@@ -702,6 +702,7 @@ var luaScripts = []struct {
 	{[]string{"ring_groups/resources/scripts/call_forward.lua"}, nil}, // not the one below
 	{[]string{"call_forward.lua"}, (*exec).actCallForward},
 	{[]string{"app.lua agent_status", "agent_status/index.lua"}, func(e *exec, _ string) { e.actAgentStatus() }},
+	{[]string{"app.lua call_block", "call_block/index.lua"}, func(e *exec, _ string) { e.actCallBlock() }},
 	{[]string{"disa.lua"}, func(e *exec, _ string) { e.actDISA() }},
 	{[]string{"do_not_disturb.lua"}, func(e *exec, _ string) { e.actDoNotDisturb() }},
 	{[]string{"call_flow.lua"}, func(e *exec, _ string) { e.actCallFlow() }},

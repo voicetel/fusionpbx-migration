@@ -46,6 +46,10 @@ workflow.
 
 ### Fixed
 
+- Call block rules apply as in FusionPBX: only where the `call_block` dialplan
+  is enabled, by direction and extension, also rules for all domains, by name
+  and by the beginning of a number, and to another destination. Rules for
+  outbound calls used to reject inbound ones. Run `map` again.
 - A repeated or late request for a call-flow PIN or a voicemail menu no longer
   counts: it could switch the flow back or answer the next prompt.
 - Queues no longer ring agents who are on a break.

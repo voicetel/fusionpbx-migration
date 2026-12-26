@@ -1074,13 +1074,16 @@ func (b *builder) callBlocks() {
 			continue
 		}
 		b.cfg.CallBlocks = append(b.cfg.CallBlocks, CallBlock{
-			UUID:       uuid,
-			DomainUUID: s(row, "domain_uuid"),
-			Name:       s(row, "call_block_name"),
-			Number:     s(row, "call_block_number"),
-			BlockType:  s(row, "call_block_app"),  // reject / busy / hold
-			Action:     s(row, "call_block_data"), // hold destination etc.
-			Enabled:    flag(row, "call_block_enabled", true),
+			UUID:          uuid,
+			DomainUUID:    s(row, "domain_uuid"),
+			ExtensionUUID: s(row, "extension_uuid"),
+			Direction:     s(row, "call_block_direction"),
+			Name:          s(row, "call_block_name"),
+			CountryCode:   s(row, "call_block_country_code"),
+			Number:        s(row, "call_block_number"),
+			BlockType:     s(row, "call_block_app"),
+			Action:        s(row, "call_block_data"),
+			Enabled:       flag(row, "call_block_enabled", true),
 		})
 	}
 }

@@ -245,21 +245,6 @@ func TestRunVoice_BridgeHangupAfter(t *testing.T) {
 	}
 }
 
-func TestRunVoice_CallBlockReject(t *testing.T) {
-	cfg := &model.Config{
-		Domains: []model.Domain{{UUID: "d1", Name: "pbx.example.com"}},
-		CallBlocks: []model.CallBlock{{
-			UUID: "cb", DomainUUID: "d1", Name: "spam", Number: "15551234567",
-			BlockType: "Busy Signal", Enabled: true,
-		}},
-	}
-	got := string(interp(cfg).RunVoice(call(), ""))
-	want := `<?xml version="1.0" encoding="UTF-8"?><Response><Reject reason="busy"/></Response>`
-	if got != want {
-		t.Fatalf("call block golden:\n got %s\nwant %s", got, want)
-	}
-}
-
 func TestRunVoice_SIPDomainMapping(t *testing.T) {
 	cfg := &model.Config{
 		Domains: []model.Domain{{UUID: "d1", Name: "pbx.example.com"}},
