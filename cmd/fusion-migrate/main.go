@@ -32,6 +32,7 @@ Usage:
   fusion-migrate codes   --ir <ir.json> --state <state.json> --out <codes.csv>  create app provision codes
   fusion-migrate media   --ir <ir.json> --snapshot <dir>     upload extracted audio (voicemail, recordings) to S3
   fusion-migrate report  --ir <ir.json> [--out report.json]  migration report
+  fusion-migrate status  --ir <ir.json> --state <state.json> show which extensions have registered
   fusion-migrate teardown --state <state.json>               undo what map and codes created
   fusion-migrate verify  --suite <dir> [--update]            replay call scenarios against the runtime
 
@@ -64,6 +65,10 @@ recording library, mailbox names) to an S3 bucket and records each file's URL
 (migrated_url) in the IR, so the runtime can <Play> greetings and messages.
 It needs --bucket, --region and the snapshot directory the audio was
 extracted into.
+
+status only reads: it lists the SIP registrations of the migrated extensions.
+--require fails the command when a named extension is not registered, --watch
+repeats until nothing is missing.
 
 teardown restores the voice routing of the phone numbers and deletes the
 resources recorded in the state ledger, and only those. Resources that were on
@@ -106,6 +111,10 @@ func main() {
 		}
 	case "report":
 		if err := cmdReport(os.Args[2:]); err != nil {
+			fatal(err)
+		}
+	case "status":
+		if err := cmdStatus(os.Args[2:]); err != nil {
 			fatal(err)
 		}
 	case "teardown":

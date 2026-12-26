@@ -230,7 +230,20 @@ side of its boundary.
    with `--renew` replaces a lost or used one. Do not try the codes out from
    the migration host: ten failed activations from one address within ten
    minutes ban it, for SIP as well.
-5. Smoke-test every scenario from step 8 on the real DIDs.
+5. Check that the phones and apps came across. Before the switch, on the
+   FusionPBX server, save what is registered there:
+   `fs_cli -x "show registrations" > registrations.txt`. Afterwards:
+
+   ```bash
+   fusion-migrate status --ir runtime.json --state state.json \
+       --base-url https://<tenant-host> --account-sid AC... --api-key-file key.txt \
+       --source-registrations registrations.txt --require 1000,1001 --watch 30s
+   ```
+
+   It marks extensions that were online on FusionPBX and are missing now, and
+   returns when the required ones are registered. Without `--watch` it looks
+   once and fails if one is not.
+6. Smoke-test every scenario from step 8 on the real DIDs.
 
 ## 10. Rollback
 
