@@ -628,9 +628,29 @@ func (b *builder) ringGroups() {
 			CallerIDNumber:  s(row, "ring_group_caller_id_number"),
 			CIDNamePrefix:   s(row, "ring_group_cid_name_prefix"),
 			CIDNumberPrefix: s(row, "ring_group_cid_number_prefix"),
+			Greeting:        s(row, "ring_group_greeting"),
+			NotCarriedOut:   ringGroupLeftOut(row),
 			Enabled:         true,
 		})
 	}
+}
+
+// ringGroupLeftOut names the settings of a ring group that TwiML cannot do.
+func ringGroupLeftOut(row map[string]string) []string {
+	var out []string
+	if key := s(row, "ring_group_exit_key"); key != "" {
+		out = append(out, "exit key "+key)
+	}
+	if s(row, "ring_group_missed_call_app") == "email" && s(row, "ring_group_missed_call_data") != "" {
+		out = append(out, "missed-call email")
+	}
+	if flag(row, "ring_group_call_screen_enabled", false) {
+		out = append(out, "call screening")
+	}
+	if s(row, "ring_group_wait_announcement") != "" {
+		out = append(out, "wait announcement")
+	}
+	return out
 }
 
 // ivrOption pairs a menu option with its sort key (ivr_menu_option_order).
