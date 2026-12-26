@@ -11,23 +11,26 @@ Status legend:
   not-migratable (or as a candidate VoiceML feature request).
 - **MEDIA** — file/audio migration (to S3 / the platform media store).
 
-VoiceML side verified against the platform of 2026-12-08:
-route registration in `internal/httpapi/handler.go`, TwiML dispatch in
-`internal/twiml/twiml.go`. FusionPBX side verified against the reference
-baseline `ce872e84` (2020-02-10, the install at www.pbx.voicetel.com) and
-tags 5.0.1/5.6.5/master of `~/Sync/fusionpbx` (table drift baseline→master:
-6 removed, 7 added; core call-handling tables unchanged).
+VoiceML side re-verified against the platform of 2026-12-26: callBroadcast
+`331c71d0` (OpenAPI 0.9.21) and apps.voiceml.org `fc7635dc` (desk provisioning
+and provisioning codes); route registration in `internal/httpapi/handler.go`,
+TwiML dispatch in `internal/twiml/twiml.go`. Platform capabilities added after
+the original 2026-12-08 review are listed in the last section. FusionPBX side
+verified against the reference baseline `ce872e84` (2020-02-10, the install at
+www.pbx.voicetel.com) and tags 5.0.1/5.6.5/master of `~/Sync/fusionpbx` (table
+drift baseline→master: 6 removed, 7 added; core call-handling tables unchanged).
 
 ## Identity & endpoints
 
 | FusionPBX (tables) | VoiceML mechanism | Status |
 |---|---|---|
 | Domains (`v_domains`, `v_domain_settings`) | SIP Domain (`<label>.vml.voice.tel`) + tenant account; domain settings → runtime config | FULL |
-| Extensions (`v_extensions`, `v_extension_settings`, `v_extension_users`) | SIP Credential List + Credentials; devices REGISTER via OpenSIPS (digest auth, Auth/Registrations mapping) | PARTIAL — VoiceML caller-ID identity is per credential-list (`friendly_name` E.164 → From rewrite + number-only RPID), not per extension; per-extension outbound CID handled at runtime via `<Dial callerId>` (enforced owned ∪ verified, 21210) |
+| Extensions (`v_extensions`, `v_extension_settings`, `v_extension_users`) | SIP Credential List + Credentials; devices REGISTER via OpenSIPS (digest auth, Auth/Registrations mapping); per-credential provision codes for the apps | PARTIAL — VoiceML caller-ID identity is per credential-list (`friendly_name` E.164 → From rewrite + number-only RPID), not per extension; per-extension outbound CID handled at runtime via `<Dial callerId>` (enforced owned ∪ verified, 21210). Credential rules are stricter than the create endpoint: username `^[A-Za-z0-9]{1,32}$`, password 12–32 chars from `A-Za-z0-9!@#$%^&*()_=+{}.,?[]-` with digit/upper/lower, domain label `^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$` (task #4) |
 | Users (`v_users`, `v_user_settings`, `v_user_groups`) | Portal user accounts (no per-extension user model) | GAP — user/group semantics reported, not migrated |
-| Devices & provisioning (`v_devices`, `v_device_lines`, `v_device_keys`, vendor apps: yealink/polycom/grandstream/…) | VoiceML activation codes (`POST /v1/provision`) + own apps (browser/mobile/desktop); third-party hardware brands unsupported | GAP — re-provision plan per site; device inventory in report |
+| Devices & desk-phone provisioning (`v_devices`, `v_device_lines`, `v_device_keys`, `v_device_settings`, `v_device_profiles`, vendor apps: yealink/polycom/grandstream/…) | VoiceML Apps desk-phone provisioning: FusionPBX-compatible template corpus (387 vendor/family models) + `/app/provision/*` alias, template/lines/keys/settings, MAC-keyed records; softphone apps use `POST …/Credentials/{Sid}/ProvisionCodes` activation codes; browser/mobile/desktop apps | PARTIAL — the platform can provision desk phones, but the migration does not import the FusionPBX inventory yet: IR modelling (#1), translation to desk-phone records (#2), and import into VoiceML Apps (#3, blocked on a machine write path in apps.voiceml.org). Every device is re-provisioned with migrated SIP credentials and the new provisioning URL; activation codes are minted by task #6 |
+| Voice SDK client domains (access tokens, `client:` identities) | Token-only Voice SDK clients register under `<account-sid-lower>.vml.voice.tel`; the account's first-created registration-enabled `*.vml.voice.tel` domain is the account's client domain, and `client:<identity>` routes to it; access tokens come from the account's API keys/signing key | FULL — the choice of which migrated domain holds the client role is explicit in task #18 (multi-domain installs) |
 | Access controls (`v_access_controls`, `v_access_control_nodes`) | SIP IpAccessControlLists + IpAddresses | FULL |
-| Registrations (`v_registrations` — runtime state) | SIP Registrations resource (live view) | FULL (state, not config) |
+| Registrations (`v_registrations` — runtime state) | SIP Registrations resource (live view: per-AOR status, contacts, user agent, active call) | FULL (state, not config) — post-cutover registration check is task #15 |
 | PIN numbers (`v_pin_numbers`) | Runtime `<Gather>` digit validation | RUNTIME |
 
 ## Inbound routing & call handling
@@ -36,12 +39,12 @@ tags 5.0.1/5.6.5/master of `~/Sync/fusionpbx` (table drift baseline→master:
 |---|---|---|
 | Destinations / inbound routes (`v_destinations`) | IncomingPhoneNumbers VoiceUrl → fusion-runtime | RUNTIME |
 | Dialplans — public/default/custom (`v_dialplans`, `v_dialplan_details`) | fusion-runtime interpreter (conditions/actions → TwiML); the core of the project | RUNTIME |
-| Dialplan — outbound rules (`v_dialplans` context outbound, `v_number_translations` where present) | fusion-runtime normalization + platform carrier routing; gateway selection limited by BYOC state | PARTIAL |
+| Dialplan — outbound rules (`v_dialplans` context outbound, `v_number_translations` where present) | fusion-runtime normalization + platform carrier routing or BYOC trunks (see Gateways row) | PARTIAL — `v_number_translations` are not yet modeled in the IR or applied by fusion-runtime (task #17) |
 | IVR menus (`v_ivr_menus`, `v_ivr_menu_options`) | Runtime → `<Gather>`/`<Play>`/`<Say>`/`<Dial>`/`<Redirect>` | RUNTIME |
-| Ring groups (`v_ring_groups`, `v_ring_group_destinations`, `v_ring_group_users`) | Runtime → `<Dial>` with Number/Sip children | RUNTIME |
+| Ring groups (`v_ring_groups`, `v_ring_group_destinations`, `v_ring_group_users`) | Runtime → `<Dial>` with Number/Sip/Client children; platform supports multi-`<Sip>` dialling with `sequential="true"` (one at a time; each target gets the full timeout) or simultaneous | RUNTIME — current approximation rings non-simultaneous strategies together and does not reproduce per-member delay/prompt; re-check against sequential/rollover is task #11 |
 | Call flows (`v_call_flows`) | Runtime (stateful flow position) | RUNTIME |
 | Time conditions (`v_time_conditions`) | Runtime server-side schedule evaluation → branch | RUNTIME |
-| Follow me (`v_follow_me`, `v_follow_me_destinations`) | Runtime → sequential/simultaneous `<Dial>` | RUNTIME |
+| Follow me (`v_follow_me`, `v_follow_me_destinations`) | Runtime → `<Dial>` (platform multi-target sequential/simultaneous) | RUNTIME — per-destination delay and confirm prompts not reproduced; re-check is task #11 |
 | Call forwarding (`v_extensions.forward_*` columns) | Runtime setting, admin-editable via runtime API | RUNTIME |
 | Call block (`v_call_block`) | Runtime → `<Reject>` | RUNTIME |
 | Feature codes (`*96 voicemail, `*87` etc., from dialplan + apps) | Runtime interpretation | RUNTIME |
@@ -58,20 +61,23 @@ tags 5.0.1/5.6.5/master of `~/Sync/fusionpbx` (table drift baseline→master:
 | FIFO (`v_fifo*`, legacy) | Same as queues | PARTIAL |
 | Conference centers (`v_conference_centers`, `v_conference_rooms`, `v_conference_room_users`) | VoiceML Conferences + `<Dial><Conference>` (muted/beep/start-endConferenceOnEnter/Exit, waitUrl, record, maxParticipants) | PARTIAL — profiles/controls subset |
 | Conference profiles/controls (`v_conference_profiles`, `v_conference_controls`) | Conference attributes where Twilio models them | PARTIAL |
-| Voicemail (`v_voicemails`, `v_voicemail_greetings`, `v_voicemail_messages`, `v_voicemail_options`, `v_voicemail_destinations`) | **No native voicemail.** Runtime `<Record>` + app-hosted message store + email delivery is the fallback; message history migrates as MEDIA | GAP — top candidate for a new VoiceML feature |
+| Voicemail (`v_voicemails`, `v_voicemail_greetings`, `v_voicemail_messages`, `v_voicemail_options`, `v_voicemail_destinations`) | TwiML composition: greeting + `<Record>` (recording stored in the platform Recording resource); migrated mailbox config, greetings and message audio; `*97` retrieval as `<Gather>` state machine; media upload to S3 | PARTIAL — no native mailbox system, MWI or server-side email delivery (email is the customer's recording-callback wiring, as on Twilio); messages recorded after cutover are stored by the platform but not yet listed/playable by `*97` (task #12). Owner constraint: use VoiceML as voicemail, no custom message store or invented MWI |
 | Meetings (video, 5.x, `v_meetings`) | None | GAP |
 
 ## Trunks & media
 
 | FusionPBX (tables) | VoiceML mechanism | Status |
 |---|---|---|
-| Gateways (`v_gateways`) | v1 ByocTrunks + ConnectionPolicies modeled; enforcement incomplete upstream (platform tasks 337 and 363); default path = VoiceML's own carrier | PARTIAL — site decision: VoiceML carrier vs BYOC |
+| Gateways (`v_gateways`) | v1 `/ByocTrunks` + `/ConnectionPolicies` (targets) + `/SourceIpMappings`; calls carry BYOC via `<Number byoc="…">`, `POST /Calls Byoc=`, conference participants; default path = VoiceML's own carrier | PARTIAL — BYOC enforcement now exists upstream; fusion-runtime still dials a gateway bridge as a plain number over the VoiceML carrier. Gateway→BYOC mapping and `<Number byoc>` are task #10 |
 | SIP profiles (`v_sip_profiles`, `v_sip_profile_settings`, `v_sip_profile_domains`) | Platform-managed (OpenSIPS + FreeSWITCH); customer-tunable subset → SIP Domain settings | PARTIAL — most profile tuning is not customer-facing on VoiceML |
-| Recordings — library (`v_recordings`) | Recordings resource + S3; audio files migrated | MEDIA |
+| SIP Domain transfer settings | `TransferMode` (`disable-all` / `enable-all` / `sip-only`) and `TransferCallerId` (`from-transferee` / `from-transferor`) on the SIP Domain (VoiceML extension #648); governs a registered phone's REFER | PARTIAL — not set by `map` yet (task #16); default `enable-all` / `from-transferee` |
+| Recording — per SIP domain | `GET`/`POST /SIP/Domains/{Sid}/Recording` (`mode`, `trim`) records outbound calls placed by the domain's registered devices; VoiceML extension modelled on Twilio Trunk Recording | PARTIAL — not set by `map` yet (task #16). Default `do-not-record`; the domain setting is coarser than per-extension `user_record` |
+| Recording — Voice v2 configuration resources | `https://voice.twilio.com/v2/Configurations/Recording` | GAP — not offered on VoiceML: the router answers 404 and creates no resources (owner decision 2026-12-21, callBroadcast #758; parity divergences 41–43). The OpenAPI documents the Twilio surface for conformance only; use the SIP Domain Recording setting instead |
+| Recordings — library (`v_recordings`) | Recordings resource + S3; audio files migrated | MEDIA — database-held audio uploaded by `fusion-migrate media`; filesystem-held audio copied and URL-mapped per runbook |
 | Recordings — per call (`v_call_recordings`, `v_xml_cdr` recording links) | `<Dial record=…>` / `<Record>` / StartCallRecording REST | FULL |
-| Music on hold (`v_music_on_hold`) | waitUrl playlists / `<Play>`; platform hold music | PARTIAL — per-domain MOH playlists via runtime |
+| Music on hold (`v_music_on_hold`) | waitUrl playlists / `<Play>`; platform hold music | PARTIAL — MOH playlists are modeled and their files are reported as a follow-up, but fusion-runtime does not play hold music for queue/ringback (VoiceML rings callers with ringback) |
 | Audio streams app (`streams`) | Media Streams `<Connect><Stream>` (websocket) | FULL |
-| IVR greetings / announcements / prompt audio | Migrated to media store, referenced by runtime URLs | MEDIA |
+| IVR greetings / announcements / prompt audio | Migrated to media store, referenced by runtime URLs | MEDIA — database-held audio via `fusion-migrate media`; filesystem audio copied and URL-mapped per runbook |
 
 ## Records & history
 
@@ -92,10 +98,25 @@ tags 5.0.1/5.6.5/master of `~/Sync/fusionpbx` (table drift baseline→master:
 | Contacts (`v_contacts` family) | Mobile/desktop apps keep device contacts; no server-side contact model | GAP (optional import) |
 | Emergency/911 (`v_emergency_logs` 5.6+) | None | GAP |
 
+## Platform capabilities added after the 2026-12-08 review
+
+Reviewed 2026-12-26 against callBroadcast `331c71d0` (OpenAPI 0.9.21) and
+apps.voiceml.org `fc7635dc`:
+
+- **Provision codes** (`POST /2010-04-01/Accounts/{AccountSid}/SIP/CredentialLists/{Sid}/Credentials/{CredentialSid}/ProvisionCodes` with `Domain=<label>`): returns a single-use code for the VoiceML apps, valid 30 days, shown once; `DELETE …/ProvisionCodes/{ProvisionCodeSid}` revokes it; the credential must be registrable on a `<label>.vml.voice.tel` domain with `SipRegistration` and an `Auth/Registrations` mapping. Used by task #6; `503 20500` means device provisioning is disabled platform-side.
+- **Per-SIP-domain recording** (`GET`/`POST /SIP/Domains/{Sid}/Recording` with `mode`/`trim`): records outbound calls the domain's registered devices place. Task #16.
+- **Per-SIP-domain transfer settings** (`TransferMode`, `TransferCallerId` on the SIP Domain): controls REFER transfers from registered phones. Task #16.
+- **Voice v2 Recording Configurations** (`/v2/Configurations/Recording`): **not offered** on VoiceML (404, owner decision 2026-12-21, callBroadcast #758; parity divergences 41–43) — do not build on it.
+- **Voice SDK client domains**: token-only clients register under `<account-sid-lower>.vml.voice.tel`; the first-created registration-enabled `*.vml.voice.tel` domain supplies the account's client domain and `client:<identity>` routing. Task #18.
+- **Multi-`<Sip>`/`<Number>`/`<Client>` dialling** with `<Dial sequential="true">` (2–10 children, one at a time, each with the full timeout) or simultaneous (default). Task #11.
+- **Desk-phone provisioning corpus** (apps.voiceml.org): 387 vendor/family templates, FusionPBX-compatible `/app/provision/*` URL alias, MAC-keyed device records with lines/keys/settings, rate limit 30 requests/min/IP and 10-miss/10-min IP ban shared with the SIP edge. Tasks #1–#3.
+- **BYOC trunks carry calls**: `<Number byoc="…">`, `POST /Calls Byoc=`, conference participants, `/v1/ByocTrunks`, `/v1/ConnectionPolicies` + Targets, `/v1/SourceIpMappings`. Task #10.
+
 ## Coverage estimate
 
 For a typical small/medium FusionPBX install (extensions, inbound routes, IVR,
 ring groups, time conditions, queues, conferencing, recording, follow-me):
 ~80% FULL/RUNTIME/PARTIAL by feature count, with the residual concentrated in
-voicemail UX, hardware-phone provisioning, fax, and presence/BLF — all
-report-visible so nothing is silently dropped.
+voicemail post-cutover retrieval/UX, presence/BLF and fax, BYOC runtime
+routing, and the not-yet-imported desk-phone inventory — all report-visible so
+nothing is silently dropped.

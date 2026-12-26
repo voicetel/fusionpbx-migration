@@ -27,10 +27,13 @@ pg_dump -U fusionpbx -h 127.0.0.1 fusionpbx > pbx.sql
 or point the tool at the live database with a `postgres://` DSN (read-only
 credentials are sufficient).
 
-The dump contains SIP passwords, password hashes and PINs. Keep it under
-`0600`, never commit it, and delete it after the migration. All tool outputs
-(snapshot JSON, IR, report, state) are credential-scrubbed, but the dump
-itself is not.
+The dump contains SIP passwords, password hashes and PINs. Treat the dump,
+the snapshot JSON (it also holds the extracted voicemail/recording audio), the
+IR (`ir.json`) and the state ledger (`state.json`) as credential-bearing: keep
+them `0600`, never commit or share them, and delete them after cutover. Only
+`runtime.json` (written by `map --execute`) is credential-free; `map` refuses
+to run on a stripped document. The report is not a credential file, but it
+still reveals site details — keep it with the migration files.
 
 ## 2. Ingest + model
 
@@ -50,33 +53,50 @@ guessing.
 fusion-migrate map --ir ir.json --state state.json            # dry run
 fusion-migrate map --ir ir.json --state state.json --execute \
     --base-url https://<tenant-host> --account-sid AC... \
-    --api-key-file key.txt --runtime-out runtime.json
+    --api-key-file key.txt \
+    --runtime-base-url https://<runtime-host> \
+    --runtime-out runtime.json
 ```
 
 The dry run prints the ordered provisioning plan and writes nothing. Review
-it, then execute. The map step is re-runnable: keyed resources record their
-SIDs in `state.json`, domain mappings are idempotent upserts, and phone
-numbers are looked up by E.164 and updated in place (a number the tenant does
-not own is **skipped**, never claimed — port it first, step 9).
+it, then execute. `--execute` requires both `--base-url` and
+`--runtime-base-url` (https; `--allow-insecure-http` is for labs only) and the
+API key via `--api-key-file` or `$VOICEML_API_KEY`. The map step is re-runnable:
+keyed resources record their SIDs in `state.json` (written `0600`, updated
+after every created resource), domain mappings are idempotent upserts, and
+phone numbers are looked up by E.164 and updated in place (a number the tenant
+does not own is **skipped**, never claimed — port it first, step 9).
 
-`--execute` writes the enriched IR (provisioned SIDs folded in) to
-`--runtime-out` (default: the `--ir` path). That enriched file is what
-`fusion-runtime` and the report consume — keep it.
+`--execute` writes the enriched IR with provisioned SIDs folded in and every
+credential stripped to `--runtime-out` (default `runtime.json`; it must
+differ from `--ir`). Keep the credential-bearing `ir.json` for later re-runs
+and the credential-free `runtime.json` for `fusion-runtime` and the report.
+Other optional flags: `--sip-domain-suffix`, `--domain-label name=label`,
+`--assign-destinations`, `--assign-phone E164=domain`, `--map-acl
+acl=domain`, `--show-form` (passwords redacted).
 
 ## 4. Deploy fusion-runtime
 
 ```bash
 fusion-runtime --config runtime.json --addr :8090 \
-    --base-url https://<runtime-host>
+    --base-url https://<runtime-host> \
+    --auth-token-file tenant-api-key.txt \
+    --state-file runtime-state.json
 ```
 
-Put it behind TLS (reverse proxy or platform tunnel) and point each migrated
-Application/number's voice webhook at
-`https://<runtime-host>/domain/{uuid}/voice`. The runtime is stateless across
-calls except for an in-memory session map (call vars, IVR retry counters,
-call-flow toggles): run one instance per site, or accept that a call-flow
-feature-code toggle only affects the instance that served it (documented
-approximation).
+Put it behind TLS (a reverse proxy or `--tls-cert`/`--tls-key`) and point each
+migrated Application/number's voice webhook at
+`https://<runtime-host>/domain/{uuid}/voice`. Every webhook must carry a valid
+`X-Twilio-Signature`; `--auth-token-file` (or `$FUSION_RUNTIME_AUTH_TOKEN`)
+supplies the tenant API key used to verify it. `--insecure-skip-signature` is
+lab-only. `--state-file` persists call-flow/follow-me toggles (and voicemail
+message status) across restarts, `0600`; back it up. Per-call state (variable
+table, IVR retry counters, pending actions) is in memory, so run one instance
+per tenant and expect a restart to drop calls in progress (durable/multi-instance
+state is task #13). After `map` writes a new `runtime.json`, reload the config
+in place with `SIGHUP`. The runtime refuses a config that still carries
+passwords; use the credential-free `runtime.json` (`--allow-credentials-in-config`
+is lab-only). Optional: `--default-tz <IANA zone>`, `--max-sessions`, `--log-pii`.
 
 ## 5. Report
 
@@ -86,24 +106,42 @@ fusion-migrate report --ir runtime.json --out report.json
 
 Walk the report with the operator: `migrated` rows need no action;
 `approximated` rows name the behavioral difference (e.g. call-center ACD
-strategy → platform queue); `not-migratable` rows are gaps (native voicemail,
-fax, presence, operator panel); `manual-follow-up` rows are tasks (device
-re-provisioning, media uploads, queue membership).
+strategy → platform queue); `not-migratable` rows are gaps (fax, presence/BLF,
+operator panel); `manual-follow-up` rows are tasks (device re-provisioning,
+media uploads, queue membership). Voicemail appears as approximated/migrated
+for deposit, migrated messages and `*97` retrieval, with post-cutover message
+retrieval tracked as task #12.
 
 ## 6. Media migration (site-gated)
 
-Recordings, IVR greetings, announcements and MOH live on the source
-filesystem, not in the database:
+**Database-held audio** (voicemail greetings and messages, mailbox names, the
+recording library — anything FusionPBX stores as base64 in the database) is
+extracted to `snapshot/media/` during `ingest`. Upload it to S3 and write the
+resulting `migrated_url` values back into the IR:
+
+```bash
+fusion-migrate media --ir ir.json --snapshot snapshot/ \
+    --bucket <bucket> --region <region> [--prefix <prefix>]
+```
+
+It needs AWS credentials in the ambient chain and skips audio that already has
+a `migrated_url`. Run it after `model` and before the final `map --execute`;
+if it runs after a map, re-run `map --execute` once so `runtime.json` picks up
+the URLs.
+
+**Filesystem-held media** (for example `recordings/` and `storage/` trees
+outside the database) is not in the snapshot:
 
 ```bash
 rsync -a pbx-host:/var/lib/fusionpbx/recordings/ media/recordings/
 rsync -a pbx-host:/var/lib/fusionpbx/storage/   media/storage/
 ```
 
-Upload to the tenant's media store or an S3 bucket, then rewrite local file
-paths in the IR (greeting/sound URLs) to the hosted URLs before step 4's
-final restart. The runtime plays any `http(s)://` URL verbatim and notes local
-paths it cannot serve.
+Upload those files to the tenant's media store or the S3 bucket, then rewrite
+local file paths in the IR (greeting/sound URLs) to the hosted URLs before the
+final `map --execute`/restart. The runtime plays any `http(s)://` URL verbatim
+and notes local paths it cannot serve; MOH files are still a reported
+follow-up (the runtime does not play hold music).
 
 ## 7. Replay verification (offline)
 
@@ -158,7 +196,10 @@ side of its boundary.
    `fusion-migrate map --execute` — the previously-skipped phone-number
    updates now apply (voice webhook → fusion-runtime).
 4. Re-provision devices (phones/ATA/softphones) to the migrated SIP
-   credentials from the report's follow-up list.
+   credentials from the report's follow-up list. Desk phones can move to
+   VoiceML Apps desk provisioning (FusionPBX-compatible template corpus with
+   lines, keys and settings); automatic import of the FusionPBX device
+   inventory is tracked in tasks #1–#3, and softphone activation codes in #6.
 5. Smoke-test every scenario from step 8 on the real DIDs.
 
 ## 10. Rollback
