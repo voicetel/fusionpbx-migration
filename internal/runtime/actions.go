@@ -110,61 +110,9 @@ func (e *exec) actSleep(data string) {
 	e.add(Pause((ms + 999) / 1000))
 }
 
-// playMedia emits <Play> for one sound reference. Stream URLs pass through;
-// FreeSWITCH-local paths and phrase: references are media-migration
-// dependencies and are noted.
-func (e *exec) playMedia(dst *[]*Verb, f string) {
-	f = strings.TrimSpace(f)
-	if f == "" {
-		return
-	}
-	switch {
-	case strings.HasPrefix(f, "phrase:"):
-		name := strings.SplitN(strings.TrimPrefix(f, "phrase:"), ":", 2)[0]
-		name = strings.SplitN(name, ",", 2)[0]
-		if text, ok := phraseText[name]; ok {
-			if text != "" {
-				*dst = append(*dst, Say(text, "", ""))
-			}
-			return
-		}
-		e.note("sound %q is a FreeSWITCH phrase with no text equivalent; skipped (media migration can substitute a recording)", f)
-		return
-	case strings.HasPrefix(f, "say:"):
-		*dst = append(*dst, Say(strings.TrimPrefix(f, "say:"), "", ""))
-		return
-	case strings.HasPrefix(f, "tone_stream://"), strings.HasPrefix(f, "local_stream://"):
-		e.note("sound %q is made by the switch and has no URL; skipped", f)
-		return
-	case strings.HasPrefix(f, "silence_stream://"):
-		ms, _, _ := strings.Cut(strings.TrimPrefix(f, "silence_stream://"), ",")
-		if n := atoiOr(ms, 0); n > 0 {
-			*dst = append(*dst, Pause((n+999)/1000))
-		}
-		return
-	case !strings.Contains(f, "://"):
-		e.note("sound %q is a local file; needs media migration to a hosted URL", f)
-	}
-	*dst = append(*dst, Play(f))
-}
-
 // actPlayback emits <Play> for each "!"- or comma-separated file.
 func (e *exec) actPlayback(data string) {
-	data = strings.TrimSpace(data)
-	if strings.HasPrefix(data, "{") { // {loops=10}file
-		if _, file, ok := strings.Cut(data, "}"); ok {
-			data = file
-		}
-	}
-	if strings.HasPrefix(data, "tone_stream://") || strings.HasPrefix(data, "silence_stream://") {
-		e.playMedia(&e.verbs, data) // commas belong to the tone
-		return
-	}
-	sep := ","
-	if strings.HasPrefix(data, "file_string://") {
-		data, sep = strings.TrimPrefix(data, "file_string://"), "!"
-	}
-	for _, f := range strings.Split(data, sep) {
+	for _, f := range playbackFiles(data) {
 		e.playMedia(&e.verbs, f)
 	}
 }
@@ -671,6 +619,13 @@ var phraseText = map[string]string{
 	"voicemail_invalid_extension":            "That extension is not valid.",
 	"conference_enter_pin":                   "Please enter the conference pin number, followed by the pound key.",
 	"ivr-enter_destination_telephone_number": "Please enter the destination telephone number, followed by the pound key.",
+	"ivr-that_was_an_invalid_entry":          "That was an invalid entry.",
+	"ivr-please_try_again":                   "Please try again.",
+	"ivr-thank_you_for_calling":              "Thank you for calling.",
+	"ivr-hold_connect_call":                  "Please hold while I connect your call.",
+	"ivr-call_cannot_be_completed_as_dialed": "Your call cannot be completed as dialed.",
+	"vm-goodbye":                             "Goodbye.",
+	"vm-not_available_no_voicemail":          "The person you are trying to reach is not available and does not have voicemail.",
 	"ivr-recording_started":                  "Recording started.",
 	"ivr-please_enter_pin_followed_by_pound": "Please enter your pin number, followed by the pound key.",
 	"ivr-pin_or_extension_is-invalid":        "The pin or extension you entered is not valid. I'm sorry.",

@@ -172,3 +172,32 @@ func TestUploadKeepsWhatWasDoneBeforeAnError(t *testing.T) {
 		t.Errorf("n = %d, err = %v, %+v", n, err, cfg.Recordings)
 	}
 }
+
+func TestUploadRecordings(t *testing.T) {
+	dir := t.TempDir()
+	writeMedia(t, dir, "copy/pbx.example.com/welcome.wav", []byte("RIFF"))
+	writeMedia(t, dir, "copy/pbx.example.com/old.wav", []byte("RIFF"))
+	writeMedia(t, dir, "secret.wav", []byte("RIFF"))
+	cfg := &model.Config{
+		Domains: []model.Domain{{UUID: "d1", Name: "pbx.example.com"}},
+		Recordings: []model.Recording{
+			{UUID: "r1", DomainUUID: "d1", Filename: "welcome.wav"},
+			{UUID: "r2", DomainUUID: "d1", Filename: "old.wav", MigratedURL: "https://media.example.com/old.wav"},
+			{UUID: "r3", DomainUUID: "d1", Filename: "gone.wav"},
+		},
+	}
+	f := &fakePutter{}
+	n, missing, err := UploadRecordings(context.Background(), cfg, filepath.Join(dir, "copy"), f, "acme")
+	if err != nil || n != 1 || !reflect.DeepEqual(missing, []string{"pbx.example.com/gone.wav"}) {
+		t.Fatalf("uploaded %d, missing %v, %v", n, missing, err)
+	}
+	if got := cfg.Recordings[0].MigratedURL; got != "https://media.example.com/acme/recordings/pbx.example.com/welcome.wav" {
+		t.Errorf("url = %q", got)
+	}
+
+	// A file name from the database does not lead out of the directory.
+	cfg.Recordings = []model.Recording{{UUID: "r4", DomainUUID: "d1", Filename: "../../secret.wav"}}
+	if n, _, err := UploadRecordings(context.Background(), cfg, filepath.Join(dir, "copy"), f, ""); err == nil || n != 0 {
+		t.Errorf("a path outside: uploaded %d, %v", n, err)
+	}
+}
