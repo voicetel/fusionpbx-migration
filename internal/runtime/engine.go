@@ -142,20 +142,20 @@ func (e *exec) hunt() {
 }
 
 // huntOne evaluates a single dialplan's condition groups and reports whether
-// any group matched.
-func (e *exec) huntOne(dp model.Dialplan) bool {
-	matchedAny := false
+// it matched: as in mod_dialplan_xml's parse_exten, the last condition
+// evaluated decides, and one whose anti-actions ran counts as a match.
+func (e *exec) huntOne(dp model.Dialplan) (matched bool) {
 	for _, g := range groupDetails(dp.Details) {
 		// Resolved per group: an inline "set timezone=…" earlier in the hunt
 		// changes the zone FreeSWITCH evaluates later datetime conditions in.
 		ok, caps := g.matches(e.call, e.vars, e.location())
 		list := g.antiActions
 		if ok {
-			matchedAny = true
 			list = g.actions
 		} else {
 			caps = nil
 		}
+		matched = ok || len(list) > 0
 		for _, a := range list {
 			app := strings.ToLower(strings.TrimSpace(a.Type))
 			data := substituteCaptures(a.Data, caps)
@@ -169,7 +169,7 @@ func (e *exec) huntOne(dp model.Dialplan) bool {
 			break
 		}
 	}
-	return matchedAny
+	return matched
 }
 
 // ---------------------------------------------------------------------------
