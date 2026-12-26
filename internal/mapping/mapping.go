@@ -340,11 +340,16 @@ func fillProvisioned(cfg *model.Config, plan *PlanResult, res *RunResult, t Targ
 		setSid(&p.Applications, d.UUID, byKey["application:"+d.UUID])
 		setSid(&p.CredentialLists, d.UUID, byKey["credential_list:"+d.UUID])
 	}
+	planned := map[string]bool{}
+	for _, op := range plan.Ops {
+		if op.Executable() && op.Kind == "credential" {
+			planned[op.Key] = true
+		}
+	}
 	for _, e := range cfg.Extensions {
-		if byKey["credential:"+e.UUID] != "" || t.DryRun {
-			if e.Enabled && StrongPassword(e.Password) {
-				setSid(&p.Extensions, e.UUID, e.Extension)
-			}
+		key := "credential:" + e.UUID
+		if byKey[key] != "" || (t.DryRun && planned[key]) {
+			setSid(&p.Extensions, e.UUID, e.Extension)
 		}
 	}
 	for _, acl := range cfg.ACLs {
