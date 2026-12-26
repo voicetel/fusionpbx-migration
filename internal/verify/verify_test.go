@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"fusionpbx-migration/internal/model"
 )
 
 // referenceSuite is the shipped scenario suite, replayed in-process so a
@@ -240,5 +242,106 @@ func TestRunSuite_BadScenarios(t *testing.T) {
 				t.Errorf("no result carries %q; results: %+v", tc.wantErr, res.Results)
 			}
 		})
+	}
+}
+
+// callConfig speaks what the interpreter knows about the call.
+func callConfig(mapped bool) *model.Config {
+	d := func(tag, typ, data string) model.DialplanDetail {
+		return model.DialplanDetail{Group: "0", Tag: tag, Type: typ, Data: data, Enabled: true}
+	}
+	say := d("action", "playback", "say:${caller_id_number} ${destination_number} ${sip_from_user}@${sip_from_host} ${context}")
+	cfg := &model.Config{
+		Domains:    []model.Domain{{UUID: "d1", Name: "pbx.example.com"}},
+		Extensions: []model.Extension{{UUID: "x1", DomainUUID: "d1", Extension: "1000", Enabled: true, UserContext: "sales"}},
+		Dialplans: []model.Dialplan{
+			{UUID: "a", DomainUUID: "d1", Context: "public", Order: "1", Enabled: true, Details: []model.DialplanDetail{
+				d("condition", "caller_id_number", "^12165280000$"), d("condition", "destination_number", "^12085551234$"), say,
+			}},
+			{UUID: "b", DomainUUID: "d1", Context: "sales", Order: "1", Enabled: true, Details: []model.DialplanDetail{
+				d("condition", "destination_number", "^1001$"), say,
+			}},
+			{UUID: "c", DomainUUID: "d1", Context: "public", Order: "2", Enabled: true, Details: []model.DialplanDetail{
+				d("condition", "destination_number", "^500$"), d("condition", "hour", "7"), d("action", "playback", "say:open"),
+			}},
+		},
+	}
+	if mapped {
+		cfg.Provisioned.SIPDomains = map[string]string{"pbx.example.com": "pbx-example-com.vml.voice.tel"}
+	}
+	return cfg
+}
+
+func replay(t *testing.T, cfg *model.Config, sc Scenario) []string {
+	t.Helper()
+	res, _ := runScenario(cfg, "t", &sc, true)
+	var got []string
+	for _, r := range res {
+		if r.Err != "" {
+			t.Fatalf("step %d: %s", r.Step, r.Err)
+		}
+		got = append(got, r.Got)
+	}
+	return got
+}
+
+// The replayed call is the call the HTTP server would build from the webhook.
+func TestReplayedCallIsTheWebhookCall(t *testing.T) {
+	voice := []Step{{Endpoint: "voice"}}
+	for _, tc := range []struct {
+		name   string
+		mapped bool
+		call   CallSpec
+		want   string
+	}{
+		{"telephone", true, CallSpec{Destination: "+12085551234", CallerIDNumber: "+12165280000"}, "12165280000 12085551234 "},
+		{"device", true, CallSpec{Destination: "1001", CallerExtension: "1000"}, "1000 1001 1000@pbx.example.com sales"},
+		{"device before map", false, CallSpec{Destination: "1001", CallerExtension: "1000"}, "1000 1001 1000@pbx.example.com sales"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			tc.call.DomainUUID = "d1"
+			got := replay(t, callConfig(tc.mapped), Scenario{Call: tc.call, Steps: voice})[0]
+			if !strings.Contains(got, "<Say>"+tc.want) {
+				t.Errorf("got %s, want it to say %q", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestStepTimeZone(t *testing.T) {
+	call := CallSpec{DomainUUID: "d1", Destination: "500", Now: "2026-12-08T12:30:00Z"}
+	got := replay(t, callConfig(true), Scenario{Call: call, Steps: []Step{
+		{Endpoint: "voice"},
+		{Endpoint: "voice", Call: &CallSpec{TimeZone: "America/New_York"}},
+		{Endpoint: "voice", Call: &CallSpec{}},
+	}})
+	for i, open := range []bool{false, true, false} {
+		if strings.Contains(got[i], "open") != open {
+			t.Errorf("step %d: open = %v, want %v: %s", i+1, !open, open, got[i])
+		}
+	}
+}
+
+// A step that names the scenario's call goes on with it; one that names none
+// is a new call.
+func TestStepCallSid(t *testing.T) {
+	in := func(sid string) string {
+		cfg := callConfig(true)
+		cfg.Dialplans = []model.Dialplan{{UUID: "a", DomainUUID: "d1", Context: "public", Order: "1", Enabled: true, Details: []model.DialplanDetail{
+			{Group: "0", Tag: "condition", Type: "destination_number", Data: "^500$", Enabled: true},
+			{Group: "0", Tag: "action", Type: "set", Data: "continue_on_fail=true", Enabled: true},
+			{Group: "0", Tag: "action", Type: "bridge", Data: "user/1000@pbx.example.com", Enabled: true},
+			{Group: "0", Tag: "action", Type: "playback", Data: "say:resumed", Enabled: true},
+		}}}
+		return replay(t, cfg, Scenario{Call: CallSpec{CallSid: "CA1", DomainUUID: "d1", Destination: "500"}, Steps: []Step{
+			{Endpoint: "voice"},
+			{Endpoint: "dial", Query: map[string]string{"seq": "1"}, DialCallStatus: "busy", Call: &CallSpec{CallSid: sid, CallerIDName: "x"}},
+		}})[1]
+	}
+	if got := in("CA1"); !strings.Contains(got, "resumed") {
+		t.Errorf("the scenario's own call should go on: %s", got)
+	}
+	if got := in(""); strings.Contains(got, "resumed") {
+		t.Errorf("a step without a call_sid is a new call: %s", got)
 	}
 }
