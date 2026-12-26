@@ -156,7 +156,8 @@ func UploadVoicemail(ctx context.Context, cfg *model.Config, dir string, putter 
 	}
 	defer t.close()
 	domains := domainNames(cfg)
-	// Each file is a WAV or an MP3, as voicemail/message_type was then.
+	// Each file is a WAV or an MP3, as voicemail/message_type was then. An
+	// uploaded greeting can be an OGG too, and the database has its name.
 	put := func(url *string, required bool, box string, names ...string) error {
 		var files []string
 		for _, name := range names {
@@ -166,7 +167,15 @@ func UploadVoicemail(ctx context.Context, cfg *model.Config, dir string, putter 
 	}
 	for i := range cfg.VoicemailGreetings {
 		g := &cfg.VoicemailGreetings[i]
-		if err := put(&g.MigratedURL, true, path.Join(domains[g.DomainUUID], g.Mailbox), "greeting_"+g.GreetingID); err != nil {
+		box := path.Join(domains[g.DomainUUID], g.Mailbox)
+		var files []string
+		if g.Filename != "" {
+			files = append(files, path.Join(box, path.Base(filepath.ToSlash(g.Filename))))
+		}
+		for _, ext := range []string{".wav", ".mp3", ".ogg"} { // play_greeting.lua's order
+			files = append(files, path.Join(box, "greeting_"+g.GreetingID+ext))
+		}
+		if err := t.put(&g.MigratedURL, true, files...); err != nil {
 			return t.uploaded, t.missing, err
 		}
 	}
@@ -268,6 +277,8 @@ func contentType(path string) string {
 		return "audio/wav"
 	case ".mp3":
 		return "audio/mpeg"
+	case ".ogg":
+		return "audio/ogg"
 	default:
 		return "application/octet-stream"
 	}
