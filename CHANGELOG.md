@@ -67,6 +67,8 @@ workflow.
 
 ### Changed
 
+- `fusion-runtime` reads the `--auth-token-file` files again on `SIGHUP`, so a
+  rotated API key needs no restart.
 - Documentation refresh: README, mapping matrix, PLAN and cutover runbook now
   reflect the shipped `media` and `verify` steps, credential-bearing task
   outputs, current platform capabilities (desk-phone provisioning, BYOC
