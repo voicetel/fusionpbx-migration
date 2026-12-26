@@ -112,7 +112,7 @@ type Extension struct {
 	ForwardDest      string `json:"forward_destination,omitempty"`
 	Enabled          bool   `json:"enabled"`
 	DirectoryVisible bool   `json:"directory_visible,omitempty"`
-	HasVoicemail     bool   `json:"has_voicemail,omitempty"`
+	HasVoicemail     bool   `json:"has_voicemail,omitempty"` // it has an enabled mailbox
 	VoicemailUUID    string `json:"voicemail_uuid,omitempty"`
 	// UserContext is the dialplan context calls FROM this extension are
 	// evaluated in (v_extensions.user_context; FusionPBX defaults it to the
