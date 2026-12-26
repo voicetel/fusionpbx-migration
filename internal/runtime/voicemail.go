@@ -257,6 +257,7 @@ type vmMsg struct {
 	SID           string    // the platform recording, if it is one
 	Created       time.Time // zero when the source has no timestamp
 	CallerNumber  string
+	IntroURL      string // introduction recorded when the message was forwarded
 	URL           string // playable media URL ("" when the audio is not reachable)
 	Transcription string
 }
@@ -307,6 +308,9 @@ func (e *exec) vmPlay(box *model.Voicemail) {
 	// fusionpbx-migration #12). Until then such a <Play> dead-medias the
 	// call exactly as any unreachable <Play> URL does. Without a URL the
 	// transcription is spoken, or the no-audio note.
+	if m.IntroURL != "" {
+		prompts = append(prompts, Play(m.IntroURL))
+	}
 	switch {
 	case m.URL != "":
 		prompts = append(prompts, Play(m.URL))
@@ -459,7 +463,7 @@ func (e *exec) vmForward(box *model.Voicemail, digits string) {
 	}
 	recording, _, _ := strings.Cut(key, "@")
 	e.vmFile(recording+"@"+to.UUID, &VMIndexEntry{
-		SID: m.SID, URL: m.URL, BoxUUID: to.UUID, DomainUUID: to.DomainUUID,
+		SID: m.SID, IntroURL: m.IntroURL, URL: m.URL, BoxUUID: to.UUID, DomainUUID: to.DomainUUID,
 		CallerNumber: m.CallerNumber, Created: m.Created, Transcription: m.Transcription,
 	})
 	p.VMStage = "forwarded"
@@ -566,6 +570,7 @@ func (e *exec) vmMessages(box *model.Voicemail, kind string) []*vmMsg {
 		msg := &vmMsg{
 			Key:           m.UUID,
 			CallerNumber:  strings.TrimSpace(m.CallerNumber),
+			IntroURL:      strings.TrimSpace(m.IntroURL),
 			URL:           strings.TrimSpace(m.MigratedURL),
 			Transcription: strings.TrimSpace(m.Transcription),
 		}
@@ -587,6 +592,7 @@ func (e *exec) vmMessages(box *model.Voicemail, kind string) []*vmMsg {
 			SID:           entry.SID,
 			Created:       entry.Created,
 			CallerNumber:  strings.TrimSpace(entry.CallerNumber),
+			IntroURL:      entry.IntroURL,
 			URL:           strings.TrimSpace(entry.URL),
 			Transcription: entry.Transcription,
 		})
