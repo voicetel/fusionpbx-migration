@@ -495,6 +495,22 @@ func TestOfflineMembersAreReported(t *testing.T) {
 	}
 }
 
+func TestTablesWithoutEffectOnCalls(t *testing.T) {
+	cfg := &model.Config{}
+	for table, want := range map[string]string{
+		"v_ring_group_users":      "calls are not affected",
+		"v_conference_users":      "calls are not affected",
+		"v_conference_room_users": "calls are not affected",
+		"v_conference_profiles":   "its own settings",
+		"v_conference_controls":   "keys that callers press",
+	} {
+		cfg.Unmapped = []model.UnmappedRow{{Table: table, Reason: "table not modeled (2 rows)"}}
+		if got := find(t, Build(cfg, nil, now), table, StatusNotMigratable); len(got) != 1 || !strings.Contains(got[0].Detail, want) {
+			t.Errorf("%s: %+v", table, got)
+		}
+	}
+}
+
 func TestSiteCountry(t *testing.T) {
 	for _, tc := range []struct {
 		prefix, country string
