@@ -33,7 +33,7 @@ jobs:
         run: make verify
 
       - name: Lint
-        uses: golangci/golangci-lint-action@v10
+        uses: golangci/golangci-lint-action@v10.0.0
         with:
           # Pin a version built with a Go >= the go.mod toolchain (go1.26).
           version: v2.15.0
