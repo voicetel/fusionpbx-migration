@@ -334,6 +334,29 @@ func (e *exec) actFollowMe() {
 		Steps: []dialStep{{Legs: legs, Timeout: clampTimeout(timeout)}}})
 }
 
+// followMeUnanswered is the end of index.lua: a call nobody took goes to the
+// user's no-answer destination or, without one, to voicemail (*99). A call
+// that was declined returns to the dialplan.
+func (e *exec) followMeUnanswered() {
+	switch cause, _ := e.vars.Get("originate_disposition"); cause {
+	case "NO_ANSWER", "USER_BUSY", "NORMAL_TEMPORARY_FAILURE":
+	default:
+		e.run()
+		return
+	}
+	dest, _ := e.vars.Get("destination_number")
+	to, context := "*99"+dest, e.call.Context
+	if x := e.findExtension(e.call.DomainUUID, dest); x != nil {
+		if forward := strings.TrimSpace(x.Vars["forward_no_answer_destination"]); forward != "" && isTrue(x.Vars["forward_no_answer_enabled"]) {
+			to = forward
+		}
+		if x.UserContext != "" {
+			context = x.UserContext
+		}
+	}
+	e.actTransfer(to + " XML " + context)
+}
+
 // followMeLegs returns one leg per destination (index.lua rings them
 // simultaneously) and the largest per-destination delay+timeout. TwiML
 // cannot express per-leg delay or per-leg timeout; each loss is noted.

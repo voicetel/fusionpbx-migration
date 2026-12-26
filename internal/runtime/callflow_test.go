@@ -2,6 +2,7 @@ package runtime
 
 import (
 	"fmt"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -316,6 +317,49 @@ func TestRunVoice_FollowMe_BridgeIntercept(t *testing.T) {
 		`<Sip>sip:1001@pbx.example.com</Sip><Number>+15559876543</Number></Dial><Hangup/></Response>`
 	if got != want {
 		t.Fatalf("follow-me intercept:\n got %s\nwant %s", got, want)
+	}
+}
+
+// A call that nobody on the follow-me list took goes to the user's no-answer
+// destination, else to voicemail (end of app/follow_me/index.lua). The stock
+// dialplan has nothing after the script.
+func TestFollowMeUnanswered(t *testing.T) {
+	const context = "&amp;transfer_to="
+	for name, tc := range map[string]struct {
+		status, sip string
+		forward     bool
+		want        string
+	}{
+		"no answer":               {"no-answer", "", false, "context=pbx.example.com" + context + "%2A991000<"},
+		"busy":                    {"busy", "486", false, "context=pbx.example.com" + context + "%2A991000<"},
+		"failed":                  {"failed", "", false, "context=pbx.example.com" + context + "%2A991000<"},
+		"no-answer forward":       {"no-answer", "", true, "context=pbx.example.com" + context + "1001<"},
+		"declined":                {"busy", "603", false, "<Response><Hangup/></Response>"},
+		"answered and hung up":    {"completed", "", true, "<Response><Hangup/></Response>"},
+		"the caller has given up": {"canceled", "", true, "<Response><Hangup/></Response>"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			cfg := followMeCfg(true)
+			x := &cfg.Extensions[0]
+			x.UserContext = "pbx.example.com"
+			x.Vars = map[string]string{"follow_me_enabled": "true", "forward_no_answer_enabled": strconv.FormatBool(tc.forward),
+				"forward_no_answer_destination": "1001"}
+			cfg.Dialplans = []model.Dialplan{stock(t, "10", stockUserExists), stock(t, "520", `<extension name="follow-me-destinations" continue="false">
+	<condition field="${user_exists}" expression="^true$"/>
+	<condition field="${user_data ${destination_number}@${domain_name} var follow_me_enabled}" expression="^true$">
+		<action application="unset" data="call_timeout" inline="true"/>
+		<action application="lua" data="app.lua follow_me"/>
+	</condition>
+</extension>`), stock(t, "890", stockLocalExtension)}
+			in, c := rinterp(cfg), pstnCall("1000")
+			if got := body(in.RunVoice(c, "")); !strings.Contains(got, "sip:1001@") {
+				t.Fatalf("follow-me did not ring: %s", got)
+			}
+			out, err := in.Handle(Request{Endpoint: EndpointDial, Call: c, DialCallStatus: tc.status, DialSipResponseCode: tc.sip})
+			if got := body(out); err != nil || !strings.Contains(got, tc.want) {
+				t.Errorf("got %s, want %s", got, tc.want)
+			}
+		})
 	}
 }
 
