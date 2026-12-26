@@ -14,7 +14,8 @@ workflow.
 - Call return (`*69`) and redial (`*870`) work: the runtime keeps the switch's
   `hash` table.
 - A call group chosen as a destination (`bridge:group/sales@…`) rings its
-  extensions; before, nobody rang. Run `model` and `map` again.
+  extensions; before, nobody rang. Run `model` and `map` again. A group of a
+  domain that was not migrated rings nobody.
 - A recording chosen as a destination (`streamfile.lua`) plays wherever a
   dialplan, call flow or ring group runs it, and in phrases of installations
   that keep recordings in the database. Voicemail greetings in OGG files are
