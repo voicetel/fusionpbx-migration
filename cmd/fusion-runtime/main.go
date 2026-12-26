@@ -367,6 +367,8 @@ func run() error {
 		}
 	}()
 
+	startLamps(ctx, o, tenants)
+
 	// Evict idle per-call sessions (memory and the shared store).
 	go func() {
 		t := time.NewTicker(time.Minute)
