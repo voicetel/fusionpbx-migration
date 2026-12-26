@@ -17,6 +17,8 @@ workflow.
   dialplan, call flow or ring group runs it, and in phrases of installations
   that keep recordings in the database. Voicemail greetings in OGG files are
   uploaded.
+- The report names the API calls in dialplans (`${cond(…)}`, `${db(…)}`, …) that
+  the runtime does not evaluate.
 - The report names what the runtime skips in IVR options and in the
   destinations of call flows and ring groups too, not only in dialplans.
 - The report's list of sounds callers will not hear covers IVR options and the

@@ -312,6 +312,10 @@ func (b *builder) dialplans() {
 		b.add("dialplans", skipped.Name, StatusNotMigratable,
 			fmt.Sprintf("not carried out by fusion-runtime: %s (used in %s)", skipped.Missing, strings.Join(skipped.UsedBy, ", ")))
 	}
+	for _, call := range runtime.UnresolvedCalls(b.cfg) {
+		b.add("dialplans", "${"+call.Name+"}", StatusManualFollowUp,
+			fmt.Sprintf("the runtime does not evaluate this call: %s; rewrite what depends on it (used in %s)", call.Missing, strings.Join(call.UsedBy, ", ")))
+	}
 	if len(b.cfg.TimeConds) > 0 {
 		b.add("time_conditions", "", StatusApproximated,
 			fmt.Sprintf("%d time condition(s) evaluated server-side per call with FreeSWITCH datetime semantics in the domain's time zone (timezone variable, then domain/time_zone/name)", len(b.cfg.TimeConds)))
