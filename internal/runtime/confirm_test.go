@@ -167,3 +167,40 @@ func TestCallScreening(t *testing.T) {
 		}
 	}
 }
+
+// A follow-me destination that answers and presses 2 has rejected the call:
+// index.lua then leaves out the no-answer destination and voicemail.
+func TestFollowMeRejected(t *testing.T) {
+	for name, tc := range map[string]struct{ first, digits, want string }{
+		"rejected":           {"", "2", "<Response><Hangup/></Response>"},
+		"rejected at last":   {"7", "2", "<Response><Hangup/></Response>"},
+		"nothing pressed":    {"", "", "%2A991000<"},
+		"another key, twice": {"7", "7", "%2A991000<"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			cfg := followMeCfg(true)
+			cfg.Extensions[0].Vars = map[string]string{"follow_me_enabled": "true"}
+			cfg.FollowMes[0].Destinations = []model.FollowMeDestination{{DestNumber: "2165550101", Prompt: true}}
+			cfg.Dialplans = []model.Dialplan{dp("fm", "public", "520", detail("0", "condition", "destination_number", "^1000$", ""), detail("0", "action", "lua", "app.lua follow_me", ""))}
+			in, c := rinterp(cfg), destCall("1000")
+			c.CallSid = "CA1" // asked's ParentCallSid
+			next := func(from string) string {
+				_, rest, ok := strings.Cut(from, "/confirm?")
+				query, _, _ := strings.Cut(rest, `"`)
+				if !ok {
+					t.Fatalf("no question in %s", from)
+				}
+				return strings.ReplaceAll(query, "&amp;", "&")
+			}
+			query := next(asked(t, in, next(body(in.RunVoice(c, ""))), ""))
+			if tc.first != "" {
+				query = next(asked(t, in, query, tc.first))
+			}
+			asked(t, in, query, tc.digits)
+			out, err := in.Handle(Request{Endpoint: EndpointDial, Call: c, DialCallStatus: "completed", DialBridged: "false"})
+			if got := body(out); err != nil || !strings.Contains(got, tc.want) {
+				t.Errorf("got %s, want %s", got, tc.want)
+			}
+		})
+	}
+}

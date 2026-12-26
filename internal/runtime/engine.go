@@ -39,6 +39,8 @@ type pending struct {
 
 	// Dial job state.
 	Job *dialJob
+	// Rejected is set when the called party pressed the key to reject.
+	Rejected bool
 
 	// RecordBox is the mailbox uuid when the parked <Record> is a voicemail
 	// deposit: its action callback files the platform recording into that
@@ -428,6 +430,9 @@ func (e *exec) resumeDial(seq, status, sipCode string, rec RecordResult) {
 	status = strings.ToLower(strings.TrimSpace(status))
 	answered := status == "completed" || status == "answered"
 	cause := dialCause(status, sipCode)
+	if cause == "NO_ANSWER" && p.Rejected {
+		cause = "CALL_REJECTED"
+	}
 	e.vars.Set("originate_disposition", cause)
 	e.vars.Set("last_bridge_hangup_cause", cause)
 	e.vars.Unset("last_bridge_proto_specific_hangup_cause")
