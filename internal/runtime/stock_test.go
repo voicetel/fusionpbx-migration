@@ -161,3 +161,125 @@ func TestCallerVariables(t *testing.T) {
 		}
 	}
 }
+
+const (
+	stockExtensionToVoicemail = `<extension name="extension-to-voicemail">
+	<condition field="${user_exists}" expression="^true$" />
+	<condition field="username" expression="^\Q${caller_id_number}\E$" />
+	<condition field="destination_number" expression="^\Q${caller_id_number}\E$">
+		<action application="answer"/>
+		<action application="set" data="voicemail_action=check"/>
+		<action application="set" data="voicemail_id=${caller_id_number}"/>
+		<action application="set" data="voicemail_profile=default"/>
+		<action application="lua" data="app.lua voicemail"/>
+	</condition>
+</extension>`
+	stockSendToVoicemail = `<extension name="send_to_voicemail">
+	<condition field="destination_number" expression="^\*99(\d{2,10})$">
+		<action application="answer"/>
+		<action application="set" data="voicemail_action=save"/>
+		<action application="set" data="voicemail_id=$1"/>
+		<action application="set" data="send_to_voicemail=true" />
+		<action application="lua" data="app.lua voicemail"/>
+	</condition>
+</extension>`
+	stockVmain = `<extension name="vmain">
+	<condition field="destination_number" expression="^vmain$|^\*4000$|^\*98$" break="never">
+		<action application="set" data="voicemail_action=check"/>
+		<action application="set" data="voicemail_authorized=false"/>
+		<action application="lua" data="app.lua voicemail"/>
+	</condition>
+	<condition field="destination_number" expression="^(vmain$|^\*4000$|^\*98|voicemail\+)(\d{2,12})$">
+		<action application="set" data="voicemail_action=check"/>
+		<action application="set" data="voicemail_id=$2"/>
+		<action application="set" data="voicemail_authorized=false"/>
+		<action application="lua" data="app.lua voicemail"/>
+	</condition>
+</extension>`
+	stockVmainUser = `<extension name="vmain_user">
+	<condition field="destination_number" expression="^\*97$">
+		<action application="set" data="voicemail_action=check"/>
+		<action application="set" data="voicemail_id=${user_name}"/>
+		<action application="lua" data="app.lua voicemail"/>
+	</condition>
+</extension>`
+	stockVoicemail = `<extension name="voicemail">
+	<condition field="${user_exists}" expression="true">
+		<action application="set" data="voicemail_action=save" inline="true"/>
+		<action application="set" data="voicemail_id=${destination_number}" inline="true"/>
+		<action application="set" data="voicemail_profile=default" inline="true"/>
+		<action application="lua" data="app.lua voicemail"/>
+	</condition>
+</extension>`
+)
+
+func TestStockVoicemailDialplans(t *testing.T) {
+	config := func(t *testing.T) *model.Config {
+		cfg := stockConfig(t)
+		cfg.Dialplans = append(cfg.Dialplans, stock(t, "310", stockExtensionToVoicemail), stock(t, "311", stockSendToVoicemail),
+			stock(t, "320", stockVmain), stock(t, "330", stockVmainUser), stock(t, "900", stockVoicemail))
+		cfg.Voicemails = []model.Voicemail{
+			{UUID: "v1000", DomainUUID: "d1", Extension: "1000", Password: "1234", Enabled: true},
+			{UUID: "v1001", DomainUUID: "d1", Extension: "1001", Password: "5678", Enabled: true},
+		}
+		return cfg
+	}
+	const id, pin, menu, message, hangup = "enter your extension", "enter your pin", "You have no messages", "<Record", "<Hangup/>"
+
+	for name, tc := range map[string]struct {
+		device bool
+		dest   string
+		change func(*model.Config)
+		want   string
+		box    string // the mailbox opened or recorded for
+	}{
+		"*97 from a device":                 {true, "*97", nil, pin, "v1000"},
+		"*97 from outside":                  {false, "*97", nil, id, ""},
+		"*98 asks for the mailbox":          {true, "*98", nil, id, ""},
+		"*98 with a mailbox":                {false, "*981001", nil, pin, "v1001"},
+		"own number":                        {true, "1000", nil, pin, "v1000"},
+		"*99 leaves a message":              {true, "*991001", nil, message, "v1001"},
+		"*99 without a mailbox":             {true, "*991777", nil, hangup, ""},
+		"*97 with the mailbox switched off": {true, "*97", func(c *model.Config) { c.Voicemails[0].Enabled = false }, hangup, ""},
+		"*97 authorized": {true, "*97", func(c *model.Config) {
+			c.Extensions[0].Vars["voicemail_authorized"] = "true"
+		}, menu, "v1000"},
+		"authorized for another mailbox": {true, "*981001", func(c *model.Config) {
+			c.Dialplans = append(c.Dialplans, stock(t, "5", `<extension name="x"><condition field="destination_number" expression="^\*981001$">
+				<action application="set" data="voicemail_action=check"/><action application="set" data="voicemail_id=1001"/>
+				<action application="set" data="voicemail_authorized=true"/><action application="lua" data="app.lua voicemail"/></condition></extension>`))
+		}, pin, "v1001"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			cfg := config(t)
+			if tc.change != nil {
+				tc.change(cfg)
+			}
+			c := pstnCall(tc.dest)
+			if tc.device {
+				c = deviceCall(cfg, tc.dest)
+			}
+			in := rinterp(cfg)
+			if got := body(in.RunVoice(c, "")); !strings.Contains(got, tc.want) {
+				t.Fatalf("got %s, want %q", got, tc.want)
+			}
+			if tc.box != "" {
+				if p := in.sessions.sessions[c.CallSid].Pending; p.Ref+p.RecordBox != tc.box {
+					t.Errorf("mailbox %q, want %q", p.Ref+p.RecordBox, tc.box)
+				}
+			}
+		})
+	}
+
+	t.Run("no answer", func(t *testing.T) {
+		cfg := config(t)
+		in := rinterp(cfg)
+		c := pstnCall("1001")
+		if got := body(in.RunVoice(c, "")); !strings.Contains(got, "sip:1001@") {
+			t.Fatalf("the extension was not rung: %s", got)
+		}
+		if got := body(in.RunDialResult(c, "no-answer")); !strings.Contains(got, message) {
+			t.Errorf("no message taken: %s", got)
+		}
+	})
+}
