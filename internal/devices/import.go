@@ -52,7 +52,7 @@ type Importer struct {
 // Result is the outcome for one phone or one domain's access credential.
 type Result struct {
 	Subject string // MAC address, or "access <domain>"
-	Status  string // planned, created, updated, unchanged, skipped, failed
+	Status  string // planned, created, updated, unchanged, warning, skipped, failed
 	Detail  string
 }
 
@@ -78,7 +78,9 @@ func (im *Importer) Run(cfg *model.Config, doc Document) ([]Result, error) {
 		if f.Level == LevelError {
 			out = append(out, Result{f.MAC, "skipped", "its extension has no VoiceML credential in the ledger; see the report, fix it and run map --execute first"})
 		} else {
-			out = append(out, Result{f.MAC, "skipped", fmt.Sprintf("line %s: its extension has no VoiceML credential in the ledger; the phone is imported without it", f.Ref)})
+			// The phone is still imported; only this additional line is left
+			// out, so do not report the phone itself as skipped.
+			out = append(out, Result{f.MAC, "warning", fmt.Sprintf("line %s: its extension has no VoiceML credential in the ledger; the phone is imported without it", f.Ref)})
 		}
 	}
 	if im.AllowedCIDRs != nil {
@@ -137,8 +139,34 @@ func (im *Importer) Run(cfg *model.Config, doc Document) ([]Result, error) {
 		if err != nil {
 			return out, err
 		}
-		for i, r := range results {
-			d := batch[i]
+		// Match results to the requested phones by MAC, never by position:
+		// the API returns the MAC of every result, and an unexpected order
+		// must not record one phone's outcome under another's MAC.
+		byMAC := make(map[string]importResult, len(results))
+		requested := make(map[string]bool, len(batch))
+		for _, d := range batch {
+			requested[d.MAC] = true
+		}
+		for _, r := range results {
+			mac := strings.ToLower(strings.TrimSpace(r.MAC))
+			if mac != "" && !requested[mac] {
+				out = append(out, Result{mac, "failed", "the import API returned a result for a phone that was not requested"})
+				continue
+			}
+			if mac != "" {
+				if _, dup := byMAC[mac]; dup {
+					out = append(out, Result{mac, "failed", "the import API returned more than one result for this phone"})
+					continue
+				}
+			}
+			byMAC[mac] = r
+		}
+		for _, d := range batch {
+			r, ok := byMAC[d.MAC]
+			if !ok {
+				out = append(out, Result{d.MAC, "failed", "the import API returned no result for this phone"})
+				continue
+			}
 			detail := strings.Join(append([]string{d.TemplateID}, r.Warnings...), "; ")
 			if r.Result != "created" && r.Result != "updated" {
 				out = append(out, Result{d.MAC, "failed", r.Reason})
