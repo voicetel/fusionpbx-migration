@@ -34,6 +34,9 @@ func TestExtensionSettingsModelAndStrip(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if len(cfg.Unmapped) != 0 {
+		t.Fatalf("v_extension_settings is modeled, unmapped = %+v", cfg.Unmapped)
+	}
 	if len(cfg.Extensions) != 2 {
 		t.Fatalf("extensions = %+v", cfg.Extensions)
 	}
