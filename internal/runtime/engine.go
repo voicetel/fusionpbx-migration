@@ -44,6 +44,9 @@ type pending struct {
 	// mailbox's *97 index. Empty for the FreeSWITCH record app (a plain
 	// recording, no mailbox).
 	RecordBox string
+	// KeySeq is Seq for the keys pressed before the tone: that prompt and
+	// the <Record> after it have a callback each.
+	KeySeq int
 
 	// Voicemail retrieval state (*97 / voicemail.lua).
 	VMStage string   // id, pin, menu, message, forward, forwarded, recorded
@@ -115,11 +118,11 @@ func (e *exec) callbackURL(endpoint string, q url.Values) (string, int) {
 // seqOK validates a callback's seq against the pending prompt. Callbacks
 // without a seq (legacy URLs, the verify harness) are accepted.
 func (e *exec) seqOK(seq string) bool {
-	if seq == "" || e.sess.Pending == nil {
-		return true
-	}
-	n, err := strconv.Atoi(seq)
-	return err == nil && n == e.sess.Pending.Seq
+	return e.sess.Pending == nil || seqIs(seq, e.sess.Pending.Seq)
+}
+
+func seqIs(seq string, want int) bool {
+	return seq == "" || seq == strconv.Itoa(want)
 }
 
 // ---------------------------------------------------------------------------

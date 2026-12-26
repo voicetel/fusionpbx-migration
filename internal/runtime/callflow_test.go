@@ -164,7 +164,20 @@ func TestRunVoice_CallFlow_PIN(t *testing.T) {
 		t.Fatalf("wrong PIN must not toggle:\n got %s\nwant %s", got, want)
 	}
 
-	// Correct PIN: toggles to alternate.
+	// The right PIN without its prompt pending, or for another prompt.
+	pin := func(query string) string {
+		return body(cb(in, EndpointPIN, destCall("*7000"), "call_flow_pin=cf1&"+query, "1234"))
+	}
+	if got = pin("seq=1"); got != "<Response><Hangup/></Response>" {
+		t.Fatalf("PIN after the call: %s", got)
+	}
+	in.RunVoice(destCall("*7000"), "")
+	if got = pin("seq=99"); got != "<Response><Hangup/></Response>" || in.flowStatus(&cfg.CallFlows[0]) != "true" {
+		t.Fatalf("PIN for another prompt: %s, %s", got, in.flowStatus(&cfg.CallFlows[0]))
+	}
+
+	// Correct PIN: toggles to alternate, once.
+	in.RunVoice(destCall("*7000"), "")
 	got = string(in.RunCallFlowPIN(destCall("*7000"), "cf1", "1234"))
 	want = xmlHeader + `<Response><Pause length="2"/>` +
 		`<Play>tone_stream://%(200,0,500,600,700)</Play><Hangup/></Response>`
@@ -175,6 +188,10 @@ func TestRunVoice_CallFlow_PIN(t *testing.T) {
 	want = xmlHeader + `<Response><Play>http://cdn/alt.wav</Play><Hangup/></Response>`
 	if got != want {
 		t.Fatalf("post-PIN routing:\n got %s\nwant %s", got, want)
+	}
+
+	if pin("seq=1"); in.flowStatus(&cfg.CallFlows[0]) != "false" {
+		t.Fatal("a repeated request switched the flow back")
 	}
 
 	// Unknown flow UUID on the callback: hang up, don't crash.

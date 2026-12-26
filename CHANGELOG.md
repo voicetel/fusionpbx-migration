@@ -46,6 +46,8 @@ workflow.
 
 ### Fixed
 
+- A repeated or late request for a call-flow PIN or a voicemail menu no longer
+  counts: it could switch the flow back or answer the next prompt.
 - Queues no longer ring agents who are on a break.
 - Ring groups follow their members' call forwarding and follow-me when the
   group is set to, and leave out disabled destinations. Run `map` again to get

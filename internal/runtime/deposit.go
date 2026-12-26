@@ -76,13 +76,17 @@ func (e *exec) vmPromptAndRecord(box *model.Voicemail, tries int, prompts []*Ver
 	if set && skip != "true" || !set && !box.SkipInstructions {
 		prompts = append(prompts, Say(vmInstructions, "", ""))
 	}
-	if action, _ := e.callbackURL(EndpointVM, nil); action != "" {
+	action, seq := e.callbackURL(EndpointVM, nil)
+	if action != "" {
 		g := Gather().NumDigits(8).Timeout(1).FinishOnKey("#").Input("dtmf").Action(action).Method("POST")
 		e.add(g.Add(prompts...).Verb())
 	} else {
 		e.verbs = append(e.verbs, prompts...)
 	}
 	e.vmRecord(box, tries)
+	if e.sess.Pending != nil {
+		e.sess.Pending.KeySeq = seq
+	}
 }
 
 // vmDepositDigits handles keys pressed before the tone: "*" is the way into
