@@ -161,6 +161,13 @@ func (d *DialBuilder) Method(m string) *DialBuilder {
 	return d
 }
 
+// ReferURL sets the URL requested when a called phone transfers the caller.
+func (d *DialBuilder) ReferURL(url string) *DialBuilder {
+	d.set("referUrl", url)
+	d.set("referMethod", "POST")
+	return d
+}
+
 func (d *DialBuilder) set(k, v string) {
 	if v == "" {
 		return
