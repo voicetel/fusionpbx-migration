@@ -41,6 +41,7 @@ func init() {
 		"multiset":   func(e *exec, data string) { eachVariable(data, e.actSet) },
 		"multiunset": func(e *exec, data string) { eachVariable(data, e.vars.Unset) },
 		"translate":  (*exec).actTranslate,
+		"hash":       func(e *exec, data string) { e.hash(data) },
 		"log":        func(e *exec, data string) { logf("%s: dialplan log: %s", e.sess.CallSid, data) },
 
 		"sleep":    (*exec).actSleep,
