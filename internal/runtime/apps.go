@@ -78,6 +78,10 @@ func (e *exec) actRead(data string) {
 // are stored as well; read_result tells.
 func (e *exec) resumeRead(seq, digits string) {
 	p := e.sess.Pending
+	if p != nil && p.Kind == "callforward" && e.seqOK(seq) {
+		e.resumeCallForward(strings.TrimSpace(digits))
+		return
+	}
 	if p == nil || p.Kind != "read" || !e.seqOK(seq) {
 		e.note("digits do not match the pending read; hanging up")
 		e.hangup()

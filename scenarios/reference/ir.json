@@ -1594,6 +1594,166 @@
         }
       ],
       "continue": true
+    },
+    {
+      "uuid": "dp-dnd",
+      "domain_uuid": "d1",
+      "name": "do-not-disturb",
+      "context": "pbx.example.com",
+      "order": "490",
+      "enabled": true,
+      "details": [
+        {
+          "uuid": "dp-dnd-01",
+          "group": "0",
+          "order": "10",
+          "tag": "condition",
+          "type": "destination_number",
+          "data": "^\\*78$",
+          "enabled": true,
+          "break_on": "on-true"
+        },
+        {
+          "uuid": "dp-dnd-02",
+          "group": "0",
+          "order": "20",
+          "tag": "action",
+          "type": "set",
+          "data": "enabled=true",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-dnd-03",
+          "group": "0",
+          "order": "30",
+          "tag": "action",
+          "type": "lua",
+          "data": "do_not_disturb.lua",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-dnd-14",
+          "group": "1",
+          "order": "40",
+          "tag": "condition",
+          "type": "destination_number",
+          "data": "^\\*79$",
+          "enabled": true,
+          "break_on": "on-true"
+        },
+        {
+          "uuid": "dp-dnd-15",
+          "group": "1",
+          "order": "50",
+          "tag": "action",
+          "type": "set",
+          "data": "enabled=false",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-dnd-16",
+          "group": "1",
+          "order": "60",
+          "tag": "action",
+          "type": "lua",
+          "data": "do_not_disturb.lua",
+          "enabled": true
+        }
+      ]
+    },
+    {
+      "uuid": "dp-cf",
+      "domain_uuid": "d1",
+      "name": "call-forward",
+      "context": "pbx.example.com",
+      "order": "500",
+      "enabled": true,
+      "details": [
+        {
+          "uuid": "dp-cf-01",
+          "group": "0",
+          "order": "10",
+          "tag": "condition",
+          "type": "destination_number",
+          "data": "^\\*72(\\d{2,20})$",
+          "enabled": true,
+          "break_on": "on-true"
+        },
+        {
+          "uuid": "dp-cf-02",
+          "group": "0",
+          "order": "20",
+          "tag": "action",
+          "type": "set",
+          "data": "enabled=true",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-cf-03",
+          "group": "0",
+          "order": "30",
+          "tag": "action",
+          "type": "lua",
+          "data": "call_forward.lua $1",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-cf-14",
+          "group": "1",
+          "order": "40",
+          "tag": "condition",
+          "type": "destination_number",
+          "data": "^\\*73$",
+          "enabled": true,
+          "break_on": "on-true"
+        },
+        {
+          "uuid": "dp-cf-15",
+          "group": "1",
+          "order": "50",
+          "tag": "action",
+          "type": "set",
+          "data": "enabled=false",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-cf-16",
+          "group": "1",
+          "order": "60",
+          "tag": "action",
+          "type": "lua",
+          "data": "call_forward.lua",
+          "enabled": true
+        }
+      ]
+    },
+    {
+      "uuid": "dp-cfa",
+      "domain_uuid": "d1",
+      "name": "call-forward-all",
+      "context": "pbx.example.com",
+      "order": "515",
+      "enabled": true,
+      "details": [
+        {
+          "uuid": "dp-cfa-01",
+          "group": "0",
+          "order": "10",
+          "tag": "condition",
+          "type": "${user_data ${destination_number}@${domain_name} var forward_all_enabled}",
+          "data": "^true$",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-cfa-02",
+          "group": "0",
+          "order": "20",
+          "tag": "action",
+          "type": "transfer",
+          "data": "${user_data ${destination_number}@${domain_name} var forward_all_destination} XML ${domain_name}",
+          "enabled": true
+        }
+      ]
     }
   ],
   "ivr_menus": [

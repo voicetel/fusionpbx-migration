@@ -64,8 +64,6 @@ var skippedScripts = []struct{ part, missing string }{
 	{"app.lua speed_dial", "speed dial codes of the contacts"},
 	{"app.lua valet_park", "call parking"},
 	{"ring_groups/resources/scripts/call_forward.lua", "ring groups cannot be forwarded by phone"},
-	{"call_forward.lua", "call forwarding cannot be changed by phone; what was set in the snapshot applies"},
-	{"do_not_disturb.lua", "do not disturb cannot be changed by phone; what was set in the snapshot applies"},
 	{"directory.lua", "the dial-by-name directory"},
 	{"disa.lua", "dialling out through the PBX from outside (DISA)"},
 	{"eavesdrop.lua", "listening in on a call"},

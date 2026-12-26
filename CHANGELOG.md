@@ -13,6 +13,8 @@ workflow.
   `multiunset`, and `${strepoch()}`.
 - Forward on busy, no answer and not registered: `fusion-runtime` runs
   `app.lua failure_handler` after a failed bridge.
+- Call forwarding (`*72`–`*74`) and do not disturb (`*77`–`*79`) can be
+  changed by phone.
 - The report names every application and script that dialplans use and
   `fusion-runtime` does not carry out.
 - Number translations (`v_number_translations`) are migrated: `fusion-runtime`
@@ -40,6 +42,8 @@ workflow.
 
 ### Fixed
 
+- Extensions with do not disturb on no longer ring; follow-me is off for them
+  and for extensions with call forwarding on, as in FusionPBX.
 - Security hardening for gosec taint findings; removed unreachable runtime
   helpers flagged by `deadcode`.
 

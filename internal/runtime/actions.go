@@ -186,6 +186,7 @@ func (e *exec) actBridge(data string) {
 	data = strings.TrimSpace(data)
 	data = e.applyVarPrefix(data, '{', '}')
 	job := &dialJob{Kind: "bridge", CallerID: e.dialCallerID()}
+	e.busy = false
 	baseTimeout := e.callTimeout()
 	for _, stepStr := range splitOutside(data, "|") {
 		var st dialStep
@@ -217,8 +218,12 @@ func (e *exec) actBridge(data string) {
 	if len(job.Steps) == 0 {
 		e.note("bridge %q produced no dialable legs", data)
 		cof, _ := e.vars.Get("continue_on_fail")
-		e.vars.Set("originate_disposition", "NO_ROUTE_DESTINATION")
-		if !continueOnFail(cof, "NO_ROUTE_DESTINATION") {
+		cause := "NO_ROUTE_DESTINATION"
+		if e.busy {
+			cause = "USER_BUSY"
+		}
+		e.vars.Set("originate_disposition", cause)
+		if !continueOnFail(cof, cause) {
 			e.hangup()
 		}
 		return
@@ -324,10 +329,13 @@ func (e *exec) legsFor(target string) []leg {
 		// leg; FusionPBX uses it to send ring-group members to outbound
 		// routes. A local user dials the user, anything else dials out.
 		dest := strings.SplitN(target[len("loopback/"):], "/", 2)[0]
-		if x := e.sn.findExtension(e.call.DomainUUID, dest); x != nil {
+		if x := e.findExtension(e.call.DomainUUID, dest); x != nil {
 			return e.userLegs(dest + "@" + e.call.DomainName)
 		}
 		return e.numberLeg(dest)
+	case lower == "error/user_busy":
+		e.busy = true
+		return nil
 	case strings.HasPrefix(lower, "group/"), strings.HasPrefix(lower, "directory/"),
 		strings.HasPrefix(lower, "error/"), strings.HasPrefix(lower, "fifo/"):
 		e.note("bridge target %q has no TwiML counterpart; skipped", target)
@@ -335,7 +343,7 @@ func (e *exec) legsFor(target string) []leg {
 	case strings.HasPrefix(lower, "sip:"), strings.Contains(target, "@"):
 		return e.addressLegs(target)
 	default:
-		if x := e.sn.findExtension(e.call.DomainUUID, target); x != nil {
+		if x := e.findExtension(e.call.DomainUUID, target); x != nil {
 			return e.userLegs(target + "@" + e.call.DomainName)
 		}
 		return e.numberLeg(target)
@@ -348,7 +356,7 @@ func (e *exec) addressLegs(addr string) []leg {
 	addr = strings.TrimPrefix(strings.TrimPrefix(addr, "sip:"), "SIP:")
 	user, host, found := strings.Cut(addr, "@")
 	if !found {
-		if x := e.sn.findExtension(e.call.DomainUUID, user); x != nil {
+		if x := e.findExtension(e.call.DomainUUID, user); x != nil {
 			return e.userLegs(user + "@" + e.call.DomainName)
 		}
 		return e.numberLeg(user)
@@ -363,6 +371,11 @@ func (e *exec) addressLegs(addr string) []leg {
 // destinations (the static 500_follow-me-destinations.xml intercept, which
 // never migrates as a DB row); otherwise it is the user's VoiceML SIP leg.
 func (e *exec) userLegs(userAtDomain string) []leg {
+	user, domain, _ := strings.Cut(userAtDomain, "@")
+	if x := e.vars.directory(user, domain); x != nil && doNotDisturb(x) {
+		e.busy = true // directory.lua's dial string is error/user_busy
+		return nil
+	}
 	if fm := e.followMeFor(userAtDomain); fm != nil {
 		e.note("bridge target user/%s intercepted by follow-me (%d destinations)", userAtDomain, len(fm.Destinations))
 		legs, timeout := e.followMeLegs(fm)
@@ -653,6 +666,9 @@ var phraseText = map[string]string{
 	"pin_number_enter_extension":             "Please enter your extension number, followed by the pound key.",
 	"voicemail_invalid_extension":            "That extension is not valid.",
 	"conference_enter_pin":                   "Please enter the conference pin number, followed by the pound key.",
+	"ivr-enter_destination_telephone_number": "Please enter the destination telephone number, followed by the pound key.",
+	"ivr-dnd_activated":                      "Do not disturb activated.",
+	"ivr-dnd_cancelled":                      "Do not disturb cancelled.",
 	"ivr-call_forwarding_has_been_set":       "Call forwarding has been set.",
 	"ivr-call_forwarding_has_been_cancelled": "Call forwarding has been cancelled.",
 }
@@ -677,6 +693,9 @@ var luaScripts = []struct {
 	parts []string
 	run   func(e *exec, data string)
 }{
+	{[]string{"ring_groups/resources/scripts/call_forward.lua"}, nil}, // not the one below
+	{[]string{"call_forward.lua"}, (*exec).actCallForward},
+	{[]string{"do_not_disturb.lua"}, func(e *exec, _ string) { e.actDoNotDisturb() }},
 	{[]string{"call_flow.lua"}, func(e *exec, _ string) { e.actCallFlow() }},
 	{[]string{"follow_me.lua"}, func(e *exec, _ string) { e.actFollowMeToggle() }},
 	{[]string{"app.lua follow_me", "follow_me/index.lua"}, func(e *exec, _ string) { e.actFollowMe() }},
