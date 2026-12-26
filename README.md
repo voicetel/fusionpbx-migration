@@ -117,13 +117,11 @@ See `docs/mapping-matrix.md` for the full matrix. Headlines:
   their audio to S3. Since task #12 shipped, messages recorded *after* cutover
   are also retrievable: the `<Record>` action callback files the platform
   recording into a mailbox index (state file) and `*97` lists and plays it
-  from its platform URL — live playback of that URL additionally needs the
-  platform to authorize its own `<Play>` fetch of Recording URLs
-  (a VoiceML change); until then such messages are audible as their filed
-  transcription (the deposit wires the transcription callback). There is no
+  from its platform URL, which VoiceML fetches with the call's account
+  (a VoiceML change; not tried on a live call yet). There is no
   native mailbox system or server-side email delivery; deleting from `*97`
   hides a message and keeps the platform recording, and the message-waiting
-  lamp has no VoiceML equivalent (platform question: a VoiceML change).
+  lamp waits for the platform (#79, a VoiceML change).
   Email delivery remains the customer's own recording-callback wiring.
 - **Hardware desk phones** are supported: VoiceML Apps serves desk phones from
   a FusionPBX-compatible template corpus (388 catalogue model IDs), with
