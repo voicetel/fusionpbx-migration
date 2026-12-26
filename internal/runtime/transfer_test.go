@@ -32,6 +32,7 @@ func transferConfig() *model.Config {
 	return rcfg(
 		dp("in", "public", "10",
 			detail("0", "condition", "destination_number", "^8025550102$", ""),
+			inbound(),
 			detail("0", "action", "set", "campaign=spring", ""),
 			detail("0", "action", "transfer", "1000 XML "+ctx, "")),
 		dp("ext", ctx, "20",

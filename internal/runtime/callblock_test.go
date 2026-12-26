@@ -13,7 +13,10 @@ func callBlockConfig(enabled bool, rules ...model.CallBlock) *model.Config {
 	for i := range rules {
 		rules[i].Enabled = true
 	}
-	var dialplans []model.Dialplan
+	dialplans := []model.Dialplan{{UUID: "in", DomainUUID: "d1", Name: "direction", Context: "public", Order: "30",
+		Continue: true, Enabled: true, Details: []model.DialplanDetail{
+			detail("0", "condition", "destination_number", "^.*$", ""), inbound(),
+		}}}
 	for _, context := range []string{"public", "pbx.example.com"} {
 		dialplans = append(dialplans,
 			model.Dialplan{UUID: "cb-" + context, DomainUUID: "d1", Name: "call_block", Context: context, Order: "40",

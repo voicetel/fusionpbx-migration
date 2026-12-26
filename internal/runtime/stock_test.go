@@ -54,6 +54,18 @@ func stock(t *testing.T, order, xml string) model.Dialplan {
 	return model.Dialplan{UUID: "stock-" + order, Context: "global", Order: order, Enabled: true, Continue: cont, Details: details}
 }
 
+// stockCallDirection is 035_call_direction.xml.
+const stockCallDirection = `<extension name="call-direction" context="global" continue="true" order="35">
+	<condition field="${call_direction}" expression="^$" break="never">
+		<action application="export" data="call_direction=local" inline="true"/>
+	</condition>
+</extension>`
+
+// inbound is what FusionPBX puts before the first action of a public dialplan.
+func inbound() model.DialplanDetail {
+	return model.DialplanDetail{Group: "0", Tag: "action", Type: "export", Data: "call_direction=inbound", Inline: true, Enabled: true}
+}
+
 func stockConfig(t *testing.T) *model.Config {
 	cfg := rcfg(stock(t, "10", stockUserExists), stock(t, "890", stockLocalExtension))
 	cfg.Extensions[0].Vars["call_timeout"] = "25"
