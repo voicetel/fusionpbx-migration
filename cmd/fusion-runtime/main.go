@@ -168,15 +168,10 @@ func readTokenFiles(o *options) ([]string, error) {
 		}
 		tokens := make([]string, len(o.authTokenFiles))
 		for i, path := range o.authTokenFiles {
-			raw, err := os.ReadFile(path) // #nosec G304 G703 -- operator-supplied path
-			if err != nil {
-				return nil, fmt.Errorf("reading --auth-token-file: %w", err)
+			var err error
+			if tokens[i], err = readTokenFile(path); err != nil {
+				return nil, err
 			}
-			if tok := strings.TrimSpace(string(raw)); tok != "" {
-				tokens[i] = tok
-				continue
-			}
-			return nil, fmt.Errorf("--auth-token-file %s is empty", path)
 		}
 		return tokens, nil
 	}
@@ -186,6 +181,18 @@ func readTokenFiles(o *options) ([]string, error) {
 		}
 	}
 	return nil, errors.New("webhook signature key missing: pass --auth-token-file per --config, or set $FUSION_RUNTIME_AUTH_TOKEN (the tenant API key)")
+}
+
+func readTokenFile(path string) (string, error) {
+	raw, err := os.ReadFile(path) // #nosec G304 G703 -- operator-supplied path
+	if err != nil {
+		return "", fmt.Errorf("reading --auth-token-file: %w", err)
+	}
+	tok := strings.TrimSpace(string(raw))
+	if tok == "" {
+		return "", fmt.Errorf("--auth-token-file %s is empty", path)
+	}
+	return tok, nil
 }
 
 // storeTenantLabel derives the store-scoping label for a tenant: the flag
@@ -232,7 +239,36 @@ func storeLabels(o *options, storeDSN string) ([]string, error) {
 type tenant struct {
 	label string // log identity; also the shared-store scope
 	in    *runtime.Interpreter
-	token string // API key verifying this tenant's webhooks; "" = not verified
+	// token is the API key verifying this tenant's webhooks ("" = not
+	// verified). SIGHUP replaces it while requests are served.
+	token atomic.Pointer[string]
+}
+
+func newTenant(label string, in *runtime.Interpreter, token string) *tenant {
+	t := &tenant{label: label, in: in}
+	t.token.Store(&token)
+	return t
+}
+
+// reload reads every config and signature key again. What cannot be read
+// stays as it is; live calls keep their state.
+func reload(o *options, tenants []*tenant) {
+	for i, path := range o.configs {
+		if !o.insecureSkipSignature && i < len(o.authTokenFiles) {
+			if token, err := readTokenFile(o.authTokenFiles[i]); err != nil {
+				log.Printf("fusion-runtime: keeping the current signature key: %v", logSafe(err.Error())) // #nosec G706 -- CR/LF-escaped via logSafe
+			} else {
+				tenants[i].token.Store(&token)
+			}
+		}
+		next, err := loadConfig(path, o.allowCredentials)
+		if err != nil {
+			log.Printf("fusion-runtime: reload refused for %s, keeping the current config: %v", logSafe(path), err) // #nosec G706 -- flag-derived path, CR/LF-escaped via logSafe
+			continue
+		}
+		tenants[i].in.Reload(next)
+		log.Printf("fusion-runtime: config %s reloaded (%d domains, %d dialplans)", logSafe(path), len(next.Domains), len(next.Dialplans)) // #nosec G706 -- flag-derived path, CR/LF-escaped via logSafe
+	}
 }
 
 // buildTenants loads every --config into its own interpreter. storeDSN is
@@ -280,7 +316,7 @@ func buildTenants(o *options, tokens []string, storeDSN string) (tenants []*tena
 		default:
 			log.Printf("fusion-runtime: WARNING: no --state-file and no --store; call-flow and follow-me toggles reset on restart")
 		}
-		tenants = append(tenants, &tenant{label: label, in: in, token: tokens[i]})
+		tenants = append(tenants, newTenant(label, in, tokens[i]))
 	}
 	return tenants, closers, nil
 }
@@ -322,20 +358,12 @@ func run() error {
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 
-	// SIGHUP: reload every config atomically (live calls keep their state).
+	// SIGHUP: reload every config and signature key.
 	hup := make(chan os.Signal, 1)
 	signal.Notify(hup, syscall.SIGHUP)
 	go func() {
 		for range hup {
-			for i, path := range o.configs {
-				next, err := loadConfig(path, o.allowCredentials)
-				if err != nil {
-					log.Printf("fusion-runtime: reload refused for %s, keeping the current config: %v", logSafe(path), err) // #nosec G706 -- flag-derived path, CR/LF-escaped via logSafe
-					continue
-				}
-				tenants[i].in.Reload(next)
-				log.Printf("fusion-runtime: config %s reloaded (%d domains, %d dialplans)", logSafe(path), len(next.Domains), len(next.Dialplans)) // #nosec G706 -- flag-derived path, CR/LF-escaped via logSafe
-			}
+			reload(o, tenants)
 		}
 	}()
 
@@ -509,7 +537,8 @@ func (s *server) handleDomain(w http.ResponseWriter, r *http.Request) {
 // sorted by name)). The URL is the public URL VoiceML called: --base-url's
 // origin (and path prefix) plus the request path and query.
 func (t *tenant) validSignature(baseURL string, r *http.Request) bool {
-	if t.token == "" {
+	token := *t.token.Load()
+	if token == "" {
 		return true
 	}
 	got := r.Header.Get("X-Twilio-Signature")
@@ -529,7 +558,7 @@ func (t *tenant) validSignature(baseURL string, r *http.Request) bool {
 		}
 	}
 	for _, candidate := range t.signedURLs(baseURL, r) {
-		mac := hmac.New(sha1.New, []byte(t.token))
+		mac := hmac.New(sha1.New, []byte(token))
 		mac.Write([]byte(candidate + params.String()))
 		want := base64.StdEncoding.EncodeToString(mac.Sum(nil))
 		if subtle.ConstantTimeCompare([]byte(want), []byte(got)) == 1 {
