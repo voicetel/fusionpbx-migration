@@ -265,3 +265,23 @@ func postSigned(t *testing.T, s *server, path string, form url.Values, token str
 	s.routes().ServeHTTP(rec, req)
 	return rec
 }
+
+func TestStoreLabelsRefuseTenantCollision(t *testing.T) {
+	colliding := &options{configs: configList{"/srv/site-a/runtime.json", "/srv/site-b/runtime.json"}}
+	if _, err := storeLabels(colliding, "postgres://db"); err == nil || !strings.Contains(err.Error(), "same store tenant label") {
+		t.Errorf("same basename with --store=postgres: err = %v, want collision error", err)
+	}
+	// Without a shared store the labels are only log identities.
+	if _, err := storeLabels(colliding, ""); err != nil {
+		t.Errorf("no store: unexpected error %v", err)
+	}
+	distinct := &options{configs: configList{"/srv/site-a/runtime.json", "/srv/site-b/site-b.json"}}
+	labels, err := storeLabels(distinct, "postgres://db")
+	if err != nil || len(labels) != 2 || labels[0] == labels[1] {
+		t.Errorf("distinct basenames: labels = %v, err = %v", labels, err)
+	}
+	single := &options{configs: configList{"/srv/site-a/runtime.json"}, storeTenant: "production"}
+	if labels, err := storeLabels(single, "postgres://db"); err != nil || len(labels) != 1 || labels[0] != "production" {
+		t.Errorf("single tenant label = %v, err = %v", labels, err)
+	}
+}
