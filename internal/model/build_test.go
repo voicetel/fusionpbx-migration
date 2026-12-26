@@ -716,3 +716,28 @@ func TestBuildPhrases(t *testing.T) {
 		t.Errorf("phrases = %+v", cfg.Phrases)
 	}
 }
+
+func TestBuildQueueWaits(t *testing.T) {
+	sd := snapshot(t, "5.0", map[string][]map[string]string{
+		"v_domains": {{"domain_uuid": "d1", "domain_name": "example.com"}},
+		"v_call_center_queues": {
+			{"call_center_queue_uuid": "q1", "domain_uuid": "d1", "queue_name": "a", "queue_max_wait_time": "600",
+				"queue_max_wait_time_with_no_agent": "90", "queue_max_wait_time_with_no_agent_time_reached": "30"},
+			{"call_center_queue_uuid": "q2", "domain_uuid": "d1", "queue_name": "b"},
+		},
+	})
+	cfg, err := Build(sd)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(cfg.Queues) != 2 {
+		t.Fatalf("queues: %+v", cfg.Queues)
+	}
+	if q := cfg.Queues[0]; q.MaxWaitSec != "600" || q.NoAgentWaitSec != "90" || q.NoAgentGraceSec != "30" {
+		t.Errorf("limits: %+v", q)
+	}
+	// Without a value mod_callcenter has no such limit.
+	if q := cfg.Queues[1]; q.MaxWaitSec != "" || q.NoAgentWaitSec != "0" || q.NoAgentGraceSec != "" {
+		t.Errorf("no limits: %+v", q)
+	}
+}

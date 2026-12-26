@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+	"time"
 
 	"fusionpbx-migration/internal/model"
 )
@@ -503,7 +504,7 @@ func TestRunVoice_QueueGolden(t *testing.T) {
 		Domains:    []model.Domain{{UUID: "d1", Name: "pbx.example.com"}},
 		Extensions: []model.Extension{{UUID: "x1", DomainUUID: "d1", Extension: "1001", Enabled: true}},
 		Queues: []model.Queue{{
-			UUID: "q1", DomainUUID: "d1", Name: "support", Extension: "8200", Strategy: "longest-idle-agent",
+			UUID: "q1", DomainUUID: "d1", Name: "support", Extension: "8200", Strategy: "longest-idle-agent", MaxWaitSec: "40",
 			Agents: []model.QueueAgent{
 				{UUID: "a1", Contact: "user/1001@pbx.example.com", CallTimeoutSec: "15"},
 				{UUID: "a2", Contact: "user/1002@pbx.example.com", Status: "Logged Out"},
@@ -536,7 +537,9 @@ func TestRunVoice_QueueGolden(t *testing.T) {
 	if got != want {
 		t.Fatalf("queue second agent:\n got %s\nwant %s", got, want)
 	}
-	// Nobody answers: the app returns and the dialplan's timeout action runs.
+	// Nobody answers within the maximum wait: the app returns and the
+	// dialplan's timeout action runs.
+	in.Now = func() time.Time { return time.Now().Add(41 * time.Second) }
 	got = string(in.RunDialResult(destCall("8200"), "busy"))
 	if !strings.Contains(got, "transfer_to=%2A99100") {
 		t.Fatalf("queue timeout action should run:\n got %s", got)
