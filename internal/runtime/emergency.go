@@ -1,6 +1,7 @@
 package runtime
 
 import (
+	"cmp"
 	"strings"
 
 	"fusionpbx-migration/internal/model"
@@ -48,13 +49,14 @@ func (e *exec) stepCallerID(job *dialJob, st dialStep) string {
 }
 
 // EmergencyCallerID is the number an extension's 911 calls present, "" when
-// it has none.
-func EmergencyCallerID(x *model.Extension) string {
-	return emergencyCallerID(func(name string) string { return x.Vars[name] })
+// neither it nor the site has one.
+func EmergencyCallerID(cfg *model.Config, x *model.Extension) string {
+	return emergencyCallerID(func(name string) string { return cmp.Or(x.Vars[name], cfg.Variables[name]) })
 }
 
 func emergencyCallerID(get func(string) string) string {
-	for _, name := range []string{"emergency_caller_id_number", "outbound_caller_id_number"} {
+	for _, name := range []string{"emergency_caller_id_number", "default_emergency_caller_id_number",
+		"outbound_caller_id_number", "default_outbound_caller_id_number"} {
 		if n := normalizeNumber(get(name)); strings.HasPrefix(n, "+") {
 			return n
 		}

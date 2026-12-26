@@ -50,7 +50,10 @@ type Config struct {
 	PINNumbers         []PINNumber         `json:"pin_numbers"`
 	NumberTranslations []NumberTranslation `json:"number_translations,omitempty"`
 	ACLs               []AccessControl     `json:"access_controls"`
-	Unmapped           []UnmappedRow       `json:"unmapped,omitempty"`
+	// Variables are the switch's global variables (v_vars), which ${name}
+	// falls back to in a dialplan.
+	Variables map[string]string `json:"variables,omitempty"`
+	Unmapped  []UnmappedRow     `json:"unmapped,omitempty"`
 	// Warnings are model-time findings that change runtime behavior, e.g.
 	// a dialplan regex FreeSWITCH (PCRE) accepts but Go (RE2) cannot
 	// compile. The report lists every one.
