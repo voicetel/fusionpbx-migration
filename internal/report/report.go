@@ -63,6 +63,7 @@ func Build(cfg *model.Config, ledger *mapping.State, now time.Time) *Report {
 	b := &builder{cfg: cfg, ledger: ledger, executed: cfg.Provisioned.AccountSid != ""}
 	b.domains()
 	b.extensions()
+	b.outsideCalls()
 	b.emergencyCalls()
 	b.codes(now)
 	b.devices()

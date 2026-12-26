@@ -57,6 +57,7 @@ var skippedApps = map[string]string{
 // command line. The first match counts.
 var skippedScripts = []struct{ part, missing string }{
 	{"app.lua caller_id", "caller ID names from the contacts"},
+	{"app.lua emergency", "the e-mail and the log entry of an emergency call; the call itself goes out"},
 	{"app.lua is_local", "calls to a number of another domain leave over the carrier"},
 	{"app.lua provision", "assigning a desk phone by feature code; use VoiceML Apps"},
 	{"app.lua speed_dial", "speed dial codes of the contacts"},
@@ -140,6 +141,10 @@ func skippedAction(d model.DialplanDetail) (name, missing string, skipped bool) 
 			if strings.Contains(script, s.part) {
 				return "lua " + strings.Replace(s.part, "/resources/scripts/", "/", 1), s.missing, s.missing != ""
 			}
+		}
+		words := strings.Fields(script)
+		if len(words) > 1 && words[0] == "app.lua" { // runs the script of that name
+			return "lua " + words[0] + " " + words[1], "a script the runtime does not know", true
 		}
 		script, _, _ = strings.Cut(script, " ")
 		return "lua " + script, "a script the runtime does not know", true
