@@ -679,6 +679,7 @@ func (b *builder) queues() {
 			Status:         s(row, "agent_status"),
 			MaxNoAnswer:    s(row, "agent_max_no_answer"),
 			CallTimeoutSec: s(row, "agent_call_timeout"),
+			Record:         flag(row, "agent_record", false),
 		}
 	}
 
