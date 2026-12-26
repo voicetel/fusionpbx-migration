@@ -27,7 +27,7 @@ What `catalogue.json` pins, and provenance recorded inside it:
 
 To refresh the vendored catalogue when the upstream template corpus changes, extract those fields from the target commit's `manifest.json`, `catalog.go` (`ModelUnsupported`), `values.go` (`globalSettingNames`, `settingVendorPrefixes`, and `$name` matches under `fusionpbx/provision`) and `legacy_models.go` (`LegacyTemplateFallbacks`), update `source_commit` and `manifest_sha256`, and review the golden diff.
 
-At import execution time (task #3), the tool can additionally cross-check live template availability through `GET /api/provisioning/desk-phones/templates` before sending.
+Translation and import use the vendored catalogue only; the tool does not perform a live template-availability check before sending (that cross-check is not implemented).
 
 ## Template ID and substitution rules
 
