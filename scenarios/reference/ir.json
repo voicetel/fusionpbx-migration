@@ -26,6 +26,16 @@
       "extension": "1001",
       "enabled": true,
       "user_context": "pbx.example.com"
+    },
+    {
+      "uuid": "ext-1002",
+      "domain_uuid": "d1",
+      "extension": "1002",
+      "enabled": true,
+      "user_context": "pbx.example.com",
+      "vars": {
+        "user_record": "all"
+      }
     }
   ],
   "destinations": [
@@ -613,6 +623,35 @@
           "data": "user_exists=${user_exists id ${destination_number} ${domain_name}}",
           "inline": true,
           "enabled": true
+        },
+        {
+          "uuid": "dp-userexists-from",
+          "group": "0",
+          "order": "30",
+          "tag": "action",
+          "type": "set",
+          "data": "from_user_exists=${user_exists id ${sip_from_user} ${sip_from_host}}",
+          "inline": true,
+          "enabled": true
+        },
+        {
+          "uuid": "dp-userexists-c2",
+          "group": "1",
+          "order": "10",
+          "tag": "condition",
+          "type": "${user_exists}",
+          "data": "^true$",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-userexists-record",
+          "group": "1",
+          "order": "20",
+          "tag": "action",
+          "type": "set",
+          "data": "user_record=${user_data ${destination_number}@${domain_name} var user_record}",
+          "inline": true,
+          "enabled": true
         }
       ]
     },
@@ -683,6 +722,546 @@
           "enabled": true
         }
       ]
+    },
+    {
+      "uuid": "dp-userrecord",
+      "name": "user_record",
+      "context": "pbx.example.com",
+      "order": "50",
+      "continue": true,
+      "enabled": true,
+      "details": [
+        {
+          "uuid": "dp-userrecord-1",
+          "group": "0",
+          "order": "10",
+          "tag": "condition",
+          "type": "${user_exists}",
+          "data": "^true$",
+          "break_on": "never",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-userrecord-2",
+          "group": "1",
+          "order": "10",
+          "tag": "condition",
+          "type": "${user_record}",
+          "data": "^all$",
+          "break_on": "never",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-userrecord-3",
+          "group": "1",
+          "order": "20",
+          "tag": "action",
+          "type": "set",
+          "data": "record_session=true",
+          "inline": true,
+          "enabled": true
+        },
+        {
+          "uuid": "dp-userrecord-4",
+          "group": "2",
+          "order": "10",
+          "tag": "condition",
+          "type": "${user_exists}",
+          "data": "^true$",
+          "break_on": "never",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-userrecord-5",
+          "group": "3",
+          "order": "10",
+          "tag": "condition",
+          "type": "${call_direction}",
+          "data": "^inbound$",
+          "break_on": "never",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-userrecord-6",
+          "group": "4",
+          "order": "10",
+          "tag": "condition",
+          "type": "${user_record}",
+          "data": "^inbound$",
+          "break_on": "never",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-userrecord-7",
+          "group": "4",
+          "order": "20",
+          "tag": "action",
+          "type": "set",
+          "data": "record_session=true",
+          "inline": true,
+          "enabled": true
+        },
+        {
+          "uuid": "dp-userrecord-8",
+          "group": "5",
+          "order": "10",
+          "tag": "condition",
+          "type": "${user_exists}",
+          "data": "^true$",
+          "break_on": "never",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-userrecord-9",
+          "group": "6",
+          "order": "10",
+          "tag": "condition",
+          "type": "${call_direction}",
+          "data": "^outbound$",
+          "break_on": "never",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-userrecord-10",
+          "group": "7",
+          "order": "10",
+          "tag": "condition",
+          "type": "${user_record}",
+          "data": "^outbound$",
+          "break_on": "never",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-userrecord-11",
+          "group": "7",
+          "order": "20",
+          "tag": "action",
+          "type": "set",
+          "data": "record_session=true",
+          "inline": true,
+          "enabled": true
+        },
+        {
+          "uuid": "dp-userrecord-12",
+          "group": "8",
+          "order": "10",
+          "tag": "condition",
+          "type": "${user_exists}",
+          "data": "^true$",
+          "break_on": "never",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-userrecord-13",
+          "group": "9",
+          "order": "10",
+          "tag": "condition",
+          "type": "${call_direction}",
+          "data": "^local$",
+          "break_on": "never",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-userrecord-14",
+          "group": "10",
+          "order": "10",
+          "tag": "condition",
+          "type": "${user_record}",
+          "data": "^local$",
+          "break_on": "never",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-userrecord-15",
+          "group": "10",
+          "order": "20",
+          "tag": "action",
+          "type": "set",
+          "data": "record_session=true",
+          "inline": true,
+          "enabled": true
+        },
+        {
+          "uuid": "dp-userrecord-16",
+          "group": "11",
+          "order": "10",
+          "tag": "condition",
+          "type": "${from_user_exists}",
+          "data": "^true$",
+          "break_on": "never",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-userrecord-17",
+          "group": "11",
+          "order": "20",
+          "tag": "action",
+          "type": "set",
+          "data": "from_user_record=${user_data ${sip_from_user}@${sip_from_host} var user_record}",
+          "inline": true,
+          "enabled": true
+        },
+        {
+          "uuid": "dp-userrecord-18",
+          "group": "12",
+          "order": "10",
+          "tag": "condition",
+          "type": "${from_user_exists}",
+          "data": "^true$",
+          "break_on": "never",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-userrecord-19",
+          "group": "13",
+          "order": "10",
+          "tag": "condition",
+          "type": "${from_user_record}",
+          "data": "^all$",
+          "break_on": "never",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-userrecord-20",
+          "group": "13",
+          "order": "20",
+          "tag": "action",
+          "type": "set",
+          "data": "record_session=true",
+          "inline": true,
+          "enabled": true
+        },
+        {
+          "uuid": "dp-userrecord-21",
+          "group": "14",
+          "order": "10",
+          "tag": "condition",
+          "type": "${from_user_exists}",
+          "data": "^true$",
+          "break_on": "never",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-userrecord-22",
+          "group": "15",
+          "order": "10",
+          "tag": "condition",
+          "type": "${call_direction}",
+          "data": "^inbound$",
+          "break_on": "never",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-userrecord-23",
+          "group": "16",
+          "order": "10",
+          "tag": "condition",
+          "type": "${from_user_record}",
+          "data": "^inbound$",
+          "break_on": "never",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-userrecord-24",
+          "group": "16",
+          "order": "20",
+          "tag": "action",
+          "type": "set",
+          "data": "record_session=true",
+          "inline": true,
+          "enabled": true
+        },
+        {
+          "uuid": "dp-userrecord-25",
+          "group": "17",
+          "order": "10",
+          "tag": "condition",
+          "type": "${from_user_exists}",
+          "data": "^true$",
+          "break_on": "never",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-userrecord-26",
+          "group": "18",
+          "order": "10",
+          "tag": "condition",
+          "type": "${call_direction}",
+          "data": "^outbound$",
+          "break_on": "never",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-userrecord-27",
+          "group": "19",
+          "order": "10",
+          "tag": "condition",
+          "type": "${from_user_record}",
+          "data": "^outbound$",
+          "break_on": "never",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-userrecord-28",
+          "group": "19",
+          "order": "20",
+          "tag": "action",
+          "type": "set",
+          "data": "record_session=true",
+          "inline": true,
+          "enabled": true
+        },
+        {
+          "uuid": "dp-userrecord-29",
+          "group": "20",
+          "order": "10",
+          "tag": "condition",
+          "type": "${from_user_exists}",
+          "data": "^true$",
+          "break_on": "never",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-userrecord-30",
+          "group": "21",
+          "order": "10",
+          "tag": "condition",
+          "type": "${call_direction}",
+          "data": "^local$",
+          "break_on": "never",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-userrecord-31",
+          "group": "22",
+          "order": "10",
+          "tag": "condition",
+          "type": "${from_user_record}",
+          "data": "^local$",
+          "break_on": "never",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-userrecord-32",
+          "group": "22",
+          "order": "20",
+          "tag": "action",
+          "type": "set",
+          "data": "record_session=true",
+          "inline": true,
+          "enabled": true
+        },
+        {
+          "uuid": "dp-userrecord-33",
+          "group": "23",
+          "order": "10",
+          "tag": "condition",
+          "type": "${record_session}",
+          "data": "^true$",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-userrecord-34",
+          "group": "24",
+          "order": "10",
+          "tag": "condition",
+          "type": "${call_direction}",
+          "data": "^inbound",
+          "break_on": "never",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-userrecord-35",
+          "group": "24",
+          "order": "20",
+          "tag": "action",
+          "type": "set",
+          "data": "record_stereo=true",
+          "inline": true,
+          "enabled": true
+        },
+        {
+          "uuid": "dp-userrecord-36",
+          "group": "25",
+          "order": "10",
+          "tag": "condition",
+          "type": "${record_session}",
+          "data": "^true$",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-userrecord-37",
+          "group": "26",
+          "order": "10",
+          "tag": "condition",
+          "type": "${call_direction}",
+          "data": "^outbound$",
+          "break_on": "never",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-userrecord-38",
+          "group": "26",
+          "order": "20",
+          "tag": "action",
+          "type": "set",
+          "data": "record_stereo_swap=true",
+          "inline": true,
+          "enabled": true
+        },
+        {
+          "uuid": "dp-userrecord-39",
+          "group": "27",
+          "order": "10",
+          "tag": "condition",
+          "type": "${record_session}",
+          "data": "^true$",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-userrecord-40",
+          "group": "28",
+          "order": "10",
+          "tag": "condition",
+          "type": "${call_direction}",
+          "data": "^local$",
+          "break_on": "never",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-userrecord-41",
+          "group": "28",
+          "order": "20",
+          "tag": "action",
+          "type": "set",
+          "data": "record_stereo=true",
+          "inline": true,
+          "enabled": true
+        },
+        {
+          "uuid": "dp-userrecord-42",
+          "group": "29",
+          "order": "10",
+          "tag": "condition",
+          "type": "${record_path}",
+          "data": "^$",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-userrecord-43",
+          "group": "30",
+          "order": "10",
+          "tag": "condition",
+          "type": "${record_session}",
+          "data": "^true$",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-userrecord-44",
+          "group": "30",
+          "order": "20",
+          "tag": "action",
+          "type": "set",
+          "data": "record_path=${recordings_dir}/${domain_name}/archive/${strftime(%Y)}/${strftime(%b)}/${strftime(%d)}",
+          "inline": true,
+          "enabled": true
+        },
+        {
+          "uuid": "dp-userrecord-45",
+          "group": "30",
+          "order": "30",
+          "tag": "action",
+          "type": "set",
+          "data": "record_name=${uuid}.${record_ext}",
+          "inline": true,
+          "enabled": true
+        },
+        {
+          "uuid": "dp-userrecord-46",
+          "group": "30",
+          "order": "40",
+          "tag": "action",
+          "type": "mkdir",
+          "data": "${record_path}",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-userrecord-47",
+          "group": "30",
+          "order": "50",
+          "tag": "action",
+          "type": "bind_digit_action",
+          "data": "local,*5,api:uuid_record,${uuid} mask ${recordings_dir}/${domain_name}/archive/${strftime(%Y)}/${strftime(%b)}/${strftime(%d)}/${uuid}.${record_ext},both,self",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-userrecord-48",
+          "group": "30",
+          "order": "60",
+          "tag": "action",
+          "type": "bind_digit_action",
+          "data": "local,*6,api:uuid_record,${uuid} unmask ${recordings_dir}/${domain_name}/archive/${strftime(%Y)}/${strftime(%b)}/${strftime(%d)}/${uuid}.${record_ext},both,self",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-userrecord-49",
+          "group": "30",
+          "order": "70",
+          "tag": "action",
+          "type": "set",
+          "data": "record_append=true",
+          "inline": true,
+          "enabled": true
+        },
+        {
+          "uuid": "dp-userrecord-50",
+          "group": "30",
+          "order": "80",
+          "tag": "action",
+          "type": "set",
+          "data": "record_in_progress=true",
+          "inline": true,
+          "enabled": true
+        },
+        {
+          "uuid": "dp-userrecord-51",
+          "group": "30",
+          "order": "90",
+          "tag": "action",
+          "type": "set",
+          "data": "recording_follow_transfer=true",
+          "inline": true,
+          "enabled": true
+        },
+        {
+          "uuid": "dp-userrecord-52",
+          "group": "30",
+          "order": "100",
+          "tag": "action",
+          "type": "set",
+          "data": "uuid_record_result=${uuid_record ${uuid} start ${record_path}/${record_name}}",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-userrecord-53",
+          "group": "30",
+          "order": "110",
+          "tag": "action",
+          "type": "set",
+          "data": "record_answer_req=true",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-userrecord-54",
+          "group": "30",
+          "order": "120",
+          "tag": "action",
+          "type": "record_session",
+          "data": "${record_path}/${record_name}",
+          "enabled": true
+        }
+      ],
+      "domain_uuid": "d1"
     }
   ],
   "ivr_menus": [
