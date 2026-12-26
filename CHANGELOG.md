@@ -13,6 +13,8 @@ workflow.
   `multiunset`, and `${strepoch()}`.
 - Forward on busy, no answer and not registered: `fusion-runtime` runs
   `app.lua failure_handler` after a failed bridge.
+- DISA (`disa.lua`): PIN, then a number dialled from inside. Without a PIN,
+  calls from outside are refused.
 - Call forwarding (`*72`–`*74`) and do not disturb (`*77`–`*79`) can be
   changed by phone.
 - The report names every application and script that dialplans use and
