@@ -54,10 +54,11 @@ func Snapshot(src Source, sourceDesc, outDir string) (*Meta, error) {
 		if rows == nil {
 			rows = []map[string]string{}
 		}
-		rows, err = extractMedia(outDir, t, src.MediaColumns(t), rows)
+		damaged, err := extractMedia(outDir, t, src.MediaColumns(t), rows)
 		if err != nil {
 			return nil, err
 		}
+		meta.DamagedMedia = append(meta.DamagedMedia, damaged...)
 		b, err := json.MarshalIndent(rows, "", " ")
 		if err != nil {
 			return nil, fmt.Errorf("ingest: marshal %s: %w", t, err)
