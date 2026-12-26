@@ -716,7 +716,7 @@ var luaScripts = []struct {
 	{[]string{"app.lua conference_center", "conference_center/index.lua"}, func(e *exec, _ string) { e.actConferenceCenter() }},
 	{[]string{"ivr_menu.lua"}, func(e *exec, _ string) {
 		uuid, _ := e.vars.Get("ivr_menu_uuid")
-		e.actIVR(uuid)
+		e.startIVR(uuid, false) // the script does not ask for the PIN
 	}},
 	{[]string{"pin_number.lua"}, func(e *exec, _ string) { e.actPINNumber() }},
 	{[]string{"app.lua voicemail", "voicemail/index.lua", "voicemail.lua"}, (*exec).actVoicemailApp},
