@@ -76,6 +76,8 @@ workflow.
 
 ### Fixed
 
+- `${strftime(…)}` formats as on the switch (`%F`, `%T`, padded `%j` and `%e`,
+  `<epoch>|<format>`), and a condition may use it more than once.
 - Dialplan expressions written as `/…/i` or as `_1NXXNXXXXXX` match as on
   FreeSWITCH, and `${1}` and `$10` in actions stand for the captures. Before,
   such routes never matched and the report did not say so.
