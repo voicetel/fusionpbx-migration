@@ -48,7 +48,7 @@ func (s *State) GeneratePasswords(cfg *model.Config, mode PasswordMode) {
 	}
 	for i := range cfg.Extensions {
 		e := &cfg.Extensions[i]
-		if _, have := s.Passwords[e.UUID]; have || !e.Enabled || !mode.selects(e.Password) {
+		if _, have := s.Passwords[e.UUID]; have || !e.Enabled || e.Virtual || !mode.selects(e.Password) {
 			continue
 		}
 		if s.Passwords == nil {

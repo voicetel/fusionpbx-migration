@@ -178,11 +178,13 @@ func (b *builder) extensions() {
 	}
 	checks := mapping.CheckCredentials(b.cfg)
 	noDomain := b.unlabelledDomains()
-	var withCred, refused, disabled int
+	var withCred, refused, disabled, virtual int
 	for _, e := range b.cfg.Extensions {
 		switch {
 		case !e.Enabled:
 			disabled++
+		case e.Virtual:
+			virtual++
 		case checks[e.UUID].Refused != "" || noDomain[e.DomainUUID] != "":
 			refused++
 		default:
@@ -192,6 +194,10 @@ func (b *builder) extensions() {
 	b.add("extensions", "", StatusMigrated,
 		fmt.Sprintf("%d extension(s): %d migrate as SIP credentials%s, %d disabled (not migrated), %d get no credential (see follow-ups)",
 			len(b.cfg.Extensions), withCred, b.planNote(), disabled, refused))
+	if virtual > 0 {
+		b.add("extensions", "", StatusMigrated,
+			fmt.Sprintf("%d virtual extension(s), which no phone may register as, get no credential, password or app code; calls to them follow the dialplan (forwarding, follow-me, voicemail)", virtual))
+	}
 	b.add("extensions", "", StatusApproximated,
 		"the calling user's directory variables (outbound_caller_id_*, toll_allow, call_timeout, enabled v_extension_settings variable rows, …) are applied by fusion-runtime for calls from authenticated VoiceML SIP devices; VoiceML presents only owned or verified caller IDs")
 	for _, e := range b.cfg.Extensions {
@@ -201,6 +207,7 @@ func (b *builder) extensions() {
 					strings.Join(e.ParamNames, ", "))
 		}
 		switch c := checks[e.UUID]; {
+		case e.Virtual: // counted above
 		case c.Refused != "":
 			b.add("extensions", e.Extension, StatusManualFollowUp, "no credential: "+c.Refused)
 		case c.AppProblem != "" && noDomain[e.DomainUUID] == "":
