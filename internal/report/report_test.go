@@ -217,3 +217,82 @@ func TestUnusableIdentitiesAreFollowUps(t *testing.T) {
 		t.Errorf("labelled domain still reported: %q", d)
 	}
 }
+
+func TestPendingMediaIsFollowUpNotMigrated(t *testing.T) {
+	cfg := testConfig()
+	cfg.Voicemails = []model.Voicemail{{
+		UUID:     "v1",
+		NameFile: "media/name.wav", // no NameURL yet
+		Messages: []model.VoicemailMessage{
+			{UUID: "m1", MediaFile: "media/m1.wav"},
+			{UUID: "m2", MediaFile: "media/m2.wav", MigratedURL: "https://media.example/m2.wav"},
+		},
+	}}
+	cfg.VoicemailGreetings = []model.VoicemailGreeting{{UUID: "g1", MediaFile: "media/g.wav"}}
+	cfg.Recordings = []model.Recording{
+		{UUID: "r1", MediaFile: "media/r1.wav"},
+		{UUID: "r2", MediaFile: "media/r2.wav", MigratedURL: "https://media.example/r2.wav"},
+	}
+	r := Build(cfg, now)
+
+	// Voicemail audio: greeting g1, mailbox name, m1, m2 = 4 total; 3 pending.
+	vm := find(t, r, "voicemail", StatusMigrated)
+	if len(vm) != 1 {
+		t.Fatalf("voicemail migrated entries = %+v", vm)
+	}
+	if !strings.Contains(vm[0].Detail, "3 of 4 audio file(s) still need upload") {
+		t.Errorf("voicemail migrated detail must not claim upload: %q", vm[0].Detail)
+	}
+	if strings.Contains(vm[0].Detail, "all 4") {
+		t.Errorf("voicemail detail claims all uploaded: %q", vm[0].Detail)
+	}
+	vmFU := find(t, r, "voicemail", StatusManualFollowUp)
+	if len(vmFU) != 1 || !strings.Contains(vmFU[0].Detail, "3 of 4 voicemail audio file(s)") {
+		t.Errorf("voicemail pending media follow-up = %+v", vmFU)
+	}
+
+	// Recordings: r1 pending, r2 uploaded; pending drives the follow-up and
+	// only the uploaded share is reported migrated.
+	recFU := find(t, r, "recordings", StatusManualFollowUp)
+	if len(recFU) != 1 || !strings.Contains(recFU[0].Detail, "1 of 2 audio file(s) still need upload") {
+		t.Errorf("recordings pending follow-up = %+v", recFU)
+	}
+	recMig := find(t, r, "recordings", StatusMigrated)
+	if len(recMig) != 1 || !strings.Contains(recMig[0].Detail, "1 audio file(s) uploaded") {
+		t.Errorf("recordings uploaded entry = %+v", recMig)
+	}
+}
+
+func TestUploadedMediaIsMigrated(t *testing.T) {
+	cfg := testConfig()
+	cfg.Voicemails = []model.Voicemail{{
+		UUID:     "v1",
+		NameFile: "media/name.wav",
+		NameURL:  "https://media.example/name.wav",
+		Messages: []model.VoicemailMessage{
+			{UUID: "m1", MediaFile: "media/m1.wav", MigratedURL: "https://media.example/m1.wav"},
+		},
+	}}
+	cfg.VoicemailGreetings = []model.VoicemailGreeting{
+		{UUID: "g1", MediaFile: "media/g.wav", MigratedURL: "https://media.example/g.wav"},
+	}
+	cfg.Recordings = []model.Recording{
+		{UUID: "r1", MediaFile: "media/r1.wav", MigratedURL: "https://media.example/r1.wav"},
+	}
+	r := Build(cfg, now)
+
+	vm := find(t, r, "voicemail", StatusMigrated)
+	if len(vm) != 1 || !strings.Contains(vm[0].Detail, "all 3 audio file(s) uploaded") {
+		t.Errorf("voicemail migrated detail = %+v", vm)
+	}
+	if fu := find(t, r, "voicemail", StatusManualFollowUp); len(fu) != 0 {
+		t.Errorf("uploaded voicemail must have no pending follow-up: %+v", fu)
+	}
+	rec := find(t, r, "recordings", StatusMigrated)
+	if len(rec) != 1 || !strings.Contains(rec[0].Detail, "all 1 audio file(s) uploaded") {
+		t.Errorf("recordings migrated detail = %+v", rec)
+	}
+	if fu := find(t, r, "recordings", StatusManualFollowUp); len(fu) != 0 {
+		t.Errorf("uploaded recordings must have no pending follow-up: %+v", fu)
+	}
+}
