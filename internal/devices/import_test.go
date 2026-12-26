@@ -22,6 +22,7 @@ type apps struct {
 	access   map[string]map[string]string
 	requests []string
 	fail     map[string][]int // request → statuses to answer first
+	reverse  bool             // answer import results in reverse order
 }
 
 func (a *apps) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -63,6 +64,9 @@ func (a *apps) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			}
 			a.phones[d.MAC] = d
 			results = append(results, map[string]any{"mac": d.MAC, "result": result})
+		}
+		if a.reverse {
+			slices.Reverse(results)
 		}
 		reply(map[string]any{"results": results})
 	case r.Method == "PUT":
@@ -281,5 +285,42 @@ func TestBatches(t *testing.T) {
 	big := ImportDevice{Settings: map[string]any{"x": strings.Repeat("x", 3<<20)}}
 	if b := batches([]ImportDevice{big, big}); len(b) != 2 {
 		t.Errorf("%d batches for two large phones", len(b))
+	}
+}
+
+func TestImportPairsResultsByMACNotIndex(t *testing.T) {
+	a, c := newApps(t)
+	a.reverse = true // API answers in the opposite order
+	a.other = []string{mac2}
+	state, cfg := mapped(), site(mac1, mac2)
+	im := importer(c, state)
+	got := run(t, im, cfg)
+	if !strings.Contains(got, mac1+"=created") || !strings.Contains(got, mac2+"=failed") {
+		t.Fatalf("results = %s, want %s created and %s failed", got, mac1, mac2)
+	}
+	if len(state.Devices) != 1 || state.Devices[mac1].DeviceUUID != "d-"+mac1 {
+		t.Errorf("ledger = %+v, want only %s with its own DeviceUUID", state.Devices, mac1)
+	}
+	if _, ok := state.Devices[mac2]; ok {
+		t.Errorf("refused phone %s recorded as imported: %+v", mac2, state.Devices)
+	}
+}
+
+func TestImportUnmappedAdditionalLineIsWarningNotSkippedPhone(t *testing.T) {
+	a, c := newApps(t)
+	state, cfg := mapped(), site(mac1)
+	cfg.Devices[0].Lines = append(cfg.Devices[0].Lines, model.DeviceLine{
+		LineNumber: "2", ExtensionUUID: "ext-2", Extension: "1002", Enabled: true,
+	})
+	im := importer(c, state)
+	got := run(t, im, cfg)
+	if strings.Contains(got, mac1+"=skipped") {
+		t.Fatalf("phone imported with a dropped line must not be reported skipped: %s", got)
+	}
+	if !strings.Contains(got, mac1+"=warning") || !strings.Contains(got, mac1+"=created") {
+		t.Errorf("results = %s, want warning + created for %s", got, mac1)
+	}
+	if _, ok := state.Devices[mac1]; !ok || len(a.phones[mac1].AdditionalLines) != 0 {
+		t.Errorf("phone/ledger state: phones=%+v ledger=%+v", a.phones, state.Devices)
 	}
 }
