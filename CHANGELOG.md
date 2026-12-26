@@ -9,6 +9,8 @@ workflow.
 
 ### Added
 
+- Number translations (`v_number_translations`) are migrated: `fusion-runtime`
+  runs the `translate` application and `${translate(number profile)}`.
 - `map --map-gateway <name or uuid>=byoc` keeps a customer's carrier for
   outbound calls: the gateway becomes a VoiceML BYOC trunk, and
   `fusion-runtime` dials its bridges as `<Number byoc="…">`.

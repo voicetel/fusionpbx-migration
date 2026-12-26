@@ -111,6 +111,8 @@ type snapshot struct {
 	// sipDomains maps a FusionPBX domain name (lower case) to the VoiceML SIP
 	// domain that hosts its extensions, as the map phase recorded it.
 	sipDomains map[string]string
+	// translations are the enabled number translation profiles by name.
+	translations map[string][]model.TranslationRule
 }
 
 func buildSnapshot(cfg *model.Config) *snapshot {
@@ -121,6 +123,12 @@ func buildSnapshot(cfg *model.Config) *snapshot {
 		extensions:    map[string]*model.Extension{},
 		global:        map[string]string{},
 		sipDomains:    map[string]string{},
+		translations:  map[string][]model.TranslationRule{},
+	}
+	for _, t := range cfg.NumberTranslations {
+		if t.Enabled {
+			sn.translations[t.Name] = t.Rules
+		}
 	}
 	for name, sip := range cfg.Provisioned.SIPDomains {
 		sn.sipDomains[strings.ToLower(name)] = strings.ToLower(sip)
@@ -652,6 +660,7 @@ func (in *Interpreter) buildVars(sn *snapshot, c *Call, sess *Session, fresh boo
 		domainSettings = d.Settings
 	}
 	v := NewVars(channel, domainSettings, sn.global)
+	v.translations = sn.translations
 	v.directory = func(user, domain string) *model.Extension {
 		d := sn.domainsByName[strings.ToLower(domain)]
 		if d == nil {
