@@ -1412,6 +1412,8 @@ func (b *builder) acls() {
 
 // modeledTables are the v_* tables Build consumes. Every other snapshot table
 // is recorded once in Unmapped so the migration report can surface it.
+// v_conferences only feeds the editor: its calls run from the dialplan that
+// FusionPBX writes for each conference.
 var modeledTables = map[string]bool{
 	"v_domains": true, "v_domain_settings": true, "v_default_settings": true,
 	"v_extensions": true, "v_extension_settings": true,
@@ -1423,7 +1425,7 @@ var modeledTables = map[string]bool{
 	"v_ring_groups": true, "v_ring_group_destinations": true,
 	"v_call_flows":         true,
 	"v_call_center_queues": true, "v_call_center_agents": true, "v_call_center_tiers": true,
-	"v_conference_centers": true, "v_conference_rooms": true,
+	"v_conference_centers": true, "v_conference_rooms": true, "v_conferences": true,
 	"v_gateways": true, "v_voicemails": true, "v_recordings": true,
 	"v_voicemail_messages": true, "v_voicemail_options": true,
 	"v_voicemail_destinations": true, "v_voicemail_greetings": true,
