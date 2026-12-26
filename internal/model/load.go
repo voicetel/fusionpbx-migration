@@ -76,8 +76,8 @@ func WriteFileAtomic(path string, data []byte, mode os.FileMode) error {
 
 // StripSecrets returns a copy of cfg for fusion-runtime, without the secrets
 // it has no use for: SIP passwords of extensions, devices and gateways,
-// settings that hold a password or key (mail server, provisioning, API
-// providers), and Unmapped raw rows.
+// settings and switch variables that hold a password or key (mail server,
+// provisioning, API providers), and Unmapped raw rows.
 //
 // The result is still confidential. It keeps the PINs the call path checks:
 // voicemail (*97), conference room, call flow and v_pin_numbers.
@@ -111,6 +111,8 @@ func StripSecrets(cfg *Config) *Config {
 	for i := range out.Gateways {
 		out.Gateways[i].Password = ""
 	}
+	out.Variables = maps.Clone(cfg.Variables)
+	maps.DeleteFunc(out.Variables, func(name, _ string) bool { return secretSetting(name) })
 	out.Unmapped = nil
 	return &out
 }
@@ -118,6 +120,11 @@ func StripSecrets(cfg *Config) *Config {
 // HasSecrets reports whether cfg still carries something StripSecrets would
 // remove. The PINs it keeps do not count.
 func HasSecrets(cfg *Config) bool {
+	for name := range cfg.Variables {
+		if secretSetting(name) {
+			return true
+		}
+	}
 	return slices.ContainsFunc(cfg.Domains, func(d Domain) bool {
 		for key := range d.Settings {
 			if secretSetting(key) {
