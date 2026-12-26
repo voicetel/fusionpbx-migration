@@ -46,6 +46,9 @@ workflow.
 
 ### Fixed
 
+- `fusion-migrate media --voicemail <dir>` uploads greetings, messages and
+  mailbox names that FusionPBX keeps in files. The report called them copied
+  when no audio had been found.
 - Phrases made in FusionPBX (`v_phrases`) are migrated and play as greetings
   and in dialplans. Run `map` again.
 - A ring group's greeting plays before its members ring, and the report names
