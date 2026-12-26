@@ -169,30 +169,38 @@ const pinNumberTries = 3
 // last failed attempt.
 func (e *exec) actPINNumber() {
 	mode, _ := e.vars.Get("pin_number")
-	if strings.EqualFold(strings.TrimSpace(mode), "voicemail") {
-		e.note("pin_number.lua voicemail mode needs voicemail box passwords, which do not migrate to the runtime; refusing the call")
-		e.playMedia(&e.verbs, "phrase:voicemail_fail_auth")
-		e.hangup()
-		return
-	}
-	e.sess.Pending = &pending{Kind: "pinnumber", Ref: mode}
-	e.pinNumberPrompt()
+	e.sess.Pending = &pending{Kind: "pinnumber", Ref: strings.TrimSpace(mode)}
+	e.pinNumberTry()
 }
 
-func (e *exec) pinNumberPrompt() {
+// pinNumberTry starts one round of check_pin_number. In voicemail mode it
+// asks for an extension first: the PIN is then that mailbox's password.
+func (e *exec) pinNumberTry() {
 	p := e.sess.Pending
 	p.Tries++
+	p.PINUser, p.Timeouts = "", 0
+	if p.voicemailPIN() {
+		e.pinNumberGather(6, "phrase:pin_number_enter_extension")
+		return
+	}
+	e.pinNumberGather(20, "phrase:voicemail_enter_pass")
+}
+
+// voicemailPIN reports whether pin_number.lua checks a mailbox password.
+func (p *pending) voicemailPIN() bool { return strings.EqualFold(p.Ref, "voicemail") }
+
+func (e *exec) pinNumberGather(digits int, prompt string) {
 	action, seq := e.callbackURL(EndpointPINNumber, nil)
 	if action == "" {
 		e.note("pin_number.lua: runtime base URL not configured; cannot collect the PIN")
 		e.hangup()
 		return
 	}
-	g := Gather().NumDigits(20).Timeout(5).FinishOnKey("#").Input("dtmf").Action(action).Method("POST")
-	e.playMedia(&g.verb.Children, "phrase:voicemail_enter_pass")
+	g := Gather().NumDigits(digits).Timeout(5).FinishOnKey("#").Input("dtmf").Action(action).Method("POST")
+	e.playMedia(&g.verb.Children, prompt)
 	e.add(g.Verb())
 	e.add(Redirect(action))
-	p.Seq = seq
+	e.sess.Pending.Seq = seq
 	e.block = true
 }
 
@@ -205,31 +213,54 @@ func (e *exec) resumePINNumber(seq, digits string) {
 		return
 	}
 	digits = strings.TrimSpace(digits)
-	ok := false
-	if strings.EqualFold(p.Ref, "database") {
-		for _, pn := range e.sn.cfg.PINNumbers {
-			if pn.Enabled && pn.DomainUUID == e.call.DomainUUID && pn.PIN != "" && pn.PIN == digits {
-				ok = true
-				if pn.AccountCode != "" {
-					e.vars.Set("sip_h_X-accountcode", pn.AccountCode)
-					e.vars.Set("accountcode", pn.AccountCode)
-				}
-				break
-			}
+	if p.voicemailPIN() && p.PINUser == "" {
+		if digits != "" {
+			p.PINUser = digits
+			e.pinNumberGather(20, "phrase:voicemail_enter_pass")
+			return
 		}
-	} else {
-		ok = len(digits) >= 2 && pinMatches(p.Ref, digits)
+		// playAndGetDigits asks three times; no extension ends the call.
+		if p.Timeouts++; p.Timeouts < pinNumberTries {
+			e.pinNumberGather(6, "phrase:pin_number_enter_extension")
+			return
+		}
+		e.playMedia(&e.verbs, "phrase:voicemail_fail_auth")
+		e.hangup()
+		return
 	}
-	if ok {
+	if e.pinNumberOK(p, digits) {
 		e.vars.Set("pin_number", digits)
 		e.resume()
 		return
 	}
+	e.playMedia(&e.verbs, "phrase:voicemail_fail_auth")
 	if p.Tries < pinNumberTries {
-		e.playMedia(&e.verbs, "phrase:voicemail_fail_auth")
-		e.pinNumberPrompt()
+		e.pinNumberTry()
 		return
 	}
-	e.playMedia(&e.verbs, "phrase:voicemail_fail_auth")
 	e.hangup()
+}
+
+// pinNumberOK checks the digits against what the dialplan asked for.
+func (e *exec) pinNumberOK(p *pending, digits string) bool {
+	if len(digits) < 2 {
+		return false
+	}
+	switch {
+	case p.voicemailPIN():
+		box := e.sn.findVoicemail(e.call.DomainUUID, p.PINUser)
+		return box != nil && box.Enabled && box.Extension == p.PINUser && box.Password == digits
+	case strings.EqualFold(p.Ref, "database"):
+		for _, pn := range e.sn.cfg.PINNumbers {
+			if pn.Enabled && pn.DomainUUID == e.call.DomainUUID && pn.PIN == digits {
+				if pn.AccountCode != "" {
+					e.vars.Set("sip_h_X-accountcode", pn.AccountCode)
+					e.vars.Set("accountcode", pn.AccountCode)
+				}
+				return true
+			}
+		}
+		return false
+	}
+	return pinMatches(p.Ref, digits)
 }

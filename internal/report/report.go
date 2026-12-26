@@ -378,7 +378,7 @@ func (b *builder) simpleFeatures() {
 	}
 	if n := len(b.cfg.PINNumbers); n > 0 {
 		b.add("pin_numbers", "", StatusApproximated,
-			fmt.Sprintf("%d PIN number(s) checked by the runtime's pin_number.lua equivalent (database and list modes; voicemail-password mode is not supported)", n))
+			fmt.Sprintf("%d PIN number(s) checked by the runtime's pin_number.lua equivalent (database, list and voicemail-password modes)", n))
 	}
 	if n := len(b.cfg.Voicemails); n > 0 {
 		var msgs, greets, withEmail int
@@ -405,6 +405,8 @@ func (b *builder) simpleFeatures() {
 				fmt.Sprintf("%d of %d voicemail audio file(s) (greetings, messages, mailbox names) are not uploaded yet; run `fusion-migrate media` before cutover — the runtime cannot play local snapshot paths", pending, total))
 		}
 		b.add("voicemail", "", StatusMigrated, detail)
+		b.add("voicemail", "", StatusApproximated,
+			"greetings, recording limits, option keys, copies to other mailboxes and the *97 keys follow FusionPBX. Not available by phone: the advanced menu (record or choose a greeting, record a name, change the password), emailing a message, a new introduction when forwarding, and the deletion queue. A deleted message leaves the mailbox, but its recording stays in the account until it is deleted there")
 		if withEmail > 0 {
 			b.add("voicemail", "", StatusManualFollowUp,
 				fmt.Sprintf("%d mailbox(es) have a voicemail_mail_to address: email delivery is the customer's own recording-callback wiring (as on Twilio, the migration does not send mail)", withEmail))
