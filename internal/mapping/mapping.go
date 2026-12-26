@@ -26,7 +26,10 @@ type Target struct {
 
 // State is the idempotency ledger: plan key → created VoiceML resource.
 type State struct {
-	Created map[string]Created `json:"created"`
+	// AccountSid is the account the sids belong to. A ledger is never used
+	// against another account.
+	AccountSid string             `json:"account_sid,omitempty"`
+	Created    map[string]Created `json:"created"`
 }
 
 // Created records one provisioned VoiceML resource.
@@ -66,7 +69,7 @@ func (s *State) Save(path string) error {
 // OpResult is the outcome of one op, for the report and CLI output.
 type OpResult struct {
 	Op     Op     `json:"op"`
-	Status string `json:"status"` // created, updated, applied, skipped, failed, planned
+	Status string `json:"status"` // created, adopted, updated, applied, skipped, failed, planned
 	Sid    string `json:"sid,omitempty"`
 	Error  string `json:"error,omitempty"`
 }
@@ -75,6 +78,7 @@ type OpResult struct {
 type RunResult struct {
 	Results []OpResult `json:"results"`
 	Created int        `json:"created"`
+	Adopted int        `json:"adopted"` // already on the tenant, now in the ledger
 	Updated int        `json:"updated"`
 	Applied int        `json:"applied"` // keyless idempotent assertions (domain mappings)
 	Skipped int        `json:"skipped"`
@@ -90,18 +94,26 @@ type Executor struct {
 	// interrupt mid-run never forgets a created resource (which would be
 	// duplicated on the next run). A persist failure aborts the run.
 	Persist func(*State) error
+
+	runID string // see idempotencyKey
 }
 
 // Run executes every op in order, resolving {state:<key>} refs from the
 // ledger. A failed op is recorded and Run continues — the plan is ordered
-// so children of a failed parent fail individually rather than corrupting
-// the ledger. Run fills cfg.Provisioned.
+// so children of a failed parent are skipped rather than corrupting the
+// ledger. Run fills cfg.Provisioned.
 func (e *Executor) Run(plan *PlanResult, cfg *model.Config, opts Options) (*RunResult, error) {
 	if plan == nil {
 		return nil, fmt.Errorf("mapping: nil plan")
 	}
 	opts.withDefaults()
 	out := &RunResult{}
+	if !e.Target.DryRun {
+		if owner := e.State.AccountSid; owner != "" && owner != e.Target.AccountSid {
+			return nil, fmt.Errorf("mapping: the state ledger belongs to account %s, not %s; use a separate --state file per account", owner, e.Target.AccountSid)
+		}
+		e.State.AccountSid = e.Target.AccountSid
+	}
 
 	for _, op := range plan.Ops {
 		if !op.Executable() {
@@ -120,6 +132,8 @@ func (e *Executor) Run(plan *PlanResult, cfg *model.Config, opts Options) (*RunR
 		switch res.Status {
 		case "created":
 			out.Created++
+		case "adopted":
+			out.Adopted++
 		case "updated":
 			out.Updated++
 		case "applied":
@@ -160,49 +174,56 @@ func (e *Executor) execute(op Op) OpResult {
 	}
 
 	path, err := e.resolveRefs(op.Path)
-	if err != nil {
-		return OpResult{Op: op, Status: "failed", Error: err.Error()}
+	var form url.Values
+	if err == nil {
+		form, err = e.resolveForm(op.Form)
 	}
-	form, err := e.resolveForm(op.Form)
+	if err == nil && op.Needs != "" {
+		_, err = e.resolveRefs("{state:" + op.Needs + "}")
+	}
 	if err != nil {
-		return OpResult{Op: op, Status: "failed", Error: err.Error()}
+		// The parent's own failure is the one to report and fix.
+		return OpResult{Op: op, Status: "skipped", Error: err.Error()}
 	}
 
-	if op.Key != "" {
-		if prev, ok := e.State.Created[op.Key]; ok && prev.Sid != "" {
-			if keep, ok := updateFields[op.Kind]; ok {
-				filtered := url.Values{}
-				for _, k := range keep {
-					if v, has := form[k]; has {
-						filtered[k] = v
-					}
-				}
-				form = filtered
-			}
-			// The updated resource is the one addressed: its sid does not
-			// change, whatever the response body carries.
-			if _, err := e.Client.Update(path+"/"+prev.Sid, form); err != nil {
-				return OpResult{Op: op, Status: "failed", Sid: prev.Sid, Error: err.Error()}
-			}
+	if op.Key == "" {
+		// A domain mapping has no sid of its own to record: it is asserted
+		// on every run, and "already associated" is what we want to hear.
+		if _, err := e.Client.Update(path, form); err != nil && !isCode(err, codeAlreadyMapped) {
+			return OpResult{Op: op, Status: "failed", Error: err.Error()}
+		}
+		return OpResult{Op: op, Status: "applied"}
+	}
+
+	if prev := e.State.Created[op.Key]; prev.Sid != "" {
+		// The updated resource is the one addressed: its sid does not
+		// change, whatever the response body carries.
+		_, err := e.Client.Update(path+"/"+prev.Sid, updateForm(op.Kind, form))
+		switch {
+		case err == nil:
 			return OpResult{Op: op, Status: "updated", Sid: prev.Sid}
+		case !isNotFound(err):
+			return OpResult{Op: op, Status: "failed", Sid: prev.Sid, Error: err.Error()}
+		}
+		// Deleted on the tenant since the last run: make it again.
+		delete(e.State.Created, op.Key)
+	}
+	return e.create(op, path, form)
+}
+
+// updateForm is the part of a create form an update of the kind accepts.
+func updateForm(kind string, form url.Values) url.Values {
+	keep, ok := updateFields[kind]
+	if !ok {
+		return form
+	}
+	out := url.Values{}
+	for _, k := range keep {
+		if v, has := form[k]; has {
+			out[k] = v
 		}
 	}
-
-	resp, err := e.Client.Post(path, form)
-	if err != nil {
-		return OpResult{Op: op, Status: "failed", Error: err.Error()}
-	}
-	sid := sidOf(resp, "")
-	if op.Key == "" {
-		// Server-side idempotent assertion (domain mappings): success is
-		// "applied", never a state-ledger create.
-		return OpResult{Op: op, Status: "applied", Sid: sid}
-	}
-	if sid == "" {
-		return OpResult{Op: op, Status: "failed", Error: "response carried no sid"}
-	}
-	e.State.Created[op.Key] = Created{Kind: op.Kind, Sid: sid}
-	return OpResult{Op: op, Status: "created", Sid: sid}
+	return out
 }
 
 // executePhone looks up the IncomingPhoneNumber sid by E.164 and updates
@@ -234,7 +255,13 @@ func (e *Executor) executePhone(op Op) OpResult {
 			form[k] = v
 		}
 	}
-	if _, err := e.Client.Update("/IncomingPhoneNumbers/"+sid, form); err != nil {
+	_, err := e.Client.Update("/IncomingPhoneNumbers/"+sid, form)
+	if isNotFound(err) && e.State.Created[op.Key].Sid != "" {
+		// Released since the last run, and possibly claimed again.
+		delete(e.State.Created, op.Key)
+		return e.executePhone(op)
+	}
+	if err != nil {
 		return OpResult{Op: op, Status: "failed", Sid: sid, Error: err.Error()}
 	}
 	e.State.Created[op.Key] = Created{Kind: op.Kind, Sid: sid}
@@ -242,8 +269,8 @@ func (e *Executor) executePhone(op Op) OpResult {
 }
 
 // resolveRefs substitutes every {state:<key>} with the recorded sid. An
-// unresolved ref means the parent op failed; the child fails rather than
-// being posted with a broken reference.
+// unresolved ref means the parent op failed; the child is skipped rather
+// than being posted with a broken reference.
 func (e *Executor) resolveRefs(s string) (string, error) {
 	for {
 		start := strings.Index(s, "{state:")
@@ -279,15 +306,10 @@ func (e *Executor) resolveForm(in url.Values) (url.Values, error) {
 	return out, nil
 }
 
-// sidOf extracts the "sid" field from a response body, falling back to def.
-func sidOf(resp map[string]any, def string) string {
-	if resp == nil {
-		return def
-	}
-	if sid, ok := resp["sid"].(string); ok && sid != "" {
-		return sid
-	}
-	return def
+// sidOf extracts the "sid" field from a response body ("" when absent).
+func sidOf(resp map[string]any) string {
+	sid, _ := resp["sid"].(string)
+	return sid
 }
 
 // numberSid finds the IncomingPhoneNumbers list row whose phone_number is
