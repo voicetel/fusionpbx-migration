@@ -103,3 +103,38 @@ func TestFollowMeOfMemberSetToZero(t *testing.T) {
 		t.Errorf("rings %s", got)
 	}
 }
+
+func TestOfflineMemberIsReplaced(t *testing.T) {
+	config := func(strategy, limit, members, to string) *model.Config {
+		cfg := ringTimesConfig(strategy, limit, members)
+		cfg.Extensions = append(cfg.Extensions, model.Extension{UUID: "x1009", DomainUUID: "d1", Extension: "1009", Enabled: true})
+		cfg.Extensions[0].Vars = map[string]string{"forward_user_not_registered_enabled": "true", "forward_user_not_registered_destination": to}
+		return cfg
+	}
+	for _, tc := range []struct {
+		name string
+		cfg  *model.Config
+		want string
+	}{
+		{"sequence", config("sequence", "30", "20 30", "1009"), "1000/20 1009/20 1001/30"},
+		{"one member", config("simultaneous", "30", "20", "1009"), "1000/20 1009/20"},
+		{"no destination", config("sequence", "30", "20 30", ""), "1000/20 1001/30"},
+		{"rollover counts it once", config("rollover", "60", "30 30 30", "1009"), "1000/30 1009/30 1001/30"},
+		{"together", config("simultaneous", "30", "20 30", "1009"), "1000,1001/30"},
+	} {
+		if got := rings(t, tc.cfg, "no-answer:480", "no-answer"); got != tc.want {
+			t.Errorf("%s: rings %q, want %q", tc.name, got, tc.want)
+		}
+	}
+	// Online, but nobody answers: no replacement.
+	if got := rings(t, config("sequence", "30", "20 30", "1009"), "no-answer:487"); got != "1000/20 1001/30" {
+		t.Errorf("online: rings %q", got)
+	}
+	// The replacement's own forwarding is followed where the group is set to.
+	cfg := config("sequence", "30", "20", "1009")
+	cfg.RingGroups[0].FollowForwards = true
+	cfg.Extensions[2].ForwardEnabled, cfg.Extensions[2].ForwardDest = true, "1001"
+	if got := rings(t, cfg, "no-answer:480", "no-answer"); got != "1000/20 1001/20" {
+		t.Errorf("forwarded: rings %q", got)
+	}
+}
