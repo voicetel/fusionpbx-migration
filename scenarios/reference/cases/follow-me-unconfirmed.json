@@ -1,0 +1,69 @@
+{
+  "description": "The called party of a follow-me destination that confirms presses two wrong keys: the caller goes to voicemail.",
+  "call": {
+    "call_sid": "follow-me-unconfirmed",
+    "domain_uuid": "d1",
+    "destination": "1004",
+    "caller_extension": "1000"
+  },
+  "steps": [
+    {
+      "endpoint": "voice",
+      "expect": "\u003c?xml version=\"1.0\" encoding=\"UTF-8\"?\u003e\u003cResponse\u003e\u003cDial timeout=\"25\" action=\"https://runtime.invalid/domain/d1/dial?seq=1\" method=\"POST\"\u003e\u003cNumber url=\"https://runtime.invalid/domain/d1/confirm?key=1\"\u003e+12165550101\u003c/Number\u003e\u003c/Dial\u003e\u003c/Response\u003e"
+    },
+    {
+      "endpoint": "confirm",
+      "query": {
+        "key": "1"
+      },
+      "parent_call_sid": "follow-me-unconfirmed",
+      "call": {
+        "call_sid": "follow-me-unconfirmed-leg",
+        "domain_uuid": "",
+        "destination": "12165550101"
+      },
+      "expect": "\u003c?xml version=\"1.0\" encoding=\"UTF-8\"?\u003e\u003cResponse\u003e\u003cGather numDigits=\"1\" timeout=\"5\" finishOnKey=\"\" input=\"dtmf\" action=\"https://runtime.invalid/domain/d1/confirm?caller=follow-me-unconfirmed\u0026amp;key=1\u0026amp;try=1\" method=\"POST\"\u003e\u003cSay\u003eTo accept, press 1. To reject, press 2.\u003c/Say\u003e\u003c/Gather\u003e\u003cGather numDigits=\"1\" timeout=\"5\" finishOnKey=\"\" input=\"dtmf\" action=\"https://runtime.invalid/domain/d1/confirm?caller=follow-me-unconfirmed\u0026amp;key=1\u0026amp;try=2\" method=\"POST\"\u003e\u003cSay\u003eTo accept, press 1.\u003c/Say\u003e\u003c/Gather\u003e\u003cHangup/\u003e\u003c/Response\u003e"
+    },
+    {
+      "endpoint": "confirm",
+      "query": {
+        "caller": "follow-me-unconfirmed",
+        "key": "1",
+        "try": "1"
+      },
+      "digits": "7",
+      "parent_call_sid": "follow-me-unconfirmed",
+      "call": {
+        "call_sid": "follow-me-unconfirmed-leg",
+        "domain_uuid": "",
+        "destination": "12165550101"
+      },
+      "expect": "\u003c?xml version=\"1.0\" encoding=\"UTF-8\"?\u003e\u003cResponse\u003e\u003cGather numDigits=\"1\" timeout=\"5\" finishOnKey=\"\" input=\"dtmf\" action=\"https://runtime.invalid/domain/d1/confirm?caller=follow-me-unconfirmed\u0026amp;key=1\u0026amp;try=2\" method=\"POST\"\u003e\u003cSay\u003eThat was an invalid entry.\u003c/Say\u003e\u003cSay\u003eTo accept, press 1.\u003c/Say\u003e\u003c/Gather\u003e\u003cHangup/\u003e\u003c/Response\u003e"
+    },
+    {
+      "endpoint": "confirm",
+      "query": {
+        "caller": "follow-me-unconfirmed",
+        "key": "1",
+        "try": "2"
+      },
+      "digits": "7",
+      "parent_call_sid": "follow-me-unconfirmed",
+      "call": {
+        "call_sid": "follow-me-unconfirmed-leg",
+        "domain_uuid": "",
+        "destination": "12165550101"
+      },
+      "expect": "\u003c?xml version=\"1.0\" encoding=\"UTF-8\"?\u003e\u003cResponse\u003e\u003cHangup/\u003e\u003c/Response\u003e"
+    },
+    {
+      "endpoint": "dial",
+      "query": {
+        "seq": "1"
+      },
+      "dial_call_status": "completed",
+      "dial_bridged": "false",
+      "expect": "\u003c?xml version=\"1.0\" encoding=\"UTF-8\"?\u003e\u003cResponse\u003e\u003cRedirect\u003ehttps://runtime.invalid/domain/d1/voice?context=pbx.example.com\u0026amp;transfer_to=%2A991004\u003c/Redirect\u003e\u003c/Response\u003e"
+    }
+  ]
+}
