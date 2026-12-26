@@ -72,17 +72,32 @@ func WriteFileAtomic(path string, data []byte, mode os.FileMode) error {
 }
 
 // StripSecrets returns a deep-enough copy of cfg with every credential the
-// runtime does not need removed: extension SIP passwords, gateway passwords
-// and Unmapped raw rows. fusion-runtime only needs routing data; the PINs it
-// does evaluate (call-flow PINs, conference room PINs, v_pin_numbers, and
-// voicemail PINs — the *97 retrieval checks them) are kept because the call
-// path checks them.
+// runtime does not need removed: extension SIP passwords, device and device-line
+// passwords, gateway passwords and Unmapped raw rows. fusion-runtime only needs
+// routing data; the PINs it does evaluate (call-flow PINs, conference room PINs,
+// v_pin_numbers, and voicemail PINs — the *97 retrieval checks them) are kept
+// because the call path checks them.
 func StripSecrets(cfg *Config) *Config {
 	out := *cfg
 	out.Meta.SecretsStripped = true
 	out.Extensions = append([]Extension(nil), cfg.Extensions...)
 	for i := range out.Extensions {
 		out.Extensions[i].Password = ""
+	}
+	out.Devices = append([]Device(nil), cfg.Devices...)
+	for i := range out.Devices {
+		out.Devices[i].Password = ""
+		out.Devices[i].Lines = append([]DeviceLine(nil), cfg.Devices[i].Lines...)
+		for j := range out.Devices[i].Lines {
+			out.Devices[i].Lines[j].Password = ""
+		}
+		out.Devices[i].Keys = append([]DeviceKey(nil), cfg.Devices[i].Keys...)
+		out.Devices[i].Settings = append([]DeviceSetting(nil), cfg.Devices[i].Settings...)
+	}
+	out.DeviceProfiles = append([]DeviceProfile(nil), cfg.DeviceProfiles...)
+	for i := range out.DeviceProfiles {
+		out.DeviceProfiles[i].Keys = append([]DeviceKey(nil), cfg.DeviceProfiles[i].Keys...)
+		out.DeviceProfiles[i].Settings = append([]DeviceSetting(nil), cfg.DeviceProfiles[i].Settings...)
 	}
 	out.Gateways = append([]Gateway(nil), cfg.Gateways...)
 	for i := range out.Gateways {
@@ -99,6 +114,16 @@ func HasSecrets(cfg *Config) bool {
 	for _, e := range cfg.Extensions {
 		if e.Password != "" {
 			return true
+		}
+	}
+	for _, d := range cfg.Devices {
+		if d.Password != "" {
+			return true
+		}
+		for _, line := range d.Lines {
+			if line.Password != "" {
+				return true
+			}
 		}
 	}
 	for _, g := range cfg.Gateways {
