@@ -272,11 +272,17 @@ func (b *builder) domains() {
 // ---------------------------------------------------------------------------
 
 func (b *builder) extensions() {
-	// Voicemail boxes are matched by (domain, voicemail_id == extension).
-	vmByExt := map[string]string{}
+	// A mailbox belongs to the extension whose number alias or, without one,
+	// whose name is its voicemail_id (extension_edit.php). v_extensions says
+	// nothing about it.
+	type mailbox struct {
+		uuid    string
+		enabled bool
+	}
+	mailboxes := map[string]mailbox{}
 	for _, row := range b.rows("v_voicemails") {
 		key := s(row, "domain_uuid") + "|" + s(row, "voicemail_id")
-		vmByExt[key] = s(row, "voicemail_uuid")
+		mailboxes[key] = mailbox{s(row, "voicemail_uuid"), flag(row, "voicemail_enabled", true)}
 	}
 
 	for _, row := range b.rows("v_extensions") {
@@ -297,11 +303,14 @@ func (b *builder) extensions() {
 			ForwardDest:      s(row, "forward_all_destination"),
 			Enabled:          flag(row, "enabled", true),
 			DirectoryVisible: strings.EqualFold(s(row, "directory_visible"), "true"),
-			HasVoicemail:     flag(row, "vm_enabled", false),
 			UserContext:      s(row, "user_context"),
 			Vars:             extensionVars(row),
 		}
-		ext.VoicemailUUID = vmByExt[ext.DomainUUID+"|"+ext.Extension]
+		box, ok := mailboxes[ext.DomainUUID+"|"+ext.NumberAlias]
+		if !ok || ext.NumberAlias == "" {
+			box = mailboxes[ext.DomainUUID+"|"+ext.Extension]
+		}
+		ext.VoicemailUUID, ext.HasVoicemail = box.uuid, box.enabled
 		b.cfg.Extensions = append(b.cfg.Extensions, ext)
 	}
 }
