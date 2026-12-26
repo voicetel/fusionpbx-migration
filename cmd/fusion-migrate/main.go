@@ -194,6 +194,7 @@ func cmdModel(args []string) error {
 	fs := flag.NewFlagSet("model", flag.ContinueOnError)
 	snapshot := fs.String("snapshot", "", "snapshot directory written by ingest")
 	out := fs.String("out", "ir.json", "output IR JSON path")
+	only := fs.String("domain", "", "comma-separated FusionPBX domains to keep (default: all); one IR per VoiceML account")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
@@ -208,6 +209,12 @@ func cmdModel(args []string) error {
 	cfg, err := model.Build(sd)
 	if err != nil {
 		return err
+	}
+	all := len(cfg.Domains)
+	if names := splitList(*only); len(names) > 0 {
+		if cfg, err = model.SelectDomains(cfg, names); err != nil {
+			return fmt.Errorf("model: --domain: %w", err)
+		}
 	}
 	if err := model.Save(*out, cfg); err != nil {
 		return err
@@ -230,6 +237,11 @@ func cmdModel(args []string) error {
 		len(cfg.Gateways), len(cfg.Voicemails), len(cfg.Recordings), len(cfg.FollowMes), len(cfg.CallBlocks))
 	fmt.Printf("model: %d MOH playlists, %d PIN numbers, %d ACLs, %d unmapped rows/tables\n",
 		len(cfg.MusicOnHold), len(cfg.PINNumbers), len(cfg.ACLs), len(cfg.Unmapped))
+	if len(cfg.Domains) > 1 {
+		fmt.Println("model: NOTE: these domains go to one VoiceML account together; if they are different customers, build one IR for each with --domain")
+	} else if all > 1 {
+		fmt.Printf("model: 1 of %d domains; use a separate --state file and fusion-runtime for each\n", all)
+	}
 	fmt.Printf("model: IR written to %s\n", *out)
 	return nil
 }
@@ -283,6 +295,7 @@ func cmdMap(args []string) error {
 	domainLabels := fs.String("domain-label", "", "comma-separated name=label overrides for SIP domain labels")
 	assignPhones := fs.String("assign-phone", "", "comma-separated E164=domainUUIDorName; point existing tenant DIDs at the runtime")
 	assignDests := fs.Bool("assign-destinations", false, "also point every inbound destination's DID (v_destinations) at the runtime")
+	clientDomain := fs.String("client-domain", "", "FusionPBX domain whose SIP domain is created first: VoiceML sends calls for Voice SDK clients (client:<identity>) to the account's first one")
 	listCallerIDs := fs.String("list-caller-id", "", "comma-separated domainName=E164: the number the domain's VoiceML apps send texts from; it must be on the tenant")
 	mapACL := fs.String("map-acl", "", "comma-separated aclName=domainName: opt a FusionPBX ACL into credential-free SIP-domain IP auth")
 	runtimeOut := fs.String("runtime-out", "runtime.json", "where --execute writes the fusion-runtime document (no passwords; it does hold caller PINs)")
@@ -326,6 +339,7 @@ func cmdMap(args []string) error {
 		SIPDomainSuffix:    *sipSuffix,
 		DomainLabels:       labels,
 		ListCallerIDs:      callerIDs,
+		ClientDomain:       *clientDomain,
 		PhoneAssignments:   phones,
 		AssignDestinations: *assignDests,
 		ACLDomains:         acls,

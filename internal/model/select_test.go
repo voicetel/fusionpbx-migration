@@ -1,0 +1,72 @@
+package model
+
+import (
+	"encoding/json"
+	"reflect"
+	"strings"
+	"testing"
+)
+
+// Fills every list of Config that has domain-scoped items with one item per
+// domain, so that a list added later cannot be forgotten in SelectDomains.
+func TestSelectDomainsCoversEveryList(t *testing.T) {
+	cfg := &Config{}
+	v := reflect.ValueOf(cfg).Elem()
+	lists := 0
+	for i := range v.NumField() {
+		f := v.Field(i)
+		if f.Kind() != reflect.Slice || f.Type().Elem().Kind() != reflect.Struct {
+			continue
+		}
+		if _, ok := f.Type().Elem().FieldByName("DomainUUID"); !ok {
+			continue
+		}
+		lists++
+		for _, d := range []string{"other", "mine", ""} {
+			item := reflect.New(f.Type().Elem()).Elem()
+			item.FieldByName("DomainUUID").SetString(d)
+			item.FieldByName("UUID").SetString(v.Type().Field(i).Name + "-" + d)
+			f.Set(reflect.Append(f, item))
+		}
+	}
+	if lists < 15 {
+		t.Fatalf("only %d domain-scoped lists found", lists)
+	}
+	cfg.Domains = []Domain{
+		{UUID: "other", Name: "other.example.com", Settings: map[string]string{"global.a/b/c": "1", "own/x/y": "2"}},
+		{UUID: "mine", Name: "mine.example.com"},
+	}
+	cfg.Unmapped = []UnmappedRow{{UUID: "u1", Fields: map[string]string{"domain_uuid": "other"}}, {UUID: "u2", Table: "v_x"}}
+	cfg.Warnings = []Warning{{ObjectID: "Dialplans-other"}, {ObjectID: "Dialplans-mine"}, {Detail: "general"}}
+	before, _ := json.Marshal(cfg)
+
+	got, err := SelectDomains(cfg, []string{"MINE.example.com"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, _ := json.Marshal(got)
+	if strings.Contains(string(raw), "other") {
+		t.Errorf("the other domain is still in the result: %s", raw)
+	}
+	g := reflect.ValueOf(got).Elem()
+	for i := range g.NumField() {
+		f := g.Field(i)
+		if f.Kind() == reflect.Slice && f.Type().Elem().Kind() == reflect.Struct {
+			if _, ok := f.Type().Elem().FieldByName("DomainUUID"); ok && f.Len() != 2 {
+				t.Errorf("%s has %d items, want its own and the global one", g.Type().Field(i).Name, f.Len())
+			}
+		}
+	}
+	if s := got.Domains[0].Settings; len(s) != 1 || s["global.a/b/c"] != "1" {
+		t.Errorf("default settings = %v", s)
+	}
+	if len(got.Warnings) != 2 || len(got.Unmapped) != 1 {
+		t.Errorf("warnings = %v, unmapped = %v", got.Warnings, got.Unmapped)
+	}
+	if after, _ := json.Marshal(cfg); string(after) != string(before) {
+		t.Error("the input was changed")
+	}
+	if _, err := SelectDomains(cfg, []string{"nope"}); err == nil {
+		t.Error("an unknown domain was accepted")
+	}
+}

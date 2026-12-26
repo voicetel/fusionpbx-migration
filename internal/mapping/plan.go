@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/url"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 
@@ -49,6 +50,10 @@ type Options struct {
 	// DomainLabels overrides the derived SIP domain label for a FusionPBX
 	// domain name (key: FusionPBX domain name).
 	DomainLabels map[string]string
+	// ClientDomain is the FusionPBX domain whose SIP domain is created first
+	// (default: the first in the IR). VoiceML sends calls for a Voice SDK
+	// client to the account's oldest domain with registration.
+	ClientDomain string
 	// ListCallerIDs names a FusionPBX domain's credential list after an E.164
 	// number (key: FusionPBX domain name). VoiceML presents that number for
 	// what registered devices do outside fusion-runtime, which is mainly
@@ -113,11 +118,15 @@ func Plan(cfg *model.Config, opts Options) (*PlanResult, error) {
 	if err := checkListCallerIDs(opts.ListCallerIDs, domainByName); err != nil {
 		return nil, err
 	}
+	domains, err := clientDomainFirst(cfg.Domains, opts.ClientDomain)
+	if err != nil {
+		return nil, err
+	}
 	labels, labelProblems := DomainLabels(cfg, opts.DomainLabels)
 	checks := CheckCredentials(cfg)
 
-	for i := range cfg.Domains {
-		d := &cfg.Domains[i]
+	for i := range domains {
+		d := &domains[i]
 		label, ok := labels[d.UUID]
 		if !ok {
 			// No SIP domain means no credentials either; the application and
@@ -134,6 +143,11 @@ func Plan(cfg *model.Config, opts Options) (*PlanResult, error) {
 		res.SIPDomains[d.Name] = sipName
 		voiceURL := runtimeVoiceURL(opts.RuntimeBaseURL, d.UUID)
 		hangupURL := runtimeURL(opts.RuntimeBaseURL, d.UUID, "hangup")
+
+		note := "FusionPBX domain " + d.Name
+		if len(domains) > 1 && len(res.SIPDomains) == 1 {
+			note += "; Voice SDK clients are called here, unless the account already has a domain"
+		}
 
 		// SIP Domain — registrations enabled so extensions can REGISTER
 		// through OpenSIPS (Auth/Registrations mapping below). VoiceUrl on
@@ -152,7 +166,7 @@ func Plan(cfg *model.Config, opts Options) (*PlanResult, error) {
 				"VoiceStatusCallbackUrl":    {hangupURL},
 				"VoiceStatusCallbackMethod": {"POST"},
 			},
-			Note: "FusionPBX domain " + d.Name,
+			Note: note,
 		})
 
 		// One credential list per domain holds every extension credential.
@@ -276,6 +290,20 @@ func Plan(cfg *model.Config, opts Options) (*PlanResult, error) {
 	}
 
 	return res, nil
+}
+
+// clientDomainFirst returns the domains with the named one in front.
+func clientDomainFirst(domains []model.Domain, name string) ([]model.Domain, error) {
+	if name == "" {
+		return domains, nil
+	}
+	i := slices.IndexFunc(domains, func(d model.Domain) bool { return strings.EqualFold(d.Name, name) })
+	if i < 0 {
+		return nil, fmt.Errorf("mapping: --client-domain: no domain %q in the IR", name)
+	}
+	out := slices.Clone(domains[i : i+1])
+	out = append(out, domains[:i]...)
+	return append(out, domains[i+1:]...), nil
 }
 
 var e164 = regexp.MustCompile(`^\+[1-9][0-9]{7,14}$`)
