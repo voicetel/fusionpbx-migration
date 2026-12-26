@@ -46,6 +46,9 @@ workflow.
 
 ### Fixed
 
+- Conference rooms: the room ends when the moderator leaves if it is set to,
+  a recorded room tells each caller so, and rooms without sounds do not beep.
+  Run `map` again.
 - IVR menus: options disabled in FusionPBX no longer work after the
   migration, and a menu's PIN is asked for. Run `map` again.
 - Call block rules apply as in FusionPBX: only where the `call_block` dialplan
