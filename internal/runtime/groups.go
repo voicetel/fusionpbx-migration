@@ -68,24 +68,28 @@ func (e *exec) actRingGroup(key string) {
 		}
 	}
 
-	// A member without its own destination_timeout rings for the group's
-	// call timeout (FusionPBX's UI default is 30 seconds).
-	defTimeout := atoiOr(rg.TimeoutSec, 30)
-	if defTimeout <= 0 {
-		defTimeout = 30
-	}
+	limit := ringGroupLimit(rg, dests)
 	switch strategy {
 	case "sequence", "random", "rollover":
+		var last int // the last member's timeout, which the script's rollover loop gives every member
 		for _, d := range dests {
-			legs := e.memberLegs(d.Number)
+			if to := memberTimeout(rg, d); to > 0 {
+				last = to
+			}
+		}
+		for _, d := range dests {
+			to, delay := memberTimeout(rg, d), atoiOr(d.DelaySec, 0)
+			if strategy == "rollover" {
+				to, delay = last, 0
+			}
+			legs := e.ringGroupLegs(rg, d, to, delay, limit)
 			if len(legs) == 0 {
 				continue
 			}
-			to := atoiOr(d.TimeoutSec, defTimeout)
-			if d.Prompt {
-				ask(legs, confirmLua())
-			}
-			job.Steps = append(job.Steps, dialStep{Legs: legs, Timeout: clampTimeout(to)})
+			job.Steps = append(job.Steps, dialStep{Legs: legs, Timeout: clampTimeout(min(to, limit-delay))})
+		}
+		if strategy == "rollover" {
+			job.Each, job.Limit = last, callTimeout(rg)
 		}
 	default: // simultaneous, enterprise and anything unknown
 		if strategy != "" && strategy != "simultaneous" && strategy != "enterprise" {
@@ -94,29 +98,72 @@ func (e *exec) actRingGroup(key string) {
 		var st dialStep
 		longest := 0
 		for _, d := range dests {
-			legs := e.memberLegs(d.Number)
+			to, delay := memberTimeout(rg, d), atoiOr(d.DelaySec, 0)
+			legs := e.ringGroupLegs(rg, d, to, delay, limit)
 			if len(legs) == 0 {
 				continue
 			}
-			if d.Prompt {
-				ask(legs, confirmLua())
-			}
 			st.Legs = append(st.Legs, legs...)
-			delay := atoiOr(d.DelaySec, 0)
-			to := atoiOr(d.TimeoutSec, defTimeout)
 			if delay > 0 {
 				e.note("ring group %q member %q delay %ds cannot be expressed in a simultaneous <Dial>; rings immediately", rg.Name, d.Number, delay)
 			}
-			if delay+to > longest {
-				longest = delay + to
-			}
+			longest = max(longest, delay+to)
 		}
 		if len(st.Legs) > 0 {
-			st.Timeout = clampTimeout(longest)
+			st.Timeout = clampTimeout(min(longest, limit))
 			job.Steps = append(job.Steps, st)
 		}
 	}
 	e.startDial(job)
+}
+
+// callTimeout is ring_group_call_timeout in seconds: 300 when it is empty, as
+// in index.lua, and FreeSWITCH's 60 when it is no number.
+func callTimeout(rg *model.RingGroup) int {
+	if strings.TrimSpace(rg.TimeoutSec) == "" {
+		return 300
+	}
+	if n := atoiOr(rg.TimeoutSec, 0); n > 0 {
+		return n
+	}
+	return 60
+}
+
+// memberTimeout is how long a member rings. One without a timeout of its own
+// has the group's, or FusionPBX's default of 30 seconds.
+func memberTimeout(rg *model.RingGroup, d model.RingGroupDestination) int {
+	def := atoiOr(rg.TimeoutSec, 30)
+	if def <= 0 {
+		def = 30
+	}
+	return atoiOr(d.TimeoutSec, def)
+}
+
+// ringGroupLimit is how long one round of the group may ring: index.lua sets
+// call_timeout to the group's call timeout, or to the timeout of the only
+// destination.
+func ringGroupLimit(rg *model.RingGroup, dests []model.RingGroupDestination) int {
+	if len(dests) == 1 {
+		return memberTimeout(rg, dests[0])
+	}
+	return callTimeout(rg)
+}
+
+// ringGroupLegs are the legs of a member. One set to 0 seconds is left out,
+// and one whose delay is not over when the round ends never rings.
+func (e *exec) ringGroupLegs(rg *model.RingGroup, d model.RingGroupDestination, to, delay, limit int) []leg {
+	if to <= 0 {
+		return nil
+	}
+	if delay >= limit {
+		e.note("ring group %q member %q never rings: its delay of %ds is not shorter than the %ds the group rings", rg.Name, d.Number, delay, limit)
+		return nil
+	}
+	legs := e.memberLegs(d.Number)
+	if d.Prompt {
+		ask(legs, confirmLua())
+	}
+	return legs
 }
 
 // ringGroupForward forwards the group as index.lua's forward branch does
@@ -199,7 +246,7 @@ func (e *exec) ringGroupMembers(rg *model.RingGroup, dests []model.RingGroupDest
 				continue
 			}
 			to := d.TimeoutSec
-			if whole := atoiOr(d.TimeoutSec, 0); whole <= 0 || ring < whole-delay {
+			if strings.TrimSpace(d.TimeoutSec) == "" || ring < atoiOr(d.TimeoutSec, 0)-delay {
 				to = strconv.Itoa(ring)
 			}
 			members = append(members, model.RingGroupDestination{

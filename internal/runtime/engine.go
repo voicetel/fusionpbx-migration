@@ -296,6 +296,9 @@ type dialJob struct {
 	Steps    []dialStep // empty for conference jobs
 	Step     int
 	CallerID string
+	// Rollover ring groups: every member who does not answer adds Each seconds
+	// to Rung, and the group is over when Rung is Limit.
+	Each, Limit, Rung int
 	// Call-center jobs: when the caller came in, and when an agent was last
 	// seen available (Unix time, 0 = not since then).
 	Since, AgentSeen int64
@@ -466,7 +469,12 @@ func (e *exec) resumeDial(seq, status, sipCode string, rec RecordResult) {
 		e.run()
 		return
 	}
-	if job.Step+1 < len(job.Steps) {
+	if cause == "NO_ANSWER" && sipCode != "480" { // 480: not registered
+		job.Rung += job.Each
+	}
+	// index.lua compares for equality: a sum that steps over the limit goes on.
+	over := job.Limit > 0 && job.Rung == job.Limit
+	if !over && job.Step+1 < len(job.Steps) {
 		job.Step++
 		e.startDial(job)
 		return
