@@ -545,7 +545,11 @@ func (b *builder) voicemailAudio() (total, pending int) {
 func (b *builder) mediaFeatures() {
 	for _, m := range runtime.MissingSounds(b.cfg) {
 		b.add("sounds", m.Sound, StatusManualFollowUp,
-			fmt.Sprintf("callers will not hear it: it %s (used by %s)", m.Problem, strings.Join(m.UsedBy, ", ")))
+			fmt.Sprintf("callers will not hear it, or not all of it: it %s (used by %s)", m.Problem, strings.Join(m.UsedBy, ", ")))
+	}
+	if n := len(b.cfg.Phrases); n > 0 {
+		b.add("phrases", "", StatusApproximated,
+			fmt.Sprintf("%d phrase(s): recordings, FreeSWITCH prompts, spoken text and pauses play in order, pauses in whole seconds", n))
 	}
 	n, uploaded := len(b.cfg.Recordings), 0
 	for _, r := range b.cfg.Recordings {
@@ -591,8 +595,6 @@ var gapDescriptions = map[string]string{
 	"v_xml_cdr_json":          "CDR history (5.6): optional archive import",
 	"v_notifications":         "legacy notifications: VoiceML /v1/Alerts covers new notifications only",
 	"v_call_broadcasts":       "call broadcast campaigns: not migrated; re-create them with POST /Calls + <Play>/<Say>",
-	"v_phrases":               "phrases: runtime <Say>/<Play> equivalents (approximated)",
-	"v_phrase_details":        "phrases: runtime <Say>/<Play> equivalents (approximated)",
 	"v_registrations":         "live registration state, not configuration; devices re-REGISTER against their VoiceML credentials",
 	"v_fifo":                  "legacy FIFO queues: covered by the call-center queue mapping",
 	"v_fifo_nodes":            "legacy FIFO queues: covered by the call-center queue mapping",

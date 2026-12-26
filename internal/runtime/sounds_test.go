@@ -38,10 +38,10 @@ func TestResolveSound(t *testing.T) {
 		"silence_stream://1500":              `<Pause length="2"/>`,
 		"local_stream://default":             "",
 	} {
-		verb, problem := resolveSound(cfg, "d1", f)
+		verbs, problem := resolveSound(cfg, "d1", f)
 		got := ""
-		if verb != nil {
-			got = strings.TrimSuffix(strings.TrimPrefix(body(Render(Response(verb))), "<Response>"), "</Response>")
+		if verbs != nil {
+			got = strings.TrimSuffix(strings.TrimPrefix(body(Render(Response(verbs...))), "<Response>"), "</Response>")
 		}
 		if got != want || (want == "") != (problem != "") {
 			t.Errorf("%s: got %q (%s), want %q", f, got, problem, want)
@@ -94,5 +94,38 @@ func TestRingGroupGreeting(t *testing.T) {
 	got := body(rinterp(cfg).RunVoice(destCall("2000"), ""))
 	if !strings.HasPrefix(got, `<Response><Pause length="1"/><Play>https://cdn/welcome.wav</Play><Pause length="1"/><Dial`) {
 		t.Errorf("greeting: %s", got)
+	}
+}
+
+func TestPhraseGreeting(t *testing.T) {
+	cfg := soundsCfg()
+	const dir = "/var/lib/freeswitch/recordings/pbx.example.com/"
+	cfg.Phrases = []model.Phrase{
+		{UUID: "p1", DomainUUID: "d1", Name: "Welcome", Actions: []model.PhraseAction{
+			{Function: "play-file", Data: dir + "welcome.wav"},
+			{Function: "execute", Data: "sleep(100)"},
+			{Function: "execute", Data: "sleep(1500)"},
+			{Function: "play-file", Data: "${lua streamfile.lua welcome.wav}"},
+			{Function: "play-file", Data: "ivr/ivr-please_try_again.wav"},
+		}},
+		{UUID: "p2", DomainUUID: "d2", Name: "Other", Actions: []model.PhraseAction{{Function: "play-file", Data: "welcome.wav"}}},
+		{UUID: "p3", DomainUUID: "d1", Name: "Partly", Actions: []model.PhraseAction{
+			{Function: "play-file", Data: "later.wav"}, {Function: "execute", Data: "system(ls)"}, {Function: "play-file", Data: "phrase:p3"},
+			{Function: "play-file", Data: "welcome.wav"}}},
+	}
+	const welcome = "<Play>https://cdn/welcome.wav</Play>"
+	for ref, want := range map[string]string{
+		"phrase:p1": welcome + `<Pause length="2"/>` + welcome + "<Say>Please try again.</Say></Gather>",
+		"phrase:p2": `method="POST"/><Redirect>`, // another domain's
+		"phrase:p3": `method="POST">` + welcome + "</Gather>",
+	} {
+		cfg.IVRMenus[0].Greeting = ref
+		if got := body(rinterp(cfg).RunVoice(destCall("8200"), "")); !strings.Contains(got, want) {
+			t.Errorf("%s: %s\nwant %s", ref, got, want)
+		}
+	}
+	cfg.IVRMenus[0].Greeting = "phrase:p3"
+	if got := MissingSounds(cfg); len(got) != 1 || !strings.Contains(got[0].Problem, "later.wav") || !strings.Contains(got[0].Problem, "system(ls)") {
+		t.Errorf("missing sounds: %+v", got)
 	}
 }
