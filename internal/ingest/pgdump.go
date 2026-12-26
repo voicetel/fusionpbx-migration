@@ -16,11 +16,12 @@ import (
 // pg_dump's COPY format is tab-separated with backslash escapes; \N is NULL.
 // See the PostgreSQL docs for pg_dump's plain-text format.
 type pgdumpSource struct {
-	path    string
-	policy  Policy
-	columns map[string][]string            // table → ordered columns
-	data    map[string][]map[string]string // table → rows (captured tables only)
-	counts  map[string]int                 // table → row count (every table)
+	path     string
+	policy   Policy
+	columns  map[string][]string            // table → ordered columns
+	boolCols map[string]map[string]bool     // table → boolean columns (from CREATE TABLE)
+	data     map[string][]map[string]string // table → rows (captured tables only)
+	counts   map[string]int                 // table → row count (every table)
 }
 
 var (
@@ -59,6 +60,19 @@ func parseCreateTableLine(line string) (table string, ok bool) {
 	return table, true
 }
 
+// booleanTypeToken reports whether a CREATE TABLE column line declares a
+// boolean column: the type is the second field of "\tname type …," and
+// FusionPBX master declares its flags as `boolean` (the 4.4.0-baseline baseline
+// had them as text, where pg_dump already writes true/false verbatim).
+func booleanTypeToken(columnLine string) bool {
+	fields := strings.Fields(strings.TrimSpace(columnLine))
+	if len(fields) < 2 {
+		return false
+	}
+	typ := strings.TrimRight(strings.ToLower(fields[1]), ",")
+	return typ == "boolean" || typ == "bool"
+}
+
 // unqualify strips a schema qualifier and any quoting: public."v_x" → v_x.
 func unqualify(s string) string {
 	s = strings.Trim(s, `"`)
@@ -70,11 +84,12 @@ func unqualify(s string) string {
 
 func openPGDump(path string, policy Policy) (Source, error) {
 	src := &pgdumpSource{
-		path:    path,
-		policy:  policy,
-		columns: map[string][]string{},
-		data:    map[string][]map[string]string{},
-		counts:  map[string]int{},
+		path:     path,
+		policy:   policy,
+		columns:  map[string][]string{},
+		boolCols: map[string]map[string]bool{},
+		data:     map[string][]map[string]string{},
+		counts:   map[string]int{},
 	}
 	if err := src.parse(); err != nil {
 		return nil, err
@@ -132,6 +147,19 @@ func (p *pgdumpSource) parse() error {
 			row, err := decodeCopyRow(line, activeCols)
 			if err != nil {
 				return fmt.Errorf("ingest: %s:%d: COPY %s: %w", p.path, lineNo, copyTable, err)
+			}
+			// t/f → true/false for columns the CREATE TABLE declared
+			// boolean (pg_dump's COPY format for booleans).
+			for _, col := range activeCols {
+				if !p.boolCols[copyTable][col] {
+					continue
+				}
+				switch row[col] {
+				case "t":
+					row[col] = "true"
+				case "f":
+					row[col] = "false"
+				}
 			}
 			p.data[copyTable] = append(p.data[copyTable], pruneColumns(p.policy.mediaColumns(copyTable), row))
 		case strings.HasPrefix(line, "COPY "):
@@ -206,6 +234,15 @@ func (p *pgdumpSource) parse() error {
 			}
 			if isSafeTableName(name) {
 				p.columns[curTable] = append(p.columns[curTable], name)
+				// Remember boolean columns: pg_dump writes their COPY values
+				// as t/f, and the rest of the pipeline (and FusionPBX's own
+				// dialplans) expect true/false.
+				if typ := booleanTypeToken(trimmed); typ {
+					if p.boolCols[curTable] == nil {
+						p.boolCols[curTable] = map[string]bool{}
+					}
+					p.boolCols[curTable][name] = true
+				}
 			}
 		}
 	}
