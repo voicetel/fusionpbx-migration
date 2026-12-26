@@ -481,3 +481,19 @@ func TestActRecord_MapsFreeSWITCHArgs(t *testing.T) {
 		}
 	}
 }
+
+// The record app ends on the keys of playback_terminators, "*" by default.
+func TestRecordTerminators(t *testing.T) {
+	for set, want := range map[string]string{
+		"": "*", "#": "#", "any": "1234567890*#", "none": "*", "#*0123456789": "#*0123456789", "AB1": "1",
+	} {
+		cfg := rcfg(dp("p", "public", "10",
+			detail("0", "condition", "destination_number", "^700$", ""),
+			detail("0", "action", "set", "playback_terminators="+set, ""),
+			detail("0", "action", "record", "/tmp/x.wav 30", "")))
+		got := body(rinterp(cfg).RunVoice(destCall("700"), ""))
+		if !strings.Contains(got, `finishOnKey="`+want+`" playBeep="false"`) {
+			t.Errorf("playback_terminators=%q: got %s, want %q", set, got, want)
+		}
+	}
+}
