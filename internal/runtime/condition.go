@@ -147,7 +147,7 @@ func compileRegex(expr string) *regexp.Regexp {
 		r, _ := re.(*regexp.Regexp)
 		return r
 	}
-	re, err := regexp.Compile(expr)
+	re, err := model.CompileExpression(expr)
 	if err != nil {
 		logf("invalid regex %q (%v); treating as no-match (the migration report lists it)", expr, err)
 		regexCache.Store(expr, (*regexp.Regexp)(nil))
@@ -230,7 +230,7 @@ func matchCondition(field, expression string, c *Call, v *Vars, loc *time.Locati
 		// too. The result differs per call, so it stays out of the cache.
 		expression = v.Expand(expression)
 		var err error
-		if re, err = regexp.Compile(expression); err != nil {
+		if re, err = model.CompileExpression(expression); err != nil {
 			logf("invalid regex %q (%v); treating as no-match", expression, err)
 		}
 	} else {
@@ -246,28 +246,21 @@ func matchCondition(field, expression string, c *Call, v *Vars, loc *time.Locati
 	return true, m
 }
 
-// substituteCaptures replaces $0…$9 in action data with the matching
-// condition's regex captures (FreeSWITCH switch_perform_substitution). A
-// reference to a missing group becomes empty. ${…} and $${…} variable
+// captureRef is a reference to a capture, $1 or ${1}.
+var captureRef = regexp.MustCompile(`\$(?:[0-9]+|\{[0-9]+\})`)
+
+// substituteCaptures replaces $0, $1, … and ${1} in action data with the
+// matching condition's regex captures (FreeSWITCH switch_perform_substitution).
+// A reference to a missing group becomes empty. ${…} and $${…} variable
 // references are left for expansion at execution time.
 func substituteCaptures(data string, caps []string) string {
-	if !strings.Contains(data, "$") {
-		return data
-	}
-	var b strings.Builder
-	for i := 0; i < len(data); i++ {
-		ch := data[i]
-		if ch == '$' && i+1 < len(data) && data[i+1] >= '0' && data[i+1] <= '9' {
-			n := int(data[i+1] - '0')
-			if n < len(caps) {
-				b.WriteString(caps[n])
-			}
-			i++
-			continue
+	return captureRef.ReplaceAllStringFunc(data, func(ref string) string {
+		n, err := strconv.Atoi(strings.Trim(ref, "${}"))
+		if err != nil || n >= len(caps) {
+			return ""
 		}
-		b.WriteByte(ch)
-	}
-	return b.String()
+		return caps[n]
+	})
 }
 
 // shouldStop applies the break rule after a group has been evaluated. matched
