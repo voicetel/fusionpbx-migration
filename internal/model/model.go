@@ -28,6 +28,8 @@ type Config struct {
 	Meta               Meta                `json:"meta"`
 	Domains            []Domain            `json:"domains"`
 	Extensions         []Extension         `json:"extensions"`
+	Devices            []Device            `json:"devices,omitempty"`
+	DeviceProfiles     []DeviceProfile     `json:"device_profiles,omitempty"`
 	Destinations       []Destination       `json:"destinations,omitempty"`
 	Dialplans          []Dialplan          `json:"dialplans"`
 	IVRMenus           []IVRMenu           `json:"ivr_menus"`
@@ -121,6 +123,95 @@ type Extension struct {
 	// <name>)} returns and what the switch sets on calls the user places.
 	// Never contains passwords.
 	Vars map[string]string `json:"vars,omitempty"`
+}
+
+// Device is a FusionPBX provisioning device (v_devices). Lines, keys and
+// settings are attached from their child tables; ProfileUUID refers to a
+// DeviceProfile when the installation uses profiles.
+type Device struct {
+	UUID        string          `json:"uuid"`
+	MAC         string          `json:"mac"`
+	Template    string          `json:"template,omitempty"`
+	Vendor      string          `json:"vendor,omitempty"`
+	Label       string          `json:"label,omitempty"`
+	Description string          `json:"description,omitempty"`
+	Enabled     bool            `json:"enabled"`
+	ProfileUUID string          `json:"profile_uuid,omitempty"`
+	DomainUUID  string          `json:"domain_uuid"`
+	UserUUID    string          `json:"user_uuid,omitempty"`
+	Username    string          `json:"username,omitempty"`
+	Password    string          `json:"password,omitempty"` // stripped from runtime documents
+	Lines       []DeviceLine    `json:"lines,omitempty"`
+	Keys        []DeviceKey     `json:"keys,omitempty"`
+	Settings    []DeviceSetting `json:"settings,omitempty"`
+}
+
+// DeviceLine is one line on a provisioning device (v_device_lines).
+// ExtensionUUID and Extension are resolved from UserID during Build; UserID
+// remains verbatim for the mapping phase.
+type DeviceLine struct {
+	UUID                   string `json:"uuid"`
+	LineNumber             string `json:"line_number"`
+	ServerAddress          string `json:"server_address,omitempty"`
+	ServerAddressPrimary   string `json:"server_address_primary,omitempty"`
+	ServerAddressSecondary string `json:"server_address_secondary,omitempty"`
+	OutboundProxyPrimary   string `json:"outbound_proxy_primary,omitempty"`
+	OutboundProxySecondary string `json:"outbound_proxy_secondary,omitempty"`
+	Label                  string `json:"label,omitempty"`
+	DisplayName            string `json:"display_name,omitempty"`
+	UserID                 string `json:"user_id,omitempty"`
+	AuthID                 string `json:"auth_id,omitempty"`
+	Password               string `json:"password,omitempty"` // stripped from runtime documents
+	SIPPort                string `json:"sip_port,omitempty"`
+	SIPTransport           string `json:"sip_transport,omitempty"`
+	RegisterExpires        string `json:"register_expires,omitempty"`
+	SharedLine             bool   `json:"shared_line,omitempty"`
+	Enabled                bool   `json:"enabled"`
+	ExtensionUUID          string `json:"extension_uuid,omitempty"`
+	Extension              string `json:"extension,omitempty"`
+}
+
+// DeviceKey is one programmable key on a device or device profile. ID, Line
+// and the other numeric FusionPBX values remain strings because snapshots
+// represent every database column as text.
+type DeviceKey struct {
+	UUID      string `json:"uuid"`
+	ID        string `json:"id"`
+	Category  string `json:"category,omitempty"`
+	Vendor    string `json:"vendor,omitempty"`
+	Type      string `json:"type,omitempty"`
+	Subtype   string `json:"subtype,omitempty"`
+	Line      string `json:"line,omitempty"`
+	Value     string `json:"value,omitempty"`
+	Extension string `json:"extension,omitempty"`
+	Protected bool   `json:"protected,omitempty"`
+	Label     string `json:"label,omitempty"`
+	Icon      string `json:"icon,omitempty"`
+}
+
+// DeviceSetting is one device or profile setting. Category and Subcategory
+// are kept separately because older v_device_settings rows use all three
+// while profile settings only carry a name.
+type DeviceSetting struct {
+	UUID        string `json:"uuid"`
+	Category    string `json:"category,omitempty"`
+	Subcategory string `json:"subcategory,omitempty"`
+	Name        string `json:"name"`
+	Value       string `json:"value,omitempty"`
+	Enabled     bool   `json:"enabled"`
+	Description string `json:"description,omitempty"`
+}
+
+// DeviceProfile is a reusable set of device keys and settings
+// (v_device_profiles, v_device_profile_keys and v_device_profile_settings).
+type DeviceProfile struct {
+	UUID        string          `json:"uuid"`
+	DomainUUID  string          `json:"domain_uuid,omitempty"`
+	Name        string          `json:"name,omitempty"`
+	Description string          `json:"description,omitempty"`
+	Enabled     bool            `json:"enabled"`
+	Keys        []DeviceKey     `json:"keys,omitempty"`
+	Settings    []DeviceSetting `json:"settings,omitempty"`
 }
 
 // Destination is an inbound route (v_destinations). The route's behaviour
