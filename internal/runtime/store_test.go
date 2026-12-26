@@ -23,6 +23,7 @@ type memStore struct {
 	toggles  *toggleState
 	revision int
 	fails    bool // when set, every method errors (the degradation path)
+	noLocks  bool // when set, only LockSession errors
 }
 
 func newMemStore() *memStore {
@@ -38,9 +39,9 @@ func (m *memStore) setFails(on bool) {
 
 func (m *memStore) LockSession(callSid string) (func(), error) {
 	m.mu.Lock()
-	if m.fails {
+	if m.fails || m.noLocks {
 		m.mu.Unlock()
-		return nil, errors.New("store down")
+		return nil, errors.New("no lock")
 	}
 	l := m.locked[callSid]
 	if l == nil {
@@ -469,4 +470,59 @@ func TestStore_ComesBack(t *testing.T) {
 		t.Errorf("the call lost its place: %s", got)
 	}
 	reaches(t, b, "forwarded", "transfer_to=1001<")
+}
+
+// Another instance holds the call's lock for too long: the request is
+// answered from the shared state and leaves it alone.
+func TestStore_NothingIsSavedWithoutTheLock(t *testing.T) {
+	st := newMemStore()
+	put := func(value string, seen time.Time) {
+		if err := st.SaveSession(&sessionState{CallSid: "CA1", Vars: map[string]string{"v": value}, LastSeen: seen}, time.Minute); err != nil {
+			t.Fatal(err)
+		}
+	}
+	setLocks := func(on bool) {
+		st.mu.Lock()
+		defer st.mu.Unlock()
+		st.noLocks = !on
+	}
+	start := time.Now()
+	put("theirs", start)
+	sessions := newSessionStore(10)
+	sessions.store = st
+	request := func(now time.Time, value string) (read string) {
+		s, err := sessions.acquire("CA1", now)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer sessions.release(s)
+		read = s.Vars["v"]
+		s.Vars["v"] = value
+		sessions.saveShared(s)
+		return read
+	}
+
+	setLocks(false)
+	if got := request(start.Add(time.Second), "ours"); got != "theirs" {
+		t.Errorf("read %q without the lock", got)
+	}
+	if got := st.sessions["CA1"].Vars["v"]; got != "theirs" {
+		t.Errorf("the shared state was overwritten with %q", got)
+	}
+	// With the lock back, the newer state counts: ours here ...
+	setLocks(true)
+	if got := request(start.Add(2*time.Second), "ours 2"); got != "ours" {
+		t.Errorf("read %q, want the unsaved state", got)
+	}
+	if got := st.sessions["CA1"].Vars["v"]; got != "ours 2" {
+		t.Errorf("not saved with the lock: %q", got)
+	}
+	// ... and the other instance's when it served the call since.
+	setLocks(false)
+	request(start.Add(3*time.Second), "ours 3")
+	put("theirs 4", start.Add(4*time.Second))
+	setLocks(true)
+	if got := request(start.Add(5*time.Second), "x"); got != "theirs 4" {
+		t.Errorf("read %q, want the other instance's newer state", got)
+	}
 }
