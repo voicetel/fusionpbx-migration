@@ -35,7 +35,8 @@ func (e *exec) stepCallerID(job *dialJob, st dialStep) string {
 		return job.CallerID
 	}
 	for _, l := range st.Legs {
-		if l.Kind != "number" || l.Target != emergencyNumber && l.Target != emergencyAddressCheck {
+		// A BYOC trunk's number is still as the route wrote it.
+		if n := carrierServiceNumber(l.Target); l.Kind != "number" || n != emergencyNumber && n != emergencyAddressCheck {
 			continue
 		}
 		n := emergencyCallerID(func(name string) string { v, _ := e.vars.Get(name); return v })
