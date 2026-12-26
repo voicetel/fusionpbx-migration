@@ -283,6 +283,7 @@ func cmdMap(args []string) error {
 	domainLabels := fs.String("domain-label", "", "comma-separated name=label overrides for SIP domain labels")
 	assignPhones := fs.String("assign-phone", "", "comma-separated E164=domainUUIDorName; point existing tenant DIDs at the runtime")
 	assignDests := fs.Bool("assign-destinations", false, "also point every inbound destination's DID (v_destinations) at the runtime")
+	listCallerIDs := fs.String("list-caller-id", "", "comma-separated domainName=E164: the number the domain's VoiceML apps send texts from; it must be on the tenant")
 	mapACL := fs.String("map-acl", "", "comma-separated aclName=domainName: opt a FusionPBX ACL into credential-free SIP-domain IP auth")
 	runtimeOut := fs.String("runtime-out", "runtime.json", "where --execute writes the fusion-runtime document (no passwords; it does hold caller PINs)")
 	genPasswords := fs.String("generate-passwords", "none", "choose a new SIP password for extensions: missing (none in the source), weak (missing or refused by VoiceML), all, or none; kept in the --state ledger and reused by later runs")
@@ -312,6 +313,10 @@ func cmdMap(args []string) error {
 	if err != nil {
 		return err
 	}
+	callerIDs, err := parseKeyValues(*listCallerIDs, "list-caller-id")
+	if err != nil {
+		return err
+	}
 	acls, err := parseKeyValues(*mapACL, "map-acl")
 	if err != nil {
 		return err
@@ -320,6 +325,7 @@ func cmdMap(args []string) error {
 		RuntimeBaseURL:     *runtimeBase,
 		SIPDomainSuffix:    *sipSuffix,
 		DomainLabels:       labels,
+		ListCallerIDs:      callerIDs,
 		PhoneAssignments:   phones,
 		AssignDestinations: *assignDests,
 		ACLDomains:         acls,

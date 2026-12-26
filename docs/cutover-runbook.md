@@ -84,6 +84,13 @@ kind only, `all` for every extension). They are kept in `state.json` under
 keep that file. Provisioned desk phones and the VoiceML apps read the password
 from the credential; a device configured by hand has to be given the new one.
 
+Calls from migrated devices always run through `fusion-runtime`, which sets the
+caller ID per extension. Texts sent from the VoiceML apps do not: until a number
+has texted the extension, the app sends from the number the domain's credential
+list is named after, and without one the text is refused. If the site will text
+from the apps, pass `--list-caller-id <domain>=+1...` with a number the tenant
+owns, one per domain.
+
 `--execute` writes the enriched IR with provisioned SIDs folded in and the
 passwords removed to `--runtime-out` (default `runtime.json`; it must
 differ from `--ir`). Keep `ir.json` for later re-runs and `runtime.json` for `fusion-runtime` and the report.
