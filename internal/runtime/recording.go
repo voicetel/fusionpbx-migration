@@ -44,6 +44,9 @@ func (e *exec) recordsUser(x *model.Extension) bool {
 	}
 	want := directoryValue(x, "var", "user_record")
 	direction, _ := e.vars.Get("call_direction")
+	if direction == "" {
+		direction = "local" // as the ring-group and follow-me scripts take it
+	}
 	return want == "all" || (want != "" && want == direction)
 }
 
