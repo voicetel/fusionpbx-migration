@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -98,9 +99,15 @@ func (e *Executor) Endpoints(cfg *model.Config, source map[string]bool) ([]Endpo
 	return out, nil
 }
 
+// bareTotalLine is the footer FreeSWITCH's show command writes on its own
+// when the table has 0 rows: show_callback emits the header only per returned
+// row, so an empty result set prints just "\n0 total.\n".
+var bareTotalLine = regexp.MustCompile(`^\d+ total\.$`)
+
 // SourceRegistrations reads what `fs_cli -x "show registrations"` prints on
-// the FusionPBX server: CSV with a header, and a total at the end. The keys
-// are lower-case <extension>@<domain>.
+// the FusionPBX server: CSV with a header, and a total at the end. An empty
+// registration table prints no header, only a bare total line, and yields an
+// empty non-nil map. The keys are lower-case <extension>@<domain>.
 func SourceRegistrations(r io.Reader) (map[string]bool, error) {
 	var lines []string
 	sc := bufio.NewScanner(r)
@@ -112,6 +119,15 @@ func SourceRegistrations(r io.Reader) (map[string]bool, error) {
 	}
 	start := slices.IndexFunc(lines, func(l string) bool { return strings.HasPrefix(l, "reg_user,realm,") })
 	if start < 0 {
+		var nonEmpty []string
+		for _, l := range lines {
+			if t := strings.TrimSpace(l); t != "" {
+				nonEmpty = append(nonEmpty, t)
+			}
+		}
+		if len(nonEmpty) == 1 && bareTotalLine.MatchString(nonEmpty[0]) {
+			return map[string]bool{}, nil
+		}
 		return nil, errors.New("no `reg_user,realm,…` header: expected the output of fs_cli -x \"show registrations\"")
 	}
 	out := map[string]bool{}
