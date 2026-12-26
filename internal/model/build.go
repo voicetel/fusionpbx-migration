@@ -357,6 +357,7 @@ func (b *builder) extensions() {
 			Enabled:          flag(row, "enabled", true),
 			DirectoryVisible: flag(row, "directory_visible", false),
 			UserContext:      s(row, "user_context"),
+			CallGroup:        s(row, "call_group"),
 			Vars:             extensionVars(row),
 		}
 		box, ok := mailboxes[ext.DomainUUID+"|"+ext.NumberAlias]
