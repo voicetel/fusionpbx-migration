@@ -45,8 +45,8 @@ func resolveSound(cfg *model.Config, domainUUID, f string) (verbs []*Verb, probl
 			return []*Verb{Pause((n + 999) / 1000)}, ""
 		}
 		return nil, ""
-	case scheme == "tone_stream" && platformTones.MatchString(rest) && !strings.Contains(strings.ToLower(rest), "path"):
-		return []*Verb{Play(f)}, ""
+	case scheme == "tone_stream" && platformTones.MatchString(strings.ReplaceAll(rest, " ", "")) && !strings.Contains(strings.ToLower(rest), "path"):
+		return []*Verb{Play(strings.ReplaceAll(f, " ", ""))}, ""
 	case scheme == "local_stream":
 		return nil, localStream
 	case isURL:

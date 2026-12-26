@@ -370,7 +370,7 @@ func (b *builder) simpleFeatures() {
 	}
 	if n := len(b.cfg.RingGroups); n > 0 {
 		b.add("ring_groups", "", StatusApproximated,
-			fmt.Sprintf("%d ring group(s): simultaneous/enterprise ring together, sequence/random/rollover ring one member at a time, then the timeout action runs; per-member delay, confirm prompts, ringback, distinctive ring, caller-ID prefixes and leaving the group with a key are not reproduced; TwiML caps a <Dial> at 10 targets, so a larger group rings in rounds of 10", n))
+			fmt.Sprintf("%d ring group(s): simultaneous/enterprise ring together, sequence/random/rollover ring one member at a time, then the timeout action runs; a member set to confirm is asked to press 1 (in a group that rings together, the first to pick up ends the ringing of the others, whatever they press); per-member delay, ringback, distinctive ring, caller-ID prefixes and leaving the group with a key are not reproduced; TwiML caps a <Dial> at 10 targets, so a larger group rings in rounds of 10", n))
 	}
 	for _, g := range b.cfg.RingGroups {
 		if len(g.NotCarriedOut) > 0 {
@@ -384,7 +384,7 @@ func (b *builder) simpleFeatures() {
 	}
 	if n := len(b.cfg.FollowMes); n > 0 {
 		b.add("follow_me", "", StatusApproximated,
-			fmt.Sprintf("%d follow-me rule(s) ring their destinations simultaneously (per-destination delay and confirm prompts are not reproduced; destinations beyond Twilio's 10-target <Dial> cap ring in rounds of 10); *21 is honored only from the user's authenticated VoiceML device", n))
+			fmt.Sprintf("%d follow-me rule(s) ring their destinations simultaneously (a destination set to confirm is asked to press 1, but the first to pick up ends the ringing of the others; per-destination delay is not reproduced; destinations beyond Twilio's 10-target <Dial> cap ring in rounds of 10); *21 is honored only from the user's authenticated VoiceML device", n))
 	}
 	if n := len(b.cfg.CallBlocks); n > 0 {
 		detail := fmt.Sprintf("%d call block rule(s) applied where the call_block dialplan runs them; hold rejects the call instead of playing music, and blocked calls are not counted", n)
