@@ -16,15 +16,20 @@ type tenantFlags struct {
 	maxRPS                          *float64
 }
 
+// addTenantFlags adds them; a read-only command passes no executeHelp and
+// gets no --execute.
 func addTenantFlags(fs *flag.FlagSet, executeHelp string) *tenantFlags {
-	return &tenantFlags{
+	t := &tenantFlags{
 		baseURL:    fs.String("base-url", "", "VoiceML tenant REST base URL, e.g. https://node.example.com"),
 		accountSid: fs.String("account-sid", "", "VoiceML AccountSid"),
 		apiKeyFile: fs.String("api-key-file", "", "file containing the tenant API key (or set $VOICEML_API_KEY)"),
-		execute:    fs.Bool("execute", false, executeHelp),
 		allowHTTP:  fs.Bool("allow-insecure-http", false, "permit http:// base URLs (lab use only: credentials travel in clear text)"),
 		maxRPS:     fs.Float64("max-rps", 0, "limit requests per second to the VoiceML API (0 = no limit)"),
 	}
+	if executeHelp != "" {
+		t.execute = fs.Bool("execute", false, executeHelp)
+	}
+	return t
 }
 
 func (t *tenantFlags) target() mapping.Target {
