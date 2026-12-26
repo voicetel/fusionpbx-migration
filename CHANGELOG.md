@@ -90,6 +90,8 @@ workflow.
 
 ### Fixed
 
+- The report gives the real reason why an inbound destination is no complete
+  phone number (too short, too long, beginning with 0, no country code).
 - Direct dial in an IVR menu takes as many digits as the settings
   `ivr_menu/direct_dial_digits_min` and `_max` allow (FusionPBX ships 2 and 8;
   2 to 11 without them).
