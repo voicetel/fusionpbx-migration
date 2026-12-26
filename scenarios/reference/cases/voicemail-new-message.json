@@ -1,5 +1,5 @@
 {
-  "description": "Post-migration voicemail: a caller leaves a message through the mailbox <Record> (its action callback files the platform recording into the mailbox index), its transcription arrives on transcribeCallback, then the owner dials *97 and both messages are listed oldest-first — the migrated one first, then the new one played from its platform recording URL.",
+  "description": "Post-migration voicemail: a caller leaves a message through the mailbox \u003cRecord\u003e (its action callback files the platform recording into the mailbox index), its transcription arrives on transcribeCallback, then the owner dials *97 and both messages are listed oldest-first — the migrated one first, then the new one played from its platform recording URL.",
   "call": {
     "domain_uuid": "d1",
     "destination": "8500",
@@ -9,14 +9,14 @@
   "steps": [
     {
       "endpoint": "voice",
-      "expect": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><Response><Say>Please leave a message at the beep. Press the pound key when finished.</Say><Record maxLength=\"300\" timeout=\"3\" playBeep=\"true\" transcribe=\"true\" action=\"https://runtime.invalid/domain/d1/dial?seq=1\" method=\"POST\" transcribeCallback=\"https://runtime.invalid/domain/d1/vmtrans?seq=2\" transcribeCallbackMethod=\"POST\"/></Response>"
+      "expect": "\u003c?xml version=\"1.0\" encoding=\"UTF-8\"?\u003e\u003cResponse\u003e\u003cSay\u003ePlease leave a message at the beep. Press the pound key when finished.\u003c/Say\u003e\u003cRecord maxLength=\"300\" timeout=\"3\" playBeep=\"true\" transcribe=\"true\" action=\"https://runtime.invalid/domain/d1/dial?seq=1\" method=\"POST\" transcribeCallback=\"https://runtime.invalid/domain/d1/vmtrans?seq=2\" transcribeCallbackMethod=\"POST\"/\u003e\u003c/Response\u003e"
     },
     {
       "endpoint": "dial",
       "recording_sid": "RE0123456789",
       "recording_url": "https://api.invalid/2010-04-01/Accounts/AC00000000000000000000000000000000/Recordings/RE0123456789",
       "recording_duration": "7",
-      "expect": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><Response><Hangup/></Response>"
+      "expect": "\u003c?xml version=\"1.0\" encoding=\"UTF-8\"?\u003e\u003cResponse\u003e\u003cHangup/\u003e\u003c/Response\u003e"
     },
     {
       "endpoint": "vmtrans",
@@ -28,7 +28,7 @@
         "domain_uuid": "",
         "destination": ""
       },
-      "expect": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><Response/>"
+      "expect": "\u003c?xml version=\"1.0\" encoding=\"UTF-8\"?\u003e\u003cResponse/\u003e"
     },
     {
       "endpoint": "voice",
@@ -38,7 +38,7 @@
         "destination": "*97",
         "caller_extension": "1000"
       },
-      "expect": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><Response><Gather numDigits=\"20\" timeout=\"5\" finishOnKey=\"#\" input=\"dtmf\" action=\"https://runtime.invalid/domain/d1/vm?seq=1\" method=\"POST\"><Say>Please enter your pin number, followed by the pound key.</Say></Gather><Redirect>https://runtime.invalid/domain/d1/vm?seq=1</Redirect></Response>"
+      "expect": "\u003c?xml version=\"1.0\" encoding=\"UTF-8\"?\u003e\u003cResponse\u003e\u003cPause length=\"1\"/\u003e\u003cGather numDigits=\"20\" timeout=\"5\" finishOnKey=\"#\" input=\"dtmf\" action=\"https://runtime.invalid/domain/d1/vm?seq=1\" method=\"POST\"\u003e\u003cSay\u003ePlease enter your pin number, followed by the pound key.\u003c/Say\u003e\u003c/Gather\u003e\u003cRedirect\u003ehttps://runtime.invalid/domain/d1/vm?seq=1\u003c/Redirect\u003e\u003c/Response\u003e"
     },
     {
       "endpoint": "vm",
@@ -49,7 +49,7 @@
         "destination": "*97",
         "caller_extension": "1000"
       },
-      "expect": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><Response><Gather numDigits=\"20\" timeout=\"5\" finishOnKey=\"#\" input=\"dtmf\" action=\"https://runtime.invalid/domain/d1/vm?seq=2\" method=\"POST\"><Say>You have 2 new messages.</Say><Say>To listen to your new messages, press 1.</Say><Say>To exit, press star.</Say></Gather><Redirect>https://runtime.invalid/domain/d1/vm?seq=2</Redirect></Response>"
+      "expect": "\u003c?xml version=\"1.0\" encoding=\"UTF-8\"?\u003e\u003cResponse\u003e\u003cGather numDigits=\"20\" timeout=\"5\" finishOnKey=\"#\" input=\"dtmf\" action=\"https://runtime.invalid/domain/d1/vm?seq=2\" method=\"POST\"\u003e\u003cSay\u003eYou have 2 new messages.\u003c/Say\u003e\u003cSay\u003eTo listen to your new messages, press 1.\u003c/Say\u003e\u003cSay\u003eTo exit, press star.\u003c/Say\u003e\u003c/Gather\u003e\u003cRedirect\u003ehttps://runtime.invalid/domain/d1/vm?seq=2\u003c/Redirect\u003e\u003c/Response\u003e"
     },
     {
       "endpoint": "vm",
@@ -60,7 +60,7 @@
         "destination": "*97",
         "caller_extension": "1000"
       },
-      "expect": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><Response><Say>Message received Monday December 9 at 1:13 PM.</Say><Say>from +12165550101.</Say><Say>This message has no audio.</Say><Gather numDigits=\"20\" timeout=\"5\" finishOnKey=\"#\" input=\"dtmf\" action=\"https://runtime.invalid/domain/d1/vm?seq=3\" method=\"POST\"><Say>To listen to the message again, press 1.</Say><Say>To save this message, press 2.</Say><Say>To delete this message, press 3.</Say><Say>For the next message, press 7.</Say><Say>To exit, press star.</Say></Gather><Redirect>https://runtime.invalid/domain/d1/vm?seq=3</Redirect></Response>"
+      "expect": "\u003c?xml version=\"1.0\" encoding=\"UTF-8\"?\u003e\u003cResponse\u003e\u003cSay\u003eMessage received Monday December 9 at 1:13 PM.\u003c/Say\u003e\u003cSay\u003efrom +12165550101.\u003c/Say\u003e\u003cSay\u003eThis message has no audio.\u003c/Say\u003e\u003cGather numDigits=\"20\" timeout=\"5\" finishOnKey=\"#\" input=\"dtmf\" action=\"https://runtime.invalid/domain/d1/vm?seq=3\" method=\"POST\"\u003e\u003cSay\u003eTo listen to the message again, press 1.\u003c/Say\u003e\u003cSay\u003eTo save this message, press 2.\u003c/Say\u003e\u003cSay\u003eTo delete this message, press 3.\u003c/Say\u003e\u003cSay\u003eFor the next message, press 7.\u003c/Say\u003e\u003cSay\u003eTo exit, press star.\u003c/Say\u003e\u003c/Gather\u003e\u003cRedirect\u003ehttps://runtime.invalid/domain/d1/vm?seq=3\u003c/Redirect\u003e\u003c/Response\u003e"
     },
     {
       "endpoint": "vm",
@@ -71,7 +71,7 @@
         "destination": "*97",
         "caller_extension": "1000"
       },
-      "expect": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><Response><Say>Message received Saturday December 26 at 1:00 PM.</Say><Say>from +12165550107.</Say><Play>https://api.invalid/2010-04-01/Accounts/AC00000000000000000000000000000000/Recordings/RE0123456789</Play><Gather numDigits=\"20\" timeout=\"5\" finishOnKey=\"#\" input=\"dtmf\" action=\"https://runtime.invalid/domain/d1/vm?seq=4\" method=\"POST\"><Say>To listen to the message again, press 1.</Say><Say>To save this message, press 2.</Say><Say>To delete this message, press 3.</Say><Say>For the next message, press 7.</Say><Say>To exit, press star.</Say></Gather><Redirect>https://runtime.invalid/domain/d1/vm?seq=4</Redirect></Response>"
+      "expect": "\u003c?xml version=\"1.0\" encoding=\"UTF-8\"?\u003e\u003cResponse\u003e\u003cSay\u003eMessage received Saturday December 26 at 1:00 PM.\u003c/Say\u003e\u003cSay\u003efrom +12165550107.\u003c/Say\u003e\u003cPlay\u003ehttps://api.invalid/2010-04-01/Accounts/AC00000000000000000000000000000000/Recordings/RE0123456789\u003c/Play\u003e\u003cGather numDigits=\"20\" timeout=\"5\" finishOnKey=\"#\" input=\"dtmf\" action=\"https://runtime.invalid/domain/d1/vm?seq=4\" method=\"POST\"\u003e\u003cSay\u003eTo listen to the message again, press 1.\u003c/Say\u003e\u003cSay\u003eTo save this message, press 2.\u003c/Say\u003e\u003cSay\u003eTo delete this message, press 3.\u003c/Say\u003e\u003cSay\u003eFor the next message, press 7.\u003c/Say\u003e\u003cSay\u003eTo exit, press star.\u003c/Say\u003e\u003c/Gather\u003e\u003cRedirect\u003ehttps://runtime.invalid/domain/d1/vm?seq=4\u003c/Redirect\u003e\u003c/Response\u003e"
     }
   ]
 }

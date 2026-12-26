@@ -435,17 +435,9 @@
           "type": "bridge",
           "data": "user/${destination_number}@${domain_name}",
           "enabled": true
-        },
-        {
-          "uuid": "dp-local-a6",
-          "group": "0",
-          "order": "70",
-          "tag": "action",
-          "type": "voicemail",
-          "data": "default ${domain_name} ${dialed_extension}",
-          "enabled": true
         }
-      ]
+      ],
+      "continue": true
     },
     {
       "uuid": "dp-vm-dom",
@@ -521,7 +513,7 @@
       "enabled": true,
       "details": [
         {
-          "uuid": "dp-vmret-c1",
+          "uuid": "dp-vmret-1",
           "group": "0",
           "order": "10",
           "tag": "condition",
@@ -530,12 +522,164 @@
           "enabled": true
         },
         {
-          "uuid": "dp-vmret-a1",
+          "uuid": "dp-vmret-2",
           "group": "0",
           "order": "20",
           "tag": "action",
+          "type": "answer",
+          "data": "",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-vmret-3",
+          "group": "0",
+          "order": "30",
+          "tag": "action",
+          "type": "sleep",
+          "data": "1000",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-vmret-4",
+          "group": "0",
+          "order": "40",
+          "tag": "action",
+          "type": "set",
+          "data": "record_append=false",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-vmret-5",
+          "group": "0",
+          "order": "50",
+          "tag": "action",
+          "type": "set",
+          "data": "voicemail_action=check",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-vmret-6",
+          "group": "0",
+          "order": "60",
+          "tag": "action",
+          "type": "set",
+          "data": "voicemail_id=${user_name}",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-vmret-7",
+          "group": "0",
+          "order": "70",
+          "tag": "action",
+          "type": "set",
+          "data": "voicemail_profile=default",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-vmret-8",
+          "group": "0",
+          "order": "80",
+          "tag": "action",
           "type": "lua",
-          "data": "voicemail.lua",
+          "data": "app.lua voicemail",
+          "enabled": true
+        }
+      ]
+    },
+    {
+      "uuid": "dp-userexists",
+      "domain_uuid": "d1",
+      "name": "user_exists",
+      "context": "pbx.example.com",
+      "order": "10",
+      "continue": true,
+      "enabled": true,
+      "details": [
+        {
+          "uuid": "dp-userexists-1",
+          "group": "0",
+          "order": "10",
+          "tag": "condition",
+          "type": "",
+          "data": "",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-userexists-2",
+          "group": "0",
+          "order": "20",
+          "tag": "action",
+          "type": "set",
+          "data": "user_exists=${user_exists id ${destination_number} ${domain_name}}",
+          "inline": true,
+          "enabled": true
+        }
+      ]
+    },
+    {
+      "uuid": "dp-voicemail",
+      "domain_uuid": "d1",
+      "name": "voicemail",
+      "context": "pbx.example.com",
+      "order": "900",
+      "enabled": true,
+      "details": [
+        {
+          "uuid": "dp-voicemail-1",
+          "group": "0",
+          "order": "10",
+          "tag": "condition",
+          "type": "${user_exists}",
+          "data": "true",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-voicemail-2",
+          "group": "0",
+          "order": "20",
+          "tag": "action",
+          "type": "set",
+          "data": "record_append=false",
+          "inline": true,
+          "enabled": true
+        },
+        {
+          "uuid": "dp-voicemail-3",
+          "group": "0",
+          "order": "30",
+          "tag": "action",
+          "type": "set",
+          "data": "voicemail_action=save",
+          "inline": true,
+          "enabled": true
+        },
+        {
+          "uuid": "dp-voicemail-4",
+          "group": "0",
+          "order": "40",
+          "tag": "action",
+          "type": "set",
+          "data": "voicemail_id=${destination_number}",
+          "inline": true,
+          "enabled": true
+        },
+        {
+          "uuid": "dp-voicemail-5",
+          "group": "0",
+          "order": "50",
+          "tag": "action",
+          "type": "set",
+          "data": "voicemail_profile=default",
+          "inline": true,
+          "enabled": true
+        },
+        {
+          "uuid": "dp-voicemail-6",
+          "group": "0",
+          "order": "60",
+          "tag": "action",
+          "type": "lua",
+          "data": "app.lua voicemail",
           "enabled": true
         }
       ]
