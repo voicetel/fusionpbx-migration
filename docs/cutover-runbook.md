@@ -126,8 +126,9 @@ migrated Application/number's voice webhook at
 `https://<runtime-host>/domain/{uuid}/voice`. Every webhook must carry a valid
 `X-Twilio-Signature`; `--auth-token-file` (or `$FUSION_RUNTIME_AUTH_TOKEN`)
 supplies the tenant API key used to verify it. `--insecure-skip-signature` is
-lab-only. `--state-file` persists call-flow/follow-me toggles (and voicemail
-message status) across restarts, `0600`; back it up. Per-call state (variable
+lab-only. `--state-file` persists call-flow/follow-me toggles, voicemail
+message status and the post-cutover voicemail message index across restarts,
+`0600`; back it up. Per-call state (variable
 table, IVR retry counters, pending actions) is in memory, so run one instance
 per tenant and expect a restart to drop calls in progress (durable/multi-instance
 state is task #13). After `map` writes a new `runtime.json`, reload the config
@@ -146,8 +147,11 @@ Walk the report with the operator: `migrated` rows need no action;
 strategy → platform queue); `not-migratable` rows are gaps (fax, presence/BLF,
 operator panel); `manual-follow-up` rows are tasks (device re-provisioning,
 media uploads, queue membership). Voicemail appears as approximated/migrated
-for deposit, migrated messages and `*97` retrieval, with post-cutover message
-retrieval tracked as task #12.
+for deposit, migrated messages and `*97` retrieval; post-cutover messages are
+filed into the mailbox index by the `<Record>` action and listed by `*97`
+(#12 shipped; live playback of the platform Recording URL waits on
+a VoiceML change, so such messages fall back to their filed transcription
+until then; the waiting lamp is a platform question, a VoiceML change).
 
 ## 6. Media migration (site-gated)
 

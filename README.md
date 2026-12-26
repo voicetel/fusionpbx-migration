@@ -31,17 +31,20 @@ recreates the same features and functionality on the VoiceML platform
 
 ## Layout
 
-    cmd/fusion-migrate       migration assistant CLI (ingest → model → map → media → report → verify)
-    cmd/fusion-runtime       VoiceML webhook service interpreting migrated configs
+    cmd/fusion-migrate       migration assistant CLI (ingest, model, map, codes, devices, media, report, status, teardown, verify)
+    cmd/fusion-runtime       VoiceML webhook service interpreting migrated configs (multi-tenant, optional shared store)
     internal/ingest          DB/dump readers, version detection, table snapshots, audio extraction
-    internal/model           normalized intermediate representation (IR)
-    internal/mapping         IR → VoiceML resource provisioning
+    internal/model           normalized intermediate representation (IR), domain selection, device inventory
+    internal/mapping         IR → VoiceML resource provisioning, adoption, codes, status, teardown
+    internal/devices         FusionPBX desk-phone translation and VoiceML Apps import
     internal/media           S3 upload of database-extracted audio, migrated_url write-back
     internal/report          migration report generation
     internal/runtime         dialplan/IVR/call-flow interpreter → TwiML
     internal/verify          offline scenario replay and TwiML golden comparison
     scenarios/reference      shipped reference scenario suite (ir.json + cases/*.json)
     docs/mapping-matrix.md   FusionPBX feature → VoiceML mechanism matrix
+    docs/devices.md          desk-phone model, translation rules, import and teardown
+    docs/runtime-deployment.md  running fusion-runtime (multi-tenant, PostgreSQL store)
     docs/cutover-runbook.md  per-site migration and cutover procedure
 
 ## Pipeline
@@ -50,32 +53,56 @@ recreates the same features and functionality on the VoiceML platform
    `v_vars`), read every `v_*` table into JSON snapshots. Works against a live
    connection or a restored dump; the two are indistinguishable downstream.
 2. **model** — build the normalized IR: domains, extensions, destinations,
-   dialplans (+details), IVR menus, ring groups, call flows, time conditions,
-   call-center queues/agents/tiers, conference centers, gateways, voicemails,
-   recordings, follow-me, call blocking, music on hold, PIN numbers, ACLs.
-3. **map** — provision VoiceML resources via the tenant REST API and emit the
-   fusion-runtime config document for rule-driven features.
-4. **media** — `fusion-migrate media --ir ir.json --snapshot snapshot/
+   dialplans (from dialplan_xml + details), IVR menus, ring groups, call flows,
+   time conditions, call-center queues/agents/tiers, conference centers,
+   gateways, voicemails, recordings, follow-me, call blocking, music on hold,
+   PIN numbers, ACLs, and the desk-phone inventory (devices, lines, keys,
+   settings, profiles). `--domain <name,...>` builds one IR for the named
+   FusionPBX domains (one per VoiceML account for multi-customer installs).
+3. **map** — provision VoiceML resources via the tenant REST API (validating
+   credentials/domain labels first, adopting resources that already exist,
+   optionally generating missing/weak SIP passwords with `--generate-passwords`,
+   setting `--client-domain`, `--list-caller-id`, and `--map-acl`), and emit the
+   fusion-runtime config document for rule-driven features. `--check-tenant`
+   previews what would be adopted. A credential's app sign-in code is minted by
+   `fusion-migrate codes`; desk phones are imported by `fusion-migrate devices`
+   (next step).
+4. **codes / devices** — `fusion-migrate codes --ir ir.json --state state.json
+   --out codes.csv` creates one single-use VoiceML app sign-in code per migrated
+   extension (run close to cutover; 30-day expiry; `--renew` replaces valid
+   codes). `fusion-migrate devices --ir ir.json --state state.json --apps-url
+   <apps-host>` translates the FusionPBX device inventory into VoiceML Apps
+   desk-phone records (template substitution, profile flattening, lines/keys/
+   settings filtering, per-domain provisioning credential) and imports them in
+   batches; see `docs/devices.md`.
+5. **media** — `fusion-migrate media --ir ir.json --snapshot snapshot/
    --bucket <bucket> --region <region> [--prefix <prefix>]` uploads the
    database-held audio extracted at ingest (voicemail greetings and messages,
    mailbox names, the recording library) to S3 and records each `migrated_url`
    in the IR. Filesystem-held media (for example `recordings/` and `storage/`
    trees outside the database) are copied and URL-mapped separately — see
    `docs/cutover-runbook.md` step 6.
-5. **runtime** — `fusion-runtime` serves as the VoiceUrl/webhook for migrated
+6. **runtime** — `fusion-runtime` serves as the VoiceUrl/webhook for migrated
    numbers: it resolves the inbound destination, walks the migrated dialplan,
    and returns TwiML that VoiceML's interpreter executes. It verifies
    `X-Twilio-Signature` with the tenant API key (`--auth-token-file` or
-   `$FUSION_RUNTIME_AUTH_TOKEN`), and persists call-flow/follow-me toggles in
-   `--state-file`. One process can serve several tenants (repeat `--config`,
-   routed by domain UUID), and `--store=postgres` keeps sessions and toggles
-   in PostgreSQL so a restart, deploy or second instance keeps calls alive —
-   see `docs/runtime-deployment.md`.
-6. **report** — per-feature status with manual follow-ups (voicemail audio,
-   hardware phone re-provisioning, fax, presence/BLF).
-7. **verify** — `fusion-migrate verify --suite scenarios/reference` (or
+   `$FUSION_RUNTIME_AUTH_TOKEN`), and persists call-flow/follow-me toggles and
+   the voicemail message index in `--state-file`. One process can serve several
+   tenants (repeat `--config`, routed by domain UUID), and `--store=postgres`
+   keeps sessions and toggles in PostgreSQL so a restart, deploy or second
+   instance keeps calls alive — see `docs/runtime-deployment.md`.
+7. **report** — per-feature status with manual follow-ups (voicemail audio,
+   desk phones, codes, fax, presence/BLF, remaining gaps); pass `--state
+   state.json` on the IR to include generated passwords and imported devices.
+8. **verify** — `fusion-migrate verify --suite scenarios/reference` (or
    `make verify`) replays the scenario suite against the runtime interpreter
    and compares the emitted TwiML against the pinned golden expects.
+9. **status / teardown** — `fusion-migrate status` compares the tenant's SIP
+   Registrations with migrated extensions (optionally against
+   `fs_cli -x "show registrations"` from the source, with `--require` and
+   `--watch` to gate cutover). `fusion-migrate teardown` restores phone-number
+   routing and deletes what the state ledger records (adopted resources kept
+   unless `--include-adopted`).
 
 ## Known gaps and approximations
 
@@ -86,8 +113,8 @@ See `docs/mapping-matrix.md` for the full matrix. Headlines:
   existing messages are copied as data; going-forward calls get a greeting plus
   `<Record>` (the recording lands in the platform's Recording resource);
   `*97` retrieval plays migrated messages, and `fusion-migrate media` uploads
-  their audio to S3. Since task #12, messages recorded *after* cutover are
-  also retrievable: the `<Record>` action callback files the platform
+  their audio to S3. Since task #12 shipped, messages recorded *after* cutover
+  are also retrievable: the `<Record>` action callback files the platform
   recording into a mailbox index (state file) and `*97` lists and plays it
   from its platform URL — live playback of that URL additionally needs the
   platform to authorize its own `<Play>` fetch of Recording URLs
@@ -97,14 +124,17 @@ See `docs/mapping-matrix.md` for the full matrix. Headlines:
   hides a message and keeps the platform recording, and the message-waiting
   lamp has no VoiceML equivalent (platform question: a VoiceML change).
   Email delivery remains the customer's own recording-callback wiring.
-- **Hardware desk phones** are no longer an unsupported dead end: VoiceML Apps
-  serves desk phones from a FusionPBX-compatible template corpus (387
-  vendor/family models), with FusionPBX-compatible provisioning URLs and
-  keys/settings. The migration of the FusionPBX device inventory (devices,
-  lines, keys, settings, profiles) is being added in tasks #1–#3; `map` does
-  not yet create desk-phone records automatically (task #3 is blocked on a
-  machine write endpoint in apps.voiceml.org). Phones still require
-  re-provisioning with the migrated credentials and provisioning URL.
+- **Hardware desk phones** are supported: VoiceML Apps serves desk phones from
+  a FusionPBX-compatible template corpus (388 catalogue model IDs), with
+  FusionPBX-compatible provisioning URLs and keys/settings. `fusion-migrate
+  devices` loads the FusionPBX inventory (devices, lines, keys, settings,
+  profiles), translates it (substituting disabled/dangling template models,
+  flattening profiles, filtering foreign-vendor keys and settings the target
+  does not accept, never copying server/proxy fields), sets a provisioning
+  credential per domain, and imports the phones through VoiceML Apps in
+  batches; every substitution or dropped element is reported per phone. Phones
+  still re-provision against the migrated provisioning URL (host changes only);
+  ATAs and third-party softphones are configured by hand. See `docs/devices.md`.
 - **Fax**, **operator panel / BLF / presence**, **meetings (video)** remain
   gaps.
 - **Gateways/BYO trunks** — VoiceML now carries BYOC trunks
