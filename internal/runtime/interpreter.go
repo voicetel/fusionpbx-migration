@@ -285,6 +285,7 @@ const (
 	EndpointPINNumber = "pinnumber" // pin_number.lua <Gather> callback
 	EndpointVM        = "vm"        // voicemail retrieval <Gather> callback (*97)
 	EndpointVMTrans   = "vmtrans"   // voicemail <Record> transcribeCallback
+	EndpointRefer     = "refer"     // <Dial referUrl>: the called phone transfers the caller
 	EndpointHangup    = "hangup"    // status callback: call ended
 )
 
@@ -309,6 +310,9 @@ type Request struct {
 	// "failed").
 	TranscriptionText   string
 	TranscriptionStatus string
+	// ReferTransferTarget is the Refer-To of a transfer, with its angle
+	// brackets.
+	ReferTransferTarget string
 }
 
 // Handle evaluates one webhook and returns the TwiML document. Errors are
@@ -344,6 +348,13 @@ func (in *Interpreter) Handle(r Request) ([]byte, error) {
 		return nil, err
 	}
 	defer in.sessions.release(sess)
+	if sess.Ended {
+		sess.Ended = false
+		if r.Endpoint != EndpointRefer {
+			// Not the transfer the state was kept for: start clean.
+			sess.sessionState = sessionState{CallSid: sess.CallSid, LastSeen: sess.LastSeen, Vars: map[string]string{}}
+		}
+	}
 
 	q := r.Query
 	if q == nil {
@@ -373,6 +384,8 @@ func (in *Interpreter) Handle(r Request) ([]byte, error) {
 		return in.callback(sn, sess, c, func(e *exec) { e.resumeConferencePIN(q.Get("center"), q.Get("seq"), r.Digits) }, true), nil
 	case EndpointPINNumber:
 		return in.callback(sn, sess, c, func(e *exec) { e.resumePINNumber(q.Get("seq"), r.Digits) }, true), nil
+	case EndpointRefer:
+		return in.refer(sn, sess, c, r.ReferTransferTarget, q.Get("context")), nil
 	case EndpointVM:
 		return in.callback(sn, sess, c, func(e *exec) { e.resumeVoicemail(r.Digits) }, true), nil
 	}
@@ -518,7 +531,11 @@ func (in *Interpreter) finish(e *exec) []byte {
 	if len(e.verbs) == 0 {
 		e.verbs = append(e.verbs, Hangup())
 	}
-	if callEnded(e.verbs) {
+	if ended := callEnded(e.verbs); ended && e.linger {
+		e.sess.Vars, e.sess.Ended = e.vars.Snapshot(), true
+		e.sess.Plan, e.sess.Cursor, e.sess.Pending = nil, 0, nil
+		in.sessions.saveShared(e.sess)
+	} else if ended {
 		// The call ends here (Hangup/Reject emitted): no callback can follow,
 		// so drop per-call state instead of persisting it — a reused CallSid
 		// must never inherit stale vars like feature_code or call_flow_uuid.

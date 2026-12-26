@@ -56,7 +56,10 @@ type exec struct {
 	// block: a verb that continues through a callback (Gather, Dial with
 	// action, Redirect) was emitted; nothing may follow it.
 	block bool
-	notes []string
+	// linger keeps the state of a call that ends here for endedTTL, because
+	// a transfer may follow.
+	linger bool
+	notes  []string
 	// followMeTimeout is the longest follow-me timeout among the legs of
 	// the bridge step being built (0 = no follow-me intercept).
 	followMeTimeout int
@@ -277,6 +280,11 @@ func (e *exec) startDial(job *dialJob) {
 		return
 	}
 	d.Action(action).Method("POST")
+	if job.canRefer() {
+		// The caller goes on in the context it is in now (see transfer.go).
+		d.ReferURL(fmt.Sprintf("%s/domain/%s/%s?%s", e.in.baseURL(), e.call.DomainUUID, EndpointRefer,
+			url.Values{"context": {e.call.Context}}.Encode()))
+	}
 	e.add(d.Verb())
 	e.sess.Pending = &pending{Kind: "dial", Seq: seq, Job: job}
 	e.block = true
@@ -349,6 +357,7 @@ func (e *exec) resumeDial(seq, status string, rec RecordResult) {
 		return
 	}
 	if answered {
+		e.linger = job.canRefer()
 		e.vars.Set("bridge_hangup_cause", "NORMAL_CLEARING")
 		// ring groups, call centers and follow-me set
 		// hangup_after_bridge=true themselves.

@@ -59,7 +59,8 @@ type Step struct {
 	// dispatches it: voice (initial fetch, or ?transfer_to= re-entry), ivr,
 	// dial (a <Dial action> callback), pin (call-flow PIN), confpin
 	// (conference-center PIN), pinnumber (pin_number.lua), vm (*97
-	// retrieval), vmtrans (voicemail <Record> transcribeCallback) or hangup.
+	// retrieval), vmtrans (voicemail <Record> transcribeCallback), refer (a
+	// called phone transfers the caller) or hangup.
 	Endpoint string `json:"endpoint"`
 	// Query carries the route's query parameters as the runtime put them on
 	// its callback URL (transfer_to, context, menu, seq, call_flow_pin,
@@ -76,6 +77,8 @@ type Step struct {
 	RecordingDuration   string `json:"recording_duration,omitempty"`
 	TranscriptionText   string `json:"transcription_text,omitempty"`
 	TranscriptionStatus string `json:"transcription_status,omitempty"`
+	// ReferTransferTarget is the Refer-To of a transfer (refer).
+	ReferTransferTarget string `json:"refer_transfer_target,omitempty"`
 	// Call overrides the scenario call for this step, replaying a second
 	// call on the same interpreter — a caller leaving a voicemail, then the
 	// mailbox owner dialling *97. Empty fields inherit the scenario call;
@@ -244,9 +247,9 @@ func runScenario(cfg *model.Config, name string, sc *Scenario, update bool) ([]S
 		switch st.Endpoint {
 		case runtime.EndpointVoice, runtime.EndpointIVR, runtime.EndpointDial, runtime.EndpointPIN,
 			runtime.EndpointConfPIN, runtime.EndpointPINNumber, runtime.EndpointVM,
-			runtime.EndpointVMTrans, runtime.EndpointHangup:
+			runtime.EndpointVMTrans, runtime.EndpointRefer, runtime.EndpointHangup:
 		default:
-			r.Err = fmt.Sprintf("unknown endpoint %q (want voice, ivr, dial, pin, confpin, pinnumber, vm, vmtrans or hangup)", st.Endpoint)
+			r.Err = fmt.Sprintf("unknown endpoint %q (want voice, ivr, dial, pin, confpin, pinnumber, vm, vmtrans, refer or hangup)", st.Endpoint)
 			results = append(results, r)
 			continue
 		}
@@ -256,6 +259,7 @@ func runScenario(cfg *model.Config, name string, sc *Scenario, update bool) ([]S
 			RecordingSid: st.RecordingSid, RecordingURL: st.RecordingURL,
 			RecordingDuration: st.RecordingDuration,
 			TranscriptionText: st.TranscriptionText, TranscriptionStatus: st.TranscriptionStatus,
+			ReferTransferTarget: st.ReferTransferTarget,
 		})
 		if err != nil {
 			r.Err = err.Error()
