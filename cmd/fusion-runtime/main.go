@@ -457,20 +457,7 @@ func (s *server) handleDomain(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	call := tn.buildCall(domainUUID, r)
-	out, err := tn.in.Handle(runtime.Request{
-		Endpoint:            endpoint,
-		Call:                call,
-		Query:               r.URL.Query(),
-		Digits:              r.PostForm.Get("Digits"),
-		DialCallStatus:      r.PostForm.Get("DialCallStatus"),
-		RecordingSid:        r.PostForm.Get("RecordingSid"),
-		RecordingURL:        r.PostForm.Get("RecordingUrl"),
-		RecordingDuration:   r.PostForm.Get("RecordingDuration"),
-		TranscriptionText:   r.PostForm.Get("TranscriptionText"),
-		TranscriptionStatus: r.PostForm.Get("TranscriptionStatus"),
-		ReferTransferTarget: r.PostForm.Get("ReferTransferTarget"),
-	})
+	out, err := tn.in.Handle(tn.in.Webhook(domainUUID, endpoint, r.URL.Query(), r.PostForm))
 	switch {
 	case errors.Is(err, runtime.ErrUnknownDomain):
 		fail(http.StatusNotFound, "unknown domain")
@@ -490,37 +477,6 @@ func (s *server) handleDomain(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/xml; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
 	_, _ = w.Write(out) // #nosec G705 -- TwiML is rendered with XML escaping
-}
-
-// buildCall resolves the webhook form into a runtime.Call. A call from one
-// of the domain's VoiceML SIP devices (From sip:<ext>@<its SIP domain>) is
-// an internal call: it runs in the extension's user context with the
-// extension's directory variables, as FreeSWITCH would after
-// authentication. Every other call is an inbound call in the public context.
-func (t *tenant) buildCall(domainUUID string, r *http.Request) *runtime.Call {
-	f := r.PostForm
-	from, to := f.Get("From"), f.Get("To")
-	c := &runtime.Call{
-		CallSid:           f.Get("CallSid"),
-		DomainUUID:        domainUUID,
-		DomainName:        t.in.DomainName(domainUUID),
-		Context:           "public",
-		DestinationNumber: strings.TrimPrefix(to, "+"),
-		CallerIDNumber:    strings.TrimPrefix(from, "+"),
-		CallerIDName:      f.Get("CallerName"),
-		To:                to,
-		From:              from,
-	}
-	if x, dialed, ok := t.in.ResolveSIPCaller(domainUUID, from, to); ok {
-		c.Caller = x
-		c.CallerIDNumber = x.Extension
-		c.DestinationNumber = dialed
-		c.Context = x.UserContext
-		if c.Context == "" {
-			c.Context = c.DomainName
-		}
-	}
-	return c
 }
 
 // validSignature checks X-Twilio-Signature with THIS tenant's API key:
