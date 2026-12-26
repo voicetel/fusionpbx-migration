@@ -378,7 +378,7 @@ func (b *builder) simpleFeatures() {
 	}
 	if n := len(b.cfg.Conferences); n > 0 {
 		b.add("conferences", "", StatusApproximated,
-			fmt.Sprintf("%d conference center(s): PIN entry selects the room and member type (moderator starts the room, wait-mod, mute, max members, recording) via <Dial><Conference> with domain-scoped room names; announcements, profiles and conference controls are not reproduced", n))
+			fmt.Sprintf("%d conference center(s): PIN entry selects the room and member type (moderator starts the room and ends it if set to, wait-mod, mute, max members, sounds, recording and its announcement) via <Dial><Conference> with domain-scoped room names; the callers' names and the number of members are not announced, profiles and conference controls are not reproduced, and with several moderators the first to leave ends the room, not the last", n))
 	}
 	if n := len(b.cfg.MusicOnHold); n > 0 {
 		b.add("music_on_hold", "", StatusManualFollowUp,

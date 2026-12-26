@@ -788,6 +788,16 @@ func (b *builder) conferences() {
 		if m := meetings[s(row, "meeting_uuid")]; m != nil && !flag(m, "enabled", true) {
 			enabled = false
 		}
+		// Before FusionPBX had these columns, a recorded room always said so,
+		// and one without sounds of its own had those of its profile.
+		announceName, announceRecording, silent := "announce", true, false
+		if _, ok := row["announce_name"]; ok {
+			announceName = "announce_name"
+		}
+		if _, ok := row["announce_recording"]; ok {
+			announceRecording = flag(row, "announce_recording", false)
+			silent = !flag(row, "sounds", false)
+		}
 		roomsByCenter[c] = append(roomsByCenter[c], ConferenceRoom{
 			UUID:           s(row, "conference_room_uuid"),
 			Name:           s(row, "conference_room_name"),
@@ -799,10 +809,15 @@ func (b *builder) conferences() {
 			MaxMembers:     s(row, "max_members"),
 			WaitMod:        flag(row, "wait_mod", false),
 			Mute:           flag(row, "mute", false),
-			Announce:       flag(row, "announce", false),
-			StartDateTime:  s(row, "start_datetime"),
-			StopDateTime:   s(row, "stop_datetime"),
-			Enabled:        enabled,
+			Announce:       flag(row, announceName, false),
+
+			AnnounceRecording: announceRecording && flag(row, "record", false),
+			ModeratorEnds:     flag(row, "moderator_endconf", false),
+			Silent:            silent,
+
+			StartDateTime: s(row, "start_datetime"),
+			StopDateTime:  s(row, "stop_datetime"),
+			Enabled:       enabled,
 		})
 	}
 

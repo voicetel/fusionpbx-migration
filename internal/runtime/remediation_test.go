@@ -359,6 +359,17 @@ func TestConferenceCenterPIN(t *testing.T) {
 		t.Fatalf("moderator join via dialed PIN: %s", got)
 	}
 
+	// The moderator ends the room when it is set to, a participant never.
+	room := &cfg.Conferences[0].Rooms[0]
+	room.ModeratorEnds, room.Silent, room.Record, room.AnnounceRecording = true, true, true, true
+	for pin, ends := range map[string]bool{"4321": true, "1234": false} {
+		got = body(rinterp(cfg).RunVoice(destCall("3000"+pin), ""))
+		if strings.Contains(got, `endConferenceOnExit="true"`) != ends ||
+			!strings.HasPrefix(got, `<Response><Say>Recording started.</Say><Dial`) || !strings.Contains(got, `beep="false"`) {
+			t.Fatalf("PIN %s: %s", pin, got)
+		}
+	}
+
 	// Four bad PINs: bad-pin message and hang up.
 	in = rinterp(cfg)
 	in.RunVoice(destCall("3000"), "")

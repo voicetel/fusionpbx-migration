@@ -478,10 +478,16 @@ type ConferenceRoom struct {
 	MaxMembers     string `json:"max_members,omitempty"`
 	WaitMod        bool   `json:"wait_mod,omitempty"`
 	Mute           bool   `json:"mute,omitempty"`
-	Announce       bool   `json:"announce,omitempty"`
-	StartDateTime  string `json:"start_datetime,omitempty"`
-	StopDateTime   string `json:"stop_datetime,omitempty"`
-	Enabled        bool   `json:"enabled"`
+	Announce       bool   `json:"announce,omitempty"` // the caller's name, on entry
+	// AnnounceRecording tells each caller that the room is recorded.
+	AnnounceRecording bool `json:"announce_recording,omitempty"`
+	// ModeratorEnds ends the conference when the moderator leaves.
+	ModeratorEnds bool `json:"moderator_endconf,omitempty"`
+	// Silent rooms play no sound when somebody enters or leaves.
+	Silent        bool   `json:"silent,omitempty"`
+	StartDateTime string `json:"start_datetime,omitempty"`
+	StopDateTime  string `json:"stop_datetime,omitempty"`
+	Enabled       bool   `json:"enabled"`
 }
 
 // Gateway (v_gateways) — a SIP trunk. Calls through it go over a VoiceML BYOC
