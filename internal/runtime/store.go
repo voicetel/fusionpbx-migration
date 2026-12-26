@@ -26,6 +26,11 @@ const DefaultMaxSessions = 50000
 // webhook in this long is over.
 const sessionTTL = 4 * time.Hour
 
+// endedTTL is how long the state of a call that was hung up after a dial is
+// kept: the phone may have ended the dial by transferring the caller, and
+// that request comes right after the dial's (see Interpreter.finish).
+const endedTTL = time.Minute
+
 // Session is the per-call interpreter state, keyed by CallSid. Every webhook
 // for a call holds the session's lock for the whole evaluation, so two
 // concurrent callbacks for one call (a Gather action racing a hangup, a
@@ -59,6 +64,17 @@ type sessionState struct {
 	// Seq numbers every callback URL the session issues; a callback whose
 	// seq does not match Pending.Seq is stale (replayed or out of order).
 	Seq int `json:"seq,omitempty"`
+	// Ended marks a call that was told to hang up: only a transfer that
+	// arrives within endedTTL may still use its state.
+	Ended bool `json:"ended,omitempty"`
+}
+
+// ttl is how long the state may stay idle.
+func (s *sessionState) ttl() time.Duration {
+	if s.Ended {
+		return endedTTL
+	}
+	return sessionTTL
 }
 
 // ---------------------------------------------------------------------------
@@ -189,12 +205,12 @@ func (st *sessionStore) saveShared(s *Session) {
 	if st.store == nil {
 		return
 	}
-	if err := st.store.SaveSession(&s.sessionState, sessionTTL); err != nil {
+	if err := st.store.SaveSession(&s.sessionState, s.ttl()); err != nil {
 		logf("%s: session store write failed: %v", s.CallSid, err)
 	}
 }
 
-// sweep evicts sessions idle for longer than sessionTTL, and the Store's
+// sweep evicts sessions idle for longer than their ttl, and the Store's
 // expired rows.
 func (st *sessionStore) sweep(now time.Time) int {
 	st.mu.Lock()
@@ -217,7 +233,7 @@ func (st *sessionStore) sweepLocked(now time.Time) int {
 		if !s.mu.TryLock() {
 			continue
 		}
-		idle := now.Sub(s.LastSeen) > sessionTTL
+		idle := now.Sub(s.LastSeen) > s.ttl()
 		s.mu.Unlock()
 		if idle {
 			delete(st.sessions, k)
