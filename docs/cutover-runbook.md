@@ -232,11 +232,24 @@ side of its boundary.
 3. As each number lands on the tenant, re-run
    `fusion-migrate map --execute` — the previously-skipped phone-number
    updates now apply (voice webhook → fusion-runtime).
-4. Re-provision devices (phones/ATA/softphones) to the migrated SIP
-   credentials from the report's follow-up list. Desk phones can move to
-   VoiceML Apps desk provisioning (FusionPBX-compatible template corpus with
-   lines, keys and settings); automatic import of the FusionPBX device
-   inventory is tracked in tasks #1–#3. For the VoiceML apps, create one
+4. Move the endpoints. Desk phones first:
+
+   ```bash
+   fusion-migrate devices --ir ir.json --state state.json        # dry run
+   fusion-migrate devices --ir ir.json --state state.json --execute \
+       --apps-url https://<apps-host> --account-sid AC... --api-key-file key.txt
+   ```
+
+   This can be done days before the switch. The phones follow when their
+   provisioning address points at `https://<apps-host>/app/provision/`; only the
+   host changes. If the tool reports a generated password, it has to be entered
+   on the phones too (`provisioning_access` in `state.json`). Move them in small
+   groups: VoiceML serves 30 files a minute to one address until a phone there
+   has succeeded, and ten failed requests in ten minutes ban the office's
+   address for an hour, for SIP as well. Do not download files to try it out.
+   ATAs and third-party softphones are configured by hand.
+
+   For the VoiceML apps, create one
    sign-in code per extension and hand the list out privately:
 
    ```bash

@@ -1,0 +1,285 @@
+package devices
+
+import (
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"fusionpbx-migration/internal/mapping"
+	"fusionpbx-migration/internal/model"
+)
+
+// apps is a fake of the provisioning API.
+type apps struct {
+	t        *testing.T
+	phones   map[string]ImportDevice
+	other    []string // MACs assigned to another account
+	access   map[string]map[string]string
+	requests []string
+	fail     map[string][]int // request → statuses to answer first
+}
+
+func (a *apps) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	path := strings.TrimPrefix(r.URL.Path, "/api/provisioning/")
+	req := r.Method + " " + path
+	a.requests = append(a.requests, req)
+	if u, p, _ := r.BasicAuth(); u != "ACtest" || p != "key" {
+		a.t.Errorf("credentials %q %q", u, p)
+	}
+	if st := a.fail[req]; len(st) > 0 {
+		a.fail[req] = st[1:]
+		w.Header().Set("Retry-After", "60")
+		w.WriteHeader(st[0])
+		_, _ = w.Write([]byte(`{"error":"not now"}`))
+		return
+	}
+	reply := func(v any) { _ = json.NewEncoder(w).Encode(v) }
+	switch {
+	case req == "GET desk-phones":
+		list := []map[string]string{}
+		for mac, d := range a.phones {
+			list = append(list, map[string]string{"mac": mac, "domain_sid": d.DomainSID})
+		}
+		reply(map[string]any{"devices": list})
+	case req == "POST desk-phones/import":
+		var in ImportPayload
+		if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
+			a.t.Error(err)
+		}
+		results := []map[string]any{}
+		for _, d := range in.Devices {
+			if slices.Contains(a.other, d.MAC) {
+				results = append(results, map[string]any{"mac": d.MAC, "result": "refused", "reason": "That MAC address is already assigned."})
+				continue
+			}
+			result := "created"
+			if _, ok := a.phones[d.MAC]; ok {
+				result = "updated"
+			}
+			a.phones[d.MAC] = d
+			results = append(results, map[string]any{"mac": d.MAC, "result": result})
+		}
+		reply(map[string]any{"results": results})
+	case r.Method == "PUT":
+		var in map[string]string
+		_ = json.NewDecoder(r.Body).Decode(&in)
+		if in["password"] == "" {
+			in["password"] = "Generated-Pass-1"
+		}
+		a.access[strings.TrimPrefix(path, "access/")] = in
+		reply(in)
+	case r.Method == "DELETE":
+		mac := strings.TrimPrefix(path, "desk-phones/")
+		_, had := a.phones[mac]
+		delete(a.phones, mac)
+		reply(map[string]any{"deleted": had, "mac": mac})
+	default:
+		w.WriteHeader(http.StatusNotFound)
+	}
+}
+
+func newApps(t *testing.T) (*apps, *Client) {
+	t.Helper()
+	a := &apps{t: t, phones: map[string]ImportDevice{}, access: map[string]map[string]string{}, fail: map[string][]int{}}
+	srv := httptest.NewServer(a)
+	t.Cleanup(srv.Close)
+	return a, &Client{BaseURL: srv.URL + "/", AccountSid: "ACtest", APIKey: "key", Sleep: func(time.Duration) {}}
+}
+
+func site(macs ...string) *model.Config {
+	cfg := &model.Config{
+		Domains: []model.Domain{{UUID: "dom-1", Name: "pbx.example.com", Settings: map[string]string{
+			"global.provision/http_auth_username/text": "phones", "provision/http_auth_password/array": "Phones-Pass-1"}}},
+		Extensions: []model.Extension{{UUID: "ext-1", DomainUUID: "dom-1", Extension: "1001", Enabled: true},
+			{UUID: "ext-2", DomainUUID: "dom-1", Extension: "1002", Enabled: true}},
+	}
+	for _, mac := range macs {
+		cfg.Devices = append(cfg.Devices, baseDevice(mac, "yealink/t54w"))
+	}
+	return cfg
+}
+
+func mapped() *mapping.State {
+	return &mapping.State{AccountSid: "ACtest", Created: map[string]mapping.Created{
+		"sip_domain:dom-1": {Sid: "SD1", Kind: "sip_domain"}, "credential:ext-1": {Sid: "CR1", Kind: "credential"}}}
+}
+
+func importer(c *Client, s *mapping.State) *Importer {
+	return &Importer{Client: c, State: s, Account: "ACtest", Access: AccessAuto}
+}
+
+func run(t *testing.T, im *Importer, cfg *model.Config) string {
+	t.Helper()
+	doc, err := Translate(cfg, Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	res, err := im.Run(cfg, doc)
+	if err != nil {
+		t.Fatalf("%v (%+v)", err, res)
+	}
+	return summary(res)
+}
+
+func summary(res []Result) string {
+	var lines []string
+	for _, r := range res {
+		lines = append(lines, r.Subject+"="+r.Status)
+	}
+	return strings.Join(lines, " ")
+}
+
+const mac1, mac2, mac3 = "001565aabb01", "001565aabb02", "001565aabb03"
+
+func TestImport(t *testing.T) {
+	a, c := newApps(t)
+	state, cfg := mapped(), site(mac1, mac2, mac3)
+	cfg.Devices[1].Lines[0].ExtensionUUID = "ext-2" // no credential in the ledger
+	a.other = []string{mac3}
+	a.fail["POST desk-phones/import"] = []int{429, 503}
+	im := importer(c, state)
+	im.AllowedCIDRs = []string{"192.0.2.0/24"}
+	saves := 0
+	im.Persist = func(*mapping.State) error { saves++; return nil }
+
+	if got, want := run(t, im, cfg), mac2+"=skipped access pbx.example.com=created "+mac1+"=created "+mac3+"=failed"; got != want {
+		t.Errorf("results = %s\nwant      %s", got, want)
+	}
+	if d := a.phones[mac1]; d.DomainSID != "SD1" || d.CredentialSID != "CR1" || string(d.AllowedCIDRs) != `["192.0.2.0/24"]` {
+		t.Errorf("phone = %+v", d)
+	}
+	if acc := a.access["SD1"]; acc["username"] != "phones" || acc["password"] != "Phones-Pass-1" {
+		t.Errorf("access = %v, want FusionPBX's own", acc)
+	}
+	if i, j := slices.Index(a.requests, "PUT access/SD1"), slices.Index(a.requests, "POST desk-phones/import"); i < 0 || i > j {
+		t.Errorf("the credential must come before the phones: %v", a.requests)
+	}
+	if len(state.Devices) != 1 || state.Devices[mac1].DeviceUUID != "d-"+mac1 || saves == 0 {
+		t.Errorf("ledger = %+v, %d saves", state.Devices, saves)
+	}
+
+	if got, want := run(t, im, site(mac1)), "access pbx.example.com=unchanged "+mac1+"=updated"; got != want {
+		t.Errorf("re-run = %s, want %s", got, want)
+	}
+	if state.Devices[mac1].Adopted {
+		t.Error("a phone of ours became adopted")
+	}
+}
+
+func TestImportDryRunSendsNothing(t *testing.T) {
+	state := mapped()
+	im := &Importer{State: state, DryRun: true, Access: AccessAuto} // no client: any request would panic
+	if got, want := run(t, im, site(mac1)), "access pbx.example.com=planned "+mac1+"=planned"; got != want {
+		t.Errorf("results = %s, want %s", got, want)
+	}
+	if len(state.Devices)+len(state.ProvisioningAccess) != 0 {
+		t.Error("the dry run wrote to the ledger")
+	}
+}
+
+func TestImportStopsWithoutAccessCredential(t *testing.T) {
+	a, c := newApps(t)
+	a.fail["PUT access/SD1"] = []int{409}
+	cfg := site(mac1)
+	doc, _ := Translate(cfg, Options{})
+	if _, err := importer(c, mapped()).Run(cfg, doc); err == nil || len(a.phones) != 0 {
+		t.Errorf("err = %v, phones = %v", err, a.phones)
+	}
+}
+
+func TestAccessModes(t *testing.T) {
+	for name, tc := range map[string]struct {
+		change func(*Importer, *model.Config, *apps)
+		want   string // user/password on the server, "" = untouched
+	}{
+		"weak source password": {func(_ *Importer, cfg *model.Config, _ *apps) {
+			cfg.Domains[0].Settings["provision/http_auth_password/array"] = "555555"
+		}, "phones/Generated-Pass-1"},
+		"no source credential": {func(_ *Importer, cfg *model.Config, _ *apps) { cfg.Domains[0].Settings = nil }, "provision/Generated-Pass-1"},
+		"generate":             {func(im *Importer, _ *model.Config, _ *apps) { im.Access = AccessGenerate }, "phones/Generated-Pass-1"},
+		"none":                 {func(im *Importer, _ *model.Config, _ *apps) { im.Access = AccessNone }, ""},
+		"domain in use": {func(_ *Importer, _ *model.Config, a *apps) {
+			a.phones["aaaaaaaaaaaa"] = ImportDevice{DomainSID: "SD1"}
+		}, ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			a, c := newApps(t)
+			im, cfg := importer(c, mapped()), site(mac1)
+			tc.change(im, cfg, a)
+			run(t, im, cfg)
+			got := ""
+			if acc := a.access["SD1"]; acc != nil {
+				got = acc["username"] + "/" + acc["password"]
+			}
+			if got != tc.want {
+				t.Errorf("credential = %q, want %q", got, tc.want)
+			}
+			if _, ok := a.phones[mac1]; !ok {
+				t.Error("the phone was not imported")
+			}
+		})
+	}
+	if _, err := ParseAccessMode("maybe"); err == nil {
+		t.Error("an unknown mode was accepted")
+	}
+}
+
+func TestRemoveKeepsAdoptedPhones(t *testing.T) {
+	a, c := newApps(t)
+	a.phones[mac2] = ImportDevice{DomainSID: "SD1"}
+	state := mapped()
+	im := importer(c, state)
+	run(t, im, site(mac1, mac2))
+	if !state.Devices[mac2].Adopted {
+		t.Fatal("a phone that was there before is not marked")
+	}
+	res, err := im.Remove(false)
+	if err != nil || summary(res) != mac1+"=deleted "+mac2+"=kept" || len(a.phones) != 1 {
+		t.Errorf("%s, %v, left %v", summary(res), err, a.phones)
+	}
+	if res, _ = im.Remove(true); summary(res) != mac2+"=deleted" || len(state.Devices) != 0 {
+		t.Errorf("with adopted: %s, ledger %v", summary(res), state.Devices)
+	}
+}
+
+func TestImportRefusesAnotherAccountsLedger(t *testing.T) {
+	_, c := newApps(t)
+	im := importer(c, mapped())
+	im.Account = "ACother"
+	if _, err := im.Run(site(mac1), Document{}); err == nil {
+		t.Error("accepted")
+	}
+}
+
+func TestClientRetriesAndGivesUp(t *testing.T) {
+	a, c := newApps(t)
+	var slept []time.Duration
+	c.Sleep = func(d time.Duration) { slept = append(slept, d) }
+	a.fail["GET desk-phones"] = []int{429, 500, 502, 503}
+	if _, err := c.list(); err == nil || !strings.Contains(err.Error(), "not now") || len(slept) != 3 || slept[0] != time.Minute {
+		t.Errorf("err = %v, slept %v", err, slept)
+	}
+	a.fail["GET desk-phones"], slept = []int{401}, nil
+	if _, err := c.list(); err == nil || len(slept) != 0 {
+		t.Errorf("a refusal was retried: %v %v", err, slept)
+	}
+}
+
+func TestBatches(t *testing.T) {
+	many := make([]ImportDevice, 450)
+	for i := range many {
+		many[i].MAC = fmt.Sprint(i)
+	}
+	if b := batches(many); len(b) != 3 || len(b[0]) != 200 || len(b[2]) != 50 {
+		t.Errorf("%d batches", len(b))
+	}
+	big := ImportDevice{Settings: map[string]any{"x": strings.Repeat("x", 3<<20)}}
+	if b := batches([]ImportDevice{big, big}); len(b) != 2 {
+		t.Errorf("%d batches for two large phones", len(b))
+	}
+}

@@ -344,3 +344,23 @@ func TestProvisionCodesAreSummarized(t *testing.T) {
 		t.Error("the report contains a code")
 	}
 }
+
+func TestDevicesAreReported(t *testing.T) {
+	cfg := &model.Config{
+		Domains:    []model.Domain{{UUID: "d1", Name: "pbx.example.com"}},
+		Extensions: []model.Extension{{UUID: "e1", DomainUUID: "d1", Extension: "1000", Password: "Secret-Pass-1", Enabled: true}},
+		Devices: []model.Device{
+			{UUID: "p1", MAC: "001565aabb01", Template: "yealink/t54w", DomainUUID: "d1", Enabled: true, Lines: []model.DeviceLine{{LineNumber: "1", UserID: "1000", Enabled: true}}},
+			{UUID: "p2", MAC: "001565aabb02", Template: "acme/phone", DomainUUID: "d1", Enabled: true, Lines: []model.DeviceLine{{LineNumber: "1", UserID: "1000", Enabled: true}}},
+		},
+	}
+	txt := Build(cfg, &mapping.State{Devices: map[string]mapping.ImportedDevice{"001565aabb01": {}}}, time.Now()).Text()
+	for _, want := range []string{"1 of 2 desk phone(s) can be imported", "1 imported so far", "[001565aabb02]"} {
+		if !strings.Contains(txt, want) {
+			t.Errorf("report lacks %q:\n%s", want, txt)
+		}
+	}
+	if txt := Build(model.StripSecrets(cfg), nil, time.Now()).Text(); !strings.Contains(txt, "Run the report on the IR") {
+		t.Errorf("runtime document: %s", txt)
+	}
+}

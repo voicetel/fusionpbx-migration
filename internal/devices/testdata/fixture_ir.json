@@ -1,13 +1,53 @@
 {
   "domains": [
-    {"uuid": "dom-1", "name": "pbx.example.test"},
-    {"uuid": "dom-2", "name": "branch.example.test"}
+    {
+      "uuid": "dom-1",
+      "name": "pbx.example.test",
+      "settings": {
+        "global.provision/admin_password/text": "Default-Admin-1",
+        "global.provision/ntp_server_primary/text": "pool.ntp.org",
+        "global.provision/server_address/text": "old-pbx.example.test",
+        "global.provision/snom_dhcp/text": "on",
+        "global.provision/yealink_no_such_option/text": "1",
+        "global.provision/http_auth_password/array": "Old-Phone-Pass-1",
+        "provision/http_auth_username/text": "phones",
+        "provision/admin_password/text": "Domain-Admin-1"
+      }
+    },
+    {
+      "uuid": "dom-2",
+      "name": "branch.example.test"
+    }
   ],
   "extensions": [
-    {"uuid": "ext-1001", "domain_uuid": "dom-1", "extension": "1001", "password": "StrongPass1", "enabled": true},
-    {"uuid": "ext-1002", "domain_uuid": "dom-1", "extension": "1002", "password": "StrongPass2", "enabled": true},
-    {"uuid": "ext-1003", "domain_uuid": "dom-1", "extension": "1003", "password": "StrongPass3", "enabled": true},
-    {"uuid": "ext-2001", "domain_uuid": "dom-2", "extension": "2001", "password": "StrongPass4", "enabled": true}
+    {
+      "uuid": "ext-1001",
+      "domain_uuid": "dom-1",
+      "extension": "1001",
+      "password": "StrongPass1",
+      "enabled": true
+    },
+    {
+      "uuid": "ext-1002",
+      "domain_uuid": "dom-1",
+      "extension": "1002",
+      "password": "StrongPass2",
+      "enabled": true
+    },
+    {
+      "uuid": "ext-1003",
+      "domain_uuid": "dom-1",
+      "extension": "1003",
+      "password": "StrongPass3",
+      "enabled": true
+    },
+    {
+      "uuid": "ext-2001",
+      "domain_uuid": "dom-2",
+      "extension": "2001",
+      "password": "StrongPass4",
+      "enabled": true
+    }
   ],
   "device_profiles": [
     {
@@ -16,15 +56,57 @@
       "name": "Front desk profile",
       "enabled": true,
       "keys": [
-        {"uuid": "pk-1", "id": "1", "category": "line", "type": "line", "value": "1001", "label": "Profile Line 1"},
-        {"uuid": "pk-5", "id": "5", "category": "memory", "type": "blf", "value": "1099", "label": "Profile BLF", "vendor": "polycom"},
-        {"uuid": "pk-9", "id": "9", "category": "memory", "type": "speed_dial", "value": "1002", "label": "Shared BLF"}
+        {
+          "uuid": "pk-1",
+          "id": "1",
+          "category": "line",
+          "type": "line",
+          "value": "1001",
+          "label": "Profile Line 1"
+        },
+        {
+          "uuid": "pk-5",
+          "id": "5",
+          "category": "memory",
+          "type": "blf",
+          "value": "1099",
+          "label": "Profile BLF",
+          "vendor": "polycom"
+        },
+        {
+          "uuid": "pk-9",
+          "id": "9",
+          "category": "memory",
+          "type": "speed_dial",
+          "value": "1002",
+          "label": "Shared BLF"
+        }
       ],
       "settings": [
-        {"uuid": "ps-1", "name": "location", "value": "HQ", "enabled": true},
-        {"uuid": "ps-2", "name": "device_label", "value": "Profile Label", "enabled": true},
-        {"uuid": "ps-3", "name": "line1_display_name", "value": "Profile Name", "enabled": true},
-        {"uuid": "ps-4", "name": "time_zone", "value": "America/New_York", "enabled": false}
+        {
+          "uuid": "ps-1",
+          "name": "location",
+          "value": "HQ",
+          "enabled": true
+        },
+        {
+          "uuid": "ps-2",
+          "name": "device_label",
+          "value": "Profile Label",
+          "enabled": true
+        },
+        {
+          "uuid": "ps-3",
+          "name": "line1_display_name",
+          "value": "Profile Name",
+          "enabled": true
+        },
+        {
+          "uuid": "ps-4",
+          "name": "time_zone",
+          "value": "America/New_York",
+          "enabled": false
+        }
       ]
     },
     {
@@ -32,8 +114,22 @@
       "domain_uuid": "dom-1",
       "name": "Disabled profile",
       "enabled": false,
-      "keys": [{"uuid": "pkd-1", "id": "20", "category": "memory", "value": "1003"}],
-      "settings": [{"uuid": "psd-1", "name": "location", "value": "Disabled HQ", "enabled": true}]
+      "keys": [
+        {
+          "uuid": "pkd-1",
+          "id": "20",
+          "category": "memory",
+          "value": "1003"
+        }
+      ],
+      "settings": [
+        {
+          "uuid": "psd-1",
+          "name": "location",
+          "value": "Disabled HQ",
+          "enabled": true
+        }
+      ]
     },
     {
       "uuid": "prof-other-domain",
@@ -55,39 +151,136 @@
       "domain_uuid": "dom-1",
       "lines": [
         {
-          "uuid": "dl-1", "line_number": "1", "user_id": "ext-1001", "display_name": "Custom Reception",
-          "sip_transport": "udp", "sip_port": "5062", "outbound_proxy_primary": "proxy.example.test",
-          "server_address": "old-pbx.example.test", "enabled": true,
-          "extension_uuid": "ext-1001", "extension": "1001"
+          "uuid": "dl-1",
+          "line_number": "1",
+          "user_id": "ext-1001",
+          "display_name": "Custom Reception",
+          "sip_transport": "udp",
+          "sip_port": "5062",
+          "outbound_proxy_primary": "proxy.example.test",
+          "server_address": "old-pbx.example.test",
+          "enabled": true,
+          "extension_uuid": "ext-1001",
+          "extension": "1001"
         },
         {
-          "uuid": "dl-2", "line_number": "2", "user_id": "ext-1002", "display_name": "Support", "label": "Support 2",
-          "sip_transport": "tls", "sip_port": "5061", "register_expires": "300", "outbound_proxy_primary": "proxy2.example.test",
-          "shared_line": true, "server_address": "old-pbx.example.test", "enabled": true,
-          "extension_uuid": "ext-1002", "extension": "1002"
+          "uuid": "dl-2",
+          "line_number": "2",
+          "user_id": "ext-1002",
+          "display_name": "Support",
+          "label": "Support 2",
+          "sip_transport": "tls",
+          "sip_port": "5061",
+          "register_expires": "300",
+          "outbound_proxy_primary": "proxy2.example.test",
+          "shared_line": true,
+          "server_address": "old-pbx.example.test",
+          "enabled": true,
+          "extension_uuid": "ext-1002",
+          "extension": "1002"
         },
         {
-          "uuid": "dl-3", "line_number": "3", "user_id": "9999", "display_name": "Missing line user",
-          "server_address": "old-pbx.example.test", "enabled": true
+          "uuid": "dl-3",
+          "line_number": "3",
+          "user_id": "9999",
+          "display_name": "Missing line user",
+          "server_address": "old-pbx.example.test",
+          "enabled": true
         },
         {
-          "uuid": "dl-4", "line_number": "4", "user_id": "ext-1003", "label": "Line Four", "enabled": false,
-          "extension_uuid": "ext-1003", "extension": "1003"
+          "uuid": "dl-4",
+          "line_number": "4",
+          "user_id": "ext-1003",
+          "label": "Line Four",
+          "enabled": false,
+          "extension_uuid": "ext-1003",
+          "extension": "1003"
         }
       ],
       "keys": [
-        {"uuid": "dk-1", "id": "1", "category": "line", "type": "line", "value": "1001", "label": "Device Line 1", "vendor": "yealink", "protected": true},
-        {"uuid": "dk-10", "id": "10", "category": "memory", "type": "blf", "value": "1003", "label": "BLF Ten"},
-        {"uuid": "dk-6", "id": "6", "category": "memory", "type": "blf", "value": "1003", "label": "BLF Six"},
-        {"uuid": "dk-8", "id": "8", "category": "memory", "type": "blf", "value": "1003", "label": "Foreign Polycom Key", "vendor": "polycom"},
-        {"uuid": "dk-bad", "id": "", "category": "line", "type": "line"}
+        {
+          "uuid": "dk-1",
+          "id": "1",
+          "category": "line",
+          "type": "line",
+          "value": "1001",
+          "label": "Device Line 1",
+          "vendor": "yealink",
+          "protected": true
+        },
+        {
+          "uuid": "dk-10",
+          "id": "10",
+          "category": "memory",
+          "type": "blf",
+          "value": "1003",
+          "label": "BLF Ten"
+        },
+        {
+          "uuid": "dk-6",
+          "id": "6",
+          "category": "memory",
+          "type": "blf",
+          "value": "1003",
+          "label": "BLF Six"
+        },
+        {
+          "uuid": "dk-8",
+          "id": "8",
+          "category": "memory",
+          "type": "blf",
+          "value": "1003",
+          "label": "Foreign Polycom Key",
+          "vendor": "polycom"
+        },
+        {
+          "uuid": "dk-bad",
+          "id": "",
+          "category": "line",
+          "type": "line"
+        }
       ],
       "settings": [
-        {"uuid": "ds-1", "name": "device_label", "value": "Reception Override", "enabled": true},
-        {"uuid": "ds-2", "name": "location", "value": "Lobby A", "enabled": true},
-        {"uuid": "ds-3", "name": "unknown_setting_xyz", "value": "1", "enabled": true},
-        {"uuid": "ds-4", "name": "line_label", "value": "Front", "enabled": true},
-        {"uuid": "ds-5", "name": "line1_display_name", "value": "Device Override Setting", "enabled": false}
+        {
+          "uuid": "ds-1",
+          "name": "text",
+          "value": "Reception Override",
+          "enabled": true,
+          "category": "provision",
+          "subcategory": "device_label"
+        },
+        {
+          "uuid": "ds-2",
+          "name": "text",
+          "value": "Lobby A",
+          "enabled": true,
+          "category": "provision",
+          "subcategory": "location"
+        },
+        {
+          "uuid": "ds-3",
+          "name": "text",
+          "value": "1",
+          "enabled": true,
+          "category": "provision",
+          "subcategory": "unknown_setting_xyz"
+        },
+        {
+          "uuid": "ds-4",
+          "name": "text",
+          "value": "Front",
+          "enabled": true,
+          "category": "provision",
+          "subcategory": "line_label"
+        },
+        {
+          "uuid": "ds-5",
+          "name": "text",
+          "value": "Device Override Setting",
+          "enabled": false,
+          "category": "provision",
+          "subcategory": "line1_display_name"
+        }
       ]
     },
     {
@@ -98,10 +291,24 @@
       "enabled": true,
       "domain_uuid": "dom-1",
       "lines": [
-        {"uuid": "dp-1", "line_number": "1", "user_id": "ext-1002", "enabled": true, "extension_uuid": "ext-1002", "extension": "1002"}
+        {
+          "uuid": "dp-1",
+          "line_number": "1",
+          "user_id": "ext-1002",
+          "enabled": true,
+          "extension_uuid": "ext-1002",
+          "extension": "1002"
+        }
       ],
       "keys": [
-        {"uuid": "dp-k1", "id": "1", "category": "line", "type": "line", "value": "1002", "vendor": "polycom"}
+        {
+          "uuid": "dp-k1",
+          "id": "1",
+          "category": "line",
+          "type": "line",
+          "value": "1002",
+          "vendor": "polycom"
+        }
       ]
     },
     {
@@ -115,7 +322,17 @@
       "user_uuid": "ext-1001",
       "username": "1001",
       "lines": [
-        {"uuid": "da-1", "line_number": "1", "user_id": "ext-1001", "display_name": "1001", "sip_transport": "TCP", "sip_port": "5060", "enabled": true, "extension_uuid": "ext-1001", "extension": "1001"}
+        {
+          "uuid": "da-1",
+          "line_number": "1",
+          "user_id": "ext-1001",
+          "display_name": "1001",
+          "sip_transport": "TCP",
+          "sip_port": "5060",
+          "enabled": true,
+          "extension_uuid": "ext-1001",
+          "extension": "1001"
+        }
       ]
     },
     {
@@ -126,7 +343,14 @@
       "enabled": true,
       "domain_uuid": "dom-1",
       "lines": [
-        {"uuid": "dat-1", "line_number": "1", "user_id": "ext-1003", "enabled": true, "extension_uuid": "ext-1003", "extension": "1003"}
+        {
+          "uuid": "dat-1",
+          "line_number": "1",
+          "user_id": "ext-1003",
+          "enabled": true,
+          "extension_uuid": "ext-1003",
+          "extension": "1003"
+        }
       ]
     },
     {
@@ -137,7 +361,14 @@
       "enabled": true,
       "domain_uuid": "dom-1",
       "lines": [
-        {"uuid": "dkon-1", "line_number": "1", "user_id": "ext-1003", "enabled": true, "extension_uuid": "ext-1003", "extension": "1003"}
+        {
+          "uuid": "dkon-1",
+          "line_number": "1",
+          "user_id": "ext-1003",
+          "enabled": true,
+          "extension_uuid": "ext-1003",
+          "extension": "1003"
+        }
       ]
     },
     {
@@ -148,7 +379,14 @@
       "enabled": true,
       "domain_uuid": "dom-1",
       "lines": [
-        {"uuid": "dleg-1", "line_number": "1", "user_id": "ext-1003", "enabled": true, "extension_uuid": "ext-1003", "extension": "1003"}
+        {
+          "uuid": "dleg-1",
+          "line_number": "1",
+          "user_id": "ext-1003",
+          "enabled": true,
+          "extension_uuid": "ext-1003",
+          "extension": "1003"
+        }
       ]
     },
     {
@@ -159,7 +397,14 @@
       "enabled": true,
       "domain_uuid": "dom-1",
       "lines": [
-        {"uuid": "du-1", "line_number": "1", "user_id": "ext-1003", "enabled": true, "extension_uuid": "ext-1003", "extension": "1003"}
+        {
+          "uuid": "du-1",
+          "line_number": "1",
+          "user_id": "ext-1003",
+          "enabled": true,
+          "extension_uuid": "ext-1003",
+          "extension": "1003"
+        }
       ]
     },
     {
@@ -169,7 +414,14 @@
       "enabled": true,
       "domain_uuid": "dom-1",
       "lines": [
-        {"uuid": "dbm-1", "line_number": "1", "user_id": "ext-1001", "enabled": true, "extension_uuid": "ext-1001", "extension": "1001"}
+        {
+          "uuid": "dbm-1",
+          "line_number": "1",
+          "user_id": "ext-1001",
+          "enabled": true,
+          "extension_uuid": "ext-1001",
+          "extension": "1001"
+        }
       ]
     },
     {
@@ -191,11 +443,30 @@
       "profile_uuid": "prof-disabled",
       "domain_uuid": "dom-1",
       "lines": [
-        {"uuid": "des-1", "line_number": "1", "user_id": "ext-1001", "enabled": true, "extension_uuid": "ext-1001", "extension": "1001"}
+        {
+          "uuid": "des-1",
+          "line_number": "1",
+          "user_id": "ext-1001",
+          "enabled": true,
+          "extension_uuid": "ext-1001",
+          "extension": "1001"
+        }
       ],
       "keys": [
-        {"uuid": "dek-1", "id": "1", "category": "programmable", "value": "1001", "vendor": "escene programmable"},
-        {"uuid": "dek-2", "id": "2", "category": "programmable", "value": "1002", "vendor": "snom"}
+        {
+          "uuid": "dek-1",
+          "id": "1",
+          "category": "programmable",
+          "value": "1001",
+          "vendor": "escene programmable"
+        },
+        {
+          "uuid": "dek-2",
+          "id": "2",
+          "category": "programmable",
+          "value": "1002",
+          "vendor": "snom"
+        }
       ]
     },
     {
@@ -208,7 +479,14 @@
       "profile_uuid": "prof-other-domain",
       "domain_uuid": "dom-1",
       "lines": [
-        {"uuid": "ddm-1", "line_number": "1", "user_id": "ext-1002", "enabled": true, "extension_uuid": "ext-1002", "extension": "1002"}
+        {
+          "uuid": "ddm-1",
+          "line_number": "1",
+          "user_id": "ext-1002",
+          "enabled": true,
+          "extension_uuid": "ext-1002",
+          "extension": "1002"
+        }
       ]
     },
     {
@@ -219,7 +497,12 @@
       "profile_uuid": "prof-does-not-exist",
       "domain_uuid": "dom-1",
       "lines": [
-        {"uuid": "dmp-1", "line_number": "1", "user_id": "ext-1001", "enabled": true}
+        {
+          "uuid": "dmp-1",
+          "line_number": "1",
+          "user_id": "ext-1001",
+          "enabled": true
+        }
       ]
     }
   ]

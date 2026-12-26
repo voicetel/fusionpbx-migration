@@ -34,6 +34,24 @@ type State struct {
 	Passwords map[string]GeneratedPassword `json:"passwords,omitempty"`
 	// Codes are the app provision codes created so far, by extension UUID.
 	Codes map[string]ProvisionCode `json:"codes,omitempty"`
+	// Devices are the desk phones imported into VoiceML Apps, by MAC.
+	Devices map[string]ImportedDevice `json:"devices,omitempty"`
+	// ProvisioningAccess holds the credentials phones download their
+	// configuration with, by FusionPBX domain UUID.
+	ProvisioningAccess map[string]AccessCredential `json:"provisioning_access,omitempty"`
+}
+
+// ImportedDevice is a desk phone in VoiceML Apps.
+type ImportedDevice struct {
+	DeviceUUID string `json:"device_uuid"`       // FusionPBX device
+	Adopted    bool   `json:"adopted,omitempty"` // it was there before the migration
+}
+
+// AccessCredential protects the configuration files of a domain's phones.
+type AccessCredential struct {
+	Domain   string `json:"domain"`
+	Username string `json:"username"`
+	Password string `json:"password"`
 }
 
 // Created records one provisioned VoiceML resource.

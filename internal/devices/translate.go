@@ -89,13 +89,13 @@ type AdditionalLine struct {
 	Number          int    `json:"number"`
 	ExtensionUUID   string `json:"extension_uuid"`
 	UserID          string `json:"user_id,omitempty"` // SIP username (extension number on target)
-	AuthID          string `json:"auth_id,omitempty"`
 	DisplayName     string `json:"display_name,omitempty"`
 	Label           string `json:"label,omitempty"`
 	Transport       string `json:"transport,omitempty"`
 	Port            string `json:"port,omitempty"`
 	RegisterExpires string `json:"register_expires,omitempty"`
 	SharedLine      string `json:"shared_line,omitempty"`
+	LineKeys        string `json:"line_keys,omitempty"` // Polycom: keys the line occupies
 	Enabled         bool   `json:"enabled"`
 }
 
@@ -140,13 +140,13 @@ type ImportLine struct {
 	DomainSID       string `json:"domain_sid"`
 	CredentialSID   string `json:"credential_sid"`
 	UserID          string `json:"user_id,omitempty"`
-	AuthID          string `json:"auth_id,omitempty"`
 	DisplayName     string `json:"display_name,omitempty"`
 	Label           string `json:"label,omitempty"`
 	Transport       string `json:"transport,omitempty"`
 	Port            string `json:"port,omitempty"`
 	RegisterExpires string `json:"register_expires,omitempty"`
 	SharedLine      string `json:"shared_line,omitempty"`
+	LineKeys        string `json:"line_keys,omitempty"` // Polycom: keys the line occupies
 	Enabled         *bool  `json:"enabled"`
 }
 
@@ -187,12 +187,13 @@ func Translate(cfg *model.Config, opts Options) (Document, error) {
 		return Document{}, err
 	}
 	t := &translator{
-		cat:      cat,
-		profiles: make(map[string]model.DeviceProfile, len(cfg.DeviceProfiles)),
-		exts:     make(map[string]model.Extension, len(cfg.Extensions)),
-		extNums:  map[string]string{},
-		opts:     opts,
-		seenMAC:  map[string]string{},
+		cat:       cat,
+		profiles:  make(map[string]model.DeviceProfile, len(cfg.DeviceProfiles)),
+		exts:      make(map[string]model.Extension, len(cfg.Extensions)),
+		inherited: inheritedSettings(cfg),
+		extNums:   map[string]string{},
+		opts:      opts,
+		seenMAC:   map[string]string{},
 	}
 	for _, p := range cfg.DeviceProfiles {
 		t.profiles[p.UUID] = p
@@ -238,14 +239,15 @@ func Translate(cfg *model.Config, opts Options) (Document, error) {
 }
 
 type translator struct {
-	cat      *targetCatalogue
-	profiles map[string]model.DeviceProfile
-	exts     map[string]model.Extension
-	extNums  map[string]string // domainUUID \x00 extension -> extension UUID
-	opts     Options
-	seenMAC  map[string]string // canonical MAC -> device UUID emitted
-	records  []DeviceRecord
-	findings []Finding
+	cat       *targetCatalogue
+	profiles  map[string]model.DeviceProfile
+	exts      map[string]model.Extension
+	inherited map[string]map[string]string // domain uuid → provisioning settings
+	extNums   map[string]string            // domainUUID \x00 extension -> extension UUID
+	opts      Options
+	seenMAC   map[string]string // canonical MAC -> device UUID emitted
+	records   []DeviceRecord
+	findings  []Finding
 }
 
 func (t *translator) note(d model.Device, mac, scope, kind, ref, level, msg string) {
@@ -296,7 +298,8 @@ func (t *translator) translateDevice(d model.Device) *DeviceRecord {
 
 	additional := t.additionalLines(d, mac)
 	keys := t.flattenKeys(d, mac, templateID, prof, profOK)
-	settings := t.flattenSettings(d, mac, prof, profOK)
+	t.polycomLineKeys(d, mac, keys, additional)
+	settings := t.flattenSettings(d, mac, templateID, prof, profOK)
 
 	t.seenMAC[mac] = d.UUID
 	return &DeviceRecord{
@@ -543,11 +546,14 @@ func (t *translator) additionalLines(d model.Device, mac string) []AdditionalLin
 		if userID == "" {
 			userID = l.UserID
 		}
+		if auth := strings.TrimSpace(l.AuthID); auth != "" && auth != userID {
+			t.note(d, mac, "line", "line_auth_id_dropped", strconv.Itoa(item.n), LevelInfo,
+				fmt.Sprintf("line %d source auth_id %q not copied: a VoiceML credential authenticates as its username %q", item.n, auth, userID))
+		}
 		candidate := AdditionalLine{
 			Number:          item.n,
 			ExtensionUUID:   extUUID,
 			UserID:          userID,
-			AuthID:          l.AuthID,
 			DisplayName:     l.DisplayName,
 			Label:           l.Label,
 			Transport:       transport,
@@ -638,7 +644,7 @@ func (t *translator) flattenKeys(d model.Device, mac, templateID string, prof mo
 		out[e.cat] = append(out[e.cat], Key{
 			ID: e.key.ID, Category: e.cat, Vendor: e.key.Vendor, Type: e.key.Type, Subtype: e.key.Subtype,
 			Line: e.key.Line, Value: e.key.Value, Extension: e.key.Extension, Protected: protected,
-			Label: e.key.Label, Icon: e.key.Icon,
+			Label: t.labelText(d, e.key), Icon: e.key.Icon,
 		})
 	}
 	for cat := range out {
@@ -647,43 +653,45 @@ func (t *translator) flattenKeys(d model.Device, mac, templateID string, prof mo
 	return out
 }
 
+// settingEffectiveName is the template variable a setting assigns. In
+// v_device_settings that is the subcategory (device_setting_name holds the
+// type: text, boolean, …); profile settings only have a name.
 func settingEffectiveName(s model.DeviceSetting) string {
-	if s.Name != "" {
-		return s.Name
-	}
 	if s.Subcategory != "" {
 		return s.Subcategory
+	}
+	if s.Name != "" {
+		return s.Name
 	}
 	return s.Category
 }
 
-func (t *translator) flattenSettings(d model.Device, mac string, prof model.DeviceProfile, profOK bool) map[string]any {
-	merged := map[string]string{}
-	if profOK {
-		for _, s := range prof.Settings {
+// flattenSettings merges what FusionPBX's provision.php assigns to the
+// phone's template, each level overriding the one before: the enabled
+// settings of category "provision" (default, then domain), the profile's and
+// the device's. A disabled row is not there: it does not hide the same
+// setting of a lower level.
+func (t *translator) flattenSettings(d model.Device, mac, templateID string, prof model.DeviceProfile, profOK bool) map[string]any {
+	merged := t.inheritedFor(d, mac, templateID)
+	apply := func(settings []model.DeviceSetting, origin string) {
+		for _, s := range settings {
 			name := settingEffectiveName(s)
-			if !s.Enabled {
+			switch {
+			case !s.Enabled:
 				t.note(d, mac, "setting", "setting_dropped", name, LevelInfo,
-					fmt.Sprintf("profile setting %q is disabled; not applied", name))
-				continue
+					fmt.Sprintf("%s setting %q is disabled; not applied", origin, name))
+			case serverOwnedSettings[name]:
+				t.note(d, mac, "setting", "setting_dropped", name, LevelInfo,
+					fmt.Sprintf("%s setting %q is decided by VoiceML; not applied", origin, name))
+			default:
+				merged[name] = s.Value
 			}
-			merged[name] = s.Value
 		}
 	}
-	for _, s := range d.Settings {
-		name := settingEffectiveName(s)
-		if !s.Enabled {
-			_, hadBefore := merged[name]
-			delete(merged, name)
-			msg := fmt.Sprintf("device setting %q is disabled; not applied", name)
-			if hadBefore {
-				msg = fmt.Sprintf("device setting %q is disabled, overriding and removing the profile setting of the same name", name)
-			}
-			t.note(d, mac, "setting", "setting_dropped", name, LevelWarning, msg)
-			continue
-		}
-		merged[name] = s.Value
+	if profOK {
+		apply(prof.Settings, "profile")
 	}
+	apply(d.Settings, "device")
 	if d.Label != "" {
 		if _, exists := merged["device_label"]; !exists {
 			merged["device_label"] = d.Label
@@ -831,9 +839,9 @@ func BuildImportPayload(doc Document, resolve func(extensionUUID string) (domain
 			}
 			enabled := al.Enabled
 			lines = append(lines, ImportLine{
-				Number: al.Number, DomainSID: dSID, CredentialSID: cSID, UserID: al.UserID, AuthID: al.AuthID,
+				Number: al.Number, DomainSID: dSID, CredentialSID: cSID, UserID: al.UserID,
 				DisplayName: al.DisplayName, Label: al.Label, Transport: al.Transport, Port: al.Port,
-				RegisterExpires: al.RegisterExpires, SharedLine: al.SharedLine, Enabled: &enabled,
+				RegisterExpires: al.RegisterExpires, SharedLine: al.SharedLine, LineKeys: al.LineKeys, Enabled: &enabled,
 			})
 		}
 

@@ -16,6 +16,7 @@ import (
 	"strings"
 	"time"
 
+	"fusionpbx-migration/internal/devices"
 	"fusionpbx-migration/internal/mapping"
 	"fusionpbx-migration/internal/model"
 )
@@ -62,6 +63,7 @@ func Build(cfg *model.Config, ledger *mapping.State, now time.Time) *Report {
 	b.domains()
 	b.extensions()
 	b.codes(now)
+	b.devices()
 	b.destinations()
 	b.dialplans()
 	b.simpleFeatures()
@@ -217,6 +219,33 @@ func (b *builder) codes(now time.Time) {
 	if expired > 0 {
 		b.add("softphone activation", "", StatusManualFollowUp,
 			fmt.Sprintf("%d app provision code(s) have expired; run fusion-migrate codes again for the apps that were not signed in", expired))
+	}
+}
+
+// devices reports the desk phones: how many can be imported, what is lost on
+// the way and which stay behind.
+func (b *builder) devices() {
+	if len(b.cfg.Devices) == 0 {
+		return
+	}
+	if b.cfg.Meta.SecretsStripped {
+		// The translation needs the settings that StripSecrets removes.
+		b.add("devices", "", StatusManualFollowUp,
+			fmt.Sprintf("%d desk phone(s); %d imported according to the state ledger. Run the report on the IR for the details", len(b.cfg.Devices), len(b.ledger.Devices)))
+		return
+	}
+	doc, err := devices.Translate(b.cfg, devices.Options{})
+	if err != nil {
+		b.add("devices", "", StatusManualFollowUp, "the desk phones could not be translated: "+err.Error())
+		return
+	}
+	b.add("devices", "", StatusMigrated,
+		fmt.Sprintf("%d of %d desk phone(s) can be imported into VoiceML Apps with their lines, keys and settings (fusion-migrate devices); %d imported so far",
+			len(doc.Devices), len(b.cfg.Devices), len(b.ledger.Devices)))
+	for _, f := range doc.Findings {
+		if f.Level != devices.LevelInfo {
+			b.add("devices", f.MAC, StatusManualFollowUp, f.Message)
+		}
 	}
 }
 
@@ -463,11 +492,7 @@ var gapDescriptions = map[string]string{
 	"v_user_settings":         "portal user accounts: VoiceML has no per-extension user model",
 	"v_user_groups":           "user groups: no VoiceML counterpart",
 	"v_user_group_settings":   "user groups: no VoiceML counterpart",
-	"v_devices":               "device inventory/provisioning: re-provision via VoiceML activation codes + own apps; third-party hardware brands unsupported",
-	"v_device_lines":          "device provisioning: re-provision via VoiceML activation codes",
-	"v_device_keys":           "device key layout: no VoiceML counterpart",
-	"v_device_settings":       "device settings: no VoiceML counterpart",
-	"v_device_vendors":        "vendor provisioning templates: no VoiceML counterpart",
+	"v_device_vendors":        "vendor and function lists of the device editor: VoiceML Apps brings its own",
 	"v_fax":                   "fax: no VoiceML counterpart (Twilio Fax is deprecated platform-side too)",
 	"v_fax_files":             "fax: no VoiceML counterpart",
 	"v_fax_users":             "fax: no VoiceML counterpart",
