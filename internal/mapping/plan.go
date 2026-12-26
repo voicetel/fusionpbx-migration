@@ -5,8 +5,6 @@ import (
 	"net/url"
 	"sort"
 	"strings"
-	"unicode"
-	"unicode/utf8"
 
 	"fusionpbx-migration/internal/model"
 )
@@ -19,13 +17,16 @@ import (
 // are server-side idempotent (domain mappings). SkipReason marks an op that
 // is never executed and only reported.
 type Op struct {
-	Key        string     `json:"key"`
-	Kind       string     `json:"kind"`
-	Method     string     `json:"method"`
-	Path       string     `json:"path"`
-	Form       url.Values `json:"form"`
-	Note       string     `json:"note,omitempty"`
-	SkipReason string     `json:"skip,omitempty"`
+	Key    string     `json:"key"`
+	Kind   string     `json:"kind"`
+	Method string     `json:"method"`
+	Path   string     `json:"path"`
+	Form   url.Values `json:"form"`
+	Note   string     `json:"note,omitempty"`
+	// Warning marks an op that runs but whose result has a limit the
+	// operator should know about.
+	Warning    string `json:"warning,omitempty"`
+	SkipReason string `json:"skip,omitempty"`
 }
 
 // Executable reports whether the executor should send this op.
@@ -94,11 +95,22 @@ func Plan(cfg *model.Config, opts Options) (*PlanResult, error) {
 		domainByName[strings.ToLower(cfg.Domains[i].Name)] = &cfg.Domains[i]
 	}
 
+	labels, labelProblems := DomainLabels(cfg, opts.DomainLabels)
+	checks := CheckCredentials(cfg)
+
 	for i := range cfg.Domains {
 		d := &cfg.Domains[i]
-		label := opts.DomainLabels[d.Name]
-		if label == "" {
-			label = sanitizeLabel(d.Name)
+		label, ok := labels[d.UUID]
+		if !ok {
+			// No SIP domain means no credentials either; the application and
+			// the phone numbers only need the runtime and are still planned.
+			res.Ops = append(res.Ops, Op{
+				Kind: "sip_domain",
+				SkipReason: fmt.Sprintf("domain %s and the credentials of its extensions: %s",
+					d.Name, labelProblems[d.UUID]),
+				Note: "FusionPBX domain " + d.Name,
+			}, applicationOp(d, opts.RuntimeBaseURL))
+			continue
 		}
 		sipName := label + "." + opts.SIPDomainSuffix
 		res.SIPDomains[d.Name] = sipName
@@ -140,22 +152,18 @@ func Plan(cfg *model.Config, opts Options) (*PlanResult, error) {
 			if e.DomainUUID != d.UUID || !e.Enabled {
 				continue
 			}
-			if e.Password == "" {
+			check := checks[e.UUID]
+			if check.Refused != "" {
 				res.Ops = append(res.Ops, Op{
 					Kind:       "credential",
-					SkipReason: fmt.Sprintf("extension %s has no password in the source; set one and re-run", e.Extension),
+					SkipReason: fmt.Sprintf("extension %s: %s", e.Extension, check.Refused),
 					Note:       "extension " + e.Extension,
 				})
 				continue
 			}
-			if !StrongPassword(e.Password) {
-				res.Ops = append(res.Ops, Op{
-					Kind: "credential",
-					SkipReason: fmt.Sprintf("extension %s: its FusionPBX password does not meet VoiceML's SIP credential rule "+
-						"(12+ characters with a digit, an upper- and a lower-case letter); set a strong password on the device and in the IR, then re-run", e.Extension),
-					Note: "extension " + e.Extension,
-				})
-				continue
+			warning := ""
+			if check.AppProblem != "" {
+				warning = "works on a SIP phone, but cannot be activated in a VoiceML app: " + check.AppProblem
 			}
 			res.Ops = append(res.Ops, Op{
 				Key:    "credential:" + e.UUID,
@@ -166,7 +174,8 @@ func Plan(cfg *model.Config, opts Options) (*PlanResult, error) {
 					"Username": {e.Extension},
 					"Password": {e.Password},
 				},
-				Note: "extension " + e.Extension + "@" + d.Name,
+				Note:    "extension " + e.Extension + "@" + d.Name,
+				Warning: warning,
 			})
 		}
 
@@ -187,21 +196,7 @@ func Plan(cfg *model.Config, opts Options) (*PlanResult, error) {
 			})
 		}
 
-		// Application — the named webhook bundle; numbers and the domain can
-		// both point at it. Same VoiceUrl as the domain.
-		res.Ops = append(res.Ops, Op{
-			Key:    "application:" + d.UUID,
-			Kind:   "application",
-			Method: "POST",
-			Path:   "/Applications",
-			Form: url.Values{
-				"FriendlyName":         {friendly("fusion-" + d.Name)},
-				"VoiceUrl":             {voiceURL},
-				"VoiceMethod":          {"POST"},
-				"StatusCallback":       {hangupURL},
-				"StatusCallbackMethod": {"POST"},
-			},
-		})
+		res.Ops = append(res.Ops, applicationOp(d, opts.RuntimeBaseURL))
 	}
 
 	planACLs(cfg, opts, domainByName, res)
@@ -259,6 +254,24 @@ func Plan(cfg *model.Config, opts Options) (*PlanResult, error) {
 	return res, nil
 }
 
+// applicationOp is the named webhook bundle of a domain; numbers and the
+// SIP domain can both point at it. Same VoiceUrl as the SIP domain.
+func applicationOp(d *model.Domain, runtimeBase string) Op {
+	return Op{
+		Key:    "application:" + d.UUID,
+		Kind:   "application",
+		Method: "POST",
+		Path:   "/Applications",
+		Form: url.Values{
+			"FriendlyName":         {friendly("fusion-" + d.Name)},
+			"VoiceUrl":             {runtimeVoiceURL(runtimeBase, d.UUID)},
+			"VoiceMethod":          {"POST"},
+			"StatusCallback":       {runtimeURL(runtimeBase, d.UUID, "hangup")},
+			"StatusCallbackMethod": {"POST"},
+		},
+	}
+}
+
 // planACLs maps operator-selected ACLs onto SIP domains. FusionPBX ACL
 // semantics: access_control_default decides unlisted addresses and each
 // node allows or denies its CIDR. A VoiceML IP ACL is a pure allow-list
@@ -289,6 +302,10 @@ func planACLs(cfg *model.Config, opts Options, domainByName map[string]*model.Do
 		case acl.Default != "" && acl.Default != "deny":
 			res.Ops = append(res.Ops, Op{Kind: "ip_acl", SkipReason: fmt.Sprintf(
 				"ACL %s has default %q: a VoiceML IP ACL is an allow-list and cannot express default-allow; enforce it at the network edge", acl.Name, acl.Default)})
+			continue
+		}
+		if res.SIPDomains[d.Name] == "" {
+			res.Ops = append(res.Ops, Op{Kind: "ip_acl", SkipReason: fmt.Sprintf("--map-acl %s=%s: that domain has no SIP domain in this plan", name, domainName)})
 			continue
 		}
 		aclKey := "ip_acl:" + acl.UUID
@@ -344,24 +361,6 @@ func planACLs(cfg *model.Config, opts Options, domainByName map[string]*model.Do
 			Note:   "IpAccessControlListMappings " + acl.Name + " → " + d.Name,
 		})
 	}
-}
-
-// StrongPassword applies VoiceML's (Twilio's) SIP credential rule: at least
-// 12 characters with a digit, an upper-case and a lower-case letter. The
-// platform refuses weaker passwords with 21240.
-func StrongPassword(p string) bool {
-	var digit, upper, lower bool
-	for _, r := range p {
-		switch {
-		case unicode.IsDigit(r):
-			digit = true
-		case unicode.IsUpper(r):
-			upper = true
-		case unicode.IsLower(r):
-			lower = true
-		}
-	}
-	return utf8.RuneCountInString(p) >= 12 && digit && upper && lower
 }
 
 // friendly bounds a FriendlyName to Twilio's 64 characters.

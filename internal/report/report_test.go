@@ -79,7 +79,7 @@ func TestBuildPlanned(t *testing.T) {
 		t.Errorf("extensions entry = %+v", ext)
 	}
 	fu := find(t, r, "extensions", StatusManualFollowUp)
-	if len(fu) != 2 || fu[0].ObjectID != "1001" || fu[1].ObjectID != "1003" || !strings.Contains(fu[1].Detail, "weaker") {
+	if len(fu) != 2 || fu[0].ObjectID != "1001" || fu[1].ObjectID != "1003" || !strings.Contains(fu[1].Detail, "credential rule") {
 		t.Errorf("credential follow-ups = %+v", fu)
 	}
 	// Queues: approximated (agents rung directly), never "migrated".
@@ -186,5 +186,34 @@ func TestTextOutOfBaseline(t *testing.T) {
 	txt := Build(cfg, now).Text()
 	if !strings.Contains(txt, "WARNING") {
 		t.Error("out-of-range version must warn")
+	}
+}
+
+func TestUnusableIdentitiesAreFollowUps(t *testing.T) {
+	cfg := &model.Config{
+		Domains: []model.Domain{{UUID: "d1", Name: "pbx.example.com"}, {UUID: "d2", Name: "---"}},
+		Extensions: []model.Extension{
+			{UUID: "e1", DomainUUID: "d1", Extension: "1001-desk", Password: "Secret-Pass-1", Enabled: true},
+			{UUID: "e2", DomainUUID: "d2", Extension: "2000", Password: "Secret-Pass-1", Enabled: true},
+		},
+	}
+	find := func(feature, id string) string {
+		for _, e := range Build(cfg, time.Now()).Entries {
+			if e.Feature == feature && e.ObjectID == id && e.Status == StatusManualFollowUp {
+				return e.Detail
+			}
+		}
+		return ""
+	}
+	if d := find("domains", "---"); !strings.Contains(d, "--domain-label") {
+		t.Errorf("domain follow-up = %q", d)
+	}
+	if d := find("extensions", "1001-desk"); !strings.Contains(d, "letters and digits") {
+		t.Errorf("extension follow-up = %q", d)
+	}
+	// A label the operator supplied to map settles the domain.
+	cfg.Provisioned.SIPDomains = map[string]string{"---": "site2.vml.voice.tel"}
+	if d := find("domains", "---"); d != "" {
+		t.Errorf("labelled domain still reported: %q", d)
 	}
 }
