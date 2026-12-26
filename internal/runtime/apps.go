@@ -225,7 +225,9 @@ func spaced(s string) string { return strings.Join(strings.Split(s, ""), " ") }
 // actFailureHandler is app.lua failure_handler, which stock dialplans run
 // after an extension's bridge failed: it forwards on busy, on no answer and
 // for a phone that is not registered. VoiceML reports the last as no-answer
-// with SIP 480. The missed-call e-mail is not sent.
+// with SIP 480, and so it does for a phone that is registered and answers 480
+// itself, which FusionPBX counts as no answer. The missed-call e-mail is not
+// sent.
 func (e *exec) actFailureHandler() {
 	get := func(name string) string { v, _ := e.vars.Get(name); return strings.TrimSpace(v) }
 	forward := func(kind string) {
@@ -245,12 +247,12 @@ func (e *exec) actFailureHandler() {
 		e.vars.Set("last_busy_dialed_extension", dialed)
 		forward("busy")
 	case "NO_ANSWER":
-		notRegistered := get("last_bridge_proto_specific_hangup_cause") == "sip:480"
-		switch {
-		case notRegistered && get("forward_user_not_registered_enabled") == "true":
-			forward("user_not_registered")
-		case get("forward_no_answer_enabled") == "true":
-			forward("no_answer")
+		kind := "no_answer"
+		if get("last_bridge_proto_specific_hangup_cause") == "sip:480" {
+			kind = "user_not_registered"
+		}
+		if get("forward_"+kind+"_enabled") == "true" {
+			forward(kind)
 		}
 	case "CALL_REJECTED":
 		if get("hangup_on_call_reject") == "true" {
