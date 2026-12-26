@@ -92,32 +92,64 @@ func resolvePhrase(cfg *model.Config, domainUUID, uuid string) (verbs []*Verb, p
 	var problems []string
 	for _, a := range phrase.Actions {
 		data := strings.TrimSpace(a.Data)
-		if file, ok := strings.CutPrefix(strings.TrimLeft(data, "${"), "lua streamfile.lua "); ok {
-			data = strings.TrimSpace(strings.TrimSuffix(file, "}")) // a recording in the database
+		function := a.Function
+		if file, ok := streamedFile(data); ok && (function == "play-file" || function == "execute") {
+			data, function = file, "play-file" // a recording in the database
 		}
 		var ms int
 		_, err := fmt.Sscanf(data, "sleep(%d)", &ms)
 		switch {
-		case a.Function == "play-file" && !strings.HasPrefix(data, "phrase:"):
+		case function == "play-file" && !strings.HasPrefix(data, "phrase:"):
 			part, partProblem := resolveSound(cfg, domainUUID, data)
 			verbs = append(verbs, part...)
 			if partProblem != "" {
 				problems = append(problems, fmt.Sprintf("%q %s", data, partProblem))
 			}
-		case a.Function == "execute" && err == nil:
+		case function == "execute" && err == nil:
 			if seconds := (ms + 500) / 1000; seconds > 0 {
 				verbs = append(verbs, Pause(seconds))
 			}
-		case a.Function == "speak-text" && !strings.Contains(data, "$"):
+		case function == "speak-text" && !strings.Contains(data, "$"):
 			verbs = append(verbs, sayText(data)...)
 		default:
-			problems = append(problems, fmt.Sprintf("%s %q is not carried out", a.Function, data))
+			problems = append(problems, fmt.Sprintf("%s %q is not carried out", function, data))
 		}
 	}
 	if len(problems) > 0 {
 		problem = fmt.Sprintf("is the phrase %q, of which a part is missing: %s", phrase.Name, strings.Join(problems, "; "))
 	}
 	return verbs, problem
+}
+
+// streamfileCall matches FusionPBX's script for playing a recording, as an
+// action's data and in the forms of a phrase: ${lua streamfile.lua file} and
+// lua(streamfile.lua file).
+var streamfileCall = regexp.MustCompile(`(?i)^(?:\$?\{?lua[ (])?\s*streamfile\.lua\s+(.*?)[)}]?$`)
+
+// streamedFile is the file that a call of streamfile.lua plays.
+func streamedFile(data string) (file string, ok bool) {
+	m := streamfileCall.FindStringSubmatch(strings.TrimSpace(data))
+	if m == nil {
+		return "", false
+	}
+	return strings.TrimSpace(m[1]), true
+}
+
+// actStreamfile is streamfile.lua: what a dialplan has for a recording chosen
+// as a destination.
+func (e *exec) actStreamfile(data string) {
+	file, ok := streamedFile(data)
+	if !ok {
+		e.note("lua %q names no file", data)
+		return
+	}
+	if slept, _ := e.vars.Get("slept"); slept == "" || slept == "false" {
+		e.add(Pause(1))
+		if slept == "false" {
+			e.vars.Set("slept", "true")
+		}
+	}
+	e.playMedia(&e.verbs, file)
 }
 
 // playMedia adds one sound to dst. What cannot be played is left out: the
