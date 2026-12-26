@@ -22,7 +22,10 @@
           }
         ]
       },
-      "settings": {}
+      "settings": {
+        "admin_password": "Domain-Admin-1",
+        "ntp_server_primary": "pool.ntp.org"
+      }
     },
     {
       "mac": "00123456789f",
@@ -43,7 +46,10 @@
           }
         ]
       },
-      "settings": {}
+      "settings": {
+        "admin_password": "Domain-Admin-1",
+        "ntp_server_primary": "pool.ntp.org"
+      }
     },
     {
       "mac": "0012345678a0",
@@ -55,7 +61,9 @@
       "additional_lines": [],
       "keys": {},
       "settings": {
-        "device_label": "Branch Label Used"
+        "admin_password": "Domain-Admin-1",
+        "device_label": "Branch Label Used",
+        "ntp_server_primary": "pool.ntp.org"
       }
     },
     {
@@ -67,7 +75,10 @@
       "enabled": true,
       "additional_lines": [],
       "keys": {},
-      "settings": {}
+      "settings": {
+        "admin_password": "Domain-Admin-1",
+        "ntp_server_primary": "pool.ntp.org"
+      }
     },
     {
       "mac": "001565aa0001",
@@ -135,9 +146,10 @@
         ]
       },
       "settings": {
+        "admin_password": "Domain-Admin-1",
         "device_label": "Reception Override",
-        "line_label": "Front",
-        "location": "Lobby A"
+        "location": "Lobby A",
+        "ntp_server_primary": "pool.ntp.org"
       }
     },
     {
@@ -150,7 +162,9 @@
       "additional_lines": [],
       "keys": {},
       "settings": {
-        "device_label": "Warehouse"
+        "admin_password": "Domain-Admin-1",
+        "device_label": "Warehouse",
+        "ntp_server_primary": "pool.ntp.org"
       }
     }
   ],
@@ -348,10 +362,36 @@
       "device_uuid": "dev-yealink-1",
       "mac": "001565aa0001",
       "scope": "setting",
+      "kind": "inherited_settings_dropped",
+      "level": "info",
+      "message": "the domain's provisioning settings yealink_no_such_option have no counterpart on the target"
+    },
+    {
+      "device_uuid": "dev-yealink-1",
+      "mac": "001565aa0001",
+      "scope": "setting",
+      "kind": "setting_dropped",
+      "ref": "line1_display_name",
+      "level": "info",
+      "message": "device setting \"line1_display_name\" is disabled; not applied"
+    },
+    {
+      "device_uuid": "dev-yealink-1",
+      "mac": "001565aa0001",
+      "scope": "setting",
       "kind": "setting_dropped",
       "ref": "line1_display_name",
       "level": "warning",
-      "message": "device setting \"line1_display_name\" is disabled, overriding and removing the profile setting of the same name"
+      "message": "setting \"line1_display_name\" dropped: setting name is not accepted by the target allowlist (global names or template-declared vendor settings only)"
+    },
+    {
+      "device_uuid": "dev-yealink-1",
+      "mac": "001565aa0001",
+      "scope": "setting",
+      "kind": "setting_dropped",
+      "ref": "line_label",
+      "level": "info",
+      "message": "device setting \"line_label\" is decided by VoiceML; not applied"
     },
     {
       "device_uuid": "dev-yealink-1",
@@ -370,6 +410,14 @@
       "ref": "unknown_setting_xyz",
       "level": "warning",
       "message": "setting \"unknown_setting_xyz\" dropped: setting name is not accepted by the target allowlist (global names or template-declared vendor settings only)"
+    },
+    {
+      "device_uuid": "dev-yealink-alias",
+      "mac": "001565aa0002",
+      "scope": "setting",
+      "kind": "inherited_settings_dropped",
+      "level": "info",
+      "message": "the domain's provisioning settings yealink_no_such_option have no counterpart on the target"
     },
     {
       "device_uuid": "dev-yealink-alias",

@@ -31,7 +31,10 @@
             }
           ]
         },
-        "settings": {}
+        "settings": {
+          "admin_password": "Domain-Admin-1",
+          "ntp_server_primary": "pool.ntp.org"
+        }
       },
       {
         "mac": "00123456789f",
@@ -51,7 +54,10 @@
             }
           ]
         },
-        "settings": {}
+        "settings": {
+          "admin_password": "Domain-Admin-1",
+          "ntp_server_primary": "pool.ntp.org"
+        }
       },
       {
         "mac": "0012345678a0",
@@ -62,7 +68,9 @@
         "additional_lines": [],
         "keys": {},
         "settings": {
-          "device_label": "Branch Label Used"
+          "admin_password": "Domain-Admin-1",
+          "device_label": "Branch Label Used",
+          "ntp_server_primary": "pool.ntp.org"
         }
       },
       {
@@ -73,7 +81,10 @@
         "enabled": true,
         "additional_lines": [],
         "keys": {},
-        "settings": {}
+        "settings": {
+          "admin_password": "Domain-Admin-1",
+          "ntp_server_primary": "pool.ntp.org"
+        }
       },
       {
         "mac": "001565aa0001",
@@ -134,9 +145,10 @@
           ]
         },
         "settings": {
+          "admin_password": "Domain-Admin-1",
           "device_label": "Reception Override",
-          "line_label": "Front",
-          "location": "Lobby A"
+          "location": "Lobby A",
+          "ntp_server_primary": "pool.ntp.org"
         }
       },
       {
@@ -148,7 +160,9 @@
         "additional_lines": [],
         "keys": {},
         "settings": {
-          "device_label": "Warehouse"
+          "admin_password": "Domain-Admin-1",
+          "device_label": "Warehouse",
+          "ntp_server_primary": "pool.ntp.org"
         }
       }
     ]

@@ -1,0 +1,305 @@
+package devices
+
+import (
+	"encoding/json"
+	"fmt"
+	"regexp"
+	"slices"
+	"strings"
+
+	"fusionpbx-migration/internal/mapping"
+	"fusionpbx-migration/internal/model"
+)
+
+// AccessMode says what protects the phones' configuration files. They hold
+// SIP passwords; without a credential, whoever knows or guesses a phone's
+// MAC address can download them.
+type AccessMode string
+
+const (
+	// AccessAuto takes over the username and password phones already use for
+	// FusionPBX, and generates a password where there is none VoiceML takes.
+	AccessAuto AccessMode = "auto"
+	// AccessGenerate always generates one.
+	AccessGenerate AccessMode = "generate"
+	// AccessNone leaves the domains as they are.
+	AccessNone AccessMode = "none"
+)
+
+// ParseAccessMode reads a --provisioning-access value.
+func ParseAccessMode(s string) (AccessMode, error) {
+	m := AccessMode(s)
+	if !slices.Contains([]AccessMode{AccessAuto, AccessGenerate, AccessNone}, m) {
+		return "", fmt.Errorf("%q is not one of auto, generate, none", s)
+	}
+	return m, nil
+}
+
+// Importer creates the phones of a translated document in VoiceML Apps and
+// records them in the state ledger of the map phase.
+type Importer struct {
+	Client  *Client // nil in a dry run
+	State   *mapping.State
+	DryRun  bool
+	Account string
+	Persist func(*mapping.State) error
+	Access  AccessMode
+	// AllowedCIDRs restricts every imported phone to these networks (nil =
+	// leave as it is).
+	AllowedCIDRs []string
+}
+
+// Result is the outcome for one phone or one domain's access credential.
+type Result struct {
+	Subject string // MAC address, or "access <domain>"
+	Status  string // planned, created, updated, unchanged, skipped, failed
+	Detail  string
+}
+
+// Batches stay well below the API's 1000 phones and 8 MiB.
+const (
+	maxBatch      = 200
+	maxBatchBytes = 4 << 20
+)
+
+// Run imports the document. Per-phone failures are in the results; the error
+// is one that ended the run.
+func (im *Importer) Run(cfg *model.Config, doc Document) ([]Result, error) {
+	if !im.DryRun && im.State.AccountSid != im.Account {
+		return nil, fmt.Errorf("devices: the state ledger belongs to account %q, not %s; run map --execute with it first", im.State.AccountSid, im.Account)
+	}
+	payload, findings := BuildImportPayload(doc, im.resolve(cfg))
+	uuids := map[string]string{} // MAC → FusionPBX device
+	for _, rec := range doc.Devices {
+		uuids[rec.MAC] = rec.DeviceUUID
+	}
+	var out []Result
+	for _, f := range findings {
+		if f.Level == LevelError {
+			out = append(out, Result{f.MAC, "skipped", "its extension has no VoiceML credential in the ledger; see the report, fix it and run map --execute first"})
+		} else {
+			out = append(out, Result{f.MAC, "skipped", fmt.Sprintf("line %s: its extension has no VoiceML credential in the ledger; the phone is imported without it", f.Ref)})
+		}
+	}
+	if im.AllowedCIDRs != nil {
+		raw, err := json.Marshal(im.AllowedCIDRs)
+		if err != nil {
+			return out, err
+		}
+		for i := range payload.Devices {
+			payload.Devices[i].AllowedCIDRs = raw
+		}
+	}
+	if len(payload.Devices) == 0 {
+		return out, nil
+	}
+
+	existing := map[string]bool{}
+	foreign := map[string]bool{} // SIP domains with phones this ledger does not know
+	if !im.DryRun {
+		remote, err := im.Client.list()
+		if err != nil {
+			return out, err
+		}
+		for _, r := range remote {
+			existing[r.MAC] = true
+			if _, ours := im.State.Devices[r.MAC]; !ours {
+				foreign[r.DomainSID] = true
+			}
+		}
+	}
+
+	// Access first: a phone's file must not be downloadable, not even for
+	// the seconds until the credential is set.
+	access, err := im.setAccess(cfg, payload.Devices, foreign)
+	out = append(out, access...)
+	if err != nil {
+		return out, err
+	}
+	for _, r := range access {
+		if r.Status == "failed" {
+			return out, fmt.Errorf("devices: no phones imported, because %s has no provisioning credential (--provisioning-access=none imports without one)", strings.TrimPrefix(r.Subject, "access "))
+		}
+	}
+
+	for _, batch := range batches(payload.Devices) {
+		if im.DryRun {
+			for _, d := range batch {
+				status := "a new phone"
+				if _, ok := im.State.Devices[d.MAC]; ok {
+					status = "imported before; would be updated"
+				}
+				out = append(out, Result{d.MAC, "planned", d.TemplateID + ", " + status})
+			}
+			continue
+		}
+		results, err := im.Client.importDevices(batch)
+		if err != nil {
+			return out, err
+		}
+		for i, r := range results {
+			d := batch[i]
+			detail := strings.Join(append([]string{d.TemplateID}, r.Warnings...), "; ")
+			if r.Result != "created" && r.Result != "updated" {
+				out = append(out, Result{d.MAC, "failed", r.Reason})
+				continue
+			}
+			if im.State.Devices == nil {
+				im.State.Devices = map[string]mapping.ImportedDevice{}
+			}
+			before, known := im.State.Devices[d.MAC]
+			im.State.Devices[d.MAC] = mapping.ImportedDevice{DeviceUUID: uuids[d.MAC],
+				Adopted: known && before.Adopted || !known && existing[d.MAC]}
+			out = append(out, Result{d.MAC, r.Result, detail})
+		}
+		if err := im.persist(); err != nil {
+			return out, err
+		}
+	}
+	return out, nil
+}
+
+// resolve finds the SIP domain and credential map made for an extension.
+func (im *Importer) resolve(cfg *model.Config) func(string) (string, string, bool) {
+	domainOf := map[string]string{}
+	for _, x := range cfg.Extensions {
+		domainOf[x.UUID] = x.DomainUUID
+	}
+	return func(extension string) (string, string, bool) {
+		domain := im.State.Created["sip_domain:"+domainOf[extension]].Sid
+		credential := im.State.Created["credential:"+extension].Sid
+		return domain, credential, domain != "" && credential != ""
+	}
+}
+
+func (im *Importer) persist() error {
+	if im.Persist == nil {
+		return nil
+	}
+	if err := im.Persist(im.State); err != nil {
+		return fmt.Errorf("devices: persisting the state ledger: %w", err)
+	}
+	return nil
+}
+
+func batches(in []ImportDevice) [][]ImportDevice {
+	var out [][]ImportDevice
+	size := 0
+	for _, d := range in {
+		raw, _ := json.Marshal(d)
+		if n := len(out); n == 0 || len(out[n-1]) == maxBatch || size+len(raw) > maxBatchBytes {
+			out, size = append(out, nil), 0
+		}
+		out[len(out)-1] = append(out[len(out)-1], d)
+		size += len(raw)
+	}
+	return out
+}
+
+var (
+	accessUsername = regexp.MustCompile(`^[A-Za-z0-9._-]{1,64}$`)
+	accessPassword = regexp.MustCompile(`^[!#-&(-\[\]-~]{12,128}$`) // printable, no space, quote or backslash
+)
+
+// setAccess gives every SIP domain that gets phones a provisioning
+// credential, once: a later run keeps the one in the ledger.
+func (im *Importer) setAccess(cfg *model.Config, phones []ImportDevice, foreign map[string]bool) ([]Result, error) {
+	if im.Access == AccessNone {
+		return []Result{{"access", "skipped", "WARNING: --provisioning-access=none: unless the domain already has a credential, anyone who knows a phone's MAC address can download its SIP password"}}, nil
+	}
+	settings := inheritedSettings(cfg)
+	var out []Result
+	for _, d := range cfg.Domains {
+		sid := im.State.Created["sip_domain:"+d.UUID].Sid
+		if sid == "" || !slices.ContainsFunc(phones, func(p ImportDevice) bool { return p.DomainSID == sid }) {
+			continue
+		}
+		subject := "access " + d.Name
+		if _, done := im.State.ProvisioningAccess[d.UUID]; done {
+			out = append(out, Result{subject, "unchanged", "the credential in the ledger stays in force"})
+			continue
+		}
+		if foreign[sid] {
+			out = append(out, Result{subject, "skipped", "the domain already serves phones this migration did not import, and a new credential would lock them out; make sure it has one"})
+			continue
+		}
+		username, password := sourceAccess(d, cfg.Domains, settings[d.UUID])
+		how := "same username and password as on FusionPBX: the phones only need the new address"
+		if im.Access == AccessGenerate || password == "" {
+			password = ""
+			how = "generated password, in the state ledger: it has to be entered on the phones"
+		}
+		if username == "" {
+			username = "provision"
+		}
+		if im.DryRun {
+			out = append(out, Result{subject, "planned", how})
+			continue
+		}
+		password, err := im.Client.setAccess(sid, username, password)
+		if err != nil {
+			out = append(out, Result{subject, "failed", err.Error()})
+			continue
+		}
+		if im.State.ProvisioningAccess == nil {
+			im.State.ProvisioningAccess = map[string]mapping.AccessCredential{}
+		}
+		im.State.ProvisioningAccess[d.UUID] = mapping.AccessCredential{Domain: d.Name, Username: username, Password: password}
+		if err := im.persist(); err != nil {
+			return out, err
+		}
+		out = append(out, Result{subject, "created", how})
+	}
+	return out, nil
+}
+
+// sourceAccess returns the credential FusionPBX asks phones for, as far as
+// VoiceML accepts it.
+func sourceAccess(d model.Domain, all []model.Domain, settings map[string]string) (username, password string) {
+	if u := settings["http_auth_username"]; accessUsername.MatchString(u) {
+		username = u
+	}
+	// The password is stored with type array (several can be valid).
+	password = d.Settings["provision/http_auth_password/array"]
+	for i := 0; password == "" && i < len(all); i++ {
+		password = all[i].Settings["global.provision/http_auth_password/array"]
+	}
+	if password == "" {
+		password = settings["http_auth_password"]
+	}
+	if username == "" || !mapping.StrongPassword(password) || !accessPassword.MatchString(password) {
+		return username, ""
+	}
+	return username, password
+}
+
+// Remove deletes the imported phones, for a teardown. Phones that were on
+// the account before stay unless includeAdopted is set.
+func (im *Importer) Remove(includeAdopted bool) ([]Result, error) {
+	macs := make([]string, 0, len(im.State.Devices))
+	for mac := range im.State.Devices {
+		macs = append(macs, mac)
+	}
+	slices.Sort(macs)
+	var out []Result
+	for _, mac := range macs {
+		switch {
+		case im.State.Devices[mac].Adopted && !includeAdopted:
+			out = append(out, Result{mac, "kept", "it was on the account before the migration, which updated it"})
+			continue
+		case im.DryRun:
+			out = append(out, Result{mac, "planned", "delete the phone"})
+			continue
+		}
+		if err := im.Client.remove(mac); err != nil {
+			out = append(out, Result{mac, "failed", err.Error()})
+			continue
+		}
+		delete(im.State.Devices, mac)
+		if err := im.persist(); err != nil {
+			return out, err
+		}
+		out = append(out, Result{mac, "deleted", "desk phone"})
+	}
+	return out, nil
+}
