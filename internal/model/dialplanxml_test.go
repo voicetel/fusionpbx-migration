@@ -67,10 +67,10 @@ func TestParseDialplanXML_ContinueAndDefaults(t *testing.T) {
 	if len(details) != 3 {
 		t.Fatalf("got %d details: %+v", len(details), details)
 	}
-	// A condition with no field attribute defaults to destination_number
-	// (mod_dialplan_xml's default).
-	if details[0].Type != "destination_number" || details[0].Data != "^1$" {
-		t.Errorf("condition default field: %+v", details[0])
+	// A condition with no field attribute passes, whatever its expression
+	// (mod_dialplan_xml's "Absolute Condition").
+	if details[0].Tag != "condition" || details[0].Type != "" || details[0].Data != "" {
+		t.Errorf("condition without a field: %+v", details[0])
 	}
 	if details[0].BreakOn != "" {
 		t.Errorf("no break attribute must stay empty, got %q", details[0].BreakOn)
@@ -92,5 +92,67 @@ func TestParseDialplanXML_Errors(t *testing.T) {
 	}
 	if _, _, err := ParseDialplanXML(`<extension><condition expression="^1$"`); err == nil {
 		t.Error("malformed XML must error")
+	}
+}
+
+func TestParseDialplanXML_BlankFieldAndEnabledAttribute(t *testing.T) {
+	details, _, err := ParseDialplanXML(`<extension enabled="false"><condition field="" expression="^$" enabled="false">` +
+		`<action application="set" data="a=b" enabled="false"/></condition></extension>`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(details) != 2 || details[0].Type != blankField || details[0].Data != "^$" {
+		t.Fatalf("details = %+v", details)
+	}
+	for _, d := range details {
+		if !d.Enabled {
+			t.Errorf("FreeSWITCH runs %+v", d)
+		}
+	}
+}
+
+// FusionPBX's XML editor changes dialplan_xml and not the detail rows; the
+// switch follows the XML.
+func TestBuildPrefersDialplanXML(t *testing.T) {
+	const xml = `<extension name="x" continue="true"><condition field="destination_number" expression="^200$"><action application="transfer" data="201 XML default"/></condition></extension>`
+	detail := func(dp, tag, typ, data, group string) map[string]string {
+		return map[string]string{"dialplan_detail_uuid": dp + tag, "dialplan_uuid": dp, "dialplan_detail_tag": tag,
+			"dialplan_detail_type": typ, "dialplan_detail_data": data, "dialplan_detail_group": group}
+	}
+	cfg, err := Build(snapshot(t, "5.0", map[string][]map[string]string{
+		"v_dialplans": {
+			{"dialplan_uuid": "edited", "dialplan_name": "edited", "dialplan_continue": "false", "dialplan_xml": xml},
+			{"dialplan_uuid": "broken", "dialplan_name": "broken", "dialplan_xml": "<extension><condition"},
+			{"dialplan_uuid": "empty", "dialplan_name": "empty"},
+			{"dialplan_uuid": "tc", "dialplan_name": "tc", "dialplan_xml": `<extension><condition wday="2-6"><action application="transfer" data="1 XML d"/></condition><condition field="" expression=""><action application="transfer" data="2 XML d"/></condition></extension>`},
+		},
+		"v_dialplan_details": {
+			detail("edited", "condition", "destination_number", "^100$", "0"),
+			detail("broken", "condition", "destination_number", "^300$", "0"),
+			detail("empty", "condition", "destination_number", "^400$", "0"),
+			detail("tc", "condition", "wday", "2-6", "500"),
+			detail("tc", "action", "transfer", "2 XML d", "999"),
+		},
+	}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]Dialplan{}
+	for _, dp := range cfg.Dialplans {
+		got[dp.Name] = dp
+	}
+	for name, want := range map[string]string{"edited": "^200$", "broken": "^300$", "empty": "^400$"} {
+		if ds := got[name].Details; len(ds) == 0 || ds[0].Data != want {
+			t.Errorf("%s: details = %+v, want %s first", name, ds, want)
+		}
+	}
+	if !got["edited"].Continue {
+		t.Error("the XML's continue attribute was not used")
+	}
+	if len(cfg.Warnings) != 1 || cfg.Warnings[0].ObjectID != "broken" {
+		t.Errorf("warnings = %+v", cfg.Warnings)
+	}
+	if len(cfg.TimeConds) != 1 || cfg.TimeConds[0].FalseDestData != "2 XML d" {
+		t.Errorf("time conditions = %+v", cfg.TimeConds)
 	}
 }
