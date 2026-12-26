@@ -15,11 +15,13 @@ import (
 type planItem struct {
 	App  string `json:"app"`
 	Data string `json:"data"`
+	// Depth counts the execute_extension actions the item came through.
+	Depth int `json:"depth,omitempty"`
 }
 
 // pending is what a parked plan waits for.
 type pending struct {
-	Kind string // ivr, dial, flowpin, confpin, pinnumber
+	Kind string // ivr, dial, flowpin, confpin, pinnumber, read
 	Ref  string // menu / call-flow / conference-center uuid
 	Seq  int
 
@@ -29,6 +31,10 @@ type pending struct {
 
 	// PINUser is the extension entered for pin_number.lua's voicemail mode.
 	PINUser string
+
+	// Min is the least number of digits the read application takes; Ref is
+	// its variable.
+	Min int
 
 	// Dial job state.
 	Job *dialJob
@@ -67,6 +73,9 @@ type exec struct {
 	// followMeTimeout is the longest follow-me timeout among the legs of
 	// the bridge step being built (0 = no follow-me intercept).
 	followMeTimeout int
+	// depth is that of the plan item being run (planItem.Depth); nested
+	// counts the execute_extension actions of this request.
+	depth, nested int
 }
 
 func (e *exec) add(v ...*Verb) { e.verbs = append(e.verbs, v...) }
@@ -118,7 +127,8 @@ func (e *exec) seqOK(seq string) bool {
 // marked inline="true" (SAF_ROUTING_EXEC).
 var inlineApps = map[string]bool{
 	"set": true, "export": true, "unset": true, "log": true,
-	"set_global": true, "set_profile_var": true, "eval": true,
+	"set_global": true, "set_profile_var": true, "eval": true, "translate": true,
+	"multiset": true, "multiunset": true,
 }
 
 // hunt evaluates every enabled dialplan in the call's context (domain rows
@@ -126,11 +136,18 @@ var inlineApps = map[string]bool{
 // collected action list.
 func (e *exec) hunt() {
 	c := e.call
-	e.sess.Plan = nil
 	e.sess.Cursor = 0
 	e.sess.Pending = nil
 	e.sess.Context = c.Context
 	e.sess.Destination = c.DestinationNumber
+	e.sess.Plan = e.collect()
+}
+
+// collect evaluates the dialplans for the call and returns the actions of
+// those that match. Inline actions run while it does.
+func (e *exec) collect() []planItem {
+	c := e.call
+	var plan []planItem
 	for _, dp := range e.sn.dialplans {
 		if !dp.Enabled {
 			continue
@@ -141,17 +158,17 @@ func (e *exec) hunt() {
 		if dp.DomainUUID != "" && dp.DomainUUID != c.DomainUUID {
 			continue
 		}
-		matched := e.huntOne(dp)
-		if matched && !dp.Continue {
-			return
+		if e.huntOne(dp, &plan) && !dp.Continue {
+			break
 		}
 	}
+	return plan
 }
 
 // huntOne evaluates a single dialplan's condition groups and reports whether
 // it matched: as in mod_dialplan_xml's parse_exten, the last condition
 // evaluated decides, and one whose anti-actions ran counts as a match.
-func (e *exec) huntOne(dp model.Dialplan) (matched bool) {
+func (e *exec) huntOne(dp model.Dialplan, plan *[]planItem) (matched bool) {
 	for _, g := range groupDetails(dp.Details) {
 		// Resolved per group: an inline "set timezone=…" earlier in the hunt
 		// changes the zone FreeSWITCH evaluates later datetime conditions in.
@@ -170,7 +187,7 @@ func (e *exec) huntOne(dp model.Dialplan) (matched bool) {
 				e.runApp(app, data)
 				continue
 			}
-			e.sess.Plan = append(e.sess.Plan, planItem{App: app, Data: data})
+			*plan = append(*plan, planItem{App: app, Data: data})
 		}
 		if g.shouldStop(ok) {
 			break
@@ -190,6 +207,7 @@ func (e *exec) run() {
 	for !e.halted() && e.sess.Cursor < len(e.sess.Plan) {
 		it := e.sess.Plan[e.sess.Cursor]
 		e.sess.Cursor++
+		e.depth = it.Depth
 		e.runApp(it.App, it.Data)
 	}
 	if !e.halted() {
@@ -345,7 +363,7 @@ func (e *exec) chunkSteps(steps []dialStep) []dialStep {
 
 // resumeDial handles a <Dial action> callback (and a <Record> action: the
 // record app returns to the dialplan the same way).
-func (e *exec) resumeDial(seq, status string, rec RecordResult) {
+func (e *exec) resumeDial(seq, status, sipCode string, rec RecordResult) {
 	p := e.sess.Pending
 	if p != nil && p.Kind == "resume" && e.seqOK(seq) {
 		if p.RecordBox != "" {
@@ -363,9 +381,13 @@ func (e *exec) resumeDial(seq, status string, rec RecordResult) {
 	job := p.Job
 	status = strings.ToLower(strings.TrimSpace(status))
 	answered := status == "completed" || status == "answered"
-	cause := dialCause(status)
+	cause := dialCause(status, sipCode)
 	e.vars.Set("originate_disposition", cause)
 	e.vars.Set("last_bridge_hangup_cause", cause)
+	e.vars.Unset("last_bridge_proto_specific_hangup_cause")
+	if sipCode != "" {
+		e.vars.Set("last_bridge_proto_specific_hangup_cause", "sip:"+sipCode)
+	}
 	e.sess.Pending = nil
 
 	if job.Kind == "conference" {
@@ -419,13 +441,16 @@ func (e *exec) dialExhausted(job *dialJob) {
 	}
 }
 
-// dialCause maps a Twilio DialCallStatus to the FreeSWITCH hangup cause a
+// dialCause maps a Twilio DialCallStatus and the phone's SIP status to the FreeSWITCH hangup cause a
 // FusionPBX dialplan would test (originate_disposition).
-func dialCause(status string) string {
+func dialCause(status, sipCode string) string {
 	switch status {
 	case "completed", "answered":
 		return "SUCCESS"
 	case "busy":
+		if sipCode == "603" { // declined; VoiceML reports that as busy too
+			return "CALL_REJECTED"
+		}
 		return "USER_BUSY"
 	case "no-answer":
 		return "NO_ANSWER"

@@ -10,69 +10,60 @@ import (
 )
 
 // runAction executes one dialplan action row (data already expanded).
-// Unknown applications are logged and noted, never silently dropped.
+// Applications without a handler are logged and noted, never silently dropped.
 func (e *exec) runAction(a model.DialplanDetail) {
 	app := strings.ToLower(strings.TrimSpace(a.Type))
-	data := a.Data
-	switch app {
-	case "set", "export", "set_global":
-		e.actSet(data)
-	case "unset":
-		e.vars.Unset(strings.TrimSpace(data))
-	case "translate":
-		e.actTranslate(data)
-	case "log":
-		logf("%s: dialplan log: %s", e.sess.CallSid, data)
-	case "answer", "pre_answer", "acknowledge_call", "ring_ready":
-		// VoiceML answers when TwiML is returned; early media is platform
-		// controlled. Nothing to emit.
-	case "sleep":
-		e.actSleep(data)
-	case "playback", "play_file", "streamfile":
-		e.actPlayback(data)
-	case "bridge":
-		e.actBridge(data)
-	case "transfer":
-		e.actTransfer(data)
-	case "hangup":
-		e.hangup()
-	case "respond":
-		e.actRespond(data)
-	case "conference":
-		e.actConference(data)
-	case "ring_group": // not a FreeSWITCH app; accepted for hand-edited IRs
-		e.actRingGroup(data)
-	case "callcenter", "call_center":
-		e.actCallCenter(data)
-	case "ivr":
-		e.actIVR(data)
-	case "record_session":
-		e.sess.Recording = strings.TrimSpace(data) != ""
-	case "stop_record_session":
-		e.sess.Recording = false
-	case "mkdir":
-		// The directory of a recording; the platform stores those.
-	case "record":
-		e.actRecord(data)
-	case "voicemail":
-		e.actVoicemail(data)
-	case "lua":
-		e.actLua(data)
-	case "phrase":
-		e.playMedia(&e.verbs, "phrase:"+data)
-	case "delay_echo", "echo", "displace", "displace_session", "uuid_bridge", "intercept",
-		"eavesdrop", "three_way", "page", "valet_park", "park", "unpark", "fifo",
-		"bind_digit_action", "unbind_digit_action", "digit_action_set_realm", "socket", "redirect_socket",
-		"multicast", "system", "api", "hash", "db", "limit", "event", "info",
-		"show", "expr", "curl", "esl", "presence",
-		"sched_api", "sched_broadcast", "sched_hangup", "sched_transfer", "undef",
-		"break", "call_limit", "voicemail_check", "tone_detect", "set_user", "eval",
-		"set_profile_var", "send_display", "privacy", "set_audio_level", "start_dtmf",
-		"stop_dtmf", "spandsp_start_dtmf", "rxfax", "txfax", "t38_gateway", "deflect",
-		"execute_extension", "group", "callgroup", "bgsystem", "jitterbuffer", "nibblebill":
-		e.note("action %q is switch-internal with no TwiML counterpart; skipped (data=%q)", app, data)
-	default:
-		e.note("unsupported action %q (data=%q)", app, data)
+	if handle, ok := appHandlers[app]; ok {
+		handle(e, a.Data)
+		return
+	}
+	if _, known := skippedApps[app]; known {
+		e.note("action %q is switch-internal with no TwiML counterpart; skipped (data=%q)", app, a.Data)
+		return
+	}
+	e.note("unsupported action %q (data=%q)", app, a.Data)
+}
+
+// appHandlers are the dialplan applications the runtime carries out. init
+// fills it, because some handlers run other actions.
+var appHandlers map[string]func(e *exec, data string)
+
+func init() {
+	// VoiceML answers when TwiML is returned, early media is platform
+	// controlled, and the platform stores recordings (mkdir).
+	nothing := func(*exec, string) {}
+	appHandlers = map[string]func(e *exec, data string){
+		"answer": nothing, "pre_answer": nothing, "acknowledge_call": nothing, "ring_ready": nothing,
+		"mkdir": nothing,
+
+		"set": (*exec).actSet, "export": (*exec).actSet, "set_global": (*exec).actSet,
+		"unset":      func(e *exec, data string) { e.vars.Unset(strings.TrimSpace(data)) },
+		"multiset":   func(e *exec, data string) { eachVariable(data, e.actSet) },
+		"multiunset": func(e *exec, data string) { eachVariable(data, e.vars.Unset) },
+		"translate":  (*exec).actTranslate,
+		"log":        func(e *exec, data string) { logf("%s: dialplan log: %s", e.sess.CallSid, data) },
+
+		"sleep":    (*exec).actSleep,
+		"playback": (*exec).actPlayback, "play_file": (*exec).actPlayback, "streamfile": (*exec).actPlayback,
+		"phrase": func(e *exec, data string) { e.playMedia(&e.verbs, "phrase:"+data) },
+		"say":    (*exec).actSay,
+		"read":   (*exec).actRead,
+
+		"bridge":            (*exec).actBridge,
+		"transfer":          (*exec).actTransfer,
+		"execute_extension": (*exec).actExecuteExtension,
+		"hangup":            func(e *exec, _ string) { e.hangup() },
+		"respond":           (*exec).actRespond,
+		"conference":        (*exec).actConference,
+		"ring_group":        (*exec).actRingGroup, // not a FreeSWITCH app; accepted for hand-edited IRs
+		"callcenter":        (*exec).actCallCenter, "call_center": (*exec).actCallCenter,
+		"ivr":       (*exec).actIVR,
+		"voicemail": (*exec).actVoicemail,
+		"lua":       (*exec).actLua,
+
+		"record":              (*exec).actRecord,
+		"record_session":      func(e *exec, data string) { e.sess.Recording = strings.TrimSpace(data) != "" },
+		"stop_record_session": func(e *exec, _ string) { e.sess.Recording = false },
 	}
 }
 
@@ -90,6 +81,20 @@ func (e *exec) actSet(data string) {
 		return
 	}
 	e.vars.Set(name, value)
+}
+
+// eachVariable splits the data of multiset and multiunset, which is separated
+// by spaces or by the character after a leading "^^".
+func eachVariable(data string, do func(string)) {
+	sep := " "
+	if rest, ok := strings.CutPrefix(data, "^^"); ok && rest != "" {
+		sep, data = rest[:1], rest[1:]
+	}
+	for _, v := range strings.Split(data, sep) {
+		if v = strings.TrimSpace(v); v != "" {
+			do(v)
+		}
+	}
 }
 
 // actSleep converts milliseconds to a <Pause> in whole seconds (round up).
@@ -128,6 +133,15 @@ func (e *exec) playMedia(dst *[]*Verb, f string) {
 	case strings.HasPrefix(f, "say:"):
 		*dst = append(*dst, Say(strings.TrimPrefix(f, "say:"), "", ""))
 		return
+	case strings.HasPrefix(f, "tone_stream://"), strings.HasPrefix(f, "local_stream://"):
+		e.note("sound %q is made by the switch and has no URL; skipped", f)
+		return
+	case strings.HasPrefix(f, "silence_stream://"):
+		ms, _, _ := strings.Cut(strings.TrimPrefix(f, "silence_stream://"), ",")
+		if n := atoiOr(ms, 0); n > 0 {
+			*dst = append(*dst, Pause((n+999)/1000))
+		}
+		return
 	case !strings.Contains(f, "://"):
 		e.note("sound %q is a local file; needs media migration to a hosted URL", f)
 	}
@@ -136,6 +150,16 @@ func (e *exec) playMedia(dst *[]*Verb, f string) {
 
 // actPlayback emits <Play> for each "!"- or comma-separated file.
 func (e *exec) actPlayback(data string) {
+	data = strings.TrimSpace(data)
+	if strings.HasPrefix(data, "{") { // {loops=10}file
+		if _, file, ok := strings.Cut(data, "}"); ok {
+			data = file
+		}
+	}
+	if strings.HasPrefix(data, "tone_stream://") || strings.HasPrefix(data, "silence_stream://") {
+		e.playMedia(&e.verbs, data) // commas belong to the tone
+		return
+	}
 	sep := ","
 	if strings.HasPrefix(data, "file_string://") {
 		data, sep = strings.TrimPrefix(data, "file_string://"), "!"
@@ -472,6 +496,14 @@ func (e *exec) actTransfer(data string) {
 		e.note("transfer with empty destination")
 		return
 	}
+	if leg := strings.ToLower(fields[0]); leg == "-bleg" || leg == "-both" {
+		// The runtime only acts between bridges, when there is no B leg.
+		// FreeSWITCH goes on then, or transfers the caller alone.
+		e.note("transfer %q: no bridged leg to transfer", data)
+		if fields = fields[1:]; leg == "-bleg" || len(fields) == 0 {
+			return
+		}
+	}
 	dest := fields[0]
 	if len(fields) >= 2 && !strings.EqualFold(fields[1], "XML") {
 		e.note("transfer to %s uses dialplan %q; only XML dialplans migrate — treating as XML", dest, fields[1])
@@ -639,33 +671,52 @@ func (e *exec) actVoicemail(data string) {
 	e.voicemailDeposit(e.enabledVoicemail(ext))
 }
 
+// luaScripts are the scripts the runtime carries out. The first entry with a
+// part of the command line in it handles it.
+var luaScripts = []struct {
+	parts []string
+	run   func(e *exec, data string)
+}{
+	{[]string{"call_flow.lua"}, func(e *exec, _ string) { e.actCallFlow() }},
+	{[]string{"follow_me.lua"}, func(e *exec, _ string) { e.actFollowMeToggle() }},
+	{[]string{"app.lua follow_me", "follow_me/index.lua"}, func(e *exec, _ string) { e.actFollowMe() }},
+	{[]string{"app.lua failure_handler", "failure_handler/index.lua"}, func(e *exec, _ string) { e.actFailureHandler() }},
+	{[]string{"app.lua ring_groups", "ring_groups/index.lua"}, func(e *exec, _ string) {
+		uuid, _ := e.vars.Get("ring_group_uuid")
+		e.actRingGroup(uuid)
+	}},
+	{[]string{"app.lua conference_center", "conference_center/index.lua"}, func(e *exec, _ string) { e.actConferenceCenter() }},
+	{[]string{"ivr_menu.lua"}, func(e *exec, _ string) {
+		uuid, _ := e.vars.Get("ivr_menu_uuid")
+		e.actIVR(uuid)
+	}},
+	{[]string{"pin_number.lua"}, func(e *exec, _ string) { e.actPINNumber() }},
+	{[]string{"app.lua voicemail", "voicemail/index.lua", "voicemail.lua"}, (*exec).actVoicemailApp},
+}
+
+// luaHandler returns what runs a "lua" action, nil when the runtime has
+// nothing for the script.
+func luaHandler(data string) func(e *exec, data string) {
+	script := strings.ToLower(strings.TrimSpace(data))
+	for _, l := range luaScripts {
+		for _, part := range l.parts {
+			if strings.Contains(script, part) {
+				return l.run
+			}
+		}
+	}
+	return nil
+}
+
 // actLua dispatches a "lua" dialplan action on its script name. Unknown
 // scripts are noted, never silently dropped.
 func (e *exec) actLua(data string) {
-	script := strings.ToLower(strings.TrimSpace(data))
-	switch {
-	case strings.Contains(script, "call_flow.lua"):
-		e.actCallFlow()
-	case strings.Contains(script, "follow_me.lua"):
-		e.actFollowMeToggle()
-	case strings.Contains(script, "app.lua follow_me"), strings.Contains(script, "follow_me/index.lua"):
-		e.actFollowMe()
-	case strings.Contains(script, "app.lua ring_groups"), strings.Contains(script, "ring_groups/index.lua"):
-		uuid, _ := e.vars.Get("ring_group_uuid")
-		e.actRingGroup(uuid)
-	case strings.Contains(script, "app.lua conference_center"), strings.Contains(script, "conference_center/index.lua"):
-		e.actConferenceCenter()
-	case strings.Contains(script, "ivr_menu.lua"):
-		uuid, _ := e.vars.Get("ivr_menu_uuid")
-		e.actIVR(uuid)
-	case strings.Contains(script, "pin_number.lua"):
-		e.actPINNumber()
-	case strings.Contains(script, "app.lua voicemail"), strings.Contains(script, "voicemail/index.lua"),
-		strings.Contains(script, "voicemail.lua"):
-		e.actVoicemailApp(data)
-	default:
+	run := luaHandler(data)
+	if run == nil {
 		e.note("lua script %q is not interpreted by the runtime; skipped", data)
+		return
 	}
+	run(e, data)
 }
 
 func atoiOr(s string, def int) int {
