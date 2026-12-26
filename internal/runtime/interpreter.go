@@ -611,7 +611,6 @@ func (in *Interpreter) buildVars(sn *snapshot, c *Call, sess *Session, fresh boo
 		// The device registers with VoiceML's SIP domain; dialplans compare
 		// and look up the FusionPBX domain it stands for.
 		channel["sip_from_host"] = c.DomainName
-		channel["call_direction"] = "local"
 	}
 	for k, val := range sess.Vars {
 		channel[k] = val
@@ -637,7 +636,6 @@ func (in *Interpreter) buildVars(sn *snapshot, c *Call, sess *Session, fresh boo
 		fromUser = c.CallerIDNumber // PSTN: a user of no domain of ours
 	}
 	for _, d := range [][2]string{
-		{"call_direction", "inbound"},
 		{"sip_from_user", fromUser},
 		{"sip_from_host", fromHost},
 		{"sip_to_host", c.DomainName},
@@ -647,6 +645,12 @@ func (in *Interpreter) buildVars(sn *snapshot, c *Call, sess *Session, fresh boo
 		if _, ok := channel[d[0]]; !ok {
 			channel[d[0]] = d[1]
 		}
+	}
+	// Dialplans set call_direction and test before that whether it is empty.
+	// Only a call from outside that is already in a domain's context has it:
+	// the public dialplan that sent it there exported it.
+	if _, ok := channel["call_direction"]; !ok && c.Caller == nil && !isPublicContext(c.Context) {
+		channel["call_direction"] = "inbound"
 	}
 	// The caller profile's username is the From user, authenticated or not.
 	if _, ok := channel["username"]; !ok {
