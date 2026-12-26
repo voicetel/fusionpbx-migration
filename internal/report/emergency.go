@@ -1,0 +1,71 @@
+package report
+
+import (
+	"fmt"
+	"regexp"
+	"strings"
+
+	"fusionpbx-migration/internal/model"
+	"fusionpbx-migration/internal/runtime"
+)
+
+// emergencyCalls names what must be settled before a phone may have to call
+// for help over VoiceML.
+func (b *builder) emergencyCalls() {
+	var without, foreign []string
+	enabled := 0
+	for i := range b.cfg.Extensions {
+		x := &b.cfg.Extensions[i]
+		if !x.Enabled {
+			continue
+		}
+		enabled++
+		switch n := runtime.EmergencyCallerID(x); {
+		case n == "":
+			without = append(without, x.Extension)
+		case b.executed && b.cfg.Provisioned.PhoneNumbers[n] == "":
+			foreign = append(foreign, x.Extension)
+		}
+	}
+	if enabled == 0 {
+		return
+	}
+	const feature = "emergency_calls"
+	b.add(feature, "", StatusManualFollowUp,
+		"register an emergency address with VoiceML for every number that phones present when they call 911, then check each by dialing 922 or 933, which reads the address back; do not test with 911. An address registered with the present carrier does not move along")
+	if !routesEmergency(b.cfg.Dialplans) {
+		b.add(feature, "", StatusManualFollowUp, "no enabled dialplan sends 911 to a gateway: add an outbound route for it, or phones cannot call for help")
+	}
+	if len(without) > 0 {
+		b.add(feature, "", StatusManualFollowUp,
+			fmt.Sprintf("VoiceML refuses 911 calls from %d extension(s) with neither an emergency nor an outbound caller ID number; give each a number of the account: %s", len(without), strings.Join(without, ", ")))
+	}
+	if len(foreign) > 0 {
+		b.add(feature, "", StatusManualFollowUp,
+			fmt.Sprintf("%d extension(s) present a number on 911 calls that map did not find in the VoiceML account; the calls are refused unless it is ported or verified there: %s", len(foreign), strings.Join(foreign, ", ")))
+	}
+}
+
+// routesEmergency reports an enabled dialplan for 911 that bridges to a
+// gateway.
+func routesEmergency(dialplans []model.Dialplan) bool {
+	for _, dp := range dialplans {
+		if !dp.Enabled {
+			continue
+		}
+		matches, bridges := false, false
+		for _, d := range dp.Details {
+			switch {
+			case d.Tag == "condition" && d.Type == "destination_number":
+				re, err := regexp.Compile(d.Data)
+				matches = matches || err == nil && d.Data != "" && re.MatchString("911")
+			case d.Tag == "action" && d.Type == "bridge" && strings.Contains(d.Data, "sofia/"):
+				bridges = true
+			}
+		}
+		if matches && bridges {
+			return true
+		}
+	}
+	return false
+}
