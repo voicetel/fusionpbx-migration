@@ -290,9 +290,20 @@ func (b *builder) simpleFeatures() {
 			}
 		}
 		greets = len(b.cfg.VoicemailGreetings)
-		detail := fmt.Sprintf("%d voicemail box(es), %d existing message(s) and %d greeting(s) copied: audio is extracted to media files and uploaded by `fusion-migrate media`. Going-forward voicemail is Twilio's TwiML composition (greeting + <Record> + the account's recording storage)", n, msgs, greets)
+		detail := fmt.Sprintf("%d voicemail box(es), %d existing message(s) and %d greeting(s) copied. Going-forward voicemail is Twilio's TwiML composition (greeting + <Record> + the account's recording storage)", n, msgs, greets)
 		if greets == 0 {
 			detail += "; no greeting audio found — a default <Say> greeting is used until one is recorded"
+		}
+		total, pending := b.voicemailAudio()
+		switch {
+		case total == 0:
+			detail += "; no voicemail audio files to upload"
+		case pending == 0:
+			detail += fmt.Sprintf("; all %d audio file(s) uploaded by `fusion-migrate media` (migrated_url present)", total)
+		default:
+			detail += fmt.Sprintf("; %d of %d audio file(s) still need upload by `fusion-migrate media` (migrated_url missing)", pending, total)
+			b.add("voicemail", "", StatusManualFollowUp,
+				fmt.Sprintf("%d of %d voicemail audio file(s) (greetings, messages, mailbox names) are not uploaded yet; run `fusion-migrate media` before cutover — the runtime cannot play local snapshot paths", pending, total))
 		}
 		b.add("voicemail", "", StatusMigrated, detail)
 		if withEmail > 0 {
@@ -346,10 +357,68 @@ func (b *builder) phoneNumbers() {
 	}
 }
 
+// voicemailAudio counts extracted voicemail audio files (greetings, message
+// audio, mailbox names) and how many still lack a media-store URL.
+func (b *builder) voicemailAudio() (total, pending int) {
+	for _, g := range b.cfg.VoicemailGreetings {
+		if g.MediaFile == "" {
+			continue
+		}
+		total++
+		if g.MigratedURL == "" {
+			pending++
+		}
+	}
+	for _, box := range b.cfg.Voicemails {
+		if box.NameFile != "" {
+			total++
+			if box.NameURL == "" {
+				pending++
+			}
+		}
+		for _, m := range box.Messages {
+			if m.MediaFile == "" {
+				continue
+			}
+			total++
+			if m.MigratedURL == "" {
+				pending++
+			}
+		}
+	}
+	return total, pending
+}
+
 func (b *builder) mediaFeatures() {
+	var total, pending, uploaded int
+	for _, r := range b.cfg.Recordings {
+		if r.MigratedURL != "" {
+			uploaded++
+		}
+		if r.MediaFile == "" {
+			continue
+		}
+		total++
+		if r.MigratedURL == "" {
+			pending++
+		}
+	}
 	if n := len(b.cfg.Recordings); n > 0 {
-		b.add("recordings", "", StatusMigrated,
-			fmt.Sprintf("%d recording(s) in the library: audio extracted and uploaded by `fusion-migrate media` (migrated_url in the IR)", n))
+		switch {
+		case pending > 0:
+			b.add("recordings", "", StatusManualFollowUp,
+				fmt.Sprintf("%d recording(s) in the library: %d of %d audio file(s) still need upload by `fusion-migrate media` (migrated_url missing); the runtime cannot play local snapshot paths", n, pending, total))
+			if uploaded > 0 {
+				b.add("recordings", "", StatusMigrated,
+					fmt.Sprintf("%d recording(s) in the library: %d audio file(s) uploaded (migrated_url in the IR)", n, uploaded))
+			}
+		case total == 0:
+			b.add("recordings", "", StatusMigrated,
+				fmt.Sprintf("%d recording(s) in the library: no audio file extracted", n))
+		default:
+			b.add("recordings", "", StatusMigrated,
+				fmt.Sprintf("%d recording(s) in the library: all %d audio file(s) uploaded by `fusion-migrate media` (migrated_url in the IR)", n, total))
+		}
 	}
 }
 
