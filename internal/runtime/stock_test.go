@@ -134,3 +134,30 @@ func TestVariablesInConditionExpressions(t *testing.T) {
 		t.Errorf("another number: %s", got)
 	}
 }
+
+func TestCallerVariables(t *testing.T) {
+	cfg := rcfg(stock(t, "10", stockUserExists), stock(t, "50", `<extension name="user_record">
+	<condition field="${from_user_exists}" expression="^true$" break="never">
+		<action application="set" data="from_user_record=${user_data ${sip_from_user}@${sip_from_host} var user_record}" inline="true"/>
+	</condition>
+	<condition field="destination_number" expression="^(.*)$">
+		<action application="playback" data="http://cdn/${from_user_exists}-${from_user_record}-${username}-${user_name}-${sip_from_host}-${sip_req_user}.wav"/>
+	</condition>
+</extension>`))
+	cfg.Extensions[0].Vars["user_record"] = "all"
+	foreign := pstnCall("1001")
+	foreign.From = "sip:1000@elsewhere.example.net" // same user, not ours
+	foreign.CallerIDNumber = "1000"
+	for name, tc := range map[string]struct {
+		call *Call
+		want string
+	}{
+		"device":  {deviceCall(cfg, "1001"), "true-all-1000-1000-pbx.example.com-1001"},
+		"PSTN":    {pstnCall("1001"), "false--18025550102---1001"},
+		"foreign": {foreign, "false--1000--elsewhere.example.net-1001"},
+	} {
+		if got := body(rinterp(cfg).RunVoice(tc.call, "")); !strings.Contains(got, "http://cdn/"+tc.want+".wav") {
+			t.Errorf("%s: %s, want %s", name, got, tc.want)
+		}
+	}
+}
