@@ -14,7 +14,8 @@ import (
 
 // Client is a minimal VoiceML tenant REST client: form-encoded POST/GET
 // against /2010-04-01/Accounts/{AccountSid}, authenticated with HTTP Basic
-// (AccountSid : API key).
+// (AccountSid : API key). A path that starts with /v1/ is one of the Voice v1
+// API, which takes the account from the authentication.
 type Client struct {
 	BaseURL    string // e.g. https://node.example.com
 	AccountSid string
@@ -34,6 +35,37 @@ type Client struct {
 // apiPrefix is the Twilio-compatible account-scoped REST prefix.
 func (c *Client) apiPrefix() string {
 	return "/2010-04-01/Accounts/" + url.PathEscape(c.AccountSid)
+}
+
+// v1Prefix starts the paths of the Voice v1 API.
+const v1Prefix = "/v1/"
+
+// absolute is the server path of a client path.
+func (c *Client) absolute(path string) string {
+	if strings.HasPrefix(path, v1Prefix) {
+		return path
+	}
+	return c.apiPrefix() + path
+}
+
+// nextPage is the client path of a list's next page, "" after the last one.
+// The v1 API names Twilio's host in its links, so only their path counts.
+func (c *Client) nextPage(resp map[string]any) (string, error) {
+	uri, _ := resp["next_page_uri"].(string)
+	if meta, ok := resp["meta"].(map[string]any); ok {
+		uri, _ = meta["next_page_url"].(string)
+	}
+	if uri == "" {
+		return "", nil
+	}
+	if u, err := url.Parse(uri); err == nil && strings.HasPrefix(u.Path, v1Prefix) {
+		return u.RequestURI(), nil
+	}
+	rel, ok := strings.CutPrefix(uri, c.apiPrefix())
+	if !ok {
+		return "", fmt.Errorf("next page %q is outside this account", uri)
+	}
+	return rel, nil
 }
 
 func (c *Client) http() *http.Client {
@@ -76,7 +108,7 @@ func (c *Client) Get(path string, query url.Values) (map[string]any, error) {
 // maxPages bounds a list walk (1000 rows a page).
 const maxPages = 1000
 
-// List returns every row of a collection, following next_page_uri. key
+// List returns every row of a collection, following the links to the next page. key
 // names the array in the response.
 func (c *Client) List(path, key string) ([]map[string]any, error) {
 	var out []map[string]any
@@ -95,15 +127,12 @@ func (c *Client) List(path, key string) ([]map[string]any, error) {
 				out = append(out, row)
 			}
 		}
-		uri, _ := resp["next_page_uri"].(string)
-		if uri == "" {
+		if next, err = c.nextPage(resp); err != nil {
+			return nil, fmt.Errorf("GET %s: %w", path, err)
+		}
+		if next == "" {
 			return out, nil
 		}
-		rel, ok := strings.CutPrefix(uri, c.apiPrefix())
-		if !ok {
-			return nil, fmt.Errorf("GET %s: next page %q is outside this account", path, uri)
-		}
-		next = rel
 	}
 	return nil, fmt.Errorf("GET %s: more than %d pages", path, maxPages)
 }
@@ -162,7 +191,7 @@ func (c *Client) do(method, path string, form url.Values, idempotent bool, key s
 }
 
 func (c *Client) once(method, path string, form url.Values, idempotent bool, key string) (map[string]any, error) {
-	full := strings.TrimRight(c.BaseURL, "/") + c.apiPrefix() + path
+	full := strings.TrimRight(c.BaseURL, "/") + c.absolute(path)
 
 	var body io.Reader
 	if form != nil {

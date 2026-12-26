@@ -218,6 +218,8 @@ func (e *exec) runApp(app, rawData string) {
 type leg struct {
 	Kind   string `json:"kind"` // sip, number
 	Target string `json:"target"`
+	// Byoc is the BYOC trunk a number is dialled over ("" = VoiceML's carrier).
+	Byoc string `json:"byoc,omitempty"`
 }
 
 // dialStep is one <Dial>: its legs ring simultaneously.
@@ -274,7 +276,7 @@ func (e *exec) startDial(job *dialJob) {
 			if l.Kind == "sip" {
 				d.Sip(l.Target, "")
 			} else {
-				d.Number(l.Target, "")
+				d.Number(l.Target, l.Byoc)
 			}
 		}
 		if e.sess.Recording || st.Record {

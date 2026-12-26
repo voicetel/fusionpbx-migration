@@ -154,6 +154,30 @@ func buildSnapshot(cfg *model.Config) *snapshot {
 	return sn
 }
 
+// trunkFor returns the BYOC trunk of a gateway as a bridge names it ("" when
+// it is not mapped): by uuid, as FusionPBX writes it, or by name, where the
+// calling domain's own gateway comes before a shared one.
+func (sn *snapshot) trunkFor(domainUUID, name string) string {
+	if _, bare, ok := strings.Cut(name, "::"); ok {
+		name = bare // <profile>::<gateway>
+	}
+	shared := ""
+	for i := range sn.cfg.Gateways {
+		g := &sn.cfg.Gateways[i]
+		trunk := sn.cfg.Provisioned.ByocTrunks[g.UUID]
+		switch {
+		case strings.EqualFold(g.UUID, name):
+			return trunk
+		case !g.Enabled || !strings.EqualFold(g.Name, name):
+		case g.DomainUUID == domainUUID:
+			return trunk
+		case g.DomainUUID == "":
+			shared = trunk
+		}
+	}
+	return shared
+}
+
 // New builds an interpreter over a loaded IR document.
 func New(cfg *model.Config) *Interpreter {
 	in := &Interpreter{
