@@ -1,6 +1,7 @@
 package model
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
@@ -189,6 +190,73 @@ func TestStripSecrets(t *testing.T) {
 	}
 	if cfg.Extensions[0].Password == "" {
 		t.Error("StripSecrets mutated its input")
+	}
+}
+
+// The runtime document's contract: secrets the call path does not need are
+// gone, also from the settings, and every PIN it checks survives.
+func TestRuntimeDocumentContract(t *testing.T) {
+	cfg := &Config{
+		Domains: []Domain{{UUID: "d1", Name: "pbx.example.com", Settings: map[string]string{
+			"domain/time_zone/name":                 "America/New_York",
+			"global.email/smtp_password/text":       "HUNTER-smtp",
+			"provision/http_auth_password/array":    "HUNTER-prov",
+			"global.speech/api_key/text":            "HUNTER-key",
+			"global.voicemail/message_order/text":   "desc",
+			"global.server/billing_auth_token/text": "HUNTER-token",
+		}}},
+		Extensions: []Extension{{UUID: "e1", Password: "HUNTER-ext"}},
+		Devices: []Device{{UUID: "dev", Password: "HUNTER-dev", Lines: []DeviceLine{{Password: "HUNTER-line"}},
+			Settings: []DeviceSetting{{Subcategory: "admin_password", Name: "text", Value: "HUNTER-admin"}, {Name: "ntp_server_primary", Value: "ntp"}}}},
+		DeviceProfiles: []DeviceProfile{{UUID: "p", Settings: []DeviceSetting{{Name: "http_auth_password", Value: "HUNTER-prof"}}}},
+		Gateways:       []Gateway{{UUID: "g1", Password: "HUNTER-gw"}},
+		Unmapped:       []UnmappedRow{{Table: "v_x", Reason: "HUNTER-raw"}},
+		Voicemails:     []Voicemail{{UUID: "v1", Password: "PIN-vm"}},
+		CallFlows:      []CallFlow{{UUID: "c1", PinNumbers: "PIN-flow"}},
+		Conferences:    []Conference{{UUID: "c", Rooms: []ConferenceRoom{{UUID: "r1", ModeratorPIN: "PIN-mod", ParticipantPIN: "PIN-part"}}}},
+		PINNumbers:     []PINNumber{{UUID: "n1", PIN: "PIN-number"}},
+	}
+	before, err := json.Marshal(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !HasSecrets(cfg) {
+		t.Error("the source document is not recognized as secret")
+	}
+	path := filepath.Join(t.TempDir(), "runtime.json")
+	if err := Save(path, StripSecrets(cfg)); err != nil {
+		t.Fatal(err)
+	}
+	got, err := Load(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if HasSecrets(got) {
+		t.Error("HasSecrets is true for a stripped document")
+	}
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(raw), "HUNTER") {
+		t.Errorf("secret left in the runtime document: %s", raw)
+	}
+	for _, keep := range []string{"PIN-vm", "PIN-flow", "PIN-mod", "PIN-part", "PIN-number", "America/New_York", "desc", "ntp_server_primary"} {
+		if !strings.Contains(string(raw), keep) {
+			t.Errorf("%s is missing", keep)
+		}
+	}
+	if after, _ := json.Marshal(cfg); string(after) != string(before) {
+		t.Error("StripSecrets changed its input")
+	}
+	for name, c := range map[string]*Config{
+		"domain setting":  {Domains: cfg.Domains},
+		"device setting":  {Devices: []Device{{Settings: cfg.Devices[0].Settings}}},
+		"profile setting": {DeviceProfiles: cfg.DeviceProfiles},
+	} {
+		if !HasSecrets(c) {
+			t.Errorf("%s not detected", name)
+		}
 	}
 }
 
