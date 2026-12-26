@@ -749,6 +749,9 @@ func TestDialplansForEveryDomain(t *testing.T) {
 		{"global", "public", false},
 		{"global", "public@pbx.example.com", false},
 		{"public", "pbx.example.com", false},
+		{"pbx.example.com.public", "pbx.example.com.public", true},
+		{"${domain_name}", "pbx.example.com.public", false},
+		{"global", "pbx.example.com.public", false},
 	} {
 		every := dp("p", c.dialplan, "10",
 			detail("0", "condition", "destination_number", "^1000$", ""),
