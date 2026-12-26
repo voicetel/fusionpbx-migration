@@ -8,7 +8,7 @@
   "steps": [
     {
       "endpoint": "voice",
-      "expect": "\u003c?xml version=\"1.0\" encoding=\"UTF-8\"?\u003e\u003cResponse\u003e\u003cGather numDigits=\"20\" timeout=\"5\" finishOnKey=\"#\" input=\"dtmf\" action=\"https://runtime.invalid/domain/d1/vm?seq=1\" method=\"POST\"\u003e\u003cSay\u003ePlease enter your pin number, followed by the pound key.\u003c/Say\u003e\u003c/Gather\u003e\u003cRedirect\u003ehttps://runtime.invalid/domain/d1/vm?seq=1\u003c/Redirect\u003e\u003c/Response\u003e"
+      "expect": "\u003c?xml version=\"1.0\" encoding=\"UTF-8\"?\u003e\u003cResponse\u003e\u003cPause length=\"1\"/\u003e\u003cGather numDigits=\"20\" timeout=\"5\" finishOnKey=\"#\" input=\"dtmf\" action=\"https://runtime.invalid/domain/d1/vm?seq=1\" method=\"POST\"\u003e\u003cSay\u003ePlease enter your pin number, followed by the pound key.\u003c/Say\u003e\u003c/Gather\u003e\u003cRedirect\u003ehttps://runtime.invalid/domain/d1/vm?seq=1\u003c/Redirect\u003e\u003c/Response\u003e"
     },
     {
       "endpoint": "vm",

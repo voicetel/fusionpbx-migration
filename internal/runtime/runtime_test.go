@@ -271,8 +271,8 @@ func TestRunVoice_SIPDomainMapping(t *testing.T) {
 			},
 		}},
 	}
+	cfg.Provisioned.SIPDomains = map[string]string{"pbx.example.com": "tenant.vml.voice.tel"}
 	in := interp(cfg)
-	in.SIPDomains["pbx.example.com"] = "tenant.vml.voice.tel"
 	got := string(in.RunVoice(call(), ""))
 	if !strings.Contains(got, "sip:1000@tenant.vml.voice.tel") {
 		t.Fatalf("SIP domain not mapped: %s", got)

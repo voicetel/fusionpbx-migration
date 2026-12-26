@@ -1,7 +1,6 @@
 package runtime
 
 import (
-	"regexp"
 	"strings"
 
 	"fusionpbx-migration/internal/model"
@@ -64,78 +63,151 @@ func (v *Vars) Snapshot() map[string]string {
 	return out
 }
 
-// varPattern matches ${name} and $${name} (no nesting inside the braces).
-var varPattern = regexp.MustCompile(`\$\$?\{([^{}]*)\}`)
+// maxExpandDepth bounds the recursion of Expand: a variable may refer to
+// itself.
+const maxExpandDepth = 20
 
-// Expand replaces ${var} and $${var} occurrences in s. Unknown variables
-// expand to the empty string (FreeSWITCH behavior). Inner references are
-// expanded first, so ${user_data(${destination_number}@${domain_name} var
-// x)} resolves. The API expansions the runtime can answer from the migrated
-// directory — user_exists and user_data — are evaluated; any other
-// ${api(args)} form needs live switch state and is left verbatim (and
-// logged) so it surfaces instead of silently vanishing.
-func (v *Vars) Expand(s string) string {
-	for pass := 0; pass < 8 && strings.Contains(s, "${"); pass++ {
-		changed := false
-		s = varPattern.ReplaceAllStringFunc(s, func(m string) string {
-			inner := m[strings.Index(m, "{")+1 : len(m)-1]
-			if strings.Contains(inner, "(") {
-				if val, ok := v.api(inner); ok {
-					changed = true
-					return val
-				}
-				return m
-			}
-			changed = true
-			if val, ok := v.Get(inner); ok {
-				return val
-			}
-			return ""
-		})
-		if !changed {
+// Expand replaces ${…} and $${…} in s as FreeSWITCH does
+// (switch_channel_expand_variables):
+//
+//   - ${name} is a variable; its value is expanded in turn, and an unknown
+//     one is empty. ${name:offset:length} takes a part of it, a negative
+//     offset counting from the end.
+//   - ${name args} and ${name(args)} are API calls, whose arguments are
+//     expanded first. FusionPBX uses both forms. The runtime can answer
+//     user_exists and user_data from the migrated directory; any other call
+//     needs live switch state and is left verbatim (and logged), so that it
+//     surfaces instead of silently vanishing.
+func (v *Vars) Expand(s string) string { return v.expand(s, 0) }
+
+func (v *Vars) expand(s string, depth int) string {
+	if depth > maxExpandDepth {
+		return s
+	}
+	var out strings.Builder
+	for {
+		start := strings.Index(s, "${")
+		if start < 0 {
 			break
 		}
+		end := closingBrace(s, start+2)
+		if end < 0 {
+			break
+		}
+		inner := s[start+2 : end]
+		out.WriteString(strings.TrimSuffix(s[:start], "$")) // $${name}
+		s = s[end+1:]
+
+		sep := strings.IndexAny(inner, " (")
+		if sep <= 0 {
+			out.WriteString(v.variable(v.expand(inner, depth+1), depth))
+			continue
+		}
+		name, args, closing := inner[:sep], inner[sep+1:], ""
+		if inner[sep] == '(' {
+			args, closing = strings.TrimSuffix(args, ")"), ")"
+		}
+		args = v.expand(args, depth+1)
+		if val, ok := v.api(name, args); ok {
+			out.WriteString(val)
+			continue
+		}
+		call := "${" + name + inner[sep:sep+1] + args + closing + "}"
+		logf("unresolved API expansion %s left verbatim", call)
+		out.WriteString(call)
 	}
-	return s
+	out.WriteString(s)
+	return out.String()
 }
 
-// api evaluates a ${name(args)} expansion. ok=false leaves it verbatim.
-func (v *Vars) api(inner string) (string, bool) {
-	name, args, found := strings.Cut(inner, "(")
-	if !found || !strings.HasSuffix(args, ")") {
-		return "", false
+// closingBrace returns the index of the brace that ends the reference whose
+// content starts at from, or -1.
+func closingBrace(s string, from int) int {
+	open := 1
+	for i := from; i < len(s); i++ {
+		switch s[i] {
+		case '{':
+			open++
+		case '}':
+			if open--; open == 0 {
+				return i
+			}
+		}
 	}
-	name = strings.TrimSpace(name)
-	args = strings.TrimSpace(strings.TrimSuffix(args, ")"))
+	return -1
+}
+
+// variable resolves "name" or "name:offset[:length]".
+func (v *Vars) variable(ref string, depth int) string {
+	name, part, cut := strings.Cut(ref, ":")
+	val, _ := v.Get(name)
+	val = v.expand(val, depth+1)
+	if !cut {
+		return val
+	}
+	from, count, _ := strings.Cut(part, ":")
+	switch offset := atoiOr(from, 0); {
+	case offset > len(val):
+		return ""
+	case offset >= 0:
+		val = val[offset:]
+	case -offset <= len(val):
+		val = val[len(val)+offset:]
+	}
+	if n := atoiOr(count, 0); n > 0 && n < len(val) {
+		val = val[:n]
+	}
+	return val
+}
+
+// api evaluates an API call. ok=false leaves it verbatim.
+func (v *Vars) api(name, args string) (string, bool) {
 	if v.directory == nil {
-		logf("unresolved API expansion ${%s} left verbatim", inner)
 		return "", false
 	}
+	f := strings.Fields(args)
 	switch name {
-	case "user_exists":
-		// user_exists id <user> <domain>
-		f := strings.Fields(args)
-		if len(f) == 3 {
-			if v.directory(f[1], f[2]) != nil {
-				return "true", true
-			}
-			return "false", true
+	case "user_exists": // id <user> <domain>
+		if len(f) == 3 && v.directory(f[1], f[2]) != nil {
+			return "true", true
 		}
-	case "user_data":
-		// user_data <user>@<domain> var|param <name>
-		f := strings.Fields(args)
-		if len(f) == 3 {
-			user, domain, _ := strings.Cut(f[0], "@")
-			x := v.directory(user, domain)
-			if x == nil {
-				return "", true
+		return "false", true // also when a part is empty, e.g. the caller's domain
+	case "user_data": // <user>@<domain> var|attr|param <name>
+		if len(f) < 3 {
+			return "", true
+		}
+		user, domain, found := strings.Cut(f[0], "@")
+		if !found {
+			domain, _ = v.Get("domain_name")
+		}
+		if x := v.directory(user, domain); x != nil {
+			return directoryValue(x, f[1], f[2]), true
+		}
+		return "", true
+	}
+	return "", false
+}
+
+// directoryValue reads a value of a user's directory entry. The params
+// (password, …) never reach the runtime.
+func directoryValue(x *model.Extension, kind, name string) string {
+	switch kind {
+	case "attr":
+		switch name {
+		case "id":
+			return x.Extension
+		case "number-alias":
+			return x.NumberAlias
+		}
+	case "var":
+		if strings.EqualFold(name, "extension_uuid") {
+			return x.UUID
+		}
+		for k, val := range x.Vars {
+			if strings.EqualFold(k, name) {
+				return val
 			}
-			if f[1] == "param" {
-				return "", true // directory params (password, …) never migrate to the runtime
-			}
-			return x.Vars[f[2]], true
 		}
 	}
-	logf("unresolved API expansion ${%s} left verbatim", inner)
-	return "", false
+	return ""
 }

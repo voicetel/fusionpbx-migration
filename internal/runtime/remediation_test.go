@@ -542,3 +542,71 @@ func TestNormalizeNumber(t *testing.T) {
 		}
 	}
 }
+
+// A reload replaces the SIP domain mapping, for calls and callers alike, and
+// may run while calls are being served.
+func TestReloadReplacesSIPDomains(t *testing.T) {
+	cfg := func(sip string) *model.Config {
+		c := rcfg(dp("p", "public", "10",
+			detail("0", "condition", "destination_number", "^1000$", ""),
+			detail("0", "action", "bridge", "user/1000@${domain_name}", "")))
+		if sip != "" {
+			c.Provisioned.SIPDomains = map[string]string{"pbx.example.com": sip}
+		}
+		return c
+	}
+	in := rinterp(cfg("old.vml.voice.tel"))
+	resolves := func(host string) bool {
+		_, _, ok := in.ResolveSIPCaller("d1", "sip:1000@"+host, "sip:1001@"+host)
+		return ok
+	}
+	in.Reload(cfg("new.vml.voice.tel"))
+	if resolves("old.vml.voice.tel") || !resolves("new.vml.voice.tel") {
+		t.Error("callers are still resolved by the old mapping")
+	}
+	if got := body(in.RunVoice(destCall("1000"), "")); !strings.Contains(got, "sip:1000@new.vml.voice.tel") {
+		t.Errorf("bridge: %s", got)
+	}
+	in.Reload(cfg(""))
+	if resolves("new.vml.voice.tel") {
+		t.Error("a removed mapping still applies")
+	}
+
+	var wg sync.WaitGroup
+	for i := range 4 {
+		wg.Go(func() {
+			for n := range 200 {
+				if i == 0 {
+					in.Reload(cfg(fmt.Sprintf("sip-%d.vml.voice.tel", n)))
+				} else {
+					resolves("new.vml.voice.tel")
+				}
+			}
+		})
+	}
+	wg.Wait()
+}
+
+// mod_dialplan_xml: the last condition evaluated decides whether a dialplan
+// matched, and one whose anti-actions ran did.
+func TestLastConditionDecidesTheMatch(t *testing.T) {
+	first := func(second ...model.DialplanDetail) *model.Config {
+		return rcfg(
+			dp("a", "public", "10", append([]model.DialplanDetail{
+				detail("0", "condition", "destination_number", "^1000$", ""),
+				detail("1", "condition", "caller_id_number", "^nobody$", ""),
+				detail("1", "action", "playback", "http://cdn/never.wav", ""),
+			}, second...)...),
+			dp("b", "public", "20",
+				detail("0", "condition", "destination_number", "^1000$", ""),
+				detail("0", "action", "playback", "http://cdn/next.wav", "")),
+		)
+	}
+	if got := body(rinterp(first()).RunVoice(destCall("1000"), "")); !strings.Contains(got, "next.wav") {
+		t.Errorf("the hunt stopped at a dialplan that did not match: %s", got)
+	}
+	got := body(rinterp(first(detail("1", "anti-action", "playback", "http://cdn/anti.wav", ""))).RunVoice(destCall("1000"), ""))
+	if !strings.Contains(got, "anti.wav") || strings.Contains(got, "next.wav") {
+		t.Errorf("an anti-action counts as a match: %s", got)
+	}
+}
