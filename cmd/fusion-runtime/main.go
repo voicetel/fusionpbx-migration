@@ -79,7 +79,7 @@ func parseFlags(args []string) (*options, error) {
 	fs.BoolVar(&o.insecureSkipSignature, "insecure-skip-signature", false, "accept unsigned webhooks (lab use only)")
 	fs.BoolVar(&o.allowHTTP, "allow-insecure-http", false, "permit an http:// --base-url (lab use only)")
 	fs.BoolVar(&o.logPII, "log-pii", false, "log phone numbers and caller IDs unmasked")
-	fs.BoolVar(&o.allowCredentials, "allow-credentials-in-config", false, "accept a config that still carries SIP/gateway passwords (the IR instead of runtime.json)")
+	fs.BoolVar(&o.allowCredentials, "allow-credentials-in-config", false, "accept a config that still carries passwords (the IR instead of runtime.json)")
 	if err := fs.Parse(args); err != nil {
 		return nil, err
 	}
@@ -108,7 +108,7 @@ func loadConfig(path string, allowCredentials bool) (*model.Config, error) {
 		return nil, err
 	}
 	if model.HasSecrets(cfg) && !allowCredentials {
-		return nil, fmt.Errorf("%s still carries SIP/gateway/voicemail passwords; serve the credential-free runtime.json written by "+
+		return nil, fmt.Errorf("%s still carries SIP, gateway or device passwords, or settings that hold one; serve the runtime.json written by "+
 			"fusion-migrate map --execute (or pass --allow-credentials-in-config)", path)
 	}
 	if len(cfg.Domains) == 0 {
