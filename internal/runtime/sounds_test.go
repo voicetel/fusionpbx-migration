@@ -82,3 +82,17 @@ func TestMissingSounds(t *testing.T) {
 		t.Errorf("got %q\nwant %q", got, want)
 	}
 }
+
+func TestRingGroupGreeting(t *testing.T) {
+	cfg := soundsCfg()
+	cfg.Dialplans = []model.Dialplan{dp("rg", "public", "10",
+		detail("0", "condition", "destination_number", "^2000$", ""),
+		detail("0", "action", "set", "ring_group_uuid=rg1", ""),
+		detail("0", "action", "lua", "app.lua ring_groups", ""))}
+	cfg.RingGroups = []model.RingGroup{{UUID: "rg1", DomainUUID: "d1", Name: "sales", Greeting: "welcome.wav",
+		Destinations: []model.RingGroupDestination{{Number: "8025550102"}}}}
+	got := body(rinterp(cfg).RunVoice(destCall("2000"), ""))
+	if !strings.HasPrefix(got, `<Response><Pause length="1"/><Play>https://cdn/welcome.wav</Play><Pause length="1"/><Dial`) {
+		t.Errorf("greeting: %s", got)
+	}
+}

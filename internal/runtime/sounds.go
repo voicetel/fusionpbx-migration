@@ -119,7 +119,7 @@ type MissingSound struct {
 	UsedBy  []string
 }
 
-// MissingSounds lists the sounds of menus, conferences, call flows and
+// MissingSounds lists the sounds of menus, ring groups, conferences, call flows and
 // enabled dialplans that the runtime leaves out, sorted by name. Hold
 // music and what depends on a variable of the call are not in it.
 func MissingSounds(cfg *model.Config) []MissingSound {
@@ -142,6 +142,9 @@ func MissingSounds(cfg *model.Config) []MissingSound {
 		for _, f := range []string{m.Greeting, m.GreetShort, m.InvalidSound, m.ExitSound} {
 			check(m.DomainUUID, fmt.Sprintf("IVR menu %q", m.Name), f)
 		}
+	}
+	for _, g := range cfg.RingGroups {
+		check(g.DomainUUID, fmt.Sprintf("ring group %q", g.Name), g.Greeting)
 	}
 	for _, c := range cfg.Conferences {
 		check(c.DomainUUID, fmt.Sprintf("conference center %q", c.Name), c.Greeting)

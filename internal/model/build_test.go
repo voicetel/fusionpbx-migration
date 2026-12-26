@@ -363,7 +363,10 @@ func TestBuildRingGroupOrdering(t *testing.T) {
 			{"ring_group_uuid": "rg1", "domain_uuid": "d1", "ring_group_name": "Sales",
 				"ring_group_extension": "8000", "ring_group_strategy": "simultaneous",
 				"ring_group_call_timeout": "30", "ring_group_call_forward_enabled": "true",
-				"ring_group_follow_me_enabled": "true", "ring_group_enabled": "true"},
+				"ring_group_follow_me_enabled": "true", "ring_group_enabled": "true",
+				"ring_group_greeting": "sales.wav", "ring_group_exit_key": "0",
+				"ring_group_missed_call_app": "email", "ring_group_missed_call_data": "x@example.com",
+				"ring_group_call_screen_enabled": "true", "ring_group_wait_announcement": "wait.wav"},
 		},
 		"v_ring_group_destinations": {
 			{"ring_group_destination_uuid": "rd3", "ring_group_uuid": "rg1",
@@ -383,6 +386,10 @@ func TestBuildRingGroupOrdering(t *testing.T) {
 	want := []string{"1000", "1001", "1002"}
 	if rg := cfg.RingGroups[0]; !rg.FollowForwards || !rg.FollowFollowMe {
 		t.Errorf("following of member settings lost: %+v", rg)
+	}
+	leftOut := []string{"exit key 0", "missed-call email", "call screening", "wait announcement"}
+	if rg := cfg.RingGroups[0]; rg.Greeting != "sales.wav" || !slices.Equal(rg.NotCarriedOut, leftOut) {
+		t.Errorf("greeting %q, not carried out %q", rg.Greeting, rg.NotCarriedOut)
 	}
 	got := cfg.RingGroups[0].Destinations
 	if len(got) != 3 {
