@@ -402,9 +402,6 @@ func (in *Interpreter) Handle(r Request) ([]byte, error) {
 
 	switch r.Endpoint {
 	case EndpointVoice:
-		if flow := q.Get("call_flow_pin"); flow != "" { // legacy callback form
-			return in.callback(sn, sess, c, func(e *exec) { e.resumeCallFlowPIN(flow, r.Digits) }, false), nil
-		}
 		return in.voice(sn, sess, c, q.Get("transfer_to"), q.Get("context")), nil
 	case EndpointIVR:
 		return in.callback(sn, sess, c, func(e *exec) { e.resumeIVR(q.Get("menu"), q.Get("seq"), r.Digits) }, false), nil
@@ -418,7 +415,7 @@ func (in *Interpreter) Handle(r Request) ([]byte, error) {
 		}
 		return in.callback(sn, sess, c, func(e *exec) { e.resumeDial(q.Get("seq"), r.DialCallStatus, r.DialSipResponseCode, rec) }, true), nil
 	case EndpointPIN:
-		return in.callback(sn, sess, c, func(e *exec) { e.resumeCallFlowPIN(q.Get("call_flow_pin"), r.Digits) }, false), nil
+		return in.callback(sn, sess, c, func(e *exec) { e.resumeCallFlowPIN(q.Get("call_flow_pin"), q.Get("seq"), r.Digits) }, false), nil
 	case EndpointConfPIN:
 		return in.callback(sn, sess, c, func(e *exec) { e.resumeConferencePIN(q.Get("center"), q.Get("seq"), r.Digits) }, true), nil
 	case EndpointPINNumber:
@@ -428,7 +425,7 @@ func (in *Interpreter) Handle(r Request) ([]byte, error) {
 	case EndpointRefer:
 		return in.refer(sn, sess, c, r.ReferTransferTarget, q.Get("context")), nil
 	case EndpointVM:
-		return in.callback(sn, sess, c, func(e *exec) { e.resumeVoicemail(r.Digits) }, true), nil
+		return in.callback(sn, sess, c, func(e *exec) { e.resumeVoicemail(q.Get("seq"), r.Digits) }, true), nil
 	}
 	return nil, fmt.Errorf("runtime: unknown endpoint %q", r.Endpoint)
 }
