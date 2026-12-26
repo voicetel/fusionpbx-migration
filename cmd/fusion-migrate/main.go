@@ -30,6 +30,7 @@ Usage:
   fusion-migrate model   --snapshot <dir> --out <ir.json>    build the normalized IR
   fusion-migrate map     --ir <ir.json> --state <state.json> provision VoiceML resources
   fusion-migrate codes   --ir <ir.json> --state <state.json> --out <codes.csv>  create app provision codes
+  fusion-migrate devices --ir <ir.json> --state <state.json> --apps-url <url>  import the desk phones
   fusion-migrate media   --ir <ir.json> --snapshot <dir>     upload extracted audio (voicemail, recordings) to S3
   fusion-migrate report  --ir <ir.json> [--out report.json]  migration report
   fusion-migrate status  --ir <ir.json> --state <state.json> show which extensions have registered
@@ -59,6 +60,10 @@ app (browser, mobile, desktop) in, and writes the list to hand out (.csv or
 .json, 0600). It is a dry run without --execute. Codes expire after 30 days:
 run it close to the cutover. A re-run creates codes only where none is valid;
 --renew replaces them, --extension limits the run.
+
+devices imports the FusionPBX desk phones with their lines, keys and settings
+into VoiceML Apps, which serves them the same vendor templates. Run it after
+map --execute. It is a dry run without --execute and can be repeated.
 
 media uploads the extracted audio (voicemail messages and greetings, the
 recording library, mailbox names) to an S3 bucket and records each file's URL
@@ -103,6 +108,10 @@ func main() {
 		}
 	case "codes":
 		if err := cmdCodes(os.Args[2:]); err != nil {
+			fatal(err)
+		}
+	case "devices":
+		if err := cmdDevices(os.Args[2:]); err != nil {
 			fatal(err)
 		}
 	case "media":

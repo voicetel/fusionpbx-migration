@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 
+	"fusionpbx-migration/internal/devices"
 	"fusionpbx-migration/internal/mapping"
 )
 
@@ -12,6 +13,7 @@ func cmdTeardown(args []string) error {
 	fs := flag.NewFlagSet("teardown", flag.ContinueOnError)
 	statePath := fs.String("state", "", "the state ledger of the migration to undo")
 	includeAdopted := fs.Bool("include-adopted", false, "also delete resources that were on the tenant before the migration")
+	appsURL := fs.String("apps-url", "", "base URL of VoiceML Apps; needed when desk phones were imported")
 	tenant := addTenantFlags(fs, "actually delete (default: dry run)")
 	if err := fs.Parse(args); err != nil {
 		return err
@@ -33,8 +35,32 @@ func cmdTeardown(args []string) error {
 		}
 		exec.Persist = func(s *mapping.State) error { return s.Save(*statePath) }
 	}
-	results, runErr := exec.Teardown(*includeAdopted)
 	failed := 0
+	if len(state.Devices) > 0 {
+		im := &devices.Importer{State: state, DryRun: !*tenant.execute, Persist: exec.Persist}
+		if *tenant.execute {
+			if im.Client, err = tenant.appsClient("teardown", *appsURL); err != nil {
+				return err
+			}
+			if state.AccountSid != *tenant.accountSid {
+				return fmt.Errorf("teardown: the state ledger belongs to account %s", state.AccountSid)
+			}
+		}
+		removed, err := im.Remove(*includeAdopted)
+		for _, r := range removed {
+			fmt.Printf("teardown: %-8s phone %s: %s\n", r.Status, r.Subject, r.Detail)
+			if r.Status == "failed" {
+				failed++
+			}
+		}
+		if err != nil {
+			return err
+		}
+		if failed > 0 {
+			return fmt.Errorf("teardown: %d phone(s) could not be deleted; nothing else was touched", failed)
+		}
+	}
+	results, runErr := exec.Teardown(*includeAdopted)
 	for _, r := range results {
 		fmt.Printf("teardown: %-8s %s: %s\n", r.Status, r.Key, r.Detail)
 		if r.Status == "failed" {

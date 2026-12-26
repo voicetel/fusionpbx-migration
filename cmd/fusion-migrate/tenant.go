@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"time"
 
+	"fusionpbx-migration/internal/devices"
 	"fusionpbx-migration/internal/mapping"
 )
 
@@ -56,4 +57,20 @@ func (t *tenantFlags) client(cmd string) (*mapping.Client, error) {
 		c.MinInterval = time.Duration(float64(time.Second) / *t.maxRPS)
 	}
 	return c, nil
+}
+
+// appsClient builds the client for VoiceML Apps, which takes the same
+// account credentials as the tenant REST API.
+func (t *tenantFlags) appsClient(cmd, appsURL string) (*devices.Client, error) {
+	if appsURL == "" || *t.accountSid == "" {
+		return nil, fmt.Errorf("%s: desk phones require --apps-url and --account-sid", cmd)
+	}
+	if err := checkURL("--apps-url", appsURL, *t.allowHTTP); err != nil {
+		return nil, fmt.Errorf("%s: %w", cmd, err)
+	}
+	key, err := readAPIKey(*t.apiKeyFile)
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", cmd, err)
+	}
+	return &devices.Client{BaseURL: appsURL, AccountSid: *t.accountSid, APIKey: key}, nil
 }

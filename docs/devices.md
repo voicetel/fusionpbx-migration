@@ -79,9 +79,11 @@ These defaults are substitution tables for operator visibility, **not** byte-equ
 - **Additional lines (2+)**:
   - Emitted sorted by numeric `number` (unique; duplicates/invalid numbers are reported and skipped).
   - Each must resolve to an extension in the same domain (`extension_uuid` or `user_id` fallback); unresolved lines are skipped with `line_missing_extension`.
-  - Carry `extension_uuid` for the later ledger SID lookup, plus `user_id` = SIP username/extension number, `auth_id`, `display_name`, `label`, `register_expires` (**seconds** — target converts Grandstream minutes itself), `shared_line` (`"shared"` or omitted → target default `private`) and explicit `enabled` (so `false` is preserved).
+  - Carry `extension_uuid` for the later ledger SID lookup, plus `user_id` = SIP username/extension number, `display_name`, `label`, `register_expires` (**seconds** — target converts Grandstream minutes itself), `shared_line` (`"shared"` or omitted → target default `private`) and explicit `enabled` (so `false` is preserved).
   - `server_address` and outbound proxies are **never copied** — phones must register against the migrated domain. Source `transport` and `port` are also **not copied** unless `Options.Transport` / `Options.Port` operator overrides are set; non-default source values not used are noted in `line_transport_defaulted` / `line_port_defaulted` / `line_proxy_dropped` findings.
   - Adding a line that would push the marshaled `additional_lines` payload above **256 KiB** is skipped with `line_payload_too_large`.
+
+  - `auth_id` is not copied: a VoiceML credential authenticates as its username. `line_keys` comes from a Polycom `line` key, as in FusionPBX; line 1 has no such setting.
 
 ## Profile flattening and keys/settings precedence
 
@@ -91,25 +93,23 @@ Profiles do not exist on the target, so enabled same-domain profiles are flatten
 - **Keys**: merged by `(category, id)`, device key replacing profile key of the same category and ID. Keys are then validated and filtered:
   - Category must be one of target's 10 categories (`line`, `memory`, `programmable`, `expansion`, `expansion-1`…`expansion-6`); `id` non-empty and no control characters (`key_dropped` otherwise — never let one bad key fail the device's whole `keys` object on target).
   - **Foreign-vendor keys are filtered here** (`foreign_vendor_key` finding) using target's exact `fusionKeyAllowed` rule against the **resolved `template_id`'s vendor prefix**: vendor empty or equal-fold to device vendor (Escene also accepts `"escene programmable"`). Nothing vanishes silently.
+  - `${caller_id_name}`, `${extension}` and `${user}` in a label are filled in from the extension the key points at, because the target does not know them.
   - `protected` emitted as `"true"`/`"false"` strings.
 - **Settings**:
-  - Merged by effective setting name (`name`, else `subcategory`, else `category`); enabled profile settings applied first, then enabled device settings override them by name. A **disabled device setting removes** any profile setting of the same name (`setting_dropped` records whether it suppressed a profile setting). Disabled profile settings are listed as not applied.
+  - Merged as FusionPBX's `provision.php` does, each level overriding the one before: enabled settings of category `provision` (installation default, then domain), profile, device. In `v_device_settings` the name is the **subcategory** (`device_setting_name` holds the type); profile settings only have a name. A **disabled row does not count at all**: it does not hide the same setting of a lower level.
+  - Of the inherited settings only those for the template's vendor are taken; names without a counterpart are listed once per phone (`inherited_settings_dropped`).
+  - Settings that describe the old server or belong to the line (`server_address`, `outbound_proxy*`, `sip_*`, `http_auth_*`, `contact_*`, …) are never taken over; see `serverOwnedSettings`.
   - `Device.Label` populates `settings["device_label"]` only when no explicit `device_label` setting exists.
   - `device_description` has no target setting home: never placed in settings, always reported via `description_dropped` when non-blank so nothing is lost silently.
   - Each setting name must be ≤ 160 characters and in target's exact `allowed_settings` set (`line1_display_name` and `device_description` are **not** accepted by target); string values containing `{` or `}` and values deeper than JSON depth 8 are dropped and listed per device.
   - Settings are accumulated in sorted name order under the **64 KiB** marshaled target limit: any setting that would exceed the budget is dropped with a size-specific `setting_dropped` finding while smaller settings remain.
   - `additional_lines`, `keys` and `settings` are **always non-null** (`[]` / `{}` when empty) in both `Document` and `ImportPayload` so re-imports **replace** stale rows on the target (convergent updates, never duplicated or stale leftovers). `enabled` on each device is emitted explicitly.
 
-## Hand-off to task #3 (import executor)
+## Import (`fusion-migrate devices`)
 
-`BuildImportPayload(doc, resolve)` takes `resolve func(extensionUUID string) (domainSID, credentialSID string, ok bool)`:
+`Importer` sends the translated phones to `POST /api/provisioning/desk-phones/import` of VoiceML Apps (`docs/DESK_PHONE_API.md` there), in batches of 200, with the account's SID and API key.
 
-- In #3, `resolve` looks up the extension's credential in `state.json` (`map` ledger) and its domain's SID; extensions skipped by `map` (weak/missing password, invalid username, failed create) return `ok=false`.
-- Devices whose line-1 extension cannot be resolved are omitted from `ImportPayload` with an error `unresolved_credential` finding. Additional lines whose extension cannot be resolved are skipped with a warning `unresolved_credential` finding while the rest of the phone is still imported.
-- `ImportPayload` is JSON-compatible field-for-field with `POST /api/provisioning/desk-phones/import` in `apps-voiceml-org` (strict `DisallowUnknownFields` decode is asserted by `TestTranslateFixtureGolden` via `assertTargetSchemaCompatible`).
-
-Suggested CLI flags for #3 (not wired in #2, which has no `cmd/` changes):
-- `--template-override <source>=<target>` (repeatable → `Options.Substitutions`)
-- `--no-default-template-substitutions` (`Options.DisableDefaultSubstitutions`)
-- `--device-transport` / `--device-port` (`Options.Transport` / `Options.Port`)
-- Write the `Document` (or its findings) into `report.json` under a devices section (requires widening the #3 claim to `internal/report` / `cmd/fusion-migrate`).
+- Extensions are resolved through the `map` ledger. A phone whose extension got no credential is skipped with that reason.
+- Every SIP domain that gets phones is given a provisioning credential **before** the first phone, because the configuration files hold SIP passwords. `--provisioning-access=auto` takes over FusionPBX's `http_auth_username`/`http_auth_password` when VoiceML accepts them (12 or more characters with a digit, an upper- and a lower-case letter), so that phones only need the new address, and generates one otherwise. If it cannot be set, no phone is imported. A domain that already serves other phones keeps the credential it has.
+- Phones and credentials are recorded in `state.json` (`devices`, `provisioning_access`); re-runs update. `teardown --apps-url` deletes the phones, except those that were on the account before.
+- Setting values are never printed.
