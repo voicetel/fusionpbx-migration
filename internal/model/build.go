@@ -498,6 +498,7 @@ func (b *builder) destinations() {
 			DomainUUID:   s(row, "domain_uuid"),
 			Number:       s(row, "destination_number"),
 			Prefix:       s(row, "destination_prefix"),
+			TrunkPrefix:  s(row, "destination_trunk_prefix"),
 			AreaCode:     s(row, "destination_area_code"),
 			Context:      s(row, "destination_context"),
 			Type:         s(row, "destination_type"),
