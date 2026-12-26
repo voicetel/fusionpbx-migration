@@ -39,6 +39,17 @@
       "vars": {
         "user_record": "all"
       }
+    },
+    {
+      "uuid": "ext-1003",
+      "domain_uuid": "d1",
+      "extension": "1003",
+      "enabled": true,
+      "user_context": "pbx.example.com",
+      "vars": {
+        "forward_busy_enabled": "true",
+        "forward_busy_destination": "1001"
+      }
     }
   ],
   "destinations": [
@@ -447,6 +458,15 @@
           "tag": "action",
           "type": "bridge",
           "data": "user/${destination_number}@${domain_name}",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-local-a6",
+          "group": "0",
+          "order": "70",
+          "tag": "action",
+          "type": "lua",
+          "data": "app.lua failure_handler",
           "enabled": true
         }
       ],
@@ -1386,6 +1406,194 @@
           "enabled": true
         }
       ]
+    },
+    {
+      "uuid": "dp-clock",
+      "domain_uuid": "d1",
+      "name": "talking clock date and time",
+      "context": "pbx.example.com",
+      "order": "530",
+      "enabled": true,
+      "details": [
+        {
+          "uuid": "dp-clock-01",
+          "group": "0",
+          "order": "10",
+          "tag": "condition",
+          "type": "destination_number",
+          "data": "^\\*9172$",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-clock-02",
+          "group": "0",
+          "order": "20",
+          "tag": "action",
+          "type": "answer",
+          "data": "",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-clock-03",
+          "group": "0",
+          "order": "30",
+          "tag": "action",
+          "type": "sleep",
+          "data": "1000",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-clock-04",
+          "group": "0",
+          "order": "40",
+          "tag": "action",
+          "type": "say",
+          "data": "${default_language} CURRENT_DATE_TIME pronounced ${strepoch()}",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-clock-05",
+          "group": "0",
+          "order": "50",
+          "tag": "action",
+          "type": "hangup",
+          "data": "",
+          "enabled": true
+        }
+      ]
+    },
+    {
+      "uuid": "dp-ask",
+      "domain_uuid": "d1",
+      "name": "ask for an extension",
+      "context": "pbx.example.com",
+      "order": "540",
+      "enabled": true,
+      "details": [
+        {
+          "uuid": "dp-ask-01",
+          "group": "0",
+          "order": "10",
+          "tag": "condition",
+          "type": "destination_number",
+          "data": "^8700$",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-ask-02",
+          "group": "0",
+          "order": "20",
+          "tag": "action",
+          "type": "read",
+          "data": "3 4 'tone_stream://%(10000,0,350,440)' target_num 10000 #",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-ask-03",
+          "group": "0",
+          "order": "30",
+          "tag": "action",
+          "type": "execute_extension",
+          "data": "dial_${target_num} XML ${context}",
+          "enabled": true
+        }
+      ]
+    },
+    {
+      "uuid": "dp-ask-dial",
+      "domain_uuid": "d1",
+      "name": "ask for an extension: dial",
+      "context": "pbx.example.com",
+      "order": "541",
+      "enabled": true,
+      "details": [
+        {
+          "uuid": "dp-ask-dial-01",
+          "group": "0",
+          "order": "10",
+          "tag": "condition",
+          "type": "destination_number",
+          "data": "^dial_(\\d+)$",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-ask-dial-02",
+          "group": "0",
+          "order": "20",
+          "tag": "action",
+          "type": "transfer",
+          "data": "$1 XML ${context}",
+          "enabled": true
+        }
+      ]
+    },
+    {
+      "uuid": "dp-ask-none",
+      "domain_uuid": "d1",
+      "name": "ask for an extension: nothing entered",
+      "context": "pbx.example.com",
+      "order": "542",
+      "enabled": true,
+      "details": [
+        {
+          "uuid": "dp-ask-none-01",
+          "group": "0",
+          "order": "10",
+          "tag": "condition",
+          "type": "destination_number",
+          "data": "^dial_$",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-ask-none-02",
+          "group": "0",
+          "order": "20",
+          "tag": "action",
+          "type": "execute_extension",
+          "data": "8700 XML ${context}",
+          "enabled": true
+        }
+      ]
+    },
+    {
+      "uuid": "dp-forward",
+      "domain_uuid": "d1",
+      "name": "forwarding variables",
+      "context": "pbx.example.com",
+      "order": "15",
+      "enabled": true,
+      "details": [
+        {
+          "uuid": "dp-forward-01",
+          "group": "0",
+          "order": "10",
+          "tag": "condition",
+          "type": "${user_exists}",
+          "data": "^true$",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-forward-02",
+          "group": "0",
+          "order": "20",
+          "tag": "action",
+          "type": "set",
+          "data": "forward_busy_enabled=${user_data ${destination_number}@${domain_name} var forward_busy_enabled}",
+          "inline": true,
+          "enabled": true
+        },
+        {
+          "uuid": "dp-forward-03",
+          "group": "0",
+          "order": "30",
+          "tag": "action",
+          "type": "set",
+          "data": "forward_busy_destination=${user_data ${destination_number}@${domain_name} var forward_busy_destination}",
+          "inline": true,
+          "enabled": true
+        }
+      ],
+      "continue": true
     }
   ],
   "ivr_menus": [

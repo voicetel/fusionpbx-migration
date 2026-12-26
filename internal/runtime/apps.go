@@ -1,0 +1,226 @@
+package runtime
+
+import (
+	"strconv"
+	"strings"
+	"time"
+)
+
+// splitArgs splits application data at spaces, where '…' holds an argument
+// together (switch_separate_string).
+func splitArgs(data string) []string {
+	var out []string
+	var arg strings.Builder
+	quoted, started := false, false
+	for _, r := range data {
+		switch {
+		case r == '\'':
+			quoted, started = !quoted, true
+		case r == ' ' && !quoted:
+			if started {
+				out = append(out, arg.String())
+			}
+			arg.Reset()
+			started = false
+		default:
+			arg.WriteRune(r)
+			started = true
+		}
+	}
+	if started {
+		out = append(out, arg.String())
+	}
+	return out
+}
+
+// actRead is the read application, "<min> <max> <sound> <variable>
+// <timeout ms> <terminators>": it collects digits into the variable.
+func (e *exec) actRead(data string) {
+	args := splitArgs(data)
+	arg := func(i int) string {
+		if i < len(args) {
+			return args[i]
+		}
+		return ""
+	}
+	low := max(atoiOr(arg(0), 0), 1)
+	high := max(atoiOr(arg(1), 0), low)
+	name := arg(3)
+	timeout := (max(atoiOr(arg(4), 1000), 1000) + 999) / 1000
+
+	// "=#" asks for the terminator, "+#" keeps it; <Gather> has one key.
+	finish := "#"
+	if terminators := strings.Trim(arg(5), "=+x"); terminators != "" {
+		finish = terminators[:1]
+		if strings.EqualFold(terminators, "none") {
+			finish = ""
+		}
+	}
+
+	e.vars.Unset(name)
+	e.vars.Unset("read_result")
+	action, seq := e.callbackURL(EndpointRead, nil)
+	if action == "" {
+		e.note("read %q: runtime base URL not configured; cannot collect digits", data)
+		return
+	}
+	g := Gather().NumDigits(high).Timeout(timeout).FinishOnKey(finish).Input("dtmf").Action(action).Method("POST")
+	if sound := arg(2); !strings.EqualFold(sound, "silence") {
+		e.playMedia(&g.verb.Children, sound)
+	}
+	e.add(g.Verb())
+	e.add(Redirect(action))
+	e.sess.Pending = &pending{Kind: "read", Ref: name, Min: low, Seq: seq}
+	e.block = true
+}
+
+// resumeRead stores the digits and goes on with the dialplan. Too few digits
+// are stored as well; read_result tells.
+func (e *exec) resumeRead(seq, digits string) {
+	p := e.sess.Pending
+	if p == nil || p.Kind != "read" || !e.seqOK(seq) {
+		e.note("digits do not match the pending read; hanging up")
+		e.hangup()
+		return
+	}
+	digits = strings.TrimSpace(digits)
+	if p.Ref != "" && digits != "" {
+		e.vars.Set(p.Ref, digits)
+	}
+	result := "success"
+	if len(digits) < p.Min {
+		result = "failure"
+	}
+	e.vars.Set("read_result", result)
+	e.resume()
+}
+
+// maxStacks is FreeSWITCH's SWITCH_MAX_STACKS: how deep execute_extension
+// may nest.
+const maxStacks = 32
+
+// maxNested bounds execute_extension within one request: extensions that run
+// each other twice would otherwise take 2^maxStacks steps.
+const maxNested = 200
+
+// actExecuteExtension is execute_extension, "<extension> [XML] [<context>]":
+// the actions of that extension run now, then the current ones go on.
+func (e *exec) actExecuteExtension(data string) {
+	args := splitArgs(data)
+	if len(args) == 0 {
+		e.note("execute_extension without an extension")
+		return
+	}
+	if e.nested++; e.depth >= maxStacks || e.nested > maxNested {
+		e.note("execute_extension %q: too many nested extensions; skipped", data)
+		return
+	}
+	// Only the hunt sees the other destination and context.
+	outer := e.call
+	inner := *outer
+	inner.DestinationNumber = args[0]
+	if len(args) > 2 {
+		inner.Context = args[2]
+	}
+	e.call = &inner
+	e.vars.Set("destination_number", inner.DestinationNumber)
+	e.vars.Set("context", inner.Context)
+	items := e.collect()
+	e.call = outer
+	e.vars.Set("destination_number", outer.DestinationNumber)
+	e.vars.Set("context", outer.Context)
+
+	if len(items) == 0 {
+		e.note("execute_extension %q: no such extension", data)
+		return
+	}
+	for i := range items {
+		items[i].Depth = e.depth + 1
+	}
+	e.sess.Plan = append(items, e.sess.Plan[e.sess.Cursor:]...)
+	e.sess.Cursor = 0
+}
+
+// actSay is the say application, "<language> <type> <method> [<gender>]
+// <text>", which FreeSWITCH speaks from sound files. The runtime has the
+// types that make sense as text, in English.
+func (e *exec) actSay(data string) {
+	args := splitArgs(data)
+	if len(args) < 3 {
+		e.note("say %q: too few arguments", data)
+		return
+	}
+	// ${default_language} may be empty here, which leaves its place out.
+	kind, method, text := strings.ToUpper(args[len(args)-3]), strings.ToLower(args[len(args)-2]), args[len(args)-1]
+	if len(args) == 5 {
+		kind, method = strings.ToUpper(args[1]), strings.ToLower(args[2])
+	}
+	if len(args) > 3 && !strings.HasPrefix(strings.ToLower(args[0]), "en") {
+		e.note("say %q: spoken in English", data)
+	}
+
+	when := e.call.Now
+	if n, err := strconv.ParseInt(text, 10, 64); err == nil && n > 0 {
+		when = time.Unix(n, 0)
+	}
+	when = when.In(e.location())
+
+	switch kind {
+	case "CURRENT_DATE_TIME":
+		text = when.Format("Monday, January 2, 2006 at 3:04 PM")
+	case "CURRENT_DATE":
+		text = when.Format("Monday, January 2, 2006")
+	case "CURRENT_TIME":
+		text = when.Format("3:04 PM")
+	case "NUMBER", "ITEMS", "PERSONS", "MESSAGES":
+		if method == "iterated" {
+			text = spaced(text)
+		}
+	case "TELEPHONE_NUMBER", "NAME_SPELLED":
+		text = spaced(text)
+	default:
+		e.note("say type %q is not supported; skipped (data=%q)", kind, data)
+		return
+	}
+	e.add(Say(text, "", ""))
+}
+
+// spaced has every character spoken by itself.
+func spaced(s string) string { return strings.Join(strings.Split(s, ""), " ") }
+
+// actFailureHandler is app.lua failure_handler, which stock dialplans run
+// after an extension's bridge failed: it forwards on busy, on no answer and
+// for a phone that is not registered. VoiceML reports the last as no-answer
+// with SIP 480. The missed-call e-mail is not sent.
+func (e *exec) actFailureHandler() {
+	get := func(name string) string { v, _ := e.vars.Get(name); return strings.TrimSpace(v) }
+	forward := func(kind string) {
+		destination := get("forward_" + kind + "_destination")
+		if destination == "" {
+			e.hangup()
+			return
+		}
+		e.actTransfer(destination + " XML " + e.call.Context)
+	}
+	switch get("originate_disposition") {
+	case "USER_BUSY":
+		dialed := get("dialed_extension")
+		if dialed == "" || dialed == get("last_busy_dialed_extension") || get("forward_busy_enabled") != "true" {
+			return
+		}
+		e.vars.Set("last_busy_dialed_extension", dialed)
+		forward("busy")
+	case "NO_ANSWER":
+		notRegistered := get("last_bridge_proto_specific_hangup_cause") == "sip:480"
+		switch {
+		case notRegistered && get("forward_user_not_registered_enabled") == "true":
+			forward("user_not_registered")
+		case get("forward_no_answer_enabled") == "true":
+			forward("no_answer")
+		}
+	case "CALL_REJECTED":
+		if get("hangup_on_call_reject") == "true" {
+			e.hangup()
+		}
+	}
+}
