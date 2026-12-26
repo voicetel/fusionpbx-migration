@@ -305,7 +305,7 @@ func run() error {
 			for i, path := range o.configs {
 				next, err := loadConfig(path, o.allowCredentials)
 				if err != nil {
-					log.Printf("fusion-runtime: reload refused for %s, keeping the current config: %v", logSafe(path), err)
+					log.Printf("fusion-runtime: reload refused for %s, keeping the current config: %v", logSafe(path), err) // #nosec G706 -- flag-derived path, CR/LF-escaped via logSafe
 					continue
 				}
 				tenants[i].in.Reload(next)
@@ -339,8 +339,8 @@ func run() error {
 
 	errc := make(chan error, 1)
 	go func() {
-		log.Printf("fusion-runtime listening on %s (%d tenant(s), base %s)", // #nosec G706 -- flag-derived values, CR/LF-escaped via logSafe
-			logSafe(o.addr), len(tenants), logSafe(o.baseURL))
+		log.Printf("fusion-runtime listening on %s (%d tenant(s), base %s)",
+			logSafe(o.addr), len(tenants), logSafe(o.baseURL)) // #nosec G706 -- flag-derived values, CR/LF-escaped via logSafe
 		if o.tlsCert != "" {
 			errc <- httpSrv.ListenAndServeTLS(o.tlsCert, o.tlsKey)
 			return
