@@ -455,7 +455,7 @@ func TestSkippedDialplanActions(t *testing.T) {
 	for _, row := range Build(cfg, nil, time.Now()).Entries {
 		if strings.Contains(row.Detail, "not carried out by fusion-runtime") {
 			found++
-			if row.Status != StatusNotMigratable || !strings.Contains(row.Detail, "call parking (used in park)") {
+			if row.Status != StatusNotMigratable || !strings.Contains(row.Detail, "call parking (used in dialplan \"park\")") {
 				t.Errorf("row %+v", row)
 			}
 		}
