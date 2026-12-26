@@ -1,0 +1,156 @@
+{
+  "findings": [
+    {
+      "device_uuid": "dev-yealink-1",
+      "mac": "001565aa0001",
+      "scope": "line",
+      "kind": "unresolved_credential",
+      "ref": "4",
+      "level": "warning",
+      "message": "additional line 4 extension ext-1003 did not resolve to a provisioned domain SID and credential SID; line skipped at import"
+    }
+  ],
+  "payload": {
+    "devices": [
+      {
+        "mac": "0004f2a1b2c3",
+        "template_id": "polycom/vvx450",
+        "domain_sid": "SD-dom1",
+        "credential_sid": "CR-1002",
+        "enabled": true,
+        "additional_lines": [],
+        "keys": {
+          "line": [
+            {
+              "id": "1",
+              "category": "line",
+              "vendor": "polycom",
+              "type": "line",
+              "value": "1002",
+              "protected": "false"
+            }
+          ]
+        },
+        "settings": {}
+      },
+      {
+        "mac": "00123456789f",
+        "template_id": "escene/e3xx",
+        "domain_sid": "SD-dom1",
+        "credential_sid": "CR-1001",
+        "enabled": true,
+        "additional_lines": [],
+        "keys": {
+          "programmable": [
+            {
+              "id": "1",
+              "category": "programmable",
+              "vendor": "escene programmable",
+              "value": "1001",
+              "protected": "false"
+            }
+          ]
+        },
+        "settings": {}
+      },
+      {
+        "mac": "0012345678a0",
+        "template_id": "fanvil/x7c",
+        "domain_sid": "SD-dom1",
+        "credential_sid": "CR-1002",
+        "enabled": false,
+        "additional_lines": [],
+        "keys": {},
+        "settings": {
+          "device_label": "Branch Label Used"
+        }
+      },
+      {
+        "mac": "0012345678a1",
+        "template_id": "fanvil/x7c",
+        "domain_sid": "SD-dom1",
+        "credential_sid": "CR-1001",
+        "enabled": true,
+        "additional_lines": [],
+        "keys": {},
+        "settings": {}
+      },
+      {
+        "mac": "001565aa0001",
+        "template_id": "yealink/t54w",
+        "domain_sid": "SD-dom1",
+        "credential_sid": "CR-1001",
+        "enabled": true,
+        "additional_lines": [
+          {
+            "number": 2,
+            "domain_sid": "SD-dom1",
+            "credential_sid": "CR-1002",
+            "user_id": "1002",
+            "display_name": "Support",
+            "label": "Support 2",
+            "register_expires": "300",
+            "shared_line": "shared",
+            "enabled": true
+          }
+        ],
+        "keys": {
+          "line": [
+            {
+              "id": "1",
+              "category": "line",
+              "vendor": "yealink",
+              "type": "line",
+              "value": "1001",
+              "protected": "true",
+              "label": "Device Line 1"
+            }
+          ],
+          "memory": [
+            {
+              "id": "6",
+              "category": "memory",
+              "type": "blf",
+              "value": "1003",
+              "protected": "false",
+              "label": "BLF Six"
+            },
+            {
+              "id": "9",
+              "category": "memory",
+              "type": "speed_dial",
+              "value": "1002",
+              "protected": "false",
+              "label": "Shared BLF"
+            },
+            {
+              "id": "10",
+              "category": "memory",
+              "type": "blf",
+              "value": "1003",
+              "protected": "false",
+              "label": "BLF Ten"
+            }
+          ]
+        },
+        "settings": {
+          "device_label": "Reception Override",
+          "line_label": "Front",
+          "location": "Lobby A"
+        }
+      },
+      {
+        "mac": "001565aa0002",
+        "template_id": "yealink/t29g",
+        "domain_sid": "SD-dom1",
+        "credential_sid": "CR-1001",
+        "enabled": true,
+        "additional_lines": [],
+        "keys": {},
+        "settings": {
+          "device_label": "Warehouse"
+        }
+      }
+    ]
+  }
+}
