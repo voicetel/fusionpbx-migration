@@ -362,6 +362,29 @@ func (b *builder) extensions() {
 		mailboxes[key] = mailbox{s(row, "voicemail_uuid"), flag(row, "voicemail_enabled", true)}
 	}
 
+	// Enabled v_extension_settings rows by extension, sorted deterministically
+	// by name (then uuid) so repeated variable names resolve predictably.
+	settingRows := map[string][]map[string]string{}
+	for _, row := range b.rows("v_extension_settings") {
+		if !flag(row, "extension_setting_enabled", true) {
+			continue
+		}
+		extID := s(row, "extension_uuid")
+		if extID == "" {
+			continue
+		}
+		settingRows[extID] = append(settingRows[extID], row)
+	}
+	for extID := range settingRows {
+		rows := settingRows[extID]
+		sort.SliceStable(rows, func(i, j int) bool {
+			if a, b := s(rows[i], "extension_setting_name"), s(rows[j], "extension_setting_name"); a != b {
+				return a < b
+			}
+			return s(rows[i], "extension_setting_uuid") < s(rows[j], "extension_setting_uuid")
+		})
+	}
+
 	for _, row := range b.rows("v_extensions") {
 		uuid := s(row, "extension_uuid")
 		if uuid == "" {
@@ -383,6 +406,33 @@ func (b *builder) extensions() {
 			UserContext:      s(row, "user_context"),
 			CallGroup:        s(row, "call_group"),
 			Vars:             extensionVars(row),
+		}
+		// directory.lua appends extension settings after the column-based
+		// variables, so a same-named variable setting wins over the column.
+		// Password-bearing names are never kept (runtime.json has no secrets).
+		var params []string
+		paramSeen := map[string]bool{}
+		for _, sr := range settingRows[uuid] {
+			switch strings.ToLower(s(sr, "extension_setting_type")) {
+			case "variable":
+				name := s(sr, "extension_setting_name")
+				if name == "" || secretSetting(name) {
+					continue
+				}
+				if ext.Vars == nil {
+					ext.Vars = map[string]string{}
+				}
+				ext.Vars[name] = s(sr, "extension_setting_value")
+			case "param":
+				if name := s(sr, "extension_setting_name"); name != "" && !paramSeen[name] {
+					paramSeen[name] = true
+					params = append(params, name)
+				}
+			}
+		}
+		if len(params) > 0 {
+			sort.Strings(params)
+			ext.ParamNames = params
 		}
 		box, ok := mailboxes[ext.DomainUUID+"|"+ext.NumberAlias]
 		if !ok || ext.NumberAlias == "" {
