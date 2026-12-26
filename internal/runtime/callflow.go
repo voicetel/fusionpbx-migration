@@ -13,9 +13,8 @@ import (
 //
 // Persistence: the toggle is GLOBAL across calls in FusionPBX (the script
 // UPDATEs v_call_flows). The runtime keeps it in memory and writes it
-// through to the --state-file when one is configured, so it survives a
-// restart. It is not shared between runtime instances — run one instance
-// (see the cutover runbook).
+// through to the --state-file, or to the shared store, when one is
+// configured, so it survives a restart.
 
 // flowStatus returns the effective call-flow status: the live toggle when the
 // flow has been switched, otherwise the migrated call_flow_status
@@ -33,10 +32,7 @@ func (in *Interpreter) flowStatus(f *model.CallFlow) string {
 }
 
 func (in *Interpreter) setFlowStatus(uuid, status string) error {
-	in.toggles.mu.Lock()
-	defer in.toggles.mu.Unlock()
-	in.toggles.CallFlow[uuid] = status
-	return in.toggles.persistLocked()
+	return in.toggles.change(func(t *toggleState) { t.CallFlow[uuid] = status })
 }
 
 // pinMatches reports whether the collected digits equal one of the flow's

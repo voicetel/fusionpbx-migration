@@ -247,10 +247,7 @@ func (in *Interpreter) followMeEnabled(domainUUID, ext string, fm *model.FollowM
 }
 
 func (in *Interpreter) setFollowMeEnabled(domainUUID, ext string, on bool) error {
-	in.toggles.mu.Lock()
-	defer in.toggles.mu.Unlock()
-	in.toggles.FollowMe[domainUUID+"|"+ext] = on
-	return in.toggles.persistLocked()
+	return in.toggles.change(func(t *toggleState) { t.FollowMe[domainUUID+"|"+ext] = on })
 }
 
 // followMeFor resolves a "user@domain" target to an ACTIVE follow-me rule.

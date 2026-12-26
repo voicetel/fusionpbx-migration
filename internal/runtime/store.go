@@ -1,16 +1,12 @@
 package runtime
 
 import (
-	"context"
-	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
 	"sync"
 	"time"
-
-	"github.com/jackc/pgx/v5"
 
 	"fusionpbx-migration/internal/model"
 )
@@ -40,6 +36,10 @@ const endedTTL = time.Minute
 // move sessions between processes.
 type Session struct {
 	mu sync.Mutex
+	// unlock gives up the Store's lock on the call, held like mu.
+	unlock func()
+	// unsaved tells that the Store does not have the present state.
+	unsaved bool
 
 	sessionState
 }
@@ -85,15 +85,15 @@ func (s *sessionState) ttl() time.Duration {
 
 // Store persists the runtime's cross-request state so a restart, a deploy or
 // a second instance does not drop calls mid-flow. The default runtime keeps
-// everything in memory (toggles optionally written through to a state file);
-// a shared Store moves sessions and toggles between instances.
+// everything in memory (toggles optionally written through to a state file).
 //
-// Bounds, by design: reads and writes are whole-state (a session or the
-// toggle set), so concurrent writers on the same call are last-writer-wins —
-// in practice the platform serializes a call's webhooks. Implementations
-// should be treated as best-effort by callers: a Store error degrades to the
-// in-memory path (a logged note), never to a failed call.
+// With a Store, memory is only the fallback: a session is locked and read
+// again for every webhook, and the toggles are read again at its start and
+// changed one by one in the Store. A Store error degrades to memory (a
+// logged note), never to a failed call.
 type Store interface {
+	// LockSession keeps other instances off the call until unlock is called.
+	LockSession(callSid string) (unlock func(), err error)
 	// LoadSession returns the call's saved state, or nil when unknown.
 	LoadSession(callSid string) (*sessionState, error)
 	// SaveSession writes the call's state; it expires after ttl.
@@ -102,11 +102,12 @@ type Store interface {
 	DeleteSession(callSid string) error
 	// SweepSessions deletes expired sessions, returning how many.
 	SweepSessions(now time.Time) (int, error)
-	// LoadToggles returns the persisted toggle/voicemail state, or nil when
-	// none is stored yet.
-	LoadToggles() (*toggleState, error)
-	// SaveToggles writes the toggle/voicemail state through.
-	SaveToggles(t *toggleState) error
+	// LoadToggles returns the persisted toggle/voicemail state and its
+	// revision, or nil when there is none or it still has the known one.
+	LoadToggles(known string) (*toggleState, string, error)
+	// UpdateToggles applies edit to the persisted state, with no other
+	// update in between, and returns the result and its revision.
+	UpdateToggles(edit func(*toggleState)) (*toggleState, string, error)
 }
 
 // sessionStore owns every live session.
@@ -125,8 +126,8 @@ func newSessionStore(max int) *sessionStore {
 }
 
 // acquire returns the call's session, locked. The caller must release it.
-// A call unknown in memory is loaded from the Store when one is configured
-// (another instance served it earlier, or this process restarted).
+// With a Store the state is the Store's: another instance may have served the
+// call since.
 func (st *sessionStore) acquire(callSid string, now time.Time) (*Session, error) {
 	st.mu.Lock()
 	s, ok := st.sessions[callSid]
@@ -138,13 +139,12 @@ func (st *sessionStore) acquire(callSid string, now time.Time) (*Session, error)
 			st.mu.Unlock()
 			return nil, ErrTooManySessions
 		}
-		s = st.loadShared(callSid, now)
+		s = &Session{sessionState: sessionState{CallSid: callSid, Vars: map[string]string{}}}
 		st.sessions[callSid] = s
 	}
 	st.mu.Unlock()
 
 	s.mu.Lock()
-	s.LastSeen = now
 	// A sweep may have evicted the session between the map lookup and the
 	// lock; re-register it so its state is not orphaned.
 	st.mu.Lock()
@@ -158,35 +158,47 @@ func (st *sessionStore) acquire(callSid string, now time.Time) (*Session, error)
 		st.sessions[callSid] = s
 	}
 	st.mu.Unlock()
+	if st.store != nil {
+		st.loadShared(s)
+	}
+	s.LastSeen = now
 	return s, nil
 }
 
-// loadShared builds the session for callSid, restoring saved state when the
-// Store has it. Store errors degrade to a fresh session: the call continues
-// in memory (and the state-less re-entry path handles the lost plan).
-func (st *sessionStore) loadShared(callSid string, now time.Time) *Session {
-	s := &Session{sessionState: sessionState{CallSid: callSid, Vars: map[string]string{}}}
-	if st.store == nil {
-		return s
-	}
-	saved, err := st.store.LoadSession(callSid)
+// loadShared locks the call in the Store and takes its state from there.
+// Store errors leave what memory has: the call continues (and the state-less
+// re-entry path handles a lost plan).
+func (st *sessionStore) loadShared(s *Session) {
+	unlock, err := st.store.LockSession(s.CallSid)
 	if err != nil {
-		logf("%s: session store read failed (%v); continuing in memory", callSid, err)
-		return s
+		logf("%s: session store lock failed: %v", s.CallSid, err)
+	}
+	s.unlock = unlock
+	saved, err := st.store.LoadSession(s.CallSid)
+	if err != nil {
+		logf("%s: session store read failed (%v); continuing in memory", s.CallSid, err)
+		return
+	}
+	if s.unsaved && (saved == nil || !saved.LastSeen.After(s.LastSeen)) {
+		return // the Store was away when this state was to be saved
 	}
 	if saved == nil {
-		return s
+		saved = &sessionState{}
 	}
-	saved.CallSid = callSid
-	saved.LastSeen = now
+	saved.CallSid = s.CallSid
 	if saved.Vars == nil {
 		saved.Vars = map[string]string{}
 	}
-	s.sessionState = *saved
-	return s
+	s.sessionState, s.unsaved = *saved, false
 }
 
-func (st *sessionStore) release(s *Session) { s.mu.Unlock() }
+func (st *sessionStore) release(s *Session) {
+	if s.unlock != nil {
+		s.unlock()
+		s.unlock = nil
+	}
+	s.mu.Unlock()
+}
 
 // drop forgets a session. Callers holding the session's lock keep it until
 // they release; the next acquire for the CallSid starts fresh. The shared
@@ -202,12 +214,14 @@ func (st *sessionStore) drop(callSid string) {
 	}
 }
 
-// saveShared writes a session through to the Store (write-through cache).
+// saveShared writes a session through to the Store.
 func (st *sessionStore) saveShared(s *Session) {
 	if st.store == nil {
 		return
 	}
-	if err := st.store.SaveSession(&s.sessionState, s.ttl()); err != nil {
+	err := st.store.SaveSession(&s.sessionState, s.ttl())
+	s.unsaved = err != nil
+	if err != nil {
 		logf("%s: session store write failed: %v", s.CallSid, err)
 	}
 }
@@ -264,7 +278,11 @@ func (st *sessionStore) len() int {
 type toggleState struct {
 	mu       sync.Mutex
 	path     string
-	store    Store             // nil = memory + optional state file
+	store    Store  // nil = memory + optional state file
+	revision string // of the Store's state in the maps
+	// unsent are the changes the Store has not taken yet.
+	unsent []func(*toggleState)
+
 	CallFlow map[string]string `json:"call_flow_status"`  // call-flow uuid → "true"/"false"
 	FollowMe map[string]bool   `json:"follow_me_enabled"` // domainUUID|extension → enabled
 	// Extensions is extension uuid → directory variables set by phone since
@@ -321,65 +339,111 @@ func (t *toggleState) load(path string) error {
 		if err := json.Unmarshal(raw, &disk); err != nil {
 			return fmt.Errorf("runtime: parse state %s: %w", path, err)
 		}
-		if disk.CallFlow != nil {
-			t.CallFlow = disk.CallFlow
-		}
-		if disk.FollowMe != nil {
-			t.FollowMe = disk.FollowMe
-		}
-		if disk.Extensions != nil {
-			t.Extensions = disk.Extensions
-		}
-		if disk.Voicemail != nil {
-			t.Voicemail = disk.Voicemail
-		}
-		if disk.VoicemailIndex != nil {
-			t.VoicemailIndex = disk.VoicemailIndex
-		}
+		t.adoptLocked(&disk)
 	}
 	t.path = path
 	return nil
 }
 
-// useStore loads the persisted state from s and switches write-through
-// persistence to it (the state file, if any, stops being written).
+// adoptLocked takes over the maps of from; t.mu must be held. Maps from
+// before a field existed stay empty.
+func (t *toggleState) adoptLocked(from *toggleState) {
+	if from.CallFlow != nil {
+		t.CallFlow = from.CallFlow
+	}
+	if from.FollowMe != nil {
+		t.FollowMe = from.FollowMe
+	}
+	if from.Extensions != nil {
+		t.Extensions = from.Extensions
+	}
+	if from.Voicemail != nil {
+		t.Voicemail = from.Voicemail
+	}
+	if from.VoicemailIndex != nil {
+		t.VoicemailIndex = from.VoicemailIndex
+	}
+}
+
+// useStore loads the persisted state from s and keeps later changes there
+// (the state file, if any, stops being written).
 func (t *toggleState) useStore(s Store) error {
-	saved, err := s.LoadToggles()
+	saved, revision, err := s.LoadToggles("")
 	if err != nil {
 		return err
 	}
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	if saved != nil {
-		if saved.CallFlow != nil {
-			t.CallFlow = saved.CallFlow
-		}
-		if saved.FollowMe != nil {
-			t.FollowMe = saved.FollowMe
-		}
-		if saved.Extensions != nil {
-			t.Extensions = saved.Extensions
-		}
-		if saved.Voicemail != nil {
-			t.Voicemail = saved.Voicemail
-		}
-		if saved.VoicemailIndex != nil {
-			t.VoicemailIndex = saved.VoicemailIndex
-		}
+		t.adoptLocked(saved)
 	}
-	t.path = ""
-	t.store = s
+	t.path, t.store, t.revision = "", s, revision
 	return nil
 }
 
-// persistLocked writes the state through (Store first, then the state
-// file); t.mu must be held.
-func (t *toggleState) persistLocked() error {
-	if t.store != nil {
-		if err := t.store.SaveToggles(t); err != nil {
-			return err
-		}
+// refresh takes over what other instances changed. Without a Store there is
+// nothing to do.
+func (t *toggleState) refresh() {
+	t.mu.Lock()
+	store, known, unsent := t.store, t.revision, t.unsent
+	t.unsent = nil
+	t.mu.Unlock()
+	if store == nil {
+		return
 	}
+	var saved *toggleState
+	var revision string
+	var err error
+	if len(unsent) > 0 {
+		saved, revision, err = store.UpdateToggles(func(s *toggleState) {
+			for _, edit := range unsent {
+				edit(s)
+			}
+		})
+	} else {
+		saved, revision, err = store.LoadToggles(known)
+	}
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if err != nil {
+		t.unsent = append(unsent, t.unsent...)
+		logf("toggle store read failed (%v); continuing in memory", err)
+		return
+	}
+	if saved != nil {
+		t.adoptLocked(saved)
+		t.revision = revision
+	}
+}
+
+// change applies edit and persists the result. edit may run more than once,
+// each time on another copy of the state; it must replace what the maps
+// hold, not change it in place, because readers keep it after unlocking.
+func (t *toggleState) change(edit func(*toggleState)) error {
+	t.mu.Lock()
+	store := t.store
+	if store == nil {
+		defer t.mu.Unlock()
+		edit(t)
+		return t.writeFileLocked()
+	}
+	t.mu.Unlock()
+
+	saved, revision, err := store.UpdateToggles(edit)
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if err != nil {
+		edit(t)
+		t.unsent = append(t.unsent, edit)
+		return err
+	}
+	t.adoptLocked(saved)
+	t.revision = revision
+	return nil
+}
+
+// writeFileLocked writes the state file, if there is one; t.mu must be held.
+func (t *toggleState) writeFileLocked() error {
 	if t.path == "" {
 		return nil
 	}
@@ -388,154 +452,4 @@ func (t *toggleState) persistLocked() error {
 		return err
 	}
 	return model.WriteFileAtomic(t.path, append(raw, '\n'), 0o600)
-}
-
-// ---------------------------------------------------------------------------
-// PostgreSQL Store: sessions and toggles shared across instances
-// ---------------------------------------------------------------------------
-
-// PostgresStore is a Store over PostgreSQL, chosen for fusion-runtime
-// deployments because a FusionPBX site already runs PostgreSQL (the source
-// it migrated from); no new infrastructure is needed. State lives in one
-// table, keyed by tenant (an opaque label distinguishing co-hosted runtimes)
-// and scope, so several tenants or independent test instances can share one
-// database safely.
-type PostgresStore struct {
-	db     *sql.DB
-	tenant string
-}
-
-// The schema is created on first use; existing rows are never touched by
-// the migration beyond upserts keyed on (tenant, scope).
-const pgStoreSchema = `
-CREATE TABLE IF NOT EXISTS fusion_runtime_state (
-	tenant     text        NOT NULL,
-	scope      text        NOT NULL,
-	state      jsonb       NOT NULL,
-	expires_at timestamptz,
-	updated_at timestamptz NOT NULL,
-	PRIMARY KEY (tenant, scope)
-);`
-
-const pgScopeToggles = "toggles"
-
-// NewPostgresStore opens the database, verifies it and creates the state
-// table when missing. tenant isolates co-hosted runtimes sharing a database.
-func NewPostgresStore(ctx context.Context, dsn, tenant string) (*PostgresStore, error) {
-	cfg, err := pgx.ParseConfig(dsn)
-	if err != nil {
-		return nil, fmt.Errorf("runtime: store dsn: %w", err)
-	}
-	db, err := sql.Open("pgx", cfg.ConnString())
-	if err != nil {
-		return nil, fmt.Errorf("runtime: store open: %w", err)
-	}
-	db.SetMaxOpenConns(8)
-	db.SetMaxIdleConns(2)
-	db.SetConnMaxLifetime(time.Hour)
-	pingCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
-	defer cancel()
-	if err := db.PingContext(pingCtx); err != nil {
-		_ = db.Close()
-		return nil, fmt.Errorf("runtime: store ping: %w", err)
-	}
-	if _, err := db.ExecContext(pingCtx, pgStoreSchema); err != nil {
-		_ = db.Close()
-		return nil, fmt.Errorf("runtime: store schema: %w", err)
-	}
-	if tenant == "" {
-		tenant = "default"
-	}
-	return &PostgresStore{db: db, tenant: tenant}, nil
-}
-
-// Close releases the pool.
-func (p *PostgresStore) Close() error { return p.db.Close() }
-
-// LoadSession implements Store.
-func (p *PostgresStore) LoadSession(callSid string) (*sessionState, error) {
-	var raw []byte
-	err := p.db.QueryRow(
-		`SELECT state FROM fusion_runtime_state WHERE tenant = $1 AND scope = $2 AND (expires_at IS NULL OR expires_at > now())`,
-		p.tenant, "session:"+callSid).Scan(&raw)
-	switch {
-	case errors.Is(err, sql.ErrNoRows):
-		return nil, nil
-	case err != nil:
-		return nil, err
-	}
-	var st sessionState
-	if err := json.Unmarshal(raw, &st); err != nil {
-		return nil, fmt.Errorf("runtime: store session %s: %w", callSid, err)
-	}
-	return &st, nil
-}
-
-// SaveSession implements Store.
-func (p *PostgresStore) SaveSession(s *sessionState, ttl time.Duration) error {
-	raw, err := json.Marshal(s)
-	if err != nil {
-		return err
-	}
-	_, err = p.db.Exec(
-		`INSERT INTO fusion_runtime_state (tenant, scope, state, expires_at, updated_at)
-		 VALUES ($1, $2, $3, now() + make_interval(secs => $4), now())
-		 ON CONFLICT (tenant, scope) DO UPDATE
-		 SET state = EXCLUDED.state, expires_at = EXCLUDED.expires_at, updated_at = now()`,
-		p.tenant, "session:"+s.CallSid, raw, int(ttl.Seconds()))
-	return err
-}
-
-// DeleteSession implements Store.
-func (p *PostgresStore) DeleteSession(callSid string) error {
-	_, err := p.db.Exec(`DELETE FROM fusion_runtime_state WHERE tenant = $1 AND scope = $2`,
-		p.tenant, "session:"+callSid)
-	return err
-}
-
-// SweepSessions implements Store: expired rows are deleted, whether the
-// owning process is still around or not.
-func (p *PostgresStore) SweepSessions(time.Time) (int, error) {
-	res, err := p.db.Exec(
-		`DELETE FROM fusion_runtime_state WHERE tenant = $1 AND scope LIKE 'session:%' AND expires_at IS NOT NULL AND expires_at <= now()`,
-		p.tenant)
-	if err != nil {
-		return 0, err
-	}
-	n, _ := res.RowsAffected()
-	return int(n), nil
-}
-
-// LoadToggles implements Store.
-func (p *PostgresStore) LoadToggles() (*toggleState, error) {
-	var raw []byte
-	err := p.db.QueryRow(
-		`SELECT state FROM fusion_runtime_state WHERE tenant = $1 AND scope = $2`,
-		p.tenant, pgScopeToggles).Scan(&raw)
-	switch {
-	case errors.Is(err, sql.ErrNoRows):
-		return nil, nil
-	case err != nil:
-		return nil, err
-	}
-	var t toggleState
-	if err := json.Unmarshal(raw, &t); err != nil {
-		return nil, fmt.Errorf("runtime: store toggles: %w", err)
-	}
-	return &t, nil
-}
-
-// SaveToggles implements Store. Toggles never expire.
-func (p *PostgresStore) SaveToggles(t *toggleState) error {
-	raw, err := json.Marshal(t)
-	if err != nil {
-		return err
-	}
-	_, err = p.db.Exec(
-		`INSERT INTO fusion_runtime_state (tenant, scope, state, expires_at, updated_at)
-		 VALUES ($1, $2, $3, NULL, now())
-		 ON CONFLICT (tenant, scope) DO UPDATE
-		 SET state = EXCLUDED.state, updated_at = now()`,
-		p.tenant, pgScopeToggles, raw)
-	return err
 }
