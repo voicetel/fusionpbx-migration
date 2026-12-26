@@ -13,9 +13,9 @@ jobs:
     name: Build, vet, test, lint
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-go@v5
+      - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
           cache: true
@@ -33,10 +33,17 @@ jobs:
         run: make verify
 
       - name: Lint
-        uses: golangci/golangci-lint-action@v7
+        uses: golangci/golangci-lint-action@v10
         with:
-          # Pin a version built with a Go >= the go.mod toolchain; the v6
-          # action's "latest" resolves to the v1 line (go1.24), which refuses
-          # to lint a go1.26 project, and v6 does not support golangci-lint
-          # v2 at all.
+          # Pin a version built with a Go >= the go.mod toolchain (go1.26).
           version: v2.15.0
+
+      - name: Install analysis tools
+        run: |
+          go install github.com/securego/gosec/v2/cmd/gosec@v2.31.0
+          go install golang.org/x/vuln/cmd/govulncheck@v1.11.0
+          go install golang.org/x/tools/cmd/deadcode@v0.54.0
+          echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
+
+      - name: Security and dead-code checks
+        run: make gosec govulncheck deadcode
