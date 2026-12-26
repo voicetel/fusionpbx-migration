@@ -82,6 +82,10 @@ func (e *exec) resumeRead(seq, digits string) {
 		e.resumeCallForward(strings.TrimSpace(digits))
 		return
 	}
+	if p != nil && p.Kind == "disa" && e.seqOK(seq) {
+		e.resumeDISA(strings.TrimSpace(digits))
+		return
+	}
 	if p == nil || p.Kind != "read" || !e.seqOK(seq) {
 		e.note("digits do not match the pending read; hanging up")
 		e.hangup()
