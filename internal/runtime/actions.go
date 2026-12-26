@@ -166,13 +166,12 @@ func (e *exec) actBridge(data string) {
 	}
 	if len(job.Steps) == 0 {
 		e.note("bridge %q produced no dialable legs", data)
-		cof, _ := e.vars.Get("continue_on_fail")
 		cause := "NO_ROUTE_DESTINATION"
 		if e.busy {
 			cause = "USER_BUSY"
 		}
 		e.vars.Set("originate_disposition", cause)
-		if !continueOnFail(cof, cause) {
+		if !e.continuesAfter(cause) {
 			e.hangup()
 		}
 		return
