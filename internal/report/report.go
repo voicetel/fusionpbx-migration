@@ -470,7 +470,7 @@ func (b *builder) queues() {
 			name = q.Extension + "-" + q.Name
 		}
 		b.add("queues", name, StatusApproximated,
-			fmt.Sprintf("call-center queue (strategy %q, %d agent(s)): VoiceML has no ACD, so fusion-runtime rings the available agents directly in tier order (ring-all together) and then runs the queue's timeout action; hold music, announcements and wrap-up are not reproduced", q.Strategy, len(q.Agents)))
+			fmt.Sprintf("call-center queue (strategy %q, %d agent(s)): VoiceML has no ACD, so fusion-runtime rings the available agents directly in tier order (ring-all together), round after round, until the queue's maximum wait is over, and then runs the timeout action; callers are not kept in order, and hold music, announcements, exit keys, wrap-up and the agents' delays and maximum of unanswered calls are not reproduced", q.Strategy, len(q.Agents)))
 	}
 }
 

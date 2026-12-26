@@ -63,7 +63,7 @@ drift baseline→master: 6 removed, 7 added; core call-handling tables unchanged
 
 | FusionPBX (tables) | VoiceML mechanism | Status |
 |---|---|---|
-| Call center queues (`v_call_center_queues`, `v_call_center_agents`, `v_call_center_tiers`) | VoiceML Queues (`<Enqueue>` + waitUrl, `<Dial><Queue>` dequeue); tier/agent strategy approximated by runtime | PARTIAL — no native ACD strategies (longest-idle-agent etc.); runtime dispatches to agents |
+| Call center queues (`v_call_center_queues`, `v_call_center_agents`, `v_call_center_tiers`) | Runtime: rings the available agents in tier order (`ring-all` and `ring-progressively` together), with 12 seconds of ringing between the rounds, until `queue_max_wait_time` is over (4 hours without one) or no agent was available for `queue_max_wait_time_with_no_agent`; then the timeout action | PARTIAL — no native ACD: callers are not kept in order, strategies such as longest-idle-agent use the tier order, and hold music, announcements, exit keys, wrap-up, the agents' delays and `agent_max_no_answer` are not reproduced |
 | FIFO (`v_fifo*`, legacy) | Same as queues | PARTIAL |
 | Conference centers (`v_conference_centers`, `v_conference_rooms`, `v_conference_room_users`) | VoiceML Conferences + `<Dial><Conference>` (muted/beep/start-endConferenceOnEnter/Exit, waitUrl, record, maxParticipants); a recorded room says so to each caller | PARTIAL — profiles/controls subset; callers' names and the number of members are not announced; `moderator_endconf` ends the room when the first moderator leaves, FreeSWITCH when the last does (#60) |
 | Conference profiles/controls (`v_conference_profiles`, `v_conference_controls`) | Conference attributes where Twilio models them | PARTIAL |

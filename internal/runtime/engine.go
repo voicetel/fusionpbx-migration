@@ -21,7 +21,7 @@ type planItem struct {
 
 // pending is what a parked plan waits for.
 type pending struct {
-	Kind string // ivr, ivrpin, dial, flowpin, confpin, pinnumber, read
+	Kind string // ivr, ivrpin, dial, flowpin, confpin, pinnumber, read, queue
 	Ref  string // menu / call-flow / conference-center uuid
 	Seq  int
 
@@ -263,6 +263,9 @@ type dialJob struct {
 	Steps    []dialStep // empty for conference jobs
 	Step     int
 	CallerID string
+	// Call-center jobs: when the caller came in, and when an agent was last
+	// seen available (Unix time, 0 = not since then).
+	Since, AgentSeen int64
 	// Conference jobs: the <Conference> element to join.
 	Room      string
 	RoomAttrs []Attr
@@ -379,6 +382,10 @@ func (e *exec) resumeDial(seq, status, sipCode string, rec RecordResult) {
 		e.resume() // <Record>/<Conference> returned to the dialplan
 		return
 	}
+	if p != nil && p.Kind == "queue" && p.Job != nil && e.seqOK(seq) {
+		e.resumeQueue(p.Job)
+		return
+	}
 	if p == nil || p.Kind != "dial" || p.Job == nil || !e.seqOK(seq) {
 		e.note("stale or unexpected dial callback (seq %q); hanging up", seq)
 		e.hangup()
@@ -442,7 +449,9 @@ func (e *exec) dialExhausted(job *dialJob) {
 		if !e.halted() {
 			e.run()
 		}
-	default: // callcenter, followme: the lua/app returns to the dialplan
+	case "callcenter":
+		e.queueRoundOver(job)
+	default: // followme: the lua returns to the dialplan
 		e.run()
 	}
 }
