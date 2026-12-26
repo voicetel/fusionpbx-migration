@@ -255,11 +255,11 @@ func TestPendingMediaIsFollowUpNotMigrated(t *testing.T) {
 	// Recordings: r1 pending, r2 uploaded; pending drives the follow-up and
 	// only the uploaded share is reported migrated.
 	recFU := find(t, r, "recordings", StatusManualFollowUp)
-	if len(recFU) != 1 || !strings.Contains(recFU[0].Detail, "1 of 2 audio file(s) still need upload") {
+	if len(recFU) != 1 || !strings.Contains(recFU[0].Detail, "1 of 2 recording(s) in the library are not uploaded") {
 		t.Errorf("recordings pending follow-up = %+v", recFU)
 	}
 	recMig := find(t, r, "recordings", StatusMigrated)
-	if len(recMig) != 1 || !strings.Contains(recMig[0].Detail, "1 audio file(s) uploaded") {
+	if len(recMig) != 1 || !strings.Contains(recMig[0].Detail, "1 of 2 recording(s) in the library uploaded") {
 		t.Errorf("recordings uploaded entry = %+v", recMig)
 	}
 }
@@ -290,7 +290,7 @@ func TestUploadedMediaIsMigrated(t *testing.T) {
 		t.Errorf("uploaded voicemail must have no pending follow-up: %+v", fu)
 	}
 	rec := find(t, r, "recordings", StatusMigrated)
-	if len(rec) != 1 || !strings.Contains(rec[0].Detail, "all 1 audio file(s) uploaded") {
+	if len(rec) != 1 || !strings.Contains(rec[0].Detail, "1 of 1 recording(s) in the library uploaded") {
 		t.Errorf("recordings migrated detail = %+v", rec)
 	}
 	if fu := find(t, r, "recordings", StatusManualFollowUp); len(fu) != 0 {

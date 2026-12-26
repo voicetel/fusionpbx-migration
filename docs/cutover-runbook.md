@@ -187,19 +187,26 @@ a `migrated_url`. Run it after `model` and before the final `map --execute`;
 if it runs after a map, re-run `map --execute` once so `runtime.json` picks up
 the URLs.
 
-**Filesystem-held media** (for example `recordings/` and `storage/` trees
-outside the database) is not in the snapshot:
+**Recordings in files.** FusionPBX keeps the recording library (IVR and
+conference greetings, announcements) in files unless
+`recordings/storage_type` is `base64`. Copy the directory and upload it:
 
 ```bash
 rsync -a pbx-host:/var/lib/fusionpbx/recordings/ media/recordings/
-rsync -a pbx-host:/var/lib/fusionpbx/storage/   media/storage/
+fusion-migrate media --ir ir.json --recordings media/recordings/ \
+    --bucket <bucket> --region <region> [--prefix <prefix>]
 ```
 
-Upload those files to the tenant's media store or the S3 bucket, then rewrite
-local file paths in the IR (greeting/sound URLs) to the hosted URLs before the
-final `map --execute`/restart. The runtime plays any `http(s)://` URL verbatim
-and notes local paths it cannot serve; MOH files are still a reported
-follow-up (the runtime does not play hold music).
+It expects `<domain>/<file>` below the directory (the source path differs
+between installs) and names the recordings it does not find. The runtime
+finds the URL by domain and file name, also where a dialplan has the full
+path, so nothing in the IR needs editing. Common FreeSWITCH prompts are
+spoken instead. A sound that has no URL is left out; the report lists each
+one under `sounds` with where it is used. For such a file, set the reference
+in the IR to an `https://` URL, which is played as it is.
+
+Voicemail audio in files (`storage/voicemail/`) is not uploaded by the tool,
+and MOH files are a reported follow-up (the runtime does not play hold music).
 
 ## 7. Replay verification (offline)
 
