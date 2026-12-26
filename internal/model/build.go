@@ -4,7 +4,6 @@ import (
 	"cmp"
 	"fmt"
 	"maps"
-	"regexp"
 	"slices"
 	"sort"
 	"strconv"
@@ -1278,7 +1277,7 @@ func (b *builder) numberTranslations() {
 				continue
 			}
 			t.Rules = append(t.Rules, TranslationRule{Regex: regex, Replace: s(r, "number_translation_detail_replace")})
-			if _, err := regexp.Compile(regex); err != nil && t.Enabled {
+			if _, err := CompileExpression(regex); err != nil && t.Enabled {
 				b.cfg.Warnings = append(b.cfg.Warnings, Warning{
 					Feature:  "number_translations",
 					ObjectID: t.UUID,
@@ -1385,7 +1384,7 @@ func (b *builder) validateRegexes() {
 			if d.Tag != "condition" || d.Data == "" || timeFieldTypes[d.Type] {
 				continue
 			}
-			if _, err := regexp.Compile(d.Data); err != nil {
+			if _, err := CompileExpression(d.Data); err != nil {
 				b.cfg.Warnings = append(b.cfg.Warnings, Warning{
 					Feature:  "dialplans",
 					ObjectID: dp.UUID,
@@ -1400,7 +1399,7 @@ func (b *builder) validateRegexes() {
 			if o.Digits == "" || isDigits(o.Digits) {
 				continue
 			}
-			if _, err := regexp.Compile(o.Digits); err != nil {
+			if _, err := CompileExpression(o.Digits); err != nil {
 				b.cfg.Warnings = append(b.cfg.Warnings, Warning{
 					Feature:  "ivr_menus",
 					ObjectID: m.UUID,
