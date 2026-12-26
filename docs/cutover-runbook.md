@@ -168,7 +168,9 @@ for deposit, migrated messages and `*97` retrieval; post-cutover messages are
 filed into the mailbox index by the `<Record>` action and listed by `*97`
 (#12; the platform plays an account's own Recording URLs since callBroadcast
 #832, which nobody has heard on a live call yet: leave a message and listen
-to it with `*97` before the cutover. The waiting lamp is #79).
+to it with `*97` before the cutover, and watch the phone's waiting lamp go on
+and off: `fusion-runtime` reports the counts and VoiceML notifies phones that
+subscribe to `message-summary`, so set the phone to subscribe).
 
 ## 6. Media migration (site-gated)
 

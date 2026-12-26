@@ -140,6 +140,14 @@ with `/srv/fusion/secrets/store.env` (0600) holding
 - `LiveSessions` (log line `swept N idle session(s); N live`) is the live
   call count; the `--max-sessions` ceiling answers webhooks with 503 +
   `Retry-After: 5` when hit.
+- The runtime calls the VoiceML API itself for one thing: the new and saved
+  messages of each mailbox, which light the phones' message-waiting lamps. It
+  uses the tenant's API key from `--auth-token-file` and the API address, the
+  account and the SIP domains that `map --execute` wrote into `runtime.json`;
+  the host needs outgoing HTTPS. Counts go out when a message is left, heard or
+  deleted, and all of them at a start. A failed report is logged once and tried
+  again every minute. With `--insecure-skip-signature`, or a `runtime.json`
+  from before this existed, the lamps are off and the log says so.
 - Logs mask phone-number-like digit runs unless `--log-pii` is passed.
 - The signature covers the public URL VoiceML dialed. A reverse proxy must
   not rewrite the path: if the runtime is mounted under a prefix, keep the

@@ -120,8 +120,10 @@ See `docs/mapping-matrix.md` for the full matrix. Headlines:
   from its platform URL, which VoiceML fetches with the call's account
   (callBroadcast #832; not tried on a live call yet). There is no
   native mailbox system or server-side email delivery; deleting from `*97`
-  hides a message and keeps the platform recording, and the message-waiting
-  lamp waits for the platform (#79, callBroadcast #833).
+  hides a message and keeps the platform recording. The runtime reports each
+  mailbox's new and saved messages to VoiceML, which lights the
+  message-waiting lamp of phones that subscribe to it (callBroadcast #833; not
+  tried with a phone yet).
   Email delivery remains the customer's own recording-callback wiring.
 - **Hardware desk phones** are supported: VoiceML Apps serves desk phones from
   a FusionPBX-compatible template corpus (388 catalogue model IDs), with
