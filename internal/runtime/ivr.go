@@ -214,7 +214,7 @@ func (e *exec) ivrOptions(menu *model.IVRMenu, digits string) {
 	// Direct dial: 1–5 digits naming a local user.
 	if strings.EqualFold(menu.DirectDial, "true") && len(digits) < 6 {
 		d := strings.NewReplacer("*", "", "#", "").Replace(digits)
-		if x := e.sn.findExtension(e.call.DomainUUID, d); x != nil {
+		if x := e.findExtension(e.call.DomainUUID, d); x != nil {
 			e.sess.Pending = nil
 			ctx, _ := e.vars.Get("context")
 			e.actTransfer(d + " XML " + ctx)

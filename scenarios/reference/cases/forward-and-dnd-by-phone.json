@@ -1,0 +1,59 @@
+{
+  "description": "Call forwarding and do not disturb set by phone (*72, *78, *79) apply to the next calls to the extension.",
+  "call": {
+    "domain_uuid": "d1",
+    "destination": "*721001",
+    "caller_extension": "1002"
+  },
+  "steps": [
+    {
+      "endpoint": "voice",
+      "expect": "\u003c?xml version=\"1.0\" encoding=\"UTF-8\"?\u003e\u003cResponse\u003e\u003cPause length=\"1\"/\u003e\u003cSay\u003e1 0 0 1\u003c/Say\u003e\u003cSay\u003eCall forwarding has been set.\u003c/Say\u003e\u003cHangup/\u003e\u003c/Response\u003e"
+    },
+    {
+      "endpoint": "voice",
+      "call": {
+        "domain_uuid": "d1",
+        "destination": "1002",
+        "caller_extension": "1000"
+      },
+      "expect": "\u003c?xml version=\"1.0\" encoding=\"UTF-8\"?\u003e\u003cResponse\u003e\u003cRedirect\u003ehttps://runtime.invalid/domain/d1/voice?context=pbx.example.com\u0026amp;transfer_to=1001\u003c/Redirect\u003e\u003c/Response\u003e"
+    },
+    {
+      "endpoint": "voice",
+      "call": {
+        "domain_uuid": "d1",
+        "destination": "*78",
+        "caller_extension": "1002"
+      },
+      "expect": "\u003c?xml version=\"1.0\" encoding=\"UTF-8\"?\u003e\u003cResponse\u003e\u003cPause length=\"1\"/\u003e\u003cSay\u003eDo not disturb activated.\u003c/Say\u003e\u003cHangup/\u003e\u003c/Response\u003e"
+    },
+    {
+      "endpoint": "voice",
+      "call": {
+        "domain_uuid": "d1",
+        "destination": "1002",
+        "caller_extension": "1000"
+      },
+      "expect": "\u003c?xml version=\"1.0\" encoding=\"UTF-8\"?\u003e\u003cResponse\u003e\u003cHangup/\u003e\u003c/Response\u003e"
+    },
+    {
+      "endpoint": "voice",
+      "call": {
+        "domain_uuid": "d1",
+        "destination": "*79",
+        "caller_extension": "1002"
+      },
+      "expect": "\u003c?xml version=\"1.0\" encoding=\"UTF-8\"?\u003e\u003cResponse\u003e\u003cPause length=\"1\"/\u003e\u003cSay\u003eDo not disturb cancelled.\u003c/Say\u003e\u003cHangup/\u003e\u003c/Response\u003e"
+    },
+    {
+      "endpoint": "voice",
+      "call": {
+        "domain_uuid": "d1",
+        "destination": "1002",
+        "caller_extension": "1000"
+      },
+      "expect": "\u003c?xml version=\"1.0\" encoding=\"UTF-8\"?\u003e\u003cResponse\u003e\u003cDial timeout=\"30\" record=\"record-from-answer-dual\" action=\"https://runtime.invalid/domain/d1/dial?seq=1\" method=\"POST\" referUrl=\"https://runtime.invalid/domain/d1/refer?context=pbx.example.com\" referMethod=\"POST\"\u003e\u003cSip\u003esip:1002@pbx.example.com\u003c/Sip\u003e\u003c/Dial\u003e\u003c/Response\u003e"
+    }
+  ]
+}

@@ -611,7 +611,7 @@ func (in *Interpreter) buildVars(sn *snapshot, c *Call, sess *Session, fresh boo
 	if c.Caller != nil {
 		// FreeSWITCH copies the authenticated user's directory variables
 		// onto the channel.
-		for k, val := range c.Caller.Vars {
+		for k, val := range in.directoryEntry(c.Caller).Vars {
 			channel[k] = val
 		}
 		channel["extension_uuid"] = c.Caller.UUID
@@ -672,7 +672,7 @@ func (in *Interpreter) buildVars(sn *snapshot, c *Call, sess *Session, fresh boo
 		if d == nil {
 			return nil
 		}
-		return sn.extensions[d.UUID+"|"+user]
+		return in.directoryEntry(sn.extensions[d.UUID+"|"+user])
 	}
 	return v
 }
