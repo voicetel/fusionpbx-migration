@@ -66,7 +66,7 @@ func TestReadAndExecuteExtension(t *testing.T) {
 	c := destCall("conf_enter_number")
 	c.Context = context
 	got := body(in.RunVoice(c, ""))
-	want := `<Response><Gather numDigits="11" timeout="30" finishOnKey="#" input="dtmf" action="https://rt.example.com/domain/d1/read?seq=1" method="POST"/>` +
+	want := `<Response><Gather numDigits="11" timeout="30" finishOnKey="#" input="dtmf" action="https://rt.example.com/domain/d1/read?seq=1" method="POST"><Play>tone_stream://%(10000,0,350,440)</Play></Gather>` +
 		`<Redirect>https://rt.example.com/domain/d1/read?seq=1</Redirect></Response>`
 	if got != want {
 		t.Fatalf("read:\n%s\nwant\n%s", got, want)
@@ -226,7 +226,7 @@ func TestTransferWithLegFlag(t *testing.T) {
 
 func TestPlaybackOfStreams(t *testing.T) {
 	for data, want := range map[string]string{
-		"{loops=-1}tone_stream://%(251,0,1004)": "<Response><Hangup/></Response>",
+		"{loops=-1}tone_stream://%(251,0,1004)": "<Play>tone_stream://%(251,0,1004)</Play>",
 		"silence_stream://2000":                 `<Pause length="2"/>`,
 		"{loops=2}http://cdn/a.wav":             "<Play>http://cdn/a.wav</Play>",
 	} {

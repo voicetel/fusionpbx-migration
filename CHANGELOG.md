@@ -46,6 +46,11 @@ workflow.
 
 ### Fixed
 
+- Greetings and sounds from the recording library play: `fusion-runtime` now
+  uses the uploaded file's URL instead of the bare file name. New
+  `fusion-migrate media --recordings <dir>` uploads libraries that FusionPBX
+  keeps in files. The report lists each sound callers will not hear.
+  Tones (`tone_stream://`) are played too.
 - Conference rooms: the room ends when the moderator leaves if it is set to,
   a recorded room tells each caller so, and rooms without sounds do not beep.
   Run `map` again.

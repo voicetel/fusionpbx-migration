@@ -537,35 +537,23 @@ func (b *builder) voicemailAudio() (total, pending int) {
 }
 
 func (b *builder) mediaFeatures() {
-	var total, pending, uploaded int
+	for _, m := range runtime.MissingSounds(b.cfg) {
+		b.add("sounds", m.Sound, StatusManualFollowUp,
+			fmt.Sprintf("callers will not hear it: it %s (used by %s)", m.Problem, strings.Join(m.UsedBy, ", ")))
+	}
+	n, uploaded := len(b.cfg.Recordings), 0
 	for _, r := range b.cfg.Recordings {
 		if r.MigratedURL != "" {
 			uploaded++
 		}
-		if r.MediaFile == "" {
-			continue
-		}
-		total++
-		if r.MigratedURL == "" {
-			pending++
-		}
 	}
-	if n := len(b.cfg.Recordings); n > 0 {
-		switch {
-		case pending > 0:
-			b.add("recordings", "", StatusManualFollowUp,
-				fmt.Sprintf("%d recording(s) in the library: %d of %d audio file(s) still need upload by `fusion-migrate media` (migrated_url missing); the runtime cannot play local snapshot paths", n, pending, total))
-			if uploaded > 0 {
-				b.add("recordings", "", StatusMigrated,
-					fmt.Sprintf("%d recording(s) in the library: %d audio file(s) uploaded (migrated_url in the IR)", n, uploaded))
-			}
-		case total == 0:
-			b.add("recordings", "", StatusMigrated,
-				fmt.Sprintf("%d recording(s) in the library: no audio file extracted", n))
-		default:
-			b.add("recordings", "", StatusMigrated,
-				fmt.Sprintf("%d recording(s) in the library: all %d audio file(s) uploaded by `fusion-migrate media` (migrated_url in the IR)", n, total))
-		}
+	if uploaded < n {
+		b.add("recordings", "", StatusManualFollowUp,
+			fmt.Sprintf("%d of %d recording(s) in the library are not uploaded and will not play: run `fusion-migrate media`, with --recordings for the ones FusionPBX keeps in files", n-uploaded, n))
+	}
+	if uploaded > 0 {
+		b.add("recordings", "", StatusMigrated,
+			fmt.Sprintf("%d of %d recording(s) in the library uploaded (migrated_url in the IR)", uploaded, n))
 	}
 }
 

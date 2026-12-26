@@ -70,7 +70,8 @@ media uploads the extracted audio (voicemail messages and greetings, the
 recording library, mailbox names) to an S3 bucket and records each file's URL
 (migrated_url) in the IR, so the runtime can <Play> greetings and messages.
 It needs --bucket, --region and the snapshot directory the audio was
-extracted into.
+extracted into. FusionPBX keeps the recording library in files unless told
+otherwise: --recordings names a copy of its recordings directory.
 
 status only reads: it lists the SIP registrations of the migrated extensions.
 --require fails the command when a named extension is not registered, --watch
@@ -260,14 +261,15 @@ func cmdMedia(args []string) error {
 	fs := flag.NewFlagSet("media", flag.ContinueOnError)
 	ir := fs.String("ir", "ir.json", "IR JSON path (the model phase's output)")
 	snapshot := fs.String("snapshot", "", "snapshot directory the audio was extracted into")
-	bucket := fs.String("bucket", "", "S3 bucket to upload voicemail audio into")
+	recordings := fs.String("recordings", "", "copy of the FusionPBX recordings directory (<domain>/<file>), for a library that is not in the database")
+	bucket := fs.String("bucket", "", "S3 bucket to upload the audio into")
 	region := fs.String("region", "", "S3 region of the bucket")
 	prefix := fs.String("prefix", "", "optional key prefix inside the bucket")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
-	if *bucket == "" || *region == "" || *snapshot == "" {
-		return fmt.Errorf("media: --bucket, --region and --snapshot are required\n\n%s", usage)
+	if *bucket == "" || *region == "" || *snapshot == "" && *recordings == "" {
+		return fmt.Errorf("media: --bucket, --region and --snapshot or --recordings are required\n\n%s", usage)
 	}
 
 	cfg, err := model.Load(*ir)
@@ -280,7 +282,18 @@ func cmdMedia(args []string) error {
 	if err != nil {
 		return err
 	}
-	n, upErr := media.Upload(ctx, cfg, *snapshot, putter, *prefix)
+	var n int
+	var upErr error
+	if *snapshot != "" {
+		n, upErr = media.Upload(ctx, cfg, *snapshot, putter, *prefix)
+	}
+	if *recordings != "" && upErr == nil {
+		uploaded, missing, err := media.UploadRecordings(ctx, cfg, *recordings, putter, *prefix)
+		n, upErr = n+uploaded, err
+		for _, name := range missing {
+			fmt.Printf("media: recording %s is not in %s\n", name, *recordings)
+		}
+	}
 	if n > 0 {
 		// After a failure too: the next run continues where this one stopped.
 		if err := model.Save(*ir, cfg); err != nil {
@@ -291,7 +304,7 @@ func cmdMedia(args []string) error {
 		return fmt.Errorf("media: stopped after %d object(s); re-run to continue: %w", n, upErr)
 	}
 	if n == 0 {
-		fmt.Println("media: nothing to upload: every audio file in the IR has its URL")
+		fmt.Println("media: nothing uploaded")
 		return nil
 	}
 	fmt.Printf("media: uploaded %d object(s) to s3://%s and wrote migrated_url back to %s\n", n, *bucket, *ir)
