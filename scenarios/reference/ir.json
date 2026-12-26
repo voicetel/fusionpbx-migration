@@ -8,7 +8,10 @@
   "domains": [
     {
       "uuid": "d1",
-      "name": "pbx.example.com"
+      "name": "pbx.example.com",
+      "settings": {
+        "global.default_areacode": "216"
+      }
     }
   ],
   "extensions": [
@@ -1318,6 +1321,71 @@
           "enabled": true
         }
       ]
+    },
+    {
+      "uuid": "dp-out-7d",
+      "domain_uuid": "d1",
+      "name": "outbound 7 digits",
+      "context": "pbx.example.com",
+      "order": "120",
+      "enabled": true,
+      "details": [
+        {
+          "uuid": "dp-out-7d-c1",
+          "group": "0",
+          "order": "10",
+          "tag": "condition",
+          "type": "destination_number",
+          "data": "^(\\d{7})$",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-out-7d-a1",
+          "group": "0",
+          "order": "20",
+          "tag": "action",
+          "type": "translate",
+          "data": "$1 local",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-out-7d-a2",
+          "group": "0",
+          "order": "30",
+          "tag": "action",
+          "type": "bridge",
+          "data": "sofia/gateway/gw-other/${translated}",
+          "enabled": true
+        }
+      ]
+    },
+    {
+      "uuid": "dp-out-10d",
+      "domain_uuid": "d1",
+      "name": "outbound 10 digits",
+      "context": "pbx.example.com",
+      "order": "130",
+      "enabled": true,
+      "details": [
+        {
+          "uuid": "dp-out-10d-c1",
+          "group": "0",
+          "order": "10",
+          "tag": "condition",
+          "type": "destination_number",
+          "data": "^5(\\d{10})$",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-out-10d-a1",
+          "group": "0",
+          "order": "20",
+          "tag": "action",
+          "type": "bridge",
+          "data": "sofia/gateway/gw-other/${translate($1 local)}",
+          "enabled": true
+        }
+      ]
     }
   ],
   "ivr_menus": [
@@ -1523,5 +1591,22 @@
     "byoc_trunks": {
       "gw-acme": "BY00000000000000000000000000000001"
     }
-  }
+  },
+  "number_translations": [
+    {
+      "uuid": "nt-local",
+      "name": "local",
+      "enabled": true,
+      "rules": [
+        {
+          "regex": "^(\\d{7})$",
+          "replace": "1${default_areacode}$1"
+        },
+        {
+          "regex": "^(\\d{10})$",
+          "replace": "1$1"
+        }
+      ]
+    }
+  ]
 }
