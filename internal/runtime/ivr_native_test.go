@@ -125,3 +125,38 @@ func TestIVRApplicationSubMenuPIN(t *testing.T) {
 		}
 	}
 }
+
+func TestIVRDirectDialLength(t *testing.T) {
+	const minimum, maximum = "ivr_menu/direct_dial_digits_min/numeric", "ivr_menu/direct_dial_digits_max/numeric"
+	for _, tc := range []struct {
+		settings map[string]string
+		digits   string
+		dials    bool
+	}{
+		{nil, "7001234", true},
+		{nil, "80255501021", true},
+		{map[string]string{"global." + maximum: "8"}, "7001234", true},
+		{map[string]string{"global." + maximum: "8"}, "80255501021", false},
+		{map[string]string{"global." + maximum: "8", maximum: "11"}, "80255501021", true}, // the domain's own
+		{map[string]string{maximum: "4"}, "7001234", false},
+		{map[string]string{minimum: "5"}, "1001", false},
+		{map[string]string{minimum: "4"}, "1001", true},
+		{map[string]string{maximum: "many"}, "7001234", true},
+	} {
+		cfg := nativeCfg()
+		cfg.IVRMenus[0].DigitLen = "11"
+		cfg.Extensions = append(cfg.Extensions, model.Extension{UUID: "x11", DomainUUID: "d1", Extension: "80255501021", Enabled: true})
+		cfg.Domains[0].Settings = tc.settings
+		got := menuCall(t, rinterp(cfg), tc.digits)
+		if strings.Contains(got, "transfer_to="+tc.digits) != tc.dials {
+			t.Errorf("%v, %s: %s", tc.settings, tc.digits, got)
+		}
+	}
+
+	// An option the runtime cannot carry out is still no direct dial.
+	cfg := nativeCfg()
+	cfg.IVRMenus[0].Options = append(cfg.IVRMenus[0].Options, model.IVRMenuOption{Digits: "1001", Action: "menu-say-phrase-x"})
+	if got := menuCall(t, rinterp(cfg), "1001"); strings.Contains(got, "transfer_to=1001") {
+		t.Errorf("option taken for an extension: %s", got)
+	}
+}
