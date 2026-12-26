@@ -79,6 +79,10 @@ workflow.
 
 ### Fixed
 
+- When a call over the first outbound route fails, the next route is tried
+  where `continue_on_fail` lists the causes by number, as FusionPBX has written
+  it since 5.0.1; before, the call ended. `failure_causes` is read too, and
+  without either a dialplan goes on after no answer.
 - A default caller ID that refers to another switch variable
   (`$${main_number}`) counts, for 911 calls and in the report.
 - A caller who does not enter a mailbox number is let go after three prompts.

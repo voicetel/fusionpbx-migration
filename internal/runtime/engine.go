@@ -3,6 +3,7 @@ package runtime
 import (
 	"fmt"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -434,11 +435,8 @@ func (e *exec) resumeDial(seq, status, sipCode string, rec RecordResult) {
 func (e *exec) dialExhausted(job *dialJob) {
 	switch job.Kind {
 	case "bridge":
-		// FreeSWITCH: a failed bridge ends the call unless continue_on_fail
-		// is true or lists the failure cause.
-		cof, _ := e.vars.Get("continue_on_fail")
 		cause, _ := e.vars.Get("originate_disposition")
-		if !continueOnFail(cof, cause) {
+		if !e.continuesAfter(cause) {
 			e.hangup()
 			return
 		}
@@ -478,20 +476,31 @@ func dialCause(status, sipCode string) string {
 	}
 }
 
-// continueOnFail evaluates FreeSWITCH's continue_on_fail: "true" continues
-// on any failure, a comma list continues only on the listed causes.
-func continueOnFail(v, cause string) bool {
-	v = strings.TrimSpace(v)
-	if isTrue(v) {
-		return true
+// causeNumbers are the numbers of the causes a dial can end with here
+// (dialCause, bridge), by which dialplans may name them too.
+var causeNumbers = map[string]string{
+	"NO_ROUTE_DESTINATION":     "3",
+	"USER_BUSY":                "17",
+	"NO_ANSWER":                "19",
+	"CALL_REJECTED":            "21",
+	"NORMAL_TEMPORARY_FAILURE": "41",
+	"ORIGINATOR_CANCEL":        "487",
+}
+
+// continuesAfter reports whether the dialplan goes on after a bridge failed
+// with cause, as switch_channel_handle_cause decides it: continue_on_fail is
+// true or lists the causes to go on after, failure_causes those not to.
+func (e *exec) continuesAfter(cause string) bool {
+	listed := func(causes string) bool {
+		return slices.ContainsFunc(strings.Split(causes, ","), func(c string) bool {
+			c = strings.TrimSpace(c)
+			return c != "" && (strings.EqualFold(c, cause) || c == causeNumbers[cause])
+		})
 	}
-	if v == "" || strings.EqualFold(v, "false") {
-		return false
+	goOn, _ := e.vars.Get("continue_on_fail")
+	failures, _ := e.vars.Get("failure_causes")
+	if goOn == "" && failures == "" {
+		return cause == "NO_ANSWER" || cause == "ORIGINATOR_CANCEL"
 	}
-	for _, c := range strings.Split(v, ",") {
-		if strings.EqualFold(strings.TrimSpace(c), cause) {
-			return true
-		}
-	}
-	return false
+	return failures != "" && !listed(failures) || isTrue(goOn) || listed(goOn)
 }
