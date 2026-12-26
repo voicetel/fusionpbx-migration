@@ -86,6 +86,9 @@ workflow.
 
 ### Fixed
 
+- An inbound number whose local part begins with the digits of its area code,
+  or whose area code begins like the country code, is reported and assigned as
+  the right number. Run `map` again.
 - An outside call from an extension has the direction `outbound` from the start,
   as FusionPBX's own dialplans set it: outbound call-block rules, the default
   outbound caller ID and recording by direction apply to it. The runtime called
