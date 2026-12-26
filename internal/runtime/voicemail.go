@@ -297,6 +297,30 @@ func (e *exec) vmSetStatus(uuid, status string) {
 	}
 }
 
+// vmSnapshot returns a private copy of the persisted voicemail state: the
+// status-override map and the message index are both copied under the lock
+// (entries included), so the *97 flow reads a stable image while another
+// call deposits a message, saves/deletes one, or files a transcription.
+// Reading the shared maps after unlocking would be a data race — the Go
+// runtime fatal for a concurrent map access is unrecoverable and takes
+// every live call on the process down.
+func (e *exec) vmSnapshot() (map[string]string, map[string]*VMIndexEntry) {
+	e.in.toggles.mu.Lock()
+	defer e.in.toggles.mu.Unlock()
+	overrides := make(map[string]string, len(e.in.toggles.Voicemail))
+	for k, v := range e.in.toggles.Voicemail {
+		overrides[k] = v
+	}
+	index := make(map[string]*VMIndexEntry, len(e.in.toggles.VoicemailIndex))
+	for k, entry := range e.in.toggles.VoicemailIndex {
+		if entry != nil {
+			cp := *entry
+			index[k] = &cp
+		}
+	}
+	return overrides, index
+}
+
 // vmMessages returns the mailbox's messages of the given kind ("" = new,
 // "saved" = saved), skipping deleted ones, merging the two sources:
 //
@@ -314,10 +338,7 @@ func (e *exec) vmSetStatus(uuid, status string) {
 // list, absent leaves the IR's static status for migrated messages and "new"
 // for indexed ones.
 func (e *exec) vmMessages(box *model.Voicemail, kind string) []*vmMsg {
-	e.in.toggles.mu.Lock()
-	overrides := e.in.toggles.Voicemail
-	index := e.in.toggles.VoicemailIndex
-	e.in.toggles.mu.Unlock()
+	overrides, index := e.vmSnapshot()
 
 	status := func(key, static string) bool {
 		s := strings.ToLower(strings.TrimSpace(static))
@@ -471,7 +492,12 @@ func (in *Interpreter) vmTranscript(sn *snapshot, c *Call, r Request) []byte {
 		return Render(Response())
 	}
 	if r.TranscriptionStatus == "completed" {
-		entry.Transcription = strings.TrimSpace(r.TranscriptionText)
+		// Copy-on-write: replace the entry instead of mutating it in place,
+		// so a *97 reader holding a snapshot never sees a half-updated
+		// struct.
+		cp := *entry
+		cp.Transcription = strings.TrimSpace(r.TranscriptionText)
+		in.toggles.VoicemailIndex[r.RecordingSid] = &cp
 		if err := in.toggles.persistLocked(); err != nil {
 			logf("vmtranscript: persist %s: %v", r.RecordingSid, err)
 		}
