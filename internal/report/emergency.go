@@ -3,6 +3,7 @@ package report
 import (
 	"fmt"
 	"regexp"
+	"slices"
 	"strings"
 
 	"fusionpbx-migration/internal/model"
@@ -12,24 +13,10 @@ import (
 // emergencyCalls names what must be settled before a phone may have to call
 // for help over VoiceML.
 func (b *builder) emergencyCalls() {
-	var without, foreign []string
-	enabled := 0
-	for i := range b.cfg.Extensions {
-		x := &b.cfg.Extensions[i]
-		if !x.Enabled {
-			continue
-		}
-		enabled++
-		switch n := runtime.EmergencyCallerID(b.cfg, x); {
-		case n == "":
-			without = append(without, x.Extension)
-		case b.executed && b.cfg.Provisioned.PhoneNumbers[n] == "":
-			foreign = append(foreign, x.Extension)
-		}
-	}
-	if enabled == 0 {
+	if !slices.ContainsFunc(b.cfg.Extensions, func(x model.Extension) bool { return x.Enabled }) {
 		return
 	}
+	without, foreign := b.callerIDs(runtime.EmergencyCallerID)
 	const feature = "emergency_calls"
 	b.add(feature, "", StatusManualFollowUp,
 		"register an emergency address with VoiceML for every number that phones present when they call 911, then check each by dialing 922 or 933, which reads the address back; do not test with 911. An address registered with the present carrier does not move along")
@@ -44,6 +31,37 @@ func (b *builder) emergencyCalls() {
 		b.add(feature, "", StatusManualFollowUp,
 			fmt.Sprintf("%d extension(s) present a number on 911 calls that map did not find in the VoiceML account; the calls are refused unless it is ported or verified there: %s", len(foreign), strings.Join(foreign, ", ")))
 	}
+}
+
+// outsideCalls names the extensions whose calls to numbers VoiceML refuses.
+func (b *builder) outsideCalls() {
+	without, foreign := b.callerIDs(runtime.OutboundCallerID)
+	if len(without) > 0 {
+		b.add("caller_ids", "", StatusManualFollowUp,
+			fmt.Sprintf("%d extension(s) have no outbound caller ID number, and the site no default: VoiceML refuses their outside calls unless the dialplan sets one: %s", len(without), strings.Join(without, ", ")))
+	}
+	if len(foreign) > 0 {
+		b.add("caller_ids", "", StatusManualFollowUp,
+			fmt.Sprintf("%d extension(s) have an outbound caller ID number that map did not find in the VoiceML account; their outside calls are refused unless it is ported or verified there: %s", len(foreign), strings.Join(foreign, ", ")))
+	}
+}
+
+// callerIDs lists the enabled extensions without a number to present, and,
+// once map ran, those with one the account does not own.
+func (b *builder) callerIDs(number func(*model.Config, *model.Extension) string) (without, foreign []string) {
+	for i := range b.cfg.Extensions {
+		x := &b.cfg.Extensions[i]
+		if !x.Enabled {
+			continue
+		}
+		switch n := number(b.cfg, x); {
+		case n == "":
+			without = append(without, x.Extension)
+		case b.executed && b.cfg.Provisioned.PhoneNumbers[n] == "":
+			foreign = append(foreign, x.Extension)
+		}
+	}
+	return without, foreign
 }
 
 // routesEmergency reports an enabled dialplan for 911 that bridges to a

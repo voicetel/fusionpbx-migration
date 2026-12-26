@@ -9,6 +9,8 @@ workflow.
 
 ### Added
 
+- The report names extensions whose outside calls VoiceML refuses for want of
+  a caller ID, and each unknown `app.lua` command by itself.
 - FusionPBX's switch variables (`v_vars`) are migrated, so `${name}` in a
   dialplan finds them; among them are the site-wide default caller IDs. Run
   `model` and `map` again.
