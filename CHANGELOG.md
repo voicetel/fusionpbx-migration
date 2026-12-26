@@ -81,6 +81,9 @@ workflow.
 
 ### Fixed
 
+- Dialplans in the context `${domain_name}` run for every domain; before, they
+  never ran. Global dialplans no longer run for calls in the `public` context,
+  as in FusionPBX.
 - OGG recordings kept in the database are uploaded as OGG. Audio there that
   cannot be decoded no longer stops `ingest`, which names it and goes on.
 - When a call over the first outbound route fails, the next route is tried

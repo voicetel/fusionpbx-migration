@@ -159,7 +159,7 @@ func (e *exec) collect() []planItem {
 		if !dp.Enabled {
 			continue
 		}
-		if dp.Context != "" && dp.Context != c.Context && dp.Context != "global" {
+		if !servedIn(dp.Context, c.Context) {
 			continue
 		}
 		if dp.DomainUUID != "" && dp.DomainUUID != c.DomainUUID {
@@ -170,6 +170,19 @@ func (e *exec) collect() []planItem {
 		}
 	}
 	return plan
+}
+
+// servedIn reports whether FusionPBX's dialplan.lua gives the switch a
+// dialplan of context for a call in callContext. The dialplans for every
+// domain are not for public calls.
+func servedIn(context, callContext string) bool {
+	switch {
+	case context == callContext:
+		return true
+	case callContext == "public" || strings.Contains(callContext, "@"):
+		return false
+	}
+	return context == "global" || context == "${domain_name}"
 }
 
 // huntOne evaluates a single dialplan's condition groups and reports whether
