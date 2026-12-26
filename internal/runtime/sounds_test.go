@@ -83,6 +83,43 @@ func TestMissingSounds(t *testing.T) {
 	}
 }
 
+func TestMissingSoundsOfOptionsAndDestinations(t *testing.T) {
+	cfg := soundsCfg()
+	cfg.IVRMenus[0].Options = []model.IVRMenuOption{
+		{Digits: "1", Action: "menu-exec-app", Param: "playback opt1.wav"},
+		{Digits: "2", Action: "menu-exec-app", Param: "lua streamfile.lua opt2.wav"},
+		{Digits: "3", Action: "menu-play-sound", Param: "opt3.wav"},
+		{Digits: "4", Action: "phrase", Param: "nosuch"},
+		{Digits: "5", Action: "menu-exec-app", Param: "lua streamfile.lua welcome.wav"},
+		{Digits: "^(6)$", Action: "menu-play-sound", Param: "$1.wav"},
+		{Digits: "7", Action: "menu-exec-app", Param: "transfer 1000 XML pbx.example.com"},
+	}
+	cfg.CallFlows = []model.CallFlow{{UUID: "f", DomainUUID: "d1", Name: "night",
+		FirstDestApp: "playback", FirstDestData: "${recordings_dir}/${domain_name}/flow1.wav",
+		AltDestApp: "lua", AltDestData: "streamfile.lua flow2.wav"}}
+	cfg.RingGroups = []model.RingGroup{{UUID: "rg1", DomainUUID: "d1", Name: "sales", TimeoutApp: "lua", TimeoutData: "streamfile.lua later.wav"}}
+	closed := dp("closed", "public", "20", detail("0", "anti-action", "lua", "streamfile.lua closed.wav", ""))
+	closed.Name = "closed"
+	cfg.Dialplans = []model.Dialplan{closed}
+	var got []string
+	for _, m := range MissingSounds(cfg) {
+		got = append(got, m.Sound+": "+strings.Join(m.UsedBy, ", "))
+	}
+	want := []string{
+		`/recordings/pbx.example.com/flow1.wav: call flow "night" destination`,
+		`closed.wav: dialplan "closed"`,
+		`flow2.wav: call flow "night" destination`,
+		`later.wav: ring group "sales" timeout destination`,
+		`opt1.wav: IVR menu "main" option "1"`,
+		`opt2.wav: IVR menu "main" option "2"`,
+		`opt3.wav: IVR menu "main" option "3"`,
+		`phrase:nosuch: IVR menu "main" option "4"`,
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("got %q\nwant %q", got, want)
+	}
+}
+
 func TestRingGroupGreeting(t *testing.T) {
 	cfg := soundsCfg()
 	cfg.Dialplans = []model.Dialplan{dp("rg", "public", "10",
