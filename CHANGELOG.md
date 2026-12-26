@@ -90,6 +90,8 @@ workflow.
 
 ### Fixed
 
+- A call to a phone that is offline no longer goes to the extension's no-answer
+  destination; FusionPBX has a setting of its own for that.
 - Sites outside North America: numbers without a country code get the one of
   FusionPBX's `default_countrycode`, not always +1, when dialed and as caller
   ID. The report says which country applies, and where the setting does not fit
