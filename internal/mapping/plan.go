@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"fmt"
 	"net/url"
+	"regexp"
 	"sort"
 	"strings"
 
@@ -48,6 +49,12 @@ type Options struct {
 	// DomainLabels overrides the derived SIP domain label for a FusionPBX
 	// domain name (key: FusionPBX domain name).
 	DomainLabels map[string]string
+	// ListCallerIDs names a FusionPBX domain's credential list after an E.164
+	// number (key: FusionPBX domain name). VoiceML presents that number for
+	// what registered devices do outside fusion-runtime, which is mainly
+	// texts from the apps; calls get theirs from fusion-runtime. The number
+	// must be on the tenant.
+	ListCallerIDs map[string]string
 	// PhoneAssignments maps an E.164 number to the FusionPBX domain (uuid or
 	// name) whose runtime voice URL should serve it. The number must already
 	// be an IncomingPhoneNumber on the tenant (migration never claims DIDs).
@@ -103,6 +110,9 @@ func Plan(cfg *model.Config, opts Options) (*PlanResult, error) {
 		domainByName[strings.ToLower(cfg.Domains[i].Name)] = &cfg.Domains[i]
 	}
 
+	if err := checkListCallerIDs(opts.ListCallerIDs, domainByName); err != nil {
+		return nil, err
+	}
 	labels, labelProblems := DomainLabels(cfg, opts.DomainLabels)
 	checks := CheckCredentials(cfg)
 
@@ -147,12 +157,17 @@ func Plan(cfg *model.Config, opts Options) (*PlanResult, error) {
 
 		// One credential list per domain holds every extension credential.
 		clKey := "credential_list:" + d.UUID
+		clName, clNote := friendly("fusion-"+d.Name), ""
+		if number := opts.ListCallerIDs[d.Name]; number != "" {
+			clName, clNote = number, "caller ID of the domain's apps"
+		}
 		res.Ops = append(res.Ops, Op{
 			Key:    clKey,
 			Kind:   "credential_list",
 			Method: "POST",
 			Path:   "/SIP/CredentialLists",
-			Form:   url.Values{"FriendlyName": {friendly("fusion-" + d.Name)}},
+			Form:   url.Values{"FriendlyName": {clName}},
+			Note:   clNote,
 			Needs:  "sip_domain:" + d.UUID,
 		})
 
@@ -261,6 +276,31 @@ func Plan(cfg *model.Config, opts Options) (*PlanResult, error) {
 	}
 
 	return res, nil
+}
+
+var e164 = regexp.MustCompile(`^\+[1-9][0-9]{7,14}$`)
+
+func checkListCallerIDs(ids map[string]string, domains map[string]*model.Domain) error {
+	owner := map[string]string{}
+	names := make([]string, 0, len(ids))
+	for name := range ids {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	for _, name := range names {
+		number := ids[name]
+		if d := domains[strings.ToLower(name)]; d == nil || d.Name != name {
+			return fmt.Errorf("mapping: --list-caller-id: no domain %q in the IR", name)
+		}
+		if !e164.MatchString(number) {
+			return fmt.Errorf("mapping: --list-caller-id %s: %q is not an E.164 number", name, number)
+		}
+		if other, dup := owner[number]; dup {
+			return fmt.Errorf("mapping: --list-caller-id: %s and %s cannot both use %s (credential list names are unique)", other, name, number)
+		}
+		owner[number] = name
+	}
+	return nil
 }
 
 // applicationOp is the named webhook bundle of a domain; numbers and the

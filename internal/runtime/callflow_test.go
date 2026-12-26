@@ -1,6 +1,7 @@
 package runtime
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 
@@ -432,6 +433,51 @@ func TestRunVoice_RingGroupGolden(t *testing.T) {
 		`<Sip>sip:1001@pbx.example.com</Sip><Number>+15559876543</Number></Dial><Hangup/></Response>`
 	if got != want {
 		t.Fatalf("ring group:\n got %s\nwant %s", got, want)
+	}
+}
+
+// TestRunVoice_RingGroupChunksBeyondDialCap: TwiML refuses a <Dial> with
+// more than 10 nouns (the platform mirrors Twilio's cap and rejects the
+// whole document, so no member would ring at all). A group with more
+// members rings in rounds: 10 legs first, the rest only when nobody
+// answered the earlier round.
+func TestRunVoice_RingGroupChunksBeyondDialCap(t *testing.T) {
+	var exts []model.Extension
+	var dests []model.RingGroupDestination
+	for i := 1; i <= 12; i++ {
+		exts = append(exts, model.Extension{
+			UUID: fmt.Sprintf("x%d", i), DomainUUID: "d1",
+			Extension: fmt.Sprintf("10%02d", i), Enabled: true,
+		})
+		dests = append(dests, model.RingGroupDestination{
+			Number: fmt.Sprintf("user/10%02d@pbx.example.com", i),
+		})
+	}
+	cfg := &model.Config{
+		Domains:    []model.Domain{{UUID: "d1", Name: "pbx.example.com"}},
+		Extensions: exts,
+		RingGroups: []model.RingGroup{{
+			UUID: "rg12", DomainUUID: "d1", Name: "big", Extension: "7101",
+			Strategy: "simultaneous", TimeoutSec: "30", Destinations: dests,
+		}},
+		Dialplans: []model.Dialplan{{
+			UUID: "dp", DomainUUID: "d1", Context: "public", Order: "10", Enabled: true,
+			Details: []model.DialplanDetail{
+				detail("0", "condition", "destination_number", "^7101$", ""),
+				detail("0", "action", "ring_group", "rg12", ""),
+			},
+		}},
+	}
+	in := interp(cfg)
+	in.BaseURL = "https://runtime.invalid" // park the <Dial> on its action callback
+	got := string(in.RunVoice(destCall("7101"), ""))
+	if strings.Count(got, "<Sip>") != 10 || !strings.Contains(got, `sip:1001@`) || strings.Contains(got, "sip:1011@") {
+		t.Fatalf("the first round should carry the first 10 legs only:\n%s", got)
+	}
+	// Nobody answers the first round: the remaining members ring next.
+	got = string(in.RunDialResult(destCall("7101"), "no-answer"))
+	if strings.Count(got, "<Sip>") != 2 || !strings.Contains(got, "sip:1011@") || !strings.Contains(got, "sip:1012@") {
+		t.Fatalf("the second round should carry the remaining 2 legs:\n%s", got)
 	}
 }
 
