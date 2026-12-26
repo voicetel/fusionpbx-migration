@@ -342,7 +342,11 @@ type RingGroup struct {
 	CallerIDNumber  string                 `json:"caller_id_number,omitempty"`
 	CIDNamePrefix   string                 `json:"cid_name_prefix,omitempty"`
 	CIDNumberPrefix string                 `json:"cid_number_prefix,omitempty"`
-	Enabled         bool                   `json:"enabled"`
+	Greeting        string                 `json:"greeting,omitempty"` // played before the members ring
+	// NotCarriedOut names settings of the group that have no counterpart, for
+	// the report.
+	NotCarriedOut []string `json:"not_carried_out,omitempty"`
+	Enabled       bool     `json:"enabled"`
 }
 
 // RingGroupDestination is one ring-group member (v_ring_group_destinations).

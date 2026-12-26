@@ -359,7 +359,13 @@ func (b *builder) simpleFeatures() {
 	}
 	if n := len(b.cfg.RingGroups); n > 0 {
 		b.add("ring_groups", "", StatusApproximated,
-			fmt.Sprintf("%d ring group(s): simultaneous/enterprise ring together, sequence/random/rollover ring one member at a time, then the timeout action runs; per-member delay, confirm prompts, distinctive ring and caller-ID prefixes are not reproduced; TwiML caps a <Dial> at 10 targets, so a larger group rings in rounds of 10", n))
+			fmt.Sprintf("%d ring group(s): simultaneous/enterprise ring together, sequence/random/rollover ring one member at a time, then the timeout action runs; per-member delay, confirm prompts, ringback, distinctive ring, caller-ID prefixes and leaving the group with a key are not reproduced; TwiML caps a <Dial> at 10 targets, so a larger group rings in rounds of 10", n))
+	}
+	for _, g := range b.cfg.RingGroups {
+		if len(g.NotCarriedOut) > 0 {
+			b.add("ring_groups", g.Extension+"-"+g.Name, StatusNotMigratable,
+				"the group uses, and fusion-runtime does not carry out: "+strings.Join(g.NotCarriedOut, ", "))
+		}
 	}
 	if n := len(b.cfg.CallFlows); n > 0 {
 		b.add("call_flows", "", StatusApproximated,

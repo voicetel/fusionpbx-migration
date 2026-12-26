@@ -46,6 +46,9 @@ workflow.
 
 ### Fixed
 
+- A ring group's greeting plays before its members ring, and the report names
+  the groups that use an exit key, missed-call email, call screening or a wait
+  announcement. Run `map` again.
 - Greetings and sounds from the recording library play: `fusion-runtime` now
   uses the uploaded file's URL instead of the bare file name. New
   `fusion-migrate media --recordings <dir>` uploads libraries that FusionPBX

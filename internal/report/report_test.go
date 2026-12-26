@@ -464,3 +464,15 @@ func TestSkippedDialplanActions(t *testing.T) {
 		t.Errorf("%d rows, want 1", found)
 	}
 }
+
+func TestRingGroupSettingsLeftOut(t *testing.T) {
+	cfg := testConfig()
+	cfg.RingGroups = []model.RingGroup{
+		{UUID: "g1", Name: "sales", Extension: "2000", NotCarriedOut: []string{"exit key 0", "call screening"}},
+		{UUID: "g2", Name: "support", Extension: "2001"},
+	}
+	got := find(t, Build(cfg, nil, now), "ring_groups", StatusNotMigratable)
+	if len(got) != 1 || got[0].ObjectID != "2000-sales" || !strings.Contains(got[0].Detail, "exit key 0, call screening") {
+		t.Errorf("entries = %+v", got)
+	}
+}

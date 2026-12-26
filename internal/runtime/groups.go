@@ -33,6 +33,11 @@ func (e *exec) actRingGroup(key string) {
 	}
 	e.vars.Set("hangup_after_bridge", "true")
 	e.vars.Set("continue_on_fail", "true")
+	if strings.TrimSpace(rg.Greeting) != "" {
+		e.add(Pause(1))
+		e.playMedia(&e.verbs, rg.Greeting)
+		e.add(Pause(1))
+	}
 	if rg.ForwardEnabled && strings.TrimSpace(rg.ForwardDest) != "" {
 		e.actTransfer(rg.ForwardDest + " XML " + e.call.Context)
 		return
