@@ -6,6 +6,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/ncruces/go-strftime"
 )
 
 // Time-condition evaluation, ported from FreeSWITCH v1.11.4
@@ -93,16 +95,14 @@ func timeFieldMatch(field, data string, now time.Time) bool {
 	return false
 }
 
-// fsTrue mirrors FreeSWITCH's switch_true: "true", "yes", "on", "enabled",
-// "1" (and any leading prefix thereof, case-insensitive) are true.
+// fsTrue is FreeSWITCH's switch_true.
 func fsTrue(s string) bool {
-	s = strings.ToLower(strings.TrimSpace(s))
-	for _, t := range []string{"true", "yes", "on", "enabled", "1"} {
-		if strings.HasPrefix(t, s) && s != "" {
-			return true
-		}
+	switch strings.ToLower(s) {
+	case "yes", "on", "true", "t", "enabled", "active", "allow":
+		return true
 	}
-	return false
+	n, err := strconv.ParseFloat(s, 64)
+	return err == nil && int(n) != 0
 }
 
 // numberCmp ports switch_number_cmp: exp is a comma-separated list of numbers
@@ -336,78 +336,18 @@ func parseFSDate(s string, loc *time.Location) (time.Time, bool) {
 	return time.Time{}, false
 }
 
-// strftimeFieldPattern recognizes the legacy hand-written condition field
-// ${strftime(FMT)} (FreeSWITCH expands it to the formatted current time and
-// then regex-matches the expression against it).
-func expandStrftimeField(field string, now time.Time) (string, bool) {
-	if !strings.HasPrefix(field, "${strftime(") || !strings.HasSuffix(field, ")}") {
-		return "", false
-	}
-	fmtStr := field[len("${strftime(") : len(field)-2]
-	return cStrftime(now, fmtStr), true
-}
-
-// cStrftime formats t with the common C strftime specifiers. Only the
-// specifiers seen in FusionPBX dialplans are supported; unknown ones are left
-// verbatim (FS would substitute them, but they do not occur in practice).
-func cStrftime(t time.Time, format string) string {
-	var b strings.Builder
-	for i := 0; i < len(format); i++ {
-		if format[i] != '%' || i+1 >= len(format) {
-			b.WriteByte(format[i])
-			continue
-		}
-		i++
-		switch format[i] {
-		case 'Y':
-			b.WriteString(t.Format("2006"))
-		case 'y':
-			b.WriteString(t.Format("06"))
-		case 'm':
-			b.WriteString(t.Format("01"))
-		case 'd':
-			b.WriteString(t.Format("02"))
-		case 'e':
-			b.WriteString(strconv.Itoa(t.Day()))
-		case 'H':
-			b.WriteString(t.Format("15"))
-		case 'I':
-			b.WriteString(t.Format("03"))
-		case 'M':
-			b.WriteString(t.Format("04"))
-		case 'S':
-			b.WriteString(t.Format("05"))
-		case 'p':
-			b.WriteString(t.Format("PM"))
-		case 'j':
-			b.WriteString(strconv.Itoa(t.YearDay()))
-		case 'w':
-			b.WriteString(strconv.Itoa(int(t.Weekday()))) // 0 = Sunday
-		case 'u':
-			wd := int(t.Weekday())
-			if wd == 0 {
-				wd = 7
-			}
-			b.WriteString(strconv.Itoa(wd))
-		case 'a':
-			b.WriteString(t.Format("Mon"))
-		case 'A':
-			b.WriteString(t.Format("Monday"))
-		case 'b', 'h':
-			b.WriteString(t.Format("Jan"))
-		case 'B':
-			b.WriteString(t.Format("January"))
-		case 'Z':
-			name, _ := t.Zone()
-			b.WriteString(name)
-		case 's':
-			b.WriteString(strconv.FormatInt(t.Unix(), 10))
-		case '%':
-			b.WriteByte('%')
-		default:
-			b.WriteByte('%')
-			b.WriteByte(format[i])
+// apiStrftime is the strftime API: "[<epoch>|]<format>". Like the switch it
+// passes over one character after the bar, unless the format starts there.
+func apiStrftime(args string, now time.Time) string {
+	format := args
+	if epoch, rest, ok := strings.Cut(args, "|"); ok {
+		now = time.Unix(int64(atoiOr(strings.TrimSpace(epoch), 0)), 0).In(now.Location())
+		if format = rest; rest != "" && rest[0] != '%' {
+			format = rest[1:]
 		}
 	}
-	return b.String()
+	if format == "" {
+		format = "%Y-%m-%d %T"
+	}
+	return strftime.Format(format, now)
 }
