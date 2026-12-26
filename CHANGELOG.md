@@ -86,6 +86,9 @@ workflow.
 
 ### Fixed
 
+- A follow-me call that the called party rejects by pressing 2 no longer goes
+  to voicemail or the no-answer destination. It returns to the dialplan as in
+  FusionPBX, which can tell a rejected call from an unanswered one.
 - With `--store=postgres`, two calls that change settings at the same moment
   (call flow, do not disturb, voicemail) no longer make the runtime work with
   the older state until the next request.

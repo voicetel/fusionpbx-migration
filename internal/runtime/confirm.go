@@ -76,10 +76,19 @@ func (e *exec) confirmURL(l leg) string {
 // confirm.lua asks three times. VoiceML gives the document 30 seconds and
 // connects the call when they are over, so this asks twice, the second time
 // in short, and hangs up in time.
-func (in *Interpreter) confirm(sn *snapshot, c *Call, q url.Values, digits string) []byte {
-	key := q.Get("key")
+//
+// Where the question offers 2 to reject, the callbacks name the caller's call,
+// for the dial to end as rejected rather than unanswered.
+func (in *Interpreter) confirm(sn *snapshot, c *Call, q url.Values, digits, parent string) []byte {
+	key, caller := q.Get("key"), q.Get("caller")
+	if q.Get("try") == "" && !q.Has("from") && q.Get("sound") == "" {
+		caller = parent
+	}
 	action := func(try string) string {
 		next := url.Values{"key": {key}, "try": {try}}
+		if caller != "" {
+			next.Set("caller", caller)
+		}
 		return fmt.Sprintf("%s/domain/%s/%s?%s", in.baseURL(), c.DomainUUID, EndpointConfirm, next.Encode())
 	}
 	gather := func(try string, prompt ...*Verb) *Verb {
@@ -95,6 +104,9 @@ func (in *Interpreter) confirm(sn *snapshot, c *Call, q url.Values, digits strin
 		return Render(Response(gather("2", Say(phraseText["ivr-that_was_an_invalid_entry"], "", ""), again), Hangup()))
 	case try != "":
 		logf("%s: the called party does not accept the call", c.CallSid)
+		if digits == "2" && caller != "" {
+			in.rejected(caller)
+		}
 		return Render(Response(Hangup()))
 	}
 
@@ -117,4 +129,19 @@ func (in *Interpreter) confirm(sn *snapshot, c *Call, q url.Values, digits strin
 		prompt = append(prompt, Say(fmt.Sprintf(askFirst, key), "", ""))
 	}
 	return Render(Response(gather("1", prompt...), gather("2", again), Hangup()))
+}
+
+// rejected notes on the caller's call that the called party rejected it.
+func (in *Interpreter) rejected(callSid string) {
+	sess, err := in.sessions.acquire(callSid, in.Now())
+	if err != nil {
+		logf("%s: rejection not noted: %v", callSid, err)
+		return
+	}
+	defer in.sessions.release(sess)
+	if sess.Pending == nil || sess.Pending.Kind != "dial" {
+		return // the caller is gone
+	}
+	sess.Pending.Rejected = true
+	in.sessions.saveShared(sess)
 }

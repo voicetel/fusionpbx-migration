@@ -338,6 +338,8 @@ type Request struct {
 	// DialBridged is "false" when the called party hung up before the
 	// caller was connected; DialCallStatus may be completed all the same.
 	DialBridged string
+	// ParentCallSid is the caller's call, on a request for a <Dial> target.
+	ParentCallSid string
 	// DialSipResponseCode is the called phone's final SIP status.
 	DialSipResponseCode string
 	// RecordingSid/URL/Duration are the <Record> action callback's form
@@ -386,7 +388,7 @@ func (in *Interpreter) Handle(r Request) ([]byte, error) {
 	}
 
 	if r.Endpoint == EndpointConfirm {
-		return in.confirm(sn, c, r.Query, r.Digits), nil
+		return in.confirm(sn, c, r.Query, r.Digits, r.ParentCallSid), nil
 	}
 
 	sess, err := in.sessions.acquire(c.CallSid, in.Now())
