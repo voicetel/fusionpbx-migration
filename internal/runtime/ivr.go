@@ -7,8 +7,8 @@ import (
 	"fusionpbx-migration/internal/model"
 )
 
-// IVR menus, following ivr_menu.lua at the ce872e84 baseline (the FusionPBX
-// "ivr" app path renders the same menu data):
+// IVR menus as ivr_menu.lua runs them at the ce872e84 baseline; those of the
+// ivr application are in ivr_native.go. The script:
 //
 //	menu():  tries++ (give up once tries reach max_failures);
 //	         first pass plays greet_long once, later passes greet_short with
@@ -26,10 +26,17 @@ import (
 // TwiML: each attempt is a <Gather> whose action posts the digits back, plus
 // a <Redirect> to the same route that fires when the Gather times out.
 
-// actIVR starts a menu for the "ivr <uuid>" application.
-func (e *exec) actIVR(key string) { e.startIVR(key, true) }
+// actIVR starts a menu for the "ivr <uuid>" application (ivr_native.go).
+func (e *exec) actIVR(key string) {
+	if menu := e.sn.findIVRMenu(e.call.DomainUUID, strings.TrimSpace(key)); menu != nil {
+		e.openMenu(menu, false)
+		return
+	}
+	e.note("ivr %q not found in migrated config", key)
+}
 
-func (e *exec) startIVR(key string, askPIN bool) {
+// startIVR starts a menu for ivr_menu.lua, which does not ask for the PIN.
+func (e *exec) startIVR(key string) {
 	menu := e.sn.findIVRMenu(e.call.DomainUUID, strings.TrimSpace(key))
 	if menu == nil {
 		e.note("ivr %q not found in migrated config", key)
@@ -38,11 +45,6 @@ func (e *exec) startIVR(key string, askPIN bool) {
 	if menu.CIDPrefix != "" {
 		name, _ := e.vars.Get("caller_id_name")
 		e.vars.Set("effective_caller_id_name", menu.CIDPrefix+"#"+name)
-	}
-	if askPIN && menu.PIN != "" {
-		e.sess.Pending = &pending{Kind: "ivrpin", Ref: menu.UUID}
-		e.ivrPIN(menu)
-		return
 	}
 	e.sess.Pending = &pending{Kind: "ivr", Ref: menu.UUID}
 	e.ivrMenu(menu)
@@ -64,15 +66,17 @@ func (e *exec) resumeIVRPIN(digits string) {
 		e.note("PIN for unknown menu %q; hanging up", p.Ref)
 		e.hangup()
 	case digits == menu.PIN:
-		e.sess.Pending = &pending{Kind: "ivr", Ref: menu.UUID}
-		e.ivrMenu(menu)
+		e.menuPrompt()
 	default:
 		e.add(Say("That pin number is not valid.", "", "")) // conf-bad-pin.wav
 		if p.Tries < 3 {
 			e.ivrPIN(menu)
 			return
 		}
-		e.note("ivr %q: wrong PIN from %q; returning to the dialplan", menu.Name, e.call.CallerIDNumber)
+		e.note("ivr %q: wrong PIN from %q; leaving it", menu.Name, e.call.CallerIDNumber)
+		if e.leaveMenu().Sub {
+			e.menuExit()
+		}
 		e.resume()
 	}
 }
@@ -93,23 +97,21 @@ func (e *exec) ivrMenu(menu *model.IVRMenu) {
 
 // ivrPrompt emits one Gather attempt for the current pass.
 func (e *exec) ivrPrompt(menu *model.IVRMenu) {
-	p := e.sess.Pending
-	sound := menu.Greeting
-	if p.Tries > 1 && strings.TrimSpace(menu.GreetShort) != "" {
-		sound = menu.GreetShort
-	}
-	digitLen := atoiOr(menu.DigitLen, 5)
-	if digitLen <= 0 {
-		digitLen = 5
-	}
-	timeout := (atoiOr(menu.TimeoutMS, 3000) + 999) / 1000
-	if timeout < 1 {
-		timeout = 1
-	}
 	key := menu.ConfirmKey
 	if key == "" {
 		key = "#"
 	}
+	e.askMenu(menu, e.sess.Pending.Tries > 1, positiveOr(menu.DigitLen, 5), atoiOr(menu.TimeoutMS, 3000), key)
+}
+
+// askMenu plays a menu's greeting, the short one when there is one and it is
+// wanted, and has the digits sent to resumeIVR.
+func (e *exec) askMenu(menu *model.IVRMenu, short bool, digitLen, timeoutMS int, key string) {
+	sound := menu.Greeting
+	if short && strings.TrimSpace(menu.GreetShort) != "" {
+		sound = menu.GreetShort
+	}
+	timeout := max((timeoutMS+999)/1000, 1)
 	action, seq := e.callbackURL(EndpointIVR, url.Values{"menu": {menu.UUID}})
 	g := Gather().NumDigits(digitLen).Timeout(timeout).FinishOnKey(key).Input("dtmf")
 	if action != "" {
@@ -125,7 +127,7 @@ func (e *exec) ivrPrompt(menu *model.IVRMenu) {
 	// A Gather that times out falls through to the next verb: post back
 	// with no digits, which is the timeout path.
 	e.add(Redirect(action))
-	p.Seq = seq
+	e.sess.Pending.Seq = seq
 	e.block = true
 }
 
@@ -144,8 +146,9 @@ func (e *exec) resumeIVR(menuUUID, seq, digits string) {
 			e.actIVR(menuUUID) // whether the PIN was given is lost too
 			return
 		}
-		p = &pending{Kind: "ivr", Ref: menuUUID, Tries: 1}
+		p = &pending{Kind: "ivr", Ref: menuUUID, Native: true}
 		e.sess.Pending = p
+		e.sess.Menus = []menuState{{UUID: menuUUID, Prompts: 1, Rest: len(e.sess.Plan) - e.sess.Cursor}}
 	}
 	if menuUUID == "" {
 		menuUUID = p.Ref
@@ -163,6 +166,10 @@ func (e *exec) resumeIVR(menuUUID, seq, digits string) {
 	}
 
 	digits = strings.TrimSpace(digits)
+	if p.Native {
+		e.menuDigits(menu, digits)
+		return
+	}
 	if digits == "" {
 		attempts := 1
 		if p.Tries > 1 {
