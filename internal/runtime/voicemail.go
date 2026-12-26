@@ -2,6 +2,8 @@ package runtime
 
 import (
 	"fmt"
+	"maps"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -536,8 +538,8 @@ func (e *exec) vmSnapshot() (map[string]string, map[string]*VMIndexEntry) {
 // ORDER BY created_epoch <message_order>, where the voicemail/message_order
 // setting ("desc") is read domain-first then from the global defaults, and
 // empty — the FusionPBX default — is ascending, oldest first. The sort is
-// stable: migrated messages keep the IR's row order on equal timestamps and
-// indexed ones sort by RecordingSid. The runtime's persisted status override
+// stable: on equal timestamps migrated messages come first, in the IR's row
+// order, then the indexed ones by key. The runtime's persisted status override
 // wins for both sources: "deleted" hides, "saved" files under the saved
 // list, absent leaves the IR's static status for migrated messages and "new"
 // for indexed ones.
@@ -577,7 +579,8 @@ func (e *exec) vmMessages(box *model.Voicemail, kind string) []*vmMsg {
 		out = append(out, msg)
 	}
 
-	for key, entry := range index {
+	for _, key := range slices.Sorted(maps.Keys(index)) {
+		entry := index[key]
 		if entry == nil || entry.DomainUUID != box.DomainUUID || entry.BoxUUID != box.UUID {
 			continue
 		}
