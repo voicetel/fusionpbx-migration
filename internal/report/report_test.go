@@ -488,3 +488,23 @@ func TestVoicemailAudioInFilesIsPending(t *testing.T) {
 		t.Errorf("follow-up = %+v", got)
 	}
 }
+
+func TestStreamedRecordingsAreReported(t *testing.T) {
+	cfg := &model.Config{
+		Dialplans: []model.Dialplan{{Name: "closed", Enabled: true, Details: []model.DialplanDetail{
+			{Tag: "action", Type: "lua", Data: "streamfile.lua closed.wav", Enabled: true},
+			{Tag: "action", Type: "lua", Data: "streamfile.lua bye.wav", Enabled: true}}}},
+		IVRMenus: []model.IVRMenu{{Name: "main", Options: []model.IVRMenuOption{
+			{Digits: "1", Action: "menu-exec-app", Param: "lua streamfile.lua hours.wav"}}}},
+	}
+	rows := find(t, Build(cfg, nil, now), "recordings", StatusApproximated)
+	if len(rows) != 1 || !strings.HasSuffix(rows[0].Detail, `(used in dialplan "closed", IVR menu "main" option "1")`) {
+		t.Errorf("rows %+v", rows)
+	}
+	cfg.Dialplans[0].Enabled, cfg.IVRMenus = false, nil
+	for _, e := range Build(cfg, nil, now).Entries {
+		if e.Feature == "recordings" {
+			t.Errorf("without one: %+v", e)
+		}
+	}
+}

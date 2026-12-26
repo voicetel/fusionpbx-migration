@@ -546,6 +546,10 @@ func (b *builder) mediaFeatures() {
 		b.add("phrases", "", StatusApproximated,
 			fmt.Sprintf("%d phrase(s): recordings, FreeSWITCH prompts, spoken text and pauses play in order, pauses in whole seconds", n))
 	}
+	if usedBy := runtime.StreamedRecordings(b.cfg); len(usedBy) > 0 {
+		b.add("recordings", "", StatusApproximated,
+			fmt.Sprintf("a recording chosen as a destination plays from start to end: the keys to stop (*), restart (0), pause (5), rewind and skip (4, 6) and change volume or speed (1, 3, 7, 9) do nothing, because <Play> takes none (used in %s)", strings.Join(usedBy, ", ")))
+	}
 	n, uploaded := len(b.cfg.Recordings), 0
 	for _, r := range b.cfg.Recordings {
 		if r.MigratedURL != "" {
