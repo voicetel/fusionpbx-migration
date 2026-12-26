@@ -581,7 +581,7 @@ func (in *Interpreter) finish(e *exec) []byte {
 	}
 	if ended := callEnded(e.verbs); ended && e.linger {
 		e.sess.Vars, e.sess.Ended = e.vars.Snapshot(), true
-		e.sess.Plan, e.sess.Cursor, e.sess.Pending = nil, 0, nil
+		e.sess.Plan, e.sess.Cursor, e.sess.Pending, e.sess.Menus = nil, 0, nil, nil
 		in.sessions.saveShared(e.sess)
 	} else if ended {
 		// The call ends here (Hangup/Reject emitted): no callback can follow,

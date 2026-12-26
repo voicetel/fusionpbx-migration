@@ -29,6 +29,9 @@ type pending struct {
 	// IVR prompt state (ivr_menu.lua's tries/timeouts counters).
 	Tries    int
 	Timeouts int
+	// Native marks a menu of the ivr application; its state is the last of
+	// the session's Menus.
+	Native bool
 
 	// PINUser is the extension entered for pin_number.lua's voicemail mode.
 	PINUser string
@@ -147,6 +150,7 @@ func (e *exec) hunt() {
 	c := e.call
 	e.sess.Cursor = 0
 	e.sess.Pending = nil
+	e.sess.Menus = nil
 	e.sess.Context = c.Context
 	e.sess.Destination = c.DestinationNumber
 	e.sess.Plan = e.collect()
@@ -236,6 +240,10 @@ func (e *exec) run() {
 		it := e.sess.Plan[e.sess.Cursor]
 		e.sess.Cursor++
 		e.depth = it.Depth
+		if step, ok := menuSteps[it.App]; ok && len(e.sess.Menus) > 0 {
+			step(e, it.Data)
+			continue
+		}
 		e.runApp(it.App, it.Data)
 	}
 	if !e.halted() {
