@@ -21,6 +21,7 @@ package model
 
 import (
 	"encoding/json"
+	"fmt"
 	"strings"
 )
 
@@ -263,14 +264,22 @@ type Destination struct {
 // code needs destination_prefix and returns "" so neither a "+1..." nor a
 // "+<area>..." number is fabricated. Returns "" when no sensible E.164 form exists.
 func (d Destination) E164() string {
+	number, _ := d.ResolveE164()
+	return number
+}
+
+// ResolveE164 is E164 with the reason why there is none, which is empty for a
+// pattern that stands for no single number.
+func (d Destination) ResolveE164() (number, problem string) {
 	num, international := strings.CutPrefix(strings.TrimSpace(d.Number), "+")
 	prefix := strings.TrimPrefix(strings.TrimSpace(d.Prefix), "+")
 	area := strings.TrimPrefix(strings.TrimSpace(d.AreaCode), "+")
 	if num == "" || !allDigits(num) || !allDigits(prefix) || !allDigits(area) {
-		return "" // a pattern route, not a single number
+		return "", "" // a pattern route, not a single number
 	}
 	if area != "" && !international && prefix == "" && !isNANPArea(area) {
-		return "" // non-NANP national form: destination_prefix (country code) required
+		// non-NANP national form
+		return "", fmt.Sprintf("destination_prefix (country code) is empty and the area code %s is not a NANP area code", area)
 	}
 	switch {
 	case international:
@@ -282,10 +291,17 @@ func (d Destination) E164() string {
 		// +7 has national numbers that begin with 7 themselves.
 		num = prefix + num
 	}
-	if len(num) < 8 || len(num) > 15 || num[0] < '1' || num[0] > '9' {
-		return "" // E.164 is 8..15 digits and never starts with 0
+	switch {
+	case num[0] == '0' && strings.HasPrefix(prefix, "0") && !international:
+		return "", fmt.Sprintf("destination_prefix %s is not a country code", prefix)
+	case num[0] == '0':
+		return "", "it begins with 0, as no country code does"
+	case len(num) < 8:
+		return "", fmt.Sprintf("%s is too short: a number with its country code has 8 to 15 digits", num)
+	case len(num) > 15:
+		return "", fmt.Sprintf("%s is too long: a number with its country code has 8 to 15 digits", num)
 	}
-	return "+" + num
+	return "+" + num, ""
 }
 
 func isNANPArea(area string) bool {
