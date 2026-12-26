@@ -128,8 +128,12 @@ func (b *builder) domains() {
 	if len(b.cfg.Domains) == 0 {
 		return
 	}
+	problems := b.unlabelledDomains()
 	names := make([]string, 0, len(b.cfg.Domains))
 	for _, d := range b.cfg.Domains {
+		if problems[d.UUID] != "" {
+			continue
+		}
 		name := d.Name
 		if sip := b.cfg.Provisioned.SIPDomains[d.Name]; sip != "" {
 			name += " → " + sip
@@ -137,50 +141,61 @@ func (b *builder) domains() {
 		names = append(names, name)
 	}
 	sort.Strings(names)
-	b.add("domains", "", StatusMigrated,
-		fmt.Sprintf("%d FusionPBX domain(s) → SIP domains: %s%s",
-			len(names), strings.Join(names, ", "), b.planNote()))
+	if len(names) > 0 {
+		b.add("domains", "", StatusMigrated,
+			fmt.Sprintf("%d FusionPBX domain(s) → SIP domains: %s%s",
+				len(names), strings.Join(names, ", "), b.planNote()))
+	}
+	for _, d := range b.cfg.Domains {
+		if why := problems[d.UUID]; why != "" {
+			b.add("domains", d.Name, StatusManualFollowUp, "no SIP domain, so none of its extensions can register: "+why)
+		}
+	}
 }
 
 func (b *builder) extensions() {
 	if len(b.cfg.Extensions) == 0 {
 		return
 	}
-	var withCred, noPassword, weak, disabled int
-	stripped := b.cfg.Meta.SecretsStripped
+	checks := mapping.CheckCredentials(b.cfg)
+	noDomain := b.unlabelledDomains()
+	var withCred, refused, disabled int
 	for _, e := range b.cfg.Extensions {
 		switch {
 		case !e.Enabled:
 			disabled++
-		case stripped:
-			withCred++ // a runtime document carries no passwords to judge
-		case e.Password == "":
-			noPassword++
-		case !mapping.StrongPassword(e.Password):
-			weak++
+		case checks[e.UUID].Refused != "" || noDomain[e.DomainUUID] != "":
+			refused++
 		default:
 			withCred++
 		}
 	}
 	b.add("extensions", "", StatusMigrated,
-		fmt.Sprintf("%d extension(s): %d migrate as SIP credentials%s, %d disabled (not migrated), %d without a password and %d with a password too weak for VoiceML (no credential — see follow-ups)",
-			len(b.cfg.Extensions), withCred, b.planNote(), disabled, noPassword, weak))
+		fmt.Sprintf("%d extension(s): %d migrate as SIP credentials%s, %d disabled (not migrated), %d get no credential (see follow-ups)",
+			len(b.cfg.Extensions), withCred, b.planNote(), disabled, refused))
 	b.add("extensions", "", StatusApproximated,
 		"the calling user's directory variables (outbound_caller_id_*, toll_allow, call_timeout, …) are applied by fusion-runtime for calls from authenticated VoiceML SIP devices; VoiceML presents only owned or verified caller IDs")
-	if stripped {
-		return
-	}
 	for _, e := range b.cfg.Extensions {
-		switch {
-		case !e.Enabled:
-		case e.Password == "":
+		switch c := checks[e.UUID]; {
+		case c.Refused != "":
+			b.add("extensions", e.Extension, StatusManualFollowUp, "no credential: "+c.Refused)
+		case c.AppProblem != "" && noDomain[e.DomainUUID] == "":
 			b.add("extensions", e.Extension, StatusManualFollowUp,
-				"extension has no password in the source; set one to register a device against its VoiceML credential")
-		case !mapping.StrongPassword(e.Password):
-			b.add("extensions", e.Extension, StatusManualFollowUp,
-				"FusionPBX password is weaker than VoiceML's SIP credential rule (12+ characters, digit, upper and lower case); set a strong password on the device and in the IR, then re-run map")
+				"works on a SIP phone, but cannot be activated in a VoiceML app: "+c.AppProblem)
 		}
 	}
+}
+
+// unlabelledDomains returns the domains that get no SIP domain, with the
+// reason. A domain map already named (possibly with --domain-label) is fine.
+func (b *builder) unlabelledDomains() map[string]string {
+	_, problems := mapping.DomainLabels(b.cfg, nil)
+	for _, d := range b.cfg.Domains {
+		if b.cfg.Provisioned.SIPDomains[d.Name] != "" {
+			delete(problems, d.UUID)
+		}
+	}
+	return problems
 }
 
 func (b *builder) destinations() {
