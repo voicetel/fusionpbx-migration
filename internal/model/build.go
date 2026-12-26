@@ -412,26 +412,30 @@ func (b *builder) dialplans() {
 			Enabled:    flag(row, "dialplan_enabled", true),
 			Details:    detailsByDP[uuid],
 		}
-		// Several apps (call flows, destinations) reach the switch ONLY via the
-		// raw dialplan_xml column with no v_dialplan_details rows; parse it into
-		// the same detail shape so the runtime can evaluate them. When details
-		// exist they win: the editor regenerates dialplan_xml from them.
-		if len(dp.Details) == 0 {
-			if raw := strings.TrimSpace(s(row, "dialplan_xml")); raw != "" {
-				xmlDetails, cont, err := ParseDialplanXML(raw)
-				if err != nil {
-					b.unmapped("v_dialplans", uuid, "dialplan_xml parse error: "+err.Error(), row)
-					continue
-				}
-				dp.Details = xmlDetails
-				if cont {
-					dp.Continue = true
-				}
+		// The switch runs dialplan_xml. FusionPBX writes it from the detail
+		// rows on every save of the form, but its XML editor changes the
+		// column alone, so the rows can be out of date. They serve where the
+		// column is empty or broken.
+		if raw := strings.TrimSpace(s(row, "dialplan_xml")); raw != "" {
+			xmlDetails, cont, err := ParseDialplanXML(raw)
+			switch {
+			case err == nil:
+				dp.Details, dp.Continue = xmlDetails, cont
+			case len(dp.Details) == 0:
+				b.unmapped("v_dialplans", uuid, "dialplan_xml parse error: "+err.Error(), row)
+				continue
+			default:
+				b.cfg.Warnings = append(b.cfg.Warnings, Warning{Feature: "dialplans", ObjectID: uuid,
+					Detail: fmt.Sprintf("dialplan %q: its dialplan_xml, which FreeSWITCH runs, cannot be parsed (%v); the rows of the dialplan editor are used instead, compare the two", dp.Name, err)})
 			}
 		}
 		// Snapshot rows carry no order column of their own beyond group; the
 		// stable sort above preserved the ingest order within (group, order).
 		b.cfg.Dialplans = append(b.cfg.Dialplans, dp)
+		// The time-condition summary relies on the editor's group numbers.
+		if rows := detailsByDP[uuid]; len(rows) > 0 {
+			dp.Details = rows
+		}
 		b.deriveTimeCondition(dp)
 	}
 }
