@@ -128,10 +128,14 @@ type Extension struct {
 	CallGroup string `json:"call_group,omitempty"`
 	// Vars are the directory variables FusionPBX exposes for the user
 	// (outbound_caller_id_*, forward_*, do_not_disturb, toll_allow,
-	// call_timeout, user_record, …): what ${user_data(<ext>@<domain> var
-	// <name>)} returns and what the switch sets on calls the user places.
-	// Never contains passwords.
+	// call_timeout, user_record, enabled v_extension_settings variable rows, …):
+	// what ${user_data(<ext>@<domain> var <name>)} returns and what the switch
+	// sets on calls the user places. Never contains passwords.
 	Vars map[string]string `json:"vars,omitempty"`
+	// ParamNames are the names of enabled v_extension_settings rows of type
+	// "param" (registration/voicemail parameters). Their values are not
+	// applied by fusion-runtime; the report names them for manual follow-up.
+	ParamNames []string `json:"param_names,omitempty"`
 }
 
 // Device is a FusionPBX provisioning device (v_devices). Lines, keys and
