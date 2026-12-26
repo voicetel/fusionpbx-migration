@@ -214,7 +214,21 @@ side of its boundary.
    credentials from the report's follow-up list. Desk phones can move to
    VoiceML Apps desk provisioning (FusionPBX-compatible template corpus with
    lines, keys and settings); automatic import of the FusionPBX device
-   inventory is tracked in tasks #1–#3, and softphone activation codes in #6.
+   inventory is tracked in tasks #1–#3. For the VoiceML apps, create one
+   sign-in code per extension and hand the list out privately:
+
+   ```bash
+   fusion-migrate codes --ir ir.json --state state.json          # dry run
+   fusion-migrate codes --ir ir.json --state state.json --execute \
+       --base-url https://<tenant-host> --account-sid AC... \
+       --api-key-file key.txt --out codes.csv
+   ```
+
+   A code works once and expires after 30 days, so do this close to the
+   cutover. A re-run creates codes only where none is valid; `--extension`
+   with `--renew` replaces a lost or used one. Do not try the codes out from
+   the migration host: ten failed activations from one address within ten
+   minutes ban it, for SIP as well.
 5. Smoke-test every scenario from step 8 on the real DIDs.
 
 ## 10. Rollback
@@ -224,4 +238,4 @@ period (recommend ≥ 1 week). Rollback = repoint carrier inbound routing to
 the FusionPBX SBC and re-provision devices to their old SIP credentials; no
 state lives in VoiceML that the source system needs. After burn-in, take the
 final dump for the archive, decommission the source, and delete the dump and
-`state.json`/`key.txt` working copies.
+`state.json`/`key.txt`/`codes.csv` working copies.

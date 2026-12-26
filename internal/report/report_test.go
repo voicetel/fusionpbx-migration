@@ -327,3 +327,20 @@ func TestGeneratedPasswordsAreReportedWithoutTheirValue(t *testing.T) {
 		}
 	}
 }
+
+func TestProvisionCodesAreSummarized(t *testing.T) {
+	now := time.Date(2026, 12, 26, 0, 0, 0, 0, time.UTC)
+	ledger := &mapping.State{Codes: map[string]mapping.ProvisionCode{
+		"e1": {Code: "AAAA-BBBB", ExpiresAt: now.AddDate(0, 0, 9)},
+		"e2": {Code: "CCCC-DDDD", ExpiresAt: now.AddDate(0, 0, -1)},
+	}}
+	txt := Build(testConfig(), ledger, now).Text()
+	for _, want := range []string{"1 app provision code(s) to hand out", "2027-01-04", "1 app provision code(s) have expired"} {
+		if !strings.Contains(txt, want) {
+			t.Errorf("report lacks %q", want)
+		}
+	}
+	if strings.Contains(txt, "AAAA") {
+		t.Error("the report contains a code")
+	}
+}
