@@ -3,7 +3,9 @@ package model
 import (
 	"cmp"
 	"fmt"
+	"maps"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -36,6 +38,7 @@ func Build(sd *ingest.SnapshotDir) (*Config, error) {
 	b.deviceInventory()
 	b.destinations()
 	b.dialplans()
+	b.variables()
 	b.ivrMenus()
 	b.ringGroups()
 	b.callFlows()
@@ -161,6 +164,46 @@ func numLess(a, b string) bool {
 		return true
 	}
 	return an < bn
+}
+
+// variables reads v_vars the way FusionPBX writes vars.xml from it
+// (save_var_xml). A variable for one server of a cluster serves where no other
+// has its name.
+func (b *builder) variables() {
+	rows := slices.Clone(b.rows("v_vars"))
+	slices.SortStableFunc(rows, func(x, y map[string]string) int {
+		if c := cmp.Compare(s(x, "var_category"), s(y, "var_category")); c != 0 {
+			return c
+		}
+		switch {
+		case numLess(s(x, "var_order"), s(y, "var_order")):
+			return -1
+		case numLess(s(y, "var_order"), s(x, "var_order")):
+			return 1
+		}
+		return 0
+	})
+	all, ofHost := map[string]string{}, map[string]string{}
+	for _, row := range rows {
+		name, category := s(row, "var_name"), s(row, "var_category")
+		if name == "" || category == "Provision" || !flag(row, "var_enabled", false) {
+			continue
+		}
+		if cmd := s(row, "var_command"); category == "Exec-Set" || cmd != "" && cmd != "set" {
+			b.cfg.Warnings = append(b.cfg.Warnings, Warning{Feature: "variables", ObjectID: s(row, "var_uuid"),
+				Detail: fmt.Sprintf("the switch computes the variable %q when it starts; it is empty in fusion-runtime — if a dialplan uses it, set it there", name)})
+			continue
+		}
+		if s(row, "var_hostname") != "" {
+			ofHost[name] = s(row, "var_value")
+		} else {
+			all[name] = s(row, "var_value")
+		}
+	}
+	maps.Copy(ofHost, all)
+	if len(ofHost) > 0 {
+		b.cfg.Variables = ofHost
+	}
 }
 
 // unmapped records a row the model could not parse.
@@ -1308,7 +1351,7 @@ var modeledTables = map[string]bool{
 	"v_number_translations": true, "v_number_translation_details": true,
 	"v_access_controls": true, "v_access_control_nodes": true,
 	"v_destinations": true, "v_meetings": true,
-	"v_phrases": true, "v_phrase_details": true,
+	"v_phrases": true, "v_phrase_details": true, "v_vars": true,
 }
 
 func (b *builder) unmappedTables() {

@@ -8,11 +8,11 @@ import (
 
 // Vars is the interpreter variable table, mirroring the FreeSWITCH channel
 // variables that migrated actions read and write (set/export). Lookups fall
-// back to the domain and global settings captured at ingest.
+// back to the domain and global settings and the switch's global variables.
 type Vars struct {
 	channel map[string]string // per-call, writable
 	domain  map[string]string // v_domain_settings (read-only)
-	global  map[string]string // v_default_settings (read-only)
+	global  map[string]string // v_default_settings and v_vars (read-only)
 
 	// directory resolves "<user>@<domain>" to a migrated extension for the
 	// ${user_exists(…)} and ${user_data(…)} API expansions. nil disables

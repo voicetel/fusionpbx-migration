@@ -20,7 +20,7 @@ func (b *builder) emergencyCalls() {
 			continue
 		}
 		enabled++
-		switch n := runtime.EmergencyCallerID(x); {
+		switch n := runtime.EmergencyCallerID(b.cfg, x); {
 		case n == "":
 			without = append(without, x.Extension)
 		case b.executed && b.cfg.Provisioned.PhoneNumbers[n] == "":
