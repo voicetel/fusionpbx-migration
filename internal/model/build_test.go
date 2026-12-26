@@ -924,6 +924,13 @@ func TestDestinationAreaCodeAndE164(t *testing.T) {
 	}{
 		{"number already starts with area and prefix", Destination{Prefix: "1", AreaCode: "216", Number: "+12165550101"}, "+12165550101"},
 		{"number already starts with area", Destination{AreaCode: "216", Number: "2165550101"}, "+12165550101"},
+		{"exchange like the area code", Destination{Prefix: "1", AreaCode: "216", Number: "2165550"}, "+12162165550"},
+		{"exchange like the area code, no prefix", Destination{AreaCode: "216", Number: "2165550"}, "+12162165550"},
+		{"area code beginning like the prefix", Destination{Prefix: "7", AreaCode: "72", Number: "12345"}, "+77212345"},
+		{"national number beginning like the prefix", Destination{Prefix: "7", Number: "7212345678"}, "+77212345678"},
+		{"whole number with the prefix", Destination{Prefix: "7", Number: "77212345678"}, "+77212345678"},
+		{"international number in full", Destination{Prefix: "49", AreaCode: "30", Number: "4930123456"}, "+4930123456"},
+		{"another country's number in full", Destination{Prefix: "1", Number: "+442079460000"}, "+442079460000"},
 		{"plus prefix", Destination{Prefix: "+1", AreaCode: "216", Number: "5550101"}, "+12165550101"},
 		{"international prefix and area", Destination{Prefix: "49", AreaCode: "30", Number: "123456"}, "+4930123456"},
 		{"non-numeric area code refused", Destination{Prefix: "1", AreaCode: "NPA", Number: "5550101"}, ""},
