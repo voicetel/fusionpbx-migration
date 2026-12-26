@@ -114,7 +114,7 @@ See `docs/mapping-matrix.md` for the full matrix. Headlines:
   existing messages are copied as data; going-forward calls get a greeting plus
   `<Record>` (the recording lands in the platform's Recording resource);
   `*97` retrieval plays migrated messages, and `fusion-migrate media` uploads
-  their audio to S3. Since task #12 shipped, messages recorded *after* cutover
+  their audio to S3. Since v0.3.0, messages recorded *after* cutover
   are also retrievable: the `<Record>` action callback files the platform
   recording into a mailbox index (state file) and `*97` lists and plays it
   from its platform URL, which VoiceML fetches with the call's account
