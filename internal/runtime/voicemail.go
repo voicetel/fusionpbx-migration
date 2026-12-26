@@ -10,23 +10,75 @@ import (
 	"fusionpbx-migration/internal/model"
 )
 
-// actVoicemailRetrieval starts the *97 voicemail-checking flow (voicemail.lua
-// check_password → main_menu → listen_to_recording) as a TwiML <Gather> state
-// machine. There is no platform mailbox to diverge from — this is exactly the
-// voicemail-checking app a Twilio customer writes, using <Say>/<Play>/<Gather>.
-func (e *exec) actVoicemailRetrieval() {
-	// An internal caller checks their own box (their extension); an external
-	// caller must enter a mailbox id first.
-	var box *model.Voicemail
-	if e.call.Caller != nil {
-		box = e.sn.findVoicemail(e.call.DomainUUID, e.call.Caller.Extension)
-		if box == nil && e.call.Caller.VoicemailUUID != "" {
-			box = e.sn.findVoicemail(e.call.DomainUUID, e.call.Caller.VoicemailUUID)
+// enabledVoicemail finds a mailbox that takes calls.
+func (e *exec) enabledVoicemail(id string) *model.Voicemail {
+	if box := e.sn.findVoicemail(e.call.DomainUUID, id); box != nil && box.Enabled {
+		return box
+	}
+	return nil
+}
+
+// actVoicemailApp runs FusionPBX's voicemail script. The stock dialplans say
+// what they want in variables before "lua app.lua voicemail" (900_voicemail,
+// 310_send_to_voicemail, 330_vmain_user, …), and index.lua reads only those
+// while a call is up, not its arguments:
+//
+//	voicemail_action      save (take a message) or check (listen to messages)
+//	voicemail_id          the mailbox; without one, check asks for it
+//	voicemail_authorized  "true" skips the PIN for the caller's own mailbox
+//
+// The old voicemail.lua without an action listens to the caller's mailbox.
+func (e *exec) actVoicemailApp(data string) {
+	action, _ := e.vars.Get("voicemail_action")
+	id, _ := e.vars.Get("voicemail_id")
+	id = strings.TrimSpace(id)
+	if id != "" && strings.Trim(id, "0123456789") != "" {
+		// A user that is not a number has its mailbox at the number alias.
+		if x := e.sn.findExtension(e.call.DomainUUID, id); x != nil && x.NumberAlias != "" {
+			id = x.NumberAlias
 		}
 	}
-	if box != nil && !box.Enabled {
-		box = nil
+	switch action = strings.ToLower(strings.TrimSpace(action)); {
+	case action == "save":
+		box := e.enabledVoicemail(id)
+		if box == nil {
+			// index.lua takes no message either; the dialplan goes on.
+			e.note("voicemail: %q has no enabled mailbox; no message taken", id)
+			return
+		}
+		e.voicemailDeposit(box)
+	case action == "check" && id == "":
+		e.voicemailLogin(nil, false)
+	case action == "check":
+		box := e.enabledVoicemail(id)
+		if box == nil {
+			e.note("voicemail: %q has no enabled mailbox", id)
+			e.playMedia(&e.verbs, "phrase:voicemail_invalid_extension")
+			e.hangup()
+			return
+		}
+		authorized, _ := e.vars.Get("voicemail_authorized")
+		own := e.call.Caller != nil && (id == e.call.Caller.Extension || id == e.call.Caller.NumberAlias)
+		e.voicemailLogin(box, authorized == "true" && own)
+	case action == "" && strings.Contains(strings.ToLower(data), "voicemail.lua"):
+		var box *model.Voicemail
+		if x := e.call.Caller; x != nil {
+			if box = e.enabledVoicemail(x.Extension); box == nil {
+				box = e.enabledVoicemail(x.VoicemailUUID)
+			}
+		}
+		e.voicemailLogin(box, false)
+	default:
+		e.note("lua script %q: voicemail_action %q does nothing during a call; skipped", data, action)
 	}
+}
+
+// voicemailLogin starts the voicemail-checking flow (check_password →
+// main_menu → listen_to_recording) as a TwiML <Gather> state machine: the
+// voicemail app a Twilio customer writes, using <Say>/<Play>/<Gather>. It
+// asks for the mailbox when box is nil, then for the PIN unless the caller
+// is authorized already.
+func (e *exec) voicemailLogin(box *model.Voicemail, authorized bool) {
 	e.sess.Pending = &pending{Kind: "voicemail"}
 	if box == nil {
 		e.sess.Pending.VMStage = "id"
@@ -34,6 +86,10 @@ func (e *exec) actVoicemailRetrieval() {
 		return
 	}
 	e.sess.Pending.Ref = box.UUID
+	if authorized {
+		e.vmMenu(box)
+		return
+	}
 	e.sess.Pending.VMStage = "pin"
 	e.vmGather(Say("Please enter your pin number, followed by the pound key.", "", ""))
 }
