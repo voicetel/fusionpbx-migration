@@ -14,7 +14,8 @@ import (
 )
 
 // Op is one VoiceML REST call the executor will make (or record, in a dry
-// run). Path is relative to /2010-04-01/Accounts/{AccountSid}; Path and Form
+// run). Path is relative to /2010-04-01/Accounts/{AccountSid} unless it starts
+// with /v1/ (Client); Path and Form
 // values may contain {state:<key>} references, resolved from the state
 // ledger at execution time (parent sids of child resources). Key is the
 // state-ledger entry the created sid is recorded under; empty for ops that
@@ -73,6 +74,10 @@ type Options struct {
 	// SIP domain lets every listed address place calls WITHOUT credentials,
 	// so nothing is mapped unless the operator names it here.
 	ACLDomains map[string]string
+	// Gateways opts FusionPBX gateways into VoiceML BYOC trunks: gateway name
+	// or uuid → "byoc". Calls through any other gateway go over VoiceML's
+	// carrier.
+	Gateways map[string]string
 	// Generated names the extensions whose password this tool chose
 	// (State.Passwords), so that the plan can say so.
 	Generated map[string]GeneratedPassword
@@ -238,6 +243,7 @@ func Plan(cfg *model.Config, opts Options) (*PlanResult, error) {
 	}
 
 	planACLs(cfg, opts, domainByName, res)
+	planGateways(cfg, opts, res)
 
 	// Phone numbers — point existing tenant DIDs at the domain runtime.
 	phones := map[string]string{}

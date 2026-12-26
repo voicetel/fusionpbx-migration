@@ -825,16 +825,18 @@ func (b *builder) gateways() {
 			continue
 		}
 		b.cfg.Gateways = append(b.cfg.Gateways, Gateway{
-			UUID:       uuid,
-			DomainUUID: s(row, "domain_uuid"),
-			Name:       s(row, "gateway"),
-			Username:   s(row, "username"),
-			Password:   s(row, "password"),
-			Proxy:      s(row, "proxy"),
-			Realm:      s(row, "realm"),
-			Register:   s(row, "register"),
-			Context:    s(row, "context"),
-			Enabled:    flag(row, "enabled", true),
+			UUID:          uuid,
+			DomainUUID:    s(row, "domain_uuid"),
+			Name:          s(row, "gateway"),
+			Username:      s(row, "username"),
+			Password:      s(row, "password"),
+			Proxy:         s(row, "proxy"),
+			Realm:         s(row, "realm"),
+			OutboundProxy: s(row, "outbound_proxy"),
+			Transport:     s(row, "register_transport"),
+			Register:      s(row, "register"),
+			Context:       s(row, "context"),
+			Enabled:       flag(row, "enabled", true),
 		})
 	}
 }

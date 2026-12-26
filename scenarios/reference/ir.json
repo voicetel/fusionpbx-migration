@@ -1262,6 +1262,62 @@
         }
       ],
       "domain_uuid": "d1"
+    },
+    {
+      "uuid": "dp-out-acme",
+      "domain_uuid": "d1",
+      "name": "outbound 7 gw-acme",
+      "context": "pbx.example.com",
+      "order": "100",
+      "enabled": true,
+      "details": [
+        {
+          "uuid": "dp-out-acme-c1",
+          "group": "0",
+          "order": "10",
+          "tag": "condition",
+          "type": "destination_number",
+          "data": "^7(\\d{10})$",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-out-acme-a1",
+          "group": "0",
+          "order": "20",
+          "tag": "action",
+          "type": "bridge",
+          "data": "sofia/gateway/gw-acme/$1",
+          "enabled": true
+        }
+      ]
+    },
+    {
+      "uuid": "dp-out-other",
+      "domain_uuid": "d1",
+      "name": "outbound 6 gw-other",
+      "context": "pbx.example.com",
+      "order": "110",
+      "enabled": true,
+      "details": [
+        {
+          "uuid": "dp-out-other-c1",
+          "group": "0",
+          "order": "10",
+          "tag": "condition",
+          "type": "destination_number",
+          "data": "^6(\\d{10})$",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-out-other-a1",
+          "group": "0",
+          "order": "20",
+          "tag": "action",
+          "type": "bridge",
+          "data": "sofia/gateway/gw-other/$1",
+          "enabled": true
+        }
+      ]
     }
   ],
   "ivr_menus": [
@@ -1386,7 +1442,22 @@
       ]
     }
   ],
-  "gateways": [],
+  "gateways": [
+    {
+      "uuid": "gw-acme",
+      "domain_uuid": "d1",
+      "gateway": "acme",
+      "proxy": "sip.acme.example",
+      "enabled": true
+    },
+    {
+      "uuid": "gw-other",
+      "domain_uuid": "d1",
+      "gateway": "other",
+      "proxy": "sip.other.example",
+      "enabled": true
+    }
+  ],
   "voicemails": [
     {
       "uuid": "vm-1000",
@@ -1448,5 +1519,9 @@
   "music_on_hold": [],
   "pin_numbers": [],
   "access_controls": [],
-  "provisioned": {}
+  "provisioned": {
+    "byoc_trunks": {
+      "gw-acme": "BY00000000000000000000000000000001"
+    }
+  }
 }

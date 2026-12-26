@@ -56,7 +56,8 @@ type TeardownResult struct {
 }
 
 // teardownOrder deletes children before parents and SIP domains last.
-var teardownOrder = []string{"credential", "credential_list", "ip_address", "ip_acl", "application", "sip_domain"}
+var teardownOrder = []string{"credential", "credential_list", "ip_address", "ip_acl",
+	"byoc_trunk", "policy_target", "connection_policy", "application", "sip_domain"}
 
 // credentialSurfaces are the domain mappings of a credential list.
 var credentialSurfaces = []string{

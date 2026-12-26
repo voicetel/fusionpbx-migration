@@ -62,7 +62,8 @@ recreates the same features and functionality on the VoiceML platform
 3. **map** — provision VoiceML resources via the tenant REST API (validating
    credentials/domain labels first, adopting resources that already exist,
    optionally generating missing/weak SIP passwords with `--generate-passwords`,
-   setting `--client-domain`, `--list-caller-id`, and `--map-acl`), and emit the
+   setting `--client-domain`, `--list-caller-id`, `--map-acl`, and
+   `--map-gateway`), and emit the
    fusion-runtime config document for rule-driven features. `--check-tenant`
    previews what would be adopted. A credential's app sign-in code is minted by
    `fusion-migrate codes`; desk phones are imported by `fusion-migrate devices`
@@ -137,13 +138,11 @@ See `docs/mapping-matrix.md` for the full matrix. Headlines:
   ATAs and third-party softphones are configured by hand. See `docs/devices.md`.
 - **Fax**, **operator panel / BLF / presence**, **meetings (video)** remain
   gaps.
-- **Gateways/BYO trunks** — VoiceML now carries BYOC trunks
-  (`<Number byoc="…">`, `POST /Calls Byoc=`, conference participants; v1
-  `/ByocTrunks`, `/ConnectionPolicies`, `/SourceIpMappings`), so a gateway can
-  be mapped to a BYOC trunk instead of falling back to VoiceML's carrier.
-  `fusion-runtime` does not yet emit `<Number byoc>` for mapped gateways
-  (tracked as task #10); today gateway bridges dial as plain numbers over the
-  VoiceML carrier.
+- **Gateways/BYO trunks** — `map --map-gateway <name>=byoc` sends the calls
+  through a FusionPBX gateway to its own carrier over a VoiceML BYOC trunk;
+  any other gateway's calls go over VoiceML's carrier. The carrier has to
+  admit VoiceML's addresses, since VoiceML neither registers nor answers a
+  password challenge. Outbound only. See the cutover runbook, step 3.
 
 ## Reference install
 

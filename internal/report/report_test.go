@@ -418,3 +418,19 @@ func TestCallRecordingIsReported(t *testing.T) {
 		t.Errorf("call recording: %+v", got)
 	}
 }
+
+func TestReportMappedGateways(t *testing.T) {
+	cfg := &model.Config{
+		Domains:     []model.Domain{{UUID: "d1", Name: "a.example.com"}},
+		Gateways:    []model.Gateway{{UUID: "g1", Name: "acme", Enabled: true}, {UUID: "g2", Name: "other", Enabled: true}},
+		Provisioned: model.Provisioned{ByocTrunks: map[string]string{"g1": "BY1"}},
+	}
+	r := Build(cfg, nil, time.Now())
+	if rows := find(t, r, "gateways", StatusApproximated); len(rows) != 1 || !strings.Contains(rows[0].Detail, "BY1") {
+		t.Errorf("mapped gateway: %+v", rows)
+	}
+	rows := find(t, r, "gateways", StatusManualFollowUp)
+	if len(rows) != 2 || !strings.HasPrefix(rows[1].Detail, "1 SIP gateway(s)") {
+		t.Errorf("follow-ups: %+v", rows)
+	}
+}
