@@ -20,9 +20,8 @@ var platformTones = regexp.MustCompile(`^[0-9A-Za-z%(),;:=.+*#-]+$`)
 // resolveSound turns a sound reference of FusionPBX into TwiML: a URL, a
 // phrase, a file of a domain's recording library (find_file.lua: the bare
 // name, or its path below <recordings_dir>/<domain>) or one of the sounds
-// FreeSWITCH comes with. The verb is nil when there is nothing to play;
-// problem says why, unless that is as it should be.
-func resolveSound(cfg *model.Config, domainUUID, f string) (verb *Verb, problem string) {
+// FreeSWITCH comes with. problem says what is left out and why.
+func resolveSound(cfg *model.Config, domainUUID, f string) (verbs []*Verb, problem string) {
 	scheme, rest, isURL := strings.Cut(f, "://")
 	switch {
 	case f == "":
@@ -33,21 +32,21 @@ func resolveSound(cfg *model.Config, domainUUID, f string) (verb *Verb, problem 
 		if text, ok := phraseText[name]; ok {
 			return sayText(text), ""
 		}
-		return nil, "is a FreeSWITCH phrase with no text equivalent"
+		return resolvePhrase(cfg, domainUUID, name)
 	case strings.HasPrefix(f, "say:"):
-		return Say(strings.TrimPrefix(f, "say:"), "", ""), ""
+		return []*Verb{Say(strings.TrimPrefix(f, "say:"), "", "")}, ""
 	case scheme == "http" || scheme == "https":
-		return Play(f), ""
+		return []*Verb{Play(f)}, ""
 	case scheme == "http_cache" && strings.HasPrefix(rest, "http"):
-		return Play(rest), ""
+		return []*Verb{Play(rest)}, ""
 	case scheme == "silence_stream":
 		ms, _, _ := strings.Cut(rest, ",")
 		if n := atoiOr(ms, 0); n > 0 {
-			return Pause((n + 999) / 1000), ""
+			return []*Verb{Pause((n + 999) / 1000)}, ""
 		}
 		return nil, ""
 	case scheme == "tone_stream" && platformTones.MatchString(rest) && !strings.Contains(strings.ToLower(rest), "path"):
-		return Play(f), ""
+		return []*Verb{Play(f)}, ""
 	case scheme == "local_stream":
 		return nil, localStream
 	case isURL:
@@ -67,7 +66,7 @@ func resolveSound(cfg *model.Config, domainUUID, f string) (verb *Verb, problem 
 		if r.MigratedURL == "" {
 			return nil, "is a recording that was not uploaded (fusion-migrate media)"
 		}
-		return Play(r.MigratedURL), ""
+		return []*Verb{Play(r.MigratedURL)}, ""
 	}
 	if text, ok := phraseText[strings.TrimSuffix(file, path.Ext(file))]; ok {
 		return sayText(text), ""
@@ -75,24 +74,61 @@ func resolveSound(cfg *model.Config, domainUUID, f string) (verb *Verb, problem 
 	return nil, "is a file that is not in the recording library"
 }
 
-func sayText(text string) *Verb {
+func sayText(text string) []*Verb {
 	if text == "" {
 		return nil
 	}
-	return Say(text, "", "")
+	return []*Verb{Say(text, "", "")}
+}
+
+// resolvePhrase plays a phrase the user made (languages.lua): the recordings,
+// sounds and pauses in it. The parts that cannot be played are left out.
+func resolvePhrase(cfg *model.Config, domainUUID, uuid string) (verbs []*Verb, problem string) {
+	i := slices.IndexFunc(cfg.Phrases, func(p model.Phrase) bool { return p.UUID == uuid && p.DomainUUID == domainUUID })
+	if i < 0 {
+		return nil, "is a phrase that is neither the domain's nor known to have a text"
+	}
+	phrase := cfg.Phrases[i]
+	var problems []string
+	for _, a := range phrase.Actions {
+		data := strings.TrimSpace(a.Data)
+		if file, ok := strings.CutPrefix(strings.TrimLeft(data, "${"), "lua streamfile.lua "); ok {
+			data = strings.TrimSpace(strings.TrimSuffix(file, "}")) // a recording in the database
+		}
+		var ms int
+		_, err := fmt.Sscanf(data, "sleep(%d)", &ms)
+		switch {
+		case a.Function == "play-file" && !strings.HasPrefix(data, "phrase:"):
+			part, partProblem := resolveSound(cfg, domainUUID, data)
+			verbs = append(verbs, part...)
+			if partProblem != "" {
+				problems = append(problems, fmt.Sprintf("%q %s", data, partProblem))
+			}
+		case a.Function == "execute" && err == nil:
+			if seconds := (ms + 500) / 1000; seconds > 0 {
+				verbs = append(verbs, Pause(seconds))
+			}
+		case a.Function == "speak-text" && !strings.Contains(data, "$"):
+			verbs = append(verbs, sayText(data)...)
+		default:
+			problems = append(problems, fmt.Sprintf("%s %q is not carried out", a.Function, data))
+		}
+	}
+	if len(problems) > 0 {
+		problem = fmt.Sprintf("is the phrase %q, of which a part is missing: %s", phrase.Name, strings.Join(problems, "; "))
+	}
+	return verbs, problem
 }
 
 // playMedia adds one sound to dst. What cannot be played is left out: the
 // platform would request a bare file name from the runtime, and an answer of
 // 404 ends the call.
 func (e *exec) playMedia(dst *[]*Verb, f string) {
-	verb, problem := resolveSound(e.sn.cfg, e.call.DomainUUID, strings.TrimSpace(f))
+	verbs, problem := resolveSound(e.sn.cfg, e.call.DomainUUID, strings.TrimSpace(f))
 	if problem != "" {
 		e.note("sound %q %s; skipped", f, problem)
 	}
-	if verb != nil {
-		*dst = append(*dst, verb)
-	}
+	*dst = append(*dst, verbs...)
 }
 
 // playbackFiles splits the playback application's data into its files.

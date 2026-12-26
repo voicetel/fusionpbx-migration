@@ -698,3 +698,21 @@ func TestBuildConferenceRoomSettings(t *testing.T) {
 		t.Errorf("rooms:\n got %+v\nwant %+v", cfg.Conferences, want)
 	}
 }
+
+func TestBuildPhrases(t *testing.T) {
+	sd := snapshot(t, "5.0", map[string][]map[string]string{
+		"v_phrases": {
+			{"phrase_uuid": "p1", "domain_uuid": "d1", "phrase_name": "Welcome", "phrase_enabled": "true"},
+			{"phrase_uuid": "p2", "domain_uuid": "d1", "phrase_name": "Off", "phrase_enabled": "false"},
+		},
+		"v_phrase_details": {
+			{"phrase_uuid": "p1", "phrase_detail_function": "execute", "phrase_detail_data": "sleep(1000)", "phrase_detail_order": "10"},
+			{"phrase_uuid": "p1", "phrase_detail_function": "play-file", "phrase_detail_data": "a.wav", "phrase_detail_order": "9"},
+		},
+	})
+	cfg, _ := Build(sd)
+	want := []PhraseAction{{"play-file", "a.wav"}, {"execute", "sleep(1000)"}}
+	if len(cfg.Phrases) != 1 || cfg.Phrases[0].Name != "Welcome" || !slices.Equal(cfg.Phrases[0].Actions, want) {
+		t.Errorf("phrases = %+v", cfg.Phrases)
+	}
+}
