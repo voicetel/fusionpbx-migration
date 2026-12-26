@@ -1,7 +1,6 @@
 package runtime
 
 import (
-	"cmp"
 	"strings"
 
 	"fusionpbx-migration/internal/model"
@@ -39,7 +38,7 @@ func (e *exec) stepCallerID(job *dialJob, st dialStep) string {
 		if n := carrierServiceNumber(l.Target); l.Kind != "number" || n != emergencyNumber && n != emergencyAddressCheck {
 			continue
 		}
-		n := emergencyCallerID(func(name string) string { v, _ := e.vars.Get(name); return v })
+		n := emergencyCallerID(e.vars)
 		if n != "" {
 			e.note("call to %s without a caller ID: presenting the extension's own number", l.Target)
 			return n
@@ -52,24 +51,31 @@ func (e *exec) stepCallerID(job *dialJob, st dialStep) string {
 // EmergencyCallerID is the number an extension's 911 calls present, "" when
 // neither it nor the site has one.
 func EmergencyCallerID(cfg *model.Config, x *model.Extension) string {
-	return emergencyCallerID(func(name string) string { return cmp.Or(x.Vars[name], cfg.Variables[name]) })
+	return emergencyCallerID(callerIDVars(cfg, x))
 }
 
 // OutboundCallerID is the number an extension's other outside calls present
 // where the route takes it from the extension, as FusionPBX's routes do.
 func OutboundCallerID(cfg *model.Config, x *model.Extension) string {
-	return firstNumber(func(name string) string { return cmp.Or(x.Vars[name], cfg.Variables[name]) },
+	return firstNumber(callerIDVars(cfg, x), "outbound_caller_id_number", "default_outbound_caller_id_number")
+}
+
+// callerIDVars are the variables on a call from the extension that a caller
+// ID can come from.
+func callerIDVars(cfg *model.Config, x *model.Extension) *Vars {
+	return NewVars(x.Vars, nil, cfg.Variables)
+}
+
+func emergencyCallerID(v *Vars) string {
+	return firstNumber(v, "emergency_caller_id_number", "default_emergency_caller_id_number",
 		"outbound_caller_id_number", "default_outbound_caller_id_number")
 }
 
-func emergencyCallerID(get func(string) string) string {
-	return firstNumber(get, "emergency_caller_id_number", "default_emergency_caller_id_number",
-		"outbound_caller_id_number", "default_outbound_caller_id_number")
-}
-
-func firstNumber(get func(string) string, names ...string) string {
+// firstNumber is the first of the variables that has an outside number. Its
+// value may refer to another variable, $${main_number}.
+func firstNumber(v *Vars, names ...string) string {
 	for _, name := range names {
-		if n := normalizeNumber(get(name)); strings.HasPrefix(n, "+") {
+		if n := normalizeNumber(v.variable(name, 0)); strings.HasPrefix(n, "+") {
 			return n
 		}
 	}
