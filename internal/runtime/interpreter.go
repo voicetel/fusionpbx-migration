@@ -94,6 +94,10 @@ type Interpreter struct {
 	// Now is overridable for time-condition tests.
 	Now func() time.Time
 
+	// OnMessages, when set, is called after a call changed a mailbox's
+	// messages. It must not block.
+	OnMessages func()
+
 	cur      atomic.Pointer[snapshot]
 	sessions *sessionStore
 	toggles  *toggleState
