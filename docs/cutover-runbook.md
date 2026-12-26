@@ -236,6 +236,22 @@ side of its boundary.
 Keep the source FusionPBX install running and untouched through a burn-in
 period (recommend ≥ 1 week). Rollback = repoint carrier inbound routing to
 the FusionPBX SBC and re-provision devices to their old SIP credentials; no
-state lives in VoiceML that the source system needs. After burn-in, take the
+state lives in VoiceML that the source system needs. 
+
+To remove the migration from the tenant (an abandoned migration, a rehearsal):
+
+```bash
+fusion-migrate teardown --state state.json                    # dry run
+fusion-migrate teardown --state state.json --execute \
+    --base-url https://<tenant-host> --account-sid AC... --api-key-file key.txt
+```
+
+Phone numbers get the routing back that they had before `map`, unless someone
+changed them since; then everything the ledger records is deleted. Resources
+that were on the tenant before the migration are kept (`--include-adopted`
+deletes those too), with the settings `map` gave them. A teardown that fails
+part-way can be repeated.
+
+After burn-in, take the
 final dump for the archive, decommission the source, and delete the dump and
 `state.json`/`key.txt`/`codes.csv` working copies.

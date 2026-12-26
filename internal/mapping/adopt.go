@@ -101,7 +101,7 @@ func (e *Executor) create(op Op, path string, form url.Values) OpResult {
 		case err != nil:
 			return fail(err)
 		case sid != "":
-			return e.adopt(op, path, form, sid)
+			return e.adopt(op, path, form, sid, true)
 		}
 	}
 
@@ -116,7 +116,11 @@ func (e *Executor) create(op Op, path string, form url.Values) OpResult {
 		case findErr != nil:
 			return fail(fmt.Errorf("%w; then %w", err, findErr))
 		case sid != "":
-			return e.adopt(op, path, form, sid)
+			// After a duplicate answer it was there before this run. After an
+			// unknown outcome it is most likely the one just requested; for
+			// a kind with unique names that cannot be told apart, so it
+			// counts as adopted, which a teardown leaves alone.
+			return e.adopt(op, path, form, sid, dup || naturalKeys[op.Kind].unique)
 		case isCode(err, codeDomainTaken):
 			return fail(fmt.Errorf("%w (the name belongs to another VoiceML account: names under the SIP domain suffix are shared by all accounts; "+
 				"choose a different label with --domain-label)", err))
@@ -132,13 +136,16 @@ func (e *Executor) create(op Op, path string, form url.Values) OpResult {
 	if sid == "" {
 		return fail(errors.New("response carried no sid"))
 	}
-	e.State.Created[op.Key] = created(op, sid)
+	e.State.Created[op.Key] = created(op, path, sid)
 	return OpResult{Op: op, Status: "created", Sid: sid}
 }
 
 // adopt records an existing resource and brings it in line with the plan.
-func (e *Executor) adopt(op Op, path string, form url.Values, sid string) OpResult {
-	e.State.Created[op.Key] = created(op, sid)
+// existed says that it was there before the migration.
+func (e *Executor) adopt(op Op, path string, form url.Values, sid string, existed bool) OpResult {
+	entry := created(op, path, sid)
+	entry.Adopted = existed
+	e.State.Created[op.Key] = entry
 	if _, err := e.Client.Update(path+"/"+sid, updateForm(op.Kind, form)); err != nil {
 		return OpResult{Op: op, Status: "failed", Sid: sid, Error: err.Error()}
 	}
