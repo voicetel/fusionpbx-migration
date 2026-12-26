@@ -15,7 +15,8 @@ import (
 //     max_timeouts or max_failures of them end the menu;
 //   - an option's application that returns goes back to the menu, and a menu
 //     that an option opened goes back to that one;
-//   - direct dial takes 2 to 11 digits, and says so when they are no user's;
+//   - direct dial takes as many digits as the settings say, and says so when
+//     they are no user's;
 //   - the exit sound is for the end of the menu, not for its options.
 //
 // The options a caller chose are put into the plan, with menuAgain after them.
@@ -124,6 +125,7 @@ func (e *exec) menuDigits(menu *model.IVRMenu, digits string) {
 // menuItems are the actions of every option the digits match.
 func (e *exec) menuItems(menu *model.IVRMenu, digits string) []planItem {
 	var items []planItem
+	chosen := false // an option of exactly these digits is no direct dial
 	for _, o := range menu.Options {
 		data := ""
 		if strings.HasPrefix(o.Digits, "/") {
@@ -138,6 +140,8 @@ func (e *exec) menuItems(menu *model.IVRMenu, digits string) []planItem {
 			o.Param = substituteCaptures(o.Param, caps)
 		} else if o.Digits != digits {
 			continue
+		} else if o.Action != "" {
+			chosen = true
 		}
 		app := strings.ToLower(strings.TrimSpace(o.Action))
 		if app != "menu-back" {
@@ -152,7 +156,9 @@ func (e *exec) menuItems(menu *model.IVRMenu, digits string) []planItem {
 		}
 		items = append(items, planItem{App: app, Data: data})
 	}
-	if len(items) > 0 || !strings.EqualFold(menu.DirectDial, "true") || !isDigitString(digits) || len(digits) < 2 || len(digits) > 11 {
+	if len(items) > 0 || chosen || !strings.EqualFold(menu.DirectDial, "true") || !isDigitString(digits) ||
+		len(digits) < atoiOr(e.setting("ivr_menu/direct_dial_digits_min/numeric"), 2) ||
+		len(digits) > atoiOr(e.setting("ivr_menu/direct_dial_digits_max/numeric"), 11) {
 		return items
 	}
 	if e.findExtension(e.call.DomainUUID, digits) == nil {
