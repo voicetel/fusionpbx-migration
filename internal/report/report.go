@@ -403,7 +403,7 @@ func (b *builder) simpleFeatures() {
 			}
 		}
 		greets = len(b.cfg.VoicemailGreetings)
-		detail := fmt.Sprintf("%d voicemail box(es), %d existing message(s) and %d greeting(s) copied. Going-forward voicemail is Twilio's TwiML composition (greeting + <Record> + the account's recording storage)", n, msgs, greets)
+		detail := fmt.Sprintf("%d voicemail box(es), %d existing message(s) and %d greeting(s). Going-forward voicemail is Twilio's TwiML composition (greeting + <Record> + the account's recording storage)", n, msgs, greets)
 		if greets == 0 {
 			detail += "; no greeting audio found — a default <Say> greeting is used until one is recorded"
 		}
@@ -416,7 +416,7 @@ func (b *builder) simpleFeatures() {
 		default:
 			detail += fmt.Sprintf("; %d of %d audio file(s) still need upload by `fusion-migrate media` (migrated_url missing)", pending, total)
 			b.add("voicemail", "", StatusManualFollowUp,
-				fmt.Sprintf("%d of %d voicemail audio file(s) (greetings, messages, mailbox names) are not uploaded yet; run `fusion-migrate media` before cutover — the runtime cannot play local snapshot paths", pending, total))
+				fmt.Sprintf("%d of %d voicemail audio file(s) (greetings, messages, mailbox names) are not uploaded yet; run `fusion-migrate media` before cutover, with --voicemail for the ones FusionPBX keeps in files — callers get the default greeting, and a message without audio only its transcription", pending, total))
 		}
 		b.add("voicemail", "", StatusMigrated, detail)
 		b.add("voicemail", "", StatusApproximated,
@@ -503,39 +503,28 @@ func (b *builder) phoneNumbers() {
 	}
 }
 
-// voicemailAudio counts extracted voicemail audio files (greetings, message
-// audio, mailbox names) and how many still lack a media-store URL.
+// voicemailAudio counts the voicemail audio (greetings, messages, and the
+// introductions and mailbox names that exist) and how much of it lacks a
+// media-store URL. FusionPBX may keep the audio in files, of which the
+// database does not tell.
 func (b *builder) voicemailAudio() (total, pending int) {
-	for _, g := range b.cfg.VoicemailGreetings {
-		if g.MediaFile == "" {
-			continue
-		}
+	count := func(url string) {
 		total++
-		if g.MigratedURL == "" {
+		if url == "" {
 			pending++
 		}
 	}
+	for _, g := range b.cfg.VoicemailGreetings {
+		count(g.MigratedURL)
+	}
 	for _, box := range b.cfg.Voicemails {
-		if box.NameFile != "" {
-			total++
-			if box.NameURL == "" {
-				pending++
-			}
+		if box.NameFile != "" || box.NameURL != "" {
+			count(box.NameURL)
 		}
 		for _, m := range box.Messages {
-			// A forwarded message can have two audio files: the message
-			// itself and its introduction. Count each independently.
-			if m.MediaFile != "" {
-				total++
-				if m.MigratedURL == "" {
-					pending++
-				}
-			}
-			if m.IntroFile != "" {
-				total++
-				if m.IntroURL == "" {
-					pending++
-				}
+			count(m.MigratedURL)
+			if m.IntroFile != "" || m.IntroURL != "" {
+				count(m.IntroURL)
 			}
 		}
 	}
