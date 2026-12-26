@@ -540,54 +540,6 @@ func (e *exec) actRespond(data string) {
 	e.stop = true
 }
 
-// actConference parses "name[@profile][+flags{a|b}][+pin]" →
-// <Dial><Conference>. The room name is domain-scoped: VoiceML conference
-// names are account-wide.
-func (e *exec) actConference(data string) {
-	name := data
-	flags := ""
-	if i := strings.Index(name, "+flags{"); i >= 0 {
-		end := strings.Index(name[i:], "}")
-		if end > 0 {
-			flags = name[i+len("+flags{") : i+end]
-		}
-		name = name[:i]
-	}
-	if at := strings.Index(name, "@"); at >= 0 {
-		name = name[:at]
-	}
-	if plus := strings.Index(name, "+"); plus >= 0 {
-		e.note("conference %q: inline PIN has no <Conference> counterpart; not enforced", name)
-		name = name[:plus]
-	}
-	name = strings.TrimSpace(name)
-	if name == "" {
-		e.note("conference with empty room name")
-		return
-	}
-	var attrs []Attr
-	for _, f := range strings.Split(flags, "|") {
-		switch strings.TrimSpace(f) {
-		case "mute":
-			attrs = append(attrs, Attr{"muted", "true"})
-		case "moderator":
-			attrs = append(attrs, Attr{"startConferenceOnEnter", "true"})
-		case "wait-mod":
-			attrs = append(attrs, Attr{"startConferenceOnEnter", "false"})
-		case "endconf":
-			attrs = append(attrs, Attr{"endConferenceOnExit", "true"})
-		case "":
-		default:
-			e.note("conference flag %q has no <Conference> counterpart; ignored", f)
-		}
-	}
-	e.startDial(&dialJob{
-		Kind:      "conference",
-		Room:      model.ScopedName(e.call.DomainName, name),
-		RoomAttrs: attrs,
-	})
-}
-
 // actRecord emits a <Record>. FreeSWITCH's record app takes
 // "<path> [+<time_limit_secs>] [<silence_thresh>] [<silence_hits>]"
 // (mod_dptools record_function: argv[1] limit, argv[2] thresh, argv[3]

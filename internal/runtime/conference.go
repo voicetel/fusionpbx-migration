@@ -76,6 +76,10 @@ func (e *exec) conferencePINPrompt(center *model.Conference) {
 // resumeConferencePIN handles the PIN <Gather> callback.
 func (e *exec) resumeConferencePIN(centerUUID, seq, digits string) {
 	p := e.sess.Pending
+	if p != nil && p.Kind == "conference" && e.seqOK(seq) {
+		e.resumeConference(digits)
+		return
+	}
 	if p == nil || p.Kind != "confpin" || (centerUUID != "" && centerUUID != p.Ref) || !e.seqOK(seq) {
 		e.note("conference PIN callback does not match the pending prompt; hanging up")
 		e.hangup()
@@ -162,6 +166,128 @@ func (e *exec) joinRoom(center *model.Conference, pin string) bool {
 		return true
 	}
 	return false
+}
+
+// ---------------------------------------------------------------------------
+// The conference application
+// ---------------------------------------------------------------------------
+
+// conferenceAppTries is mod_conference's pin-retries, which no stock profile
+// changes.
+const conferenceAppTries = 3
+
+// conferenceData is what the conference application is called with:
+// "name[@domain][@profile][+pin][+flags{a|b}]".
+type conferenceData struct {
+	Room  string
+	PIN   string
+	Flags []string
+}
+
+// parseConference reads the data in mod_conference's order: the flags, then
+// the PIN after the first "+", then the profile.
+func parseConference(data string) conferenceData {
+	var c conferenceData
+	name, flags, _ := strings.Cut(data, "+flags{")
+	flags, _, _ = strings.Cut(flags, "}")
+	for _, f := range separate(strings.ReplaceAll(flags, ",", "|"), '|', 25) {
+		if f != "" {
+			c.Flags = append(c.Flags, strings.ToLower(f))
+		}
+	}
+	name, c.PIN, _ = strings.Cut(name, "+")
+	name, _, _ = strings.Cut(name, "@")
+	c.Room = strings.TrimSpace(name)
+	return c
+}
+
+// actConference joins the caller to a room, after asking for its PIN if it
+// has one. Room names carry the domain: those of VoiceML are account-wide.
+func (e *exec) actConference(data string) {
+	c := parseConference(data)
+	if c.Room == "" {
+		e.note("conference with empty room name")
+		return
+	}
+	if moderator, _ := e.vars.Get("conference_moderator_pin"); c.PIN != "" || moderator != "" {
+		e.sess.Pending = &pending{Kind: "conference", Ref: data}
+		e.conferenceAppPrompt(max(len(c.PIN), len(moderator)))
+		return
+	}
+	e.joinConference(c, false)
+}
+
+// conferenceAppPrompt asks for a PIN of up to so many digits.
+func (e *exec) conferenceAppPrompt(digits int) {
+	action, seq := e.callbackURL(EndpointConfPIN, nil)
+	if action == "" {
+		e.note("conference: runtime base URL not configured; cannot collect the PIN")
+		e.hangup()
+		return
+	}
+	g := Gather().NumDigits(digits).Timeout(10).FinishOnKey("#").Input("dtmf").Action(action).Method("POST")
+	e.playMedia(&g.verb.Children, "phrase:conference_enter_pin")
+	e.add(g.Verb())
+	e.add(Redirect(action)) // timeout → empty PIN
+	e.sess.Pending.Tries++
+	e.sess.Pending.Seq = seq
+	e.block = true
+}
+
+// resumeConference checks the PIN entered for the conference application.
+// After the last wrong one the application returns to the dialplan.
+func (e *exec) resumeConference(digits string) {
+	p := e.sess.Pending
+	c := parseConference(p.Ref)
+	moderator, _ := e.vars.Get("conference_moderator_pin")
+	digits = strings.TrimSpace(digits)
+	if digits != "" && (digits == c.PIN || digits == moderator) {
+		e.sess.Pending = nil
+		e.joinConference(c, digits != c.PIN)
+		return
+	}
+	e.add(Say("That pin number is not valid.", "", "")) // conf-bad-pin.wav
+	if p.Tries < conferenceAppTries {
+		e.conferenceAppPrompt(max(len(c.PIN), len(moderator)))
+		return
+	}
+	e.note("conference %q: no valid PIN entered; the caller is not let in", c.Room)
+	e.resume()
+}
+
+func (e *exec) joinConference(c conferenceData, moderator bool) {
+	var muted, waits, ends bool
+	for _, f := range c.Flags {
+		switch f {
+		case "mute":
+			muted = true
+		case "moderator":
+			moderator = true
+		case "wait-mod":
+			waits = true
+		case "endconf":
+			ends = true
+		default:
+			// Several flags in one pair of quotes are one unknown flag to
+			// FreeSWITCH as well.
+			e.note("conference flag %q has no <Conference> counterpart; ignored", f)
+		}
+	}
+	var attrs []Attr
+	if moderator || waits {
+		attrs = append(attrs, Attr{"startConferenceOnEnter", strconv.FormatBool(moderator)})
+	}
+	if ends {
+		attrs = append(attrs, Attr{"endConferenceOnExit", "true"})
+	}
+	if muted {
+		attrs = append(attrs, Attr{"muted", "true"})
+	}
+	e.startDial(&dialJob{
+		Kind:      "conference",
+		Room:      model.ScopedName(e.call.DomainName, c.Room),
+		RoomAttrs: attrs,
+	})
 }
 
 // ---------------------------------------------------------------------------
