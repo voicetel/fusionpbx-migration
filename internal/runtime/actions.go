@@ -604,7 +604,10 @@ func (e *exec) actConference(data string) {
 //     threshold → timeout="0", because Twilio's 5-second default would
 //     cut a recording FreeSWITCH would have kept running;
 //   - the threshold value itself has no Twilio counterpart: the platform's
-//     silence monitor uses its own fixed energy threshold.
+//     silence monitor uses its own fixed energy threshold;
+//   - playback_terminators → finishOnKey, "*" when it is not set (on_dtmf),
+//     where Twilio's default is any key;
+//   - the record app plays no tone: playBeep="false".
 func (e *exec) actRecord(data string) {
 	var attrs []Attr
 	f := strings.Fields(data)
@@ -628,6 +631,7 @@ func (e *exec) actRecord(data string) {
 	if timeout >= 0 {
 		attrs = append(attrs, Attr{"timeout", strconv.Itoa(timeout)})
 	}
+	attrs = append(attrs, Attr{"finishOnKey", e.recordKeys(data)}, Attr{"playBeep", "false"})
 	e.note("record %q: recording storage follows platform defaults (the FreeSWITCH path does not migrate)", data)
 	action, seq := e.callbackURL(EndpointDial, nil)
 	if action == "" {
@@ -643,6 +647,29 @@ func (e *exec) actRecord(data string) {
 		e.sess.Pending.Ref = f[0]
 	}
 	e.block = true
+}
+
+// recordKeys are the keys that end a recording. <Record> has no value for
+// "none": an empty one means any key, so the switch's default stays.
+func (e *exec) recordKeys(data string) string {
+	set, _ := e.vars.Get("playback_terminators")
+	switch strings.ToLower(strings.TrimSpace(set)) {
+	case "any":
+		return "1234567890*#"
+	case "none":
+		e.note("record %q: playback_terminators=none cannot be expressed; the * key ends the recording", data)
+		return "*"
+	}
+	keys := strings.Map(func(k rune) rune {
+		if strings.ContainsRune("1234567890*#", k) {
+			return k
+		}
+		return -1
+	}, set)
+	if keys == "" {
+		return "*"
+	}
+	return keys
 }
 
 // phraseText approximates the stock FreeSWITCH phrases FusionPBX scripts
