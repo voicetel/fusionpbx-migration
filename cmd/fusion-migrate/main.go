@@ -511,6 +511,9 @@ func printPlan(plan *mapping.PlanResult, showForm bool) {
 			path += "  (" + op.Note + ")"
 		}
 		fmt.Printf("  %3d. %-6s %-16s %s\n", i+1, op.Method, op.Kind, path)
+		if op.Warning != "" {
+			fmt.Printf("         WARNING: %s\n", op.Warning)
+		}
 		if showForm {
 			for _, k := range sortedKeys(op.Form) {
 				v := op.Form.Get(k)
