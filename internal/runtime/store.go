@@ -285,6 +285,8 @@ type toggleState struct {
 
 	CallFlow map[string]string `json:"call_flow_status"`  // call-flow uuid → "true"/"false"
 	FollowMe map[string]bool   `json:"follow_me_enabled"` // domainUUID|extension → enabled
+	// Agents is call-center agent uuid → status set by phone.
+	Agents map[string]string `json:"agent_status,omitempty"`
 	// Extensions is extension uuid → directory variables set by phone since
 	// the migration (forward_all_enabled, forward_all_destination,
 	// do_not_disturb); they win over the IR's.
@@ -321,7 +323,7 @@ type VMIndexEntry struct {
 }
 
 func newToggleState() *toggleState {
-	return &toggleState{CallFlow: map[string]string{}, FollowMe: map[string]bool{}, Extensions: map[string]map[string]string{}, Voicemail: map[string]string{}, VoicemailIndex: map[string]*VMIndexEntry{}}
+	return &toggleState{Agents: map[string]string{}, CallFlow: map[string]string{}, FollowMe: map[string]bool{}, Extensions: map[string]map[string]string{}, Voicemail: map[string]string{}, VoicemailIndex: map[string]*VMIndexEntry{}}
 }
 
 // load reads path (a missing file is an empty state) and enables
@@ -356,6 +358,9 @@ func (t *toggleState) adoptLocked(from *toggleState) {
 	}
 	if from.Extensions != nil {
 		t.Extensions = from.Extensions
+	}
+	if from.Agents != nil {
+		t.Agents = from.Agents
 	}
 	if from.Voicemail != nil {
 		t.Voicemail = from.Voicemail

@@ -658,6 +658,10 @@ func (e *exec) actRecord(data string) {
 // phraseText approximates the stock FreeSWITCH phrases FusionPBX scripts
 // use with <Say> text; any other phrase is skipped with a note.
 var phraseText = map[string]string{
+	"voicemail_enter_id":                     "Please enter your ID, followed by the pound key.",
+	"ivr-you_are_now_logged_in":              "You are now logged in.",
+	"ivr-you_are_now_logged_out":             "You are now logged out.",
+	"ivr-thank_you":                          "Thank you.",
 	"voicemail_enter_pass":                   "Please enter your pin number, followed by the pound key.",
 	"voicemail_fail_auth":                    "Authentication failed.",
 	"goodbye":                                "Goodbye.",
@@ -697,6 +701,7 @@ var luaScripts = []struct {
 }{
 	{[]string{"ring_groups/resources/scripts/call_forward.lua"}, nil}, // not the one below
 	{[]string{"call_forward.lua"}, (*exec).actCallForward},
+	{[]string{"app.lua agent_status", "agent_status/index.lua"}, func(e *exec, _ string) { e.actAgentStatus() }},
 	{[]string{"disa.lua"}, func(e *exec, _ string) { e.actDISA() }},
 	{[]string{"do_not_disturb.lua"}, func(e *exec, _ string) { e.actDoNotDisturb() }},
 	{[]string{"call_flow.lua"}, func(e *exec, _ string) { e.actCallFlow() }},

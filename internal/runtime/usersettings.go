@@ -163,19 +163,7 @@ func (e *exec) setCallForward(destination string) {
 }
 
 func (e *exec) callForwardPrompt() {
-	action, seq := e.callbackURL(EndpointRead, nil)
-	if action == "" {
-		e.note("call_forward.lua: runtime base URL not configured; cannot collect the destination")
-		e.hangup()
-		return
-	}
-	e.sess.Pending.Tries++
-	e.sess.Pending.Seq = seq
-	g := Gather().NumDigits(17).Timeout(5).FinishOnKey("#").Input("dtmf").Action(action).Method("POST")
-	g.verb.Children = append(g.verb.Children, Say(phraseText["ivr-enter_destination_telephone_number"], "", ""))
-	e.add(g.Verb())
-	e.add(Redirect(action))
-	e.block = true
+	e.askDigits("call_forward.lua", 17, 5, "phrase:ivr-enter_destination_telephone_number")
 }
 
 func (e *exec) resumeCallForward(digits string) {
