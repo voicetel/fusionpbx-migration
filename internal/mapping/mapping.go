@@ -2,7 +2,7 @@
 // fusion-runtime configuration document. Phase 3.
 //
 // Every created resource is recorded in a state file keyed by FusionPBX UUID,
-// so re-runs update instead of duplicating, and teardown-by-state is possible.
+// so re-runs update instead of duplicating, and Teardown can undo exactly that.
 package mapping
 
 import (
@@ -41,6 +41,11 @@ type Created struct {
 	Kind string `json:"kind"` // sip_domain, credential_list, credential, application, …
 	Sid  string `json:"sid"`
 	Name string `json:"name,omitempty"` // a SIP domain's full name
+	Path string `json:"path,omitempty"` // account-relative; empty for phone numbers
+	// Adopted marks a resource that was on the tenant before the migration.
+	Adopted bool `json:"adopted,omitempty"`
+	// Previous is a phone number's routing before the migration.
+	Previous *PhoneRouting `json:"previous,omitempty"`
 }
 
 // LoadState reads a state ledger; a missing file yields an empty ledger.
@@ -216,7 +221,9 @@ func (e *Executor) execute(op Op) OpResult {
 		_, err := e.Client.Update(path+"/"+prev.Sid, updateForm(op.Kind, form))
 		switch {
 		case err == nil:
-			e.State.Created[op.Key] = created(op, prev.Sid)
+			next := created(op, path, prev.Sid)
+			next.Adopted = prev.Adopted
+			e.State.Created[op.Key] = next
 			return OpResult{Op: op, Status: "updated", Sid: prev.Sid}
 		case !isNotFound(err):
 			return OpResult{Op: op, Status: "failed", Sid: prev.Sid, Error: err.Error()}
@@ -228,8 +235,8 @@ func (e *Executor) execute(op Op) OpResult {
 }
 
 // created is the ledger entry of an op's resource.
-func created(op Op, sid string) Created {
-	return Created{Kind: op.Kind, Sid: sid, Name: op.Form.Get("DomainName")}
+func created(op Op, collection, sid string) Created {
+	return Created{Kind: op.Kind, Sid: sid, Name: op.Form.Get("DomainName"), Path: collection + "/" + sid}
 }
 
 // updateForm is the part of a create form an update of the kind accepts.
@@ -253,20 +260,23 @@ func updateForm(kind string, form url.Values) url.Values {
 func (e *Executor) executePhone(op Op) OpResult {
 	number := op.Form.Get("PhoneNumber")
 
-	sid := ""
-	if prev, ok := e.State.Created[op.Key]; ok {
-		sid = prev.Sid
-	}
-	if sid == "" {
+	entry := e.State.Created[op.Key]
+	if entry.Sid == "" {
 		q := url.Values{"PhoneNumber": {number}}
 		resp, err := e.Client.Get("/IncomingPhoneNumbers", q)
 		if err != nil {
 			return OpResult{Op: op, Status: "failed", Error: err.Error()}
 		}
-		sid = numberSid(resp, number)
-		if sid == "" {
+		row := numberRow(resp, number)
+		if sidOf(row) == "" {
 			return OpResult{Op: op, Status: "skipped",
 				Error: number + " is not an IncomingPhoneNumber on this tenant (port/claim it first, then re-run)"}
+		}
+		entry = Created{Kind: op.Kind, Sid: sidOf(row)}
+		// With a lost ledger the number already points at the runtime, and
+		// what it did before is not known any more.
+		if assigned := op.Form.Get("VoiceUrl"); row["voice_url"] != assigned {
+			entry.Previous = routingOf(row, assigned)
 		}
 	}
 
@@ -276,17 +286,25 @@ func (e *Executor) executePhone(op Op) OpResult {
 			form[k] = v
 		}
 	}
-	_, err := e.Client.Update("/IncomingPhoneNumbers/"+sid, form)
+	// A number bound to an application ignores its VoiceUrl.
+	form.Set("VoiceApplicationSid", "")
+
+	_, err := e.Client.Update("/IncomingPhoneNumbers/"+entry.Sid, form)
 	if isNotFound(err) && e.State.Created[op.Key].Sid != "" {
 		// Released since the last run, and possibly claimed again.
 		delete(e.State.Created, op.Key)
 		return e.executePhone(op)
 	}
 	if err != nil {
-		return OpResult{Op: op, Status: "failed", Sid: sid, Error: err.Error()}
+		return OpResult{Op: op, Status: "failed", Sid: entry.Sid, Error: err.Error()}
 	}
-	e.State.Created[op.Key] = Created{Kind: op.Kind, Sid: sid}
-	return OpResult{Op: op, Status: "updated", Sid: sid}
+	if entry.Previous != nil {
+		previous := *entry.Previous
+		previous.Assigned = op.Form.Get("VoiceUrl")
+		entry.Previous = &previous
+	}
+	e.State.Created[op.Key] = entry
+	return OpResult{Op: op, Status: "updated", Sid: entry.Sid}
 }
 
 // resolveRefs substitutes every {state:<key>} with the recorded sid. An
@@ -333,22 +351,18 @@ func sidOf(resp map[string]any) string {
 	return sid
 }
 
-// numberSid finds the IncomingPhoneNumbers list row whose phone_number is
-// exactly the requested E.164 number. The list filter is a pattern match on
-// Twilio-compatible APIs, so the first row is not necessarily the number.
-func numberSid(resp map[string]any, number string) string {
-	if resp == nil {
-		return ""
-	}
+// numberRow finds the IncomingPhoneNumbers list row whose phone_number is
+// exactly the requested E.164 number (nil when absent). The list filter is a
+// pattern match on Twilio-compatible APIs, so the first row is not
+// necessarily the number.
+func numberRow(resp map[string]any, number string) map[string]any {
 	list, _ := resp["incoming_phone_numbers"].([]any)
 	for _, item := range list {
-		row, _ := item.(map[string]any)
-		if pn, _ := row["phone_number"].(string); pn == number {
-			sid, _ := row["sid"].(string)
-			return sid
+		if row, _ := item.(map[string]any); row["phone_number"] == number {
+			return row
 		}
 	}
-	return ""
+	return nil
 }
 
 // fillProvisioned records the VoiceML side of the migration on the IR's
