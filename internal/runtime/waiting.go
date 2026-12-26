@@ -69,7 +69,7 @@ func (in *Interpreter) MessageCounts() []MessageCount {
 		}
 		c := counts[box.UUID]
 		if !box.Enabled {
-			c = count{} // nobody can listen to them
+			c = count{} // mwi_subscribe.lua tells a phone nothing about it
 		}
 		out = append(out, MessageCount{DomainSid: sid, Username: user, New: c.fresh, Saved: c.saved})
 	}
@@ -77,6 +77,10 @@ func (in *Interpreter) MessageCounts() []MessageCount {
 }
 
 // lampMailbox is the mailbox that lights an extension's phones.
+// message_waiting.lua, which tells the phones of a change, knows the MWI
+// accounts of the mailbox's own domain only. A phone that registers has
+// FreeSWITCH ask for its MWI account in whatever domain that names
+// (sofia_reg.c, MESSAGE_QUERY), and mwi_subscribe.lua answers.
 func (sn *snapshot) lampMailbox(x *model.Extension) *model.Voicemail {
 	id, domain, _ := strings.Cut(x.MWIAccount, "@")
 	uuid := x.DomainUUID
