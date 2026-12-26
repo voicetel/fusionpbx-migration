@@ -350,6 +350,34 @@ func TestMACAndExtensionResolution(t *testing.T) {
 		t.Fatalf("line UserID domain-scoped fallback failed: %+v", doc)
 	}
 
+	// An explicit line 1 with an unresolved or cross-domain UserID must not
+	// fall back to the device user: the device is omitted with missing_extension.
+	d = baseDevice("001565aabb01", "yealink/t54w")
+	d.UserUUID = "ext-1"
+	d.Lines[0].ExtensionUUID = ""
+	d.Lines[0].UserID = "9999"
+	doc, err = Translate(singleIR(d), Options{})
+	if err != nil || len(doc.Devices) != 0 || len(doc.Findings) == 0 || !hasFinding(doc, "missing_extension", "1") {
+		t.Fatalf("invalid explicit line 1 must omit device: %+v err %v", doc, err)
+	}
+
+	d.Lines[0].UserID = "2001"
+	ir = singleIR(d)
+	ir.Extensions = append(ir.Extensions, model.Extension{UUID: "ext-other-domain", DomainUUID: "dom-2", Extension: "2001"})
+	doc, err = Translate(ir, Options{})
+	if err != nil || len(doc.Devices) != 0 || !hasFinding(doc, "missing_extension", "1") {
+		t.Fatalf("cross-domain explicit line 1 must omit device: %+v err %v", doc, err)
+	}
+
+	// Without a line 1 row the device user still provides the fallback extension.
+	d = baseDevice("001565aabb01", "yealink/t54w")
+	d.Lines = nil
+	d.UserUUID = "ext-1"
+	doc, err = Translate(singleIR(d), Options{})
+	if err != nil || len(doc.Devices) != 1 || doc.Devices[0].ExtensionUUID != "ext-1" || !hasFinding(doc, "line1_missing_row", "1") {
+		t.Fatalf("no-line-row fallback failed: %+v err %v", doc, err)
+	}
+
 	// Duplicate line 1 rows and invalid line numbers reported.
 	d = baseDevice("001565aabb01", "yealink/t54w")
 	d.Lines = append(d.Lines,
