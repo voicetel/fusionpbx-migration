@@ -86,6 +86,8 @@ workflow.
 
 ### Fixed
 
+- The `record` application ends on the keys in `playback_terminators`, or on
+  `*` alone, and plays no beep of its own; before, any key ended it.
 - Extensions of the type *virtual*, which no phone may register as, get no SIP
   credential, password or app code, and `status` leaves them out. Run `model`
   again. Credentials that an earlier `map` made for them stay until removed.
