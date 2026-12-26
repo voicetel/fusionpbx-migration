@@ -75,6 +75,9 @@ type Step struct {
 	DialBridged string `json:"dial_bridged,omitempty"`
 	// DialSipResponseCode is the posted DialSipResponseCode.
 	DialSipResponseCode string `json:"dial_sip_response_code,omitempty"`
+	// ParentCallSid is the caller's call, posted for the called party's leg
+	// (confirm).
+	ParentCallSid string `json:"parent_call_sid,omitempty"`
 	// RecordingSid/URL/Duration are the <Record> action callback's form
 	// values; TranscriptionText/Status the transcribeCallback's.
 	RecordingSid        string `json:"recording_sid,omitempty"`
@@ -332,7 +335,8 @@ func request(in *runtime.Interpreter, cfg *model.Config, spec CallSpec, st *Step
 		"CallSid": spec.CallSid, "From": from, "To": to, "CallerName": spec.CallerIDName,
 		"Digits": st.Digits, "DialCallStatus": st.DialCallStatus,
 		"DialBridged": st.DialBridged, "DialSipResponseCode": st.DialSipResponseCode,
-		"RecordingSid": st.RecordingSid, "RecordingUrl": st.RecordingURL, "RecordingDuration": st.RecordingDuration,
+		"ParentCallSid": st.ParentCallSid,
+		"RecordingSid":  st.RecordingSid, "RecordingUrl": st.RecordingURL, "RecordingDuration": st.RecordingDuration,
 		"TranscriptionText": st.TranscriptionText, "TranscriptionStatus": st.TranscriptionStatus,
 		"ReferTransferTarget": st.ReferTransferTarget,
 	} {
