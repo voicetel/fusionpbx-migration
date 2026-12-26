@@ -44,6 +44,9 @@ workflow.
 
 ### Fixed
 
+- Ring groups follow their members' call forwarding and follow-me when the
+  group is set to, and leave out disabled destinations. Run `map` again to get
+  these settings into `runtime.json`.
 - `*97` plays messages of the same second in the same order every time.
 - Several `fusion-runtime` instances on one PostgreSQL store no longer work
   with old call state or undo each other's settings and voicemail changes.
