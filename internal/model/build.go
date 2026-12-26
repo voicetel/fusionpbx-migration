@@ -322,6 +322,13 @@ func (b *builder) extensions() {
 		}
 		ext.VoicemailUUID, ext.HasVoicemail = box.uuid, box.enabled
 		b.cfg.Extensions = append(b.cfg.Extensions, ext)
+		// Do not disturb writes error/user_busy, and is migrated itself. The
+		// value is not repeated: it can hold a password.
+		if ds := s(row, "dial_string"); ds != "" && ext.Enabled &&
+			(ds != "error/user_busy" || ext.Vars["do_not_disturb"] != "true") {
+			b.cfg.Warnings = append(b.cfg.Warnings, Warning{Feature: "extensions", ObjectID: uuid,
+				Detail: fmt.Sprintf("extension %s has a dial string of its own, which FusionPBX calls instead of the registered phone; fusion-runtime always rings the phones registered as the extension — if calls went elsewhere, use call forwarding or follow-me", ext.Extension)})
+		}
 	}
 }
 
@@ -451,6 +458,10 @@ func (b *builder) dialplans() {
 		// Snapshot rows carry no order column of their own beyond group; the
 		// stable sort above preserved the ingest order within (group, order).
 		b.cfg.Dialplans = append(b.cfg.Dialplans, dp)
+		if host := s(row, "hostname"); host != "" && dp.Enabled {
+			b.cfg.Warnings = append(b.cfg.Warnings, Warning{Feature: "dialplans", ObjectID: uuid,
+				Detail: fmt.Sprintf("dialplan %q ran on the server %q only; fusion-runtime runs it for every call — disable it if another dialplan did this work on the server being migrated", dp.Name, host)})
+		}
 		// The time-condition summary relies on the editor's group numbers.
 		if rows := detailsByDP[uuid]; len(rows) > 0 {
 			dp.Details = rows
