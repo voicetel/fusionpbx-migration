@@ -16,7 +16,7 @@ func recordConfig(t *testing.T, userRecord string) *model.Config {
 	if err != nil {
 		t.Fatal(err)
 	}
-	cfg := rcfg(stock(t, "10", stockUserExists), stock(t, "50", string(xml)), stock(t, "890", stockLocalExtension))
+	cfg := rcfg(stock(t, "10", stockUserExists), stock(t, "35", stockCallDirection), stock(t, "50", string(xml)), stock(t, "890", stockLocalExtension))
 	cfg.Extensions[0].Vars["user_record"] = userRecord
 	return cfg
 }
