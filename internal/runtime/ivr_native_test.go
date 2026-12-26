@@ -1,0 +1,127 @@
+package runtime
+
+import (
+	"strconv"
+	"strings"
+	"testing"
+
+	"fusionpbx-migration/internal/model"
+)
+
+// nativeCfg is a menu m1, and m2 which its key 7 opens, for the ivr
+// application. The dialplan transfers to 1001 after it.
+func nativeCfg() *model.Config {
+	cfg := ivrCfg()
+	cfg.Extensions = append(cfg.Extensions, model.Extension{UUID: "x7", DomainUUID: "d1", Extension: "7001234", Enabled: true})
+	cfg.Dialplans[0].Details[2] = detail("0", "action", "ivr", "m1", "")
+	m := &cfg.IVRMenus[0]
+	m.MaxRetries, m.MaxTimeouts, m.DigitLen, m.ConfirmKey = "3", "2", "7", "*"
+	m.Options = []model.IVRMenuOption{
+		{Digits: "1", Action: "menu-exec-app", Param: "transfer 1000 XML pbx.example.com"},
+		{Digits: "2", Action: "menu-exec-app", Param: "playback http://cdn/hours.wav"},
+		{Digits: "3", Action: "menu-exec-app", Param: "bridge user/1000@pbx.example.com"},
+		{Digits: `/^8(\d)$/`, Action: "menu-exec-app", Param: "transfer 100$1 XML pbx.example.com"},
+		{Digits: "7", Action: "menu-sub", Param: "m2"},
+		{Digits: "9", Action: "menu-exit"},
+	}
+	cfg.IVRMenus = append(cfg.IVRMenus, model.IVRMenu{
+		UUID: "m2", DomainUUID: "d1", Name: "sub", Greeting: "http://cdn/sub.wav", ExitSound: "http://cdn/subexit.wav",
+		MaxRetries: "1", MaxTimeouts: "1", TimeoutMS: "3000", DigitLen: "1",
+		Options: []model.IVRMenuOption{
+			{Digits: "0", Action: "menu-back"}, {Digits: "8", Action: "menu-top"}, {Digits: "9", Action: "menu-exit"},
+			{Digits: "7", Action: "menu-sub", Param: "m1"},
+		},
+	})
+	return cfg
+}
+
+// menuCall enters each of digits at the prompt before it and returns the last
+// document.
+func menuCall(t *testing.T, in *Interpreter, digits ...string) string {
+	t.Helper()
+	got := body(in.RunVoice(destCall("8200"), ""))
+	for _, d := range digits {
+		sess := in.sessions.sessions[destCall("8200").CallSid]
+		if sess == nil || sess.Pending == nil || sess.Pending.Kind != "ivr" {
+			t.Fatalf("no menu before %q: %s", d, got)
+		}
+		got = body(cb(in, EndpointIVR, destCall("8200"), "menu="+sess.Pending.Ref+"&seq="+strconv.Itoa(sess.Pending.Seq), d))
+	}
+	return got
+}
+
+func TestIVRApplication(t *testing.T) {
+	const (
+		long, short = `<Play>http://cdn/long.wav</Play></Gather>`, `<Play>http://cdn/short.wav</Play></Gather>`
+		sub         = `<Play>http://cdn/sub.wav</Play></Gather>`
+		invalid     = `<Response><Play>http://cdn/invalid.wav</Play><Gather`
+		exit        = `<Response><Play>http://cdn/exit.wav</Play><Redirect>` + rt + `/domain/d1/voice?context=pbx.example.com&amp;transfer_to=1001<`
+	)
+	for name, tc := range map[string]struct {
+		digits []string
+		want   string
+	}{
+		"first":                    {nil, `<Response><Gather numDigits="7" timeout="3" finishOnKey="#"`},
+		"greeting":                 {nil, long},
+		"one silence":              {[]string{""}, short},
+		"two silences":             {[]string{"", ""}, exit},
+		"wrong":                    {[]string{"4"}, invalid},
+		"wrong and silent":         {[]string{"4", "4", ""}, short},
+		"three wrong":              {[]string{"4", "4", "4"}, `<Response><Play>http://cdn/invalid.wav</Play>` + strings.TrimPrefix(exit, "<Response>")},
+		"a match forgives":         {[]string{"4", "4", "2", "4", "4"}, short},
+		"transfer":                 {[]string{"1"}, `<Response><Redirect>` + rt + `/domain/d1/voice?context=pbx.example.com&amp;transfer_to=1000<`},
+		"regex":                    {[]string{"81"}, "transfer_to=1001<"},
+		"sound, then menu":         {[]string{"2"}, `<Response><Play>http://cdn/hours.wav</Play><Gather`},
+		"direct dial":              {[]string{"7001234"}, `<Response><Say>Your call is being transferred.</Say><Redirect>` + rt + `/domain/d1/voice?context=pbx.example.com&amp;transfer_to=7001234<`},
+		"no such extension":        {[]string{"7009999"}, `<Response><Say>That was an invalid entry.</Say><Gather`},
+		"that is no failure":       {[]string{"55", "55", "55", "55"}, short},
+		"exit":                     {[]string{"9"}, exit},
+		"sub-menu":                 {[]string{"7"}, sub},
+		"back":                     {[]string{"7", "0"}, long},
+		"top":                      {[]string{"7", "7", "7", "8"}, long},
+		"sub-menu times out":       {[]string{"7", ""}, `<Response><Gather numDigits="7"`},
+		"timeouts are the menu's":  {[]string{"", "7", "", ""}, exit},
+		"exit from the sub-menu":   {[]string{"7", "9"}, exit},
+		"exit from the third menu": {[]string{"7", "7", "9"}, exit},
+	} {
+		t.Run(name, func(t *testing.T) {
+			if got := menuCall(t, rinterp(nativeCfg()), tc.digits...); !strings.Contains(got, tc.want) {
+				t.Errorf("got %s\nwant %s", got, tc.want)
+			}
+		})
+	}
+}
+
+// A call that fails with continue_on_fail returns to the menu, one that was
+// answered ends.
+func TestIVRApplicationAfterCall(t *testing.T) {
+	for status, want := range map[string]string{"no-answer": "<Play>http://cdn/short.wav</Play></Gather>", "completed": "<Response><Hangup/></Response>"} {
+		cfg := nativeCfg()
+		d := cfg.Dialplans[0].Details
+		cfg.Dialplans[0].Details = []model.DialplanDetail{d[0], detail("0", "action", "set", "continue_on_fail=true", ""), detail("0", "action", "set", "hangup_after_bridge=true", ""), d[2], d[3]}
+		in := rinterp(cfg)
+		if got := menuCall(t, in, "3"); !strings.Contains(got, "sip:1000@") {
+			t.Fatalf("no call: %s", got)
+		}
+		out, err := in.Handle(Request{Endpoint: EndpointDial, Call: destCall("8200"), DialCallStatus: status})
+		if got := body(out); err != nil || !strings.Contains(got, want) {
+			t.Errorf("%s: got %s, want %s", status, got, want)
+		}
+	}
+}
+
+// The third wrong PIN of a sub-menu leaves the menus.
+func TestIVRApplicationSubMenuPIN(t *testing.T) {
+	cfg := nativeCfg()
+	cfg.IVRMenus[1].PIN = "55"
+	for pin, want := range map[string]string{"55": "http://cdn/sub.wav", "56": "<Play>http://cdn/exit.wav</Play><Redirect>"} {
+		in := rinterp(cfg)
+		got := menuCall(t, in, "7")
+		for seq := 2; seq <= 4 && strings.Contains(got, "/read?seq="); seq++ {
+			got = body(cb(in, EndpointRead, destCall("8200"), "seq="+strconv.Itoa(seq), pin))
+		}
+		if !strings.Contains(got, want) {
+			t.Errorf("PIN %s: got %s, want %s", pin, got, want)
+		}
+	}
+}
