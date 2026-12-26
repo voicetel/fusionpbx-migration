@@ -278,6 +278,9 @@ func (f *fakeTenant) handler() http.Handler {
 			// POST claim — the migration never claims; fail loudly if asked.
 			w.WriteHeader(405)
 			_ = json.NewEncoder(w).Encode(map[string]any{"code": 20001, "message": "test: unexpected claim"})
+		case r.Method == "GET":
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"applications": []any{}, "ip_access_control_lists": []any{}, "ip_addresses": []any{}})
 		default:
 			switch {
 			case strings.HasSuffix(path, "/SIP/Domains"):
@@ -440,12 +443,17 @@ func TestExecutorPhoneNotOnTenant(t *testing.T) {
 
 func TestExecutorUnresolvedParentSkipsChild(t *testing.T) {
 	// A client that fails the credential-list create must leave the
-	// credential op failing on the unresolved ref — not posting to a path
+	// credential op skipped on the unresolved ref — not posting to a path
 	// with a literal {state:…} in it.
 	var paths []string
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		paths = append(paths, r.URL.Path)
 		w.Header().Set("Content-Type", "application/json")
+		if r.Method == "GET" {
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"applications": []any{}, "ip_access_control_lists": []any{}, "ip_addresses": []any{}})
+			return
+		}
 		if strings.HasSuffix(r.URL.Path, "/SIP/CredentialLists") {
 			w.WriteHeader(400)
 			_ = json.NewEncoder(w).Encode(map[string]any{"code": 20001, "message": "nope"})
@@ -473,15 +481,18 @@ func TestExecutorUnresolvedParentSkipsChild(t *testing.T) {
 	}
 	byKind := map[string]string{}
 	for _, r := range res.Results {
-		if r.Status == "failed" {
+		if r.Status == "failed" || r.Status == "skipped" && r.Error != "" {
 			byKind[r.Op.Kind] = r.Error
 		}
+	}
+	if res.Failed != 1 {
+		t.Errorf("failed = %d, want the credential list alone", res.Failed)
 	}
 	if _, ok := byKind["credential_list"]; !ok {
 		t.Error("credential_list should have failed")
 	}
 	if errText, ok := byKind["credential"]; !ok || !strings.Contains(errText, "unresolved parent") {
-		t.Errorf("credential failure = %q, want unresolved-parent", errText)
+		t.Errorf("credential outcome = %q, want unresolved-parent", errText)
 	}
 	for _, p := range paths {
 		if strings.Contains(p, "{state:") {
