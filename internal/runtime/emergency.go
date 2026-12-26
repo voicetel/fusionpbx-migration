@@ -30,8 +30,12 @@ func carrierServiceNumber(n string) string {
 // extension that has no emergency number: such a call presents another number
 // of the extension instead.
 func (e *exec) stepCallerID(job *dialJob, st dialStep) string {
-	if strings.HasPrefix(job.CallerID, "+") {
-		return job.CallerID
+	callerID := job.CallerID
+	if st.CallerID != "" {
+		callerID = st.CallerID
+	}
+	if strings.HasPrefix(callerID, "+") {
+		return callerID
 	}
 	for _, l := range st.Legs {
 		// A BYOC trunk's number is still as the route wrote it.
@@ -45,7 +49,7 @@ func (e *exec) stepCallerID(job *dialJob, st dialStep) string {
 		}
 		e.note("call to %s: the extension has no number to present; VoiceML refuses the call", l.Target)
 	}
-	return job.CallerID
+	return callerID
 }
 
 // EmergencyCallerID is the number an extension's 911 calls present, "" when
