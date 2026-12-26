@@ -289,7 +289,7 @@ func (b *builder) simpleFeatures() {
 	}
 	if n := len(b.cfg.RingGroups); n > 0 {
 		b.add("ring_groups", "", StatusApproximated,
-			fmt.Sprintf("%d ring group(s): simultaneous/enterprise ring together, sequence/random/rollover ring one member at a time, then the timeout action runs; per-member delay, confirm prompts, distinctive ring and caller-ID prefixes are not reproduced", n))
+			fmt.Sprintf("%d ring group(s): simultaneous/enterprise ring together, sequence/random/rollover ring one member at a time, then the timeout action runs; per-member delay, confirm prompts, distinctive ring and caller-ID prefixes are not reproduced; TwiML caps a <Dial> at 10 targets, so a larger group rings in rounds of 10", n))
 	}
 	if n := len(b.cfg.CallFlows); n > 0 {
 		b.add("call_flows", "", StatusApproximated,
@@ -297,7 +297,7 @@ func (b *builder) simpleFeatures() {
 	}
 	if n := len(b.cfg.FollowMes); n > 0 {
 		b.add("follow_me", "", StatusApproximated,
-			fmt.Sprintf("%d follow-me rule(s) ring their destinations simultaneously (per-destination delay and confirm prompts are not reproduced); *21 is honored only from the user's authenticated VoiceML device", n))
+			fmt.Sprintf("%d follow-me rule(s) ring their destinations simultaneously (per-destination delay and confirm prompts are not reproduced; destinations beyond Twilio's 10-target <Dial> cap ring in rounds of 10); *21 is honored only from the user's authenticated VoiceML device", n))
 	}
 	if n := len(b.cfg.CallBlocks); n > 0 {
 		b.add("call_block", "", StatusApproximated,
