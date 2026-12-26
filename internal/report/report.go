@@ -278,18 +278,45 @@ func (b *builder) unlabelledDomains() map[string]string {
 }
 
 func (b *builder) destinations() {
+	type unprefixedDest struct{ id, detail string }
 	var dids, patterns []string
+	var noCountry []unprefixedDest
 	for _, d := range b.cfg.Destinations {
 		if !d.Enabled || (d.Type != "" && !strings.EqualFold(d.Type, "inbound")) {
 			continue
 		}
 		if e := d.E164(); e != "" {
 			dids = append(dids, e)
-		} else {
-			patterns = append(patterns, d.Number)
+			continue
 		}
+		num := strings.TrimPrefix(strings.TrimSpace(d.Number), "+")
+		prefix := strings.TrimPrefix(strings.TrimSpace(d.Prefix), "+")
+		area := strings.TrimPrefix(strings.TrimSpace(d.AreaCode), "+")
+		if num == "" || strings.Trim(num, "0123456789") != "" || strings.Trim(prefix, "0123456789") != "" || strings.Trim(area, "0123456789") != "" {
+			patterns = append(patterns, d.Number)
+			continue
+		}
+		// A plain numeric destination whose E.164 form could not be built:
+		// never pass it off as a regex pattern.
+		joined := num
+		if area != "" {
+			joined = area + num
+		}
+		if prefix != "" {
+			joined = prefix + joined
+		}
+		label := "+" + joined
+		detail := "numeric inbound destination has no valid E.164 form: destination_prefix (country code) is empty and the area code is not a NANP area code"
+		if d.TrunkPrefix != "" {
+			detail += fmt.Sprintf(" (destination_trunk_prefix %q is a national dialing prefix from FusionPBX's national match form, not a country code)", d.TrunkPrefix)
+		} else if prefix != "" {
+			detail = fmt.Sprintf("numeric inbound destination %s has a prefix/length that cannot form one valid E.164 number", label)
+		}
+		detail += "; assign its real E.164 DID explicitly with map --assign-phone"
+		noCountry = append(noCountry, unprefixedDest{id: label, detail: detail})
 	}
-	if len(dids)+len(patterns) == 0 {
+	sort.Slice(noCountry, func(i, j int) bool { return noCountry[i].id < noCountry[j].id })
+	if len(dids)+len(patterns)+len(noCountry) == 0 {
 		return
 	}
 	sort.Strings(dids)
@@ -301,6 +328,9 @@ func (b *builder) destinations() {
 	for _, p := range patterns {
 		b.add("destinations", p, StatusManualFollowUp,
 			"inbound route matches a pattern, not a single number; assign each real DID with map --assign-phone")
+	}
+	for _, u := range noCountry {
+		b.add("destinations", u.id, StatusManualFollowUp, u.detail)
 	}
 }
 

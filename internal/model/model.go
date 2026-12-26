@@ -236,9 +236,10 @@ type DeviceProfile struct {
 type Destination struct {
 	UUID         string `json:"uuid"`
 	DomainUUID   string `json:"domain_uuid"`
-	Number       string `json:"number"`              // destination_number as entered
-	Prefix       string `json:"prefix,omitempty"`    // destination_prefix (country code)
-	AreaCode     string `json:"area_code,omitempty"` // destination_area_code (5.x separate area code)
+	Number       string `json:"number"`                 // destination_number as entered
+	Prefix       string `json:"prefix,omitempty"`       // destination_prefix (country code)
+	TrunkPrefix  string `json:"trunk_prefix,omitempty"` // destination_trunk_prefix (national dialing prefix, not an E.164 country code)
+	AreaCode     string `json:"area_code,omitempty"`    // destination_area_code (5.x separate area code)
 	Context      string `json:"context,omitempty"`
 	Type         string `json:"type,omitempty"` // inbound / outbound / local
 	DialplanUUID string `json:"dialplan_uuid,omitempty"`
@@ -246,16 +247,25 @@ type Destination struct {
 }
 
 // E164 renders the destination's canonical E.164 number: prefix (country
-// code) + area code + number, as FusionPBX joins them (to_regex,
+// code) + area code + number, as FusionPBX joins them (to_regex primary form,
 // dialplan.lua). A number entered in full, with "+" or by its length, is
 // taken as it is; that a local number begins with the digits of its area code
-// does not make it one. Returns "" when no sensible E.164 form exists.
+// does not make it one. destination_trunk_prefix is FusionPBX's national
+// dialing prefix (the to_regex trunk_prefix+area+number alternative), never a
+// country code, so it is never prepended here. When a separate area code is
+// present without a "+" number or destination_prefix, only a NANP area code
+// (three digits starting 2-9) forms E.164 (+1 national form); any other area
+// code needs destination_prefix and returns "" so neither a "+1..." nor a
+// "+<area>..." number is fabricated. Returns "" when no sensible E.164 form exists.
 func (d Destination) E164() string {
 	num, international := strings.CutPrefix(strings.TrimSpace(d.Number), "+")
 	prefix := strings.TrimPrefix(strings.TrimSpace(d.Prefix), "+")
 	area := strings.TrimPrefix(strings.TrimSpace(d.AreaCode), "+")
 	if num == "" || !allDigits(num) || !allDigits(prefix) || !allDigits(area) {
 		return "" // a pattern route, not a single number
+	}
+	if area != "" && !international && prefix == "" && !isNANPArea(area) {
+		return "" // non-NANP national form: destination_prefix (country code) required
 	}
 	switch {
 	case international:
@@ -267,15 +277,19 @@ func (d Destination) E164() string {
 		// +7 has national numbers that begin with 7 themselves.
 		num = prefix + num
 	}
-	if len(num) < 8 || len(num) > 15 {
-		return ""
+	if len(num) < 8 || len(num) > 15 || num[0] < '1' || num[0] > '9' {
+		return "" // E.164 is 8..15 digits and never starts with 0
 	}
 	return "+" + num
 }
 
+func isNANPArea(area string) bool {
+	return len(area) == 3 && area[0] >= '2' && area[0] <= '9'
+}
+
 // joinArea puts the country and area code before num, unless num has them.
 func joinArea(prefix, area, num string) string {
-	nanp := prefix == "1" || prefix == "" && len(area) == 3
+	nanp := prefix == "1" || (prefix == "" && isNANPArea(area))
 	switch {
 	case nanp && len(num) == 11 && strings.HasPrefix(num, "1"+area):
 		return num
@@ -283,7 +297,8 @@ func joinArea(prefix, area, num string) string {
 		return "1" + num
 	case !nanp && prefix != "" && len(num) >= 10 && strings.HasPrefix(num, prefix+area):
 		return num
-	case prefix == "" && len(area+num) == 10:
+	case prefix == "":
+		// Reached only for a NANP area code with no prefix.
 		return "1" + area + num // NANP national form
 	}
 	return prefix + area + num
