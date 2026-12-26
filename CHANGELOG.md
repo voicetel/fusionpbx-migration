@@ -86,6 +86,9 @@ workflow.
 
 ### Fixed
 
+- Extensions of the type *virtual*, which no phone may register as, get no SIP
+  credential, password or app code, and `status` leaves them out. Run `model`
+  again. Credentials that an earlier `map` made for them stay until removed.
 - A follow-me call that nobody takes goes to the user's no-answer destination
   or to voicemail, as in FusionPBX; before, the caller was hung up on.
 - An inbound number whose local part begins with the digits of its area code,

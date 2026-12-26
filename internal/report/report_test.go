@@ -508,3 +508,16 @@ func TestStreamedRecordingsAreReported(t *testing.T) {
 		}
 	}
 }
+
+func TestVirtualExtensionsAreCountedNotFollowedUp(t *testing.T) {
+	cfg := &model.Config{Extensions: []model.Extension{{UUID: "v", Extension: "700", Virtual: true, Enabled: true}}}
+	r := Build(cfg, nil, now)
+	if got := find(t, r, "extensions", StatusMigrated); len(got) != 2 || !strings.Contains(got[1].Detail, "1 virtual extension(s)") {
+		t.Errorf("migrated = %+v", got)
+	}
+	for _, feature := range []string{"extensions", "caller_ids", "emergency_calls"} {
+		if got := find(t, r, feature, StatusManualFollowUp); len(got) != 0 {
+			t.Errorf("%s follow-ups for a virtual extension: %+v", feature, got)
+		}
+	}
+}
