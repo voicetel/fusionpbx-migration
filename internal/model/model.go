@@ -13,9 +13,10 @@
 //   - Unrecognized dialplan conditions/actions are preserved verbatim; the
 //     interpreter decides at call time what it can honor. Nothing is silently
 //     dropped at model time.
-//   - Secrets (SIP passwords, gateway passwords, voicemail PINs) live in the
-//     IR because the map phase needs them; StripSecrets removes them before
-//     the document is handed to fusion-runtime.
+//   - Secrets (SIP, gateway and device passwords, settings that hold one)
+//     live in the IR because the map phase needs them; StripSecrets removes
+//     them before the document is handed to fusion-runtime. The PINs callers
+//     enter stay in it, so both documents are confidential.
 package model
 
 import (

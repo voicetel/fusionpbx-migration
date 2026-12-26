@@ -32,6 +32,7 @@ Usage:
   fusion-migrate codes   --ir <ir.json> --state <state.json> --out <codes.csv>  create app provision codes
   fusion-migrate media   --ir <ir.json> --snapshot <dir>     upload extracted audio (voicemail, recordings) to S3
   fusion-migrate report  --ir <ir.json> [--out report.json]  migration report
+  fusion-migrate status  --ir <ir.json> --state <state.json> show which extensions have registered
   fusion-migrate teardown --state <state.json>               undo what map and codes created
   fusion-migrate verify  --suite <dir> [--update]            replay call scenarios against the runtime
 
@@ -49,8 +50,9 @@ map runs as a DRY RUN by default: it prints the ordered provisioning plan and
 writes nothing anywhere. Pass --execute with --base-url (https),
 --account-sid, --runtime-base-url (https) and an API key (--api-key-file or
 $VOICEML_API_KEY) to provision for real; it then writes the state ledger
-after every created resource and the credential-free fusion-runtime
-document to --runtime-out.
+after every created resource and the fusion-runtime document to
+--runtime-out. That document has no passwords, but it holds the PINs callers
+enter (voicemail, conference, call flow): keep it private as well.
 
 codes creates a single-use code per migrated extension that signs a VoiceML
 app (browser, mobile, desktop) in, and writes the list to hand out (.csv or
@@ -63,6 +65,10 @@ recording library, mailbox names) to an S3 bucket and records each file's URL
 (migrated_url) in the IR, so the runtime can <Play> greetings and messages.
 It needs --bucket, --region and the snapshot directory the audio was
 extracted into.
+
+status only reads: it lists the SIP registrations of the migrated extensions.
+--require fails the command when a named extension is not registered, --watch
+repeats until nothing is missing.
 
 teardown restores the voice routing of the phone numbers and deletes the
 resources recorded in the state ledger, and only those. Resources that were on
@@ -105,6 +111,10 @@ func main() {
 		}
 	case "report":
 		if err := cmdReport(os.Args[2:]); err != nil {
+			fatal(err)
+		}
+	case "status":
+		if err := cmdStatus(os.Args[2:]); err != nil {
 			fatal(err)
 		}
 	case "teardown":
@@ -273,8 +283,9 @@ func cmdMap(args []string) error {
 	domainLabels := fs.String("domain-label", "", "comma-separated name=label overrides for SIP domain labels")
 	assignPhones := fs.String("assign-phone", "", "comma-separated E164=domainUUIDorName; point existing tenant DIDs at the runtime")
 	assignDests := fs.Bool("assign-destinations", false, "also point every inbound destination's DID (v_destinations) at the runtime")
+	listCallerIDs := fs.String("list-caller-id", "", "comma-separated domainName=E164: the number the domain's VoiceML apps send texts from; it must be on the tenant")
 	mapACL := fs.String("map-acl", "", "comma-separated aclName=domainName: opt a FusionPBX ACL into credential-free SIP-domain IP auth")
-	runtimeOut := fs.String("runtime-out", "runtime.json", "where --execute writes the credential-free fusion-runtime document")
+	runtimeOut := fs.String("runtime-out", "runtime.json", "where --execute writes the fusion-runtime document (no passwords; it does hold caller PINs)")
 	genPasswords := fs.String("generate-passwords", "none", "choose a new SIP password for extensions: missing (none in the source), weak (missing or refused by VoiceML), all, or none; kept in the --state ledger and reused by later runs")
 	checkTenant := fs.Bool("check-tenant", false, "dry run only: look up (read-only) which planned resources already exist on the tenant and would be adopted")
 	showForm := fs.Bool("show-form", false, "print plan form values (Password redacted)")
@@ -302,6 +313,10 @@ func cmdMap(args []string) error {
 	if err != nil {
 		return err
 	}
+	callerIDs, err := parseKeyValues(*listCallerIDs, "list-caller-id")
+	if err != nil {
+		return err
+	}
 	acls, err := parseKeyValues(*mapACL, "map-acl")
 	if err != nil {
 		return err
@@ -310,6 +325,7 @@ func cmdMap(args []string) error {
 		RuntimeBaseURL:     *runtimeBase,
 		SIPDomainSuffix:    *sipSuffix,
 		DomainLabels:       labels,
+		ListCallerIDs:      callerIDs,
 		PhoneAssignments:   phones,
 		AssignDestinations: *assignDests,
 		ACLDomains:         acls,
@@ -331,7 +347,7 @@ func cmdMap(args []string) error {
 			return fmt.Errorf("map: %w", err)
 		}
 		if samePath(*runtimeOut, *ir) {
-			return fmt.Errorf("map: --runtime-out must differ from --ir: the runtime document is stripped of credentials and cannot drive later map runs")
+			return fmt.Errorf("map: --runtime-out must differ from --ir: the runtime document has no passwords and cannot drive later map runs")
 		}
 	}
 
@@ -389,7 +405,7 @@ func cmdMap(args []string) error {
 	if err := mapping.WriteRuntimeConfig(*runtimeOut, cfg); err != nil {
 		return err
 	}
-	fmt.Printf("map: fusion-runtime document (credentials stripped) → %s\n", *runtimeOut)
+	fmt.Printf("map: fusion-runtime document (no passwords, but caller PINs: keep it private) → %s\n", *runtimeOut)
 
 	if res.Failed > 0 {
 		return fmt.Errorf("map: %d op(s) failed; fix the cause and re-run (state makes it idempotent)", res.Failed)

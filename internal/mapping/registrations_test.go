@@ -1,0 +1,85 @@
+package mapping
+
+import (
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"slices"
+	"strings"
+	"testing"
+)
+
+const showRegistrations = `reg_user,realm,token,url,expires,network_ip,network_port,network_proto,hostname,metadata
+1002,PBX.example.com,abc,"sofia/internal/sip:1002@192.0.2.1:5060",1798300000,192.0.2.1,5060,udp,pbx,
+1001,pbx.example.com,def,sofia/internal/sip:1001@192.0.2.2:5060,1798300000,192.0.2.2,5060,udp,pbx,
+
+2 total.
+`
+
+func TestEndpoints(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != "GET" || r.URL.Path != acct+"/SIP/Registrations" {
+			t.Errorf("unexpected request %s %s", r.Method, r.URL.Path)
+		}
+		reg := func(user, domain, status string) map[string]any {
+			return map[string]any{"aor": user + "@" + domain, "username": user, "domain": domain, "status": status, "user_agent": "Phone 1.0", "last_registered": nil}
+		}
+		_ = json.NewEncoder(w).Encode(map[string]any{"next_page_uri": nil, "registrations": []any{
+			reg("1001", "Site.vml.voice.tel", "registered"),
+			reg("1002", "site.vml.voice.tel", "expired"),
+			reg("intruder", "site.vml.voice.tel", "registered"),
+			reg("someone", "other.vml.voice.tel", "registered"),
+		}})
+	}))
+	defer srv.Close()
+	source, err := SourceRegistrations(strings.NewReader(showRegistrations))
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := executor(srv.URL, codeState()).Endpoints(codeConfig(), source)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var lines []string
+	for _, p := range got {
+		line := p.Extension + " " + p.Status
+		if p.WasOnline {
+			line += " was-online"
+		}
+		if p.Unexpected {
+			line += " unexpected"
+		}
+		lines = append(lines, line)
+	}
+	want := []string{"1001 registered was-online", "1002 expired was-online", "1003-desk not-seen", "1004 not-migrated", "intruder registered unexpected"}
+	if !slices.Equal(lines, want) {
+		t.Errorf("endpoints:\n got %q\nwant %q", lines, want)
+	}
+
+	missing, err := NotRegistered(got, []string{"1001", "1002@PBX.example.com", "1002", "1004"})
+	if err != nil || !slices.Equal(missing, []string{"1002@pbx.example.com", "1004@pbx.example.com"}) {
+		t.Errorf("missing = %v, %v", missing, err)
+	}
+	for _, bad := range []string{"9999", "intruder"} {
+		if _, err := NotRegistered(got, []string{bad}); err == nil {
+			t.Errorf("%s accepted as a requirement", bad)
+		}
+	}
+}
+
+func TestEndpointsOfAnotherAccount(t *testing.T) {
+	s := codeState()
+	s.AccountSid = "ACother"
+	if _, err := executor("http://127.0.0.1:1", s).Endpoints(codeConfig(), nil); err == nil || !strings.Contains(err.Error(), "ACother") {
+		t.Errorf("err = %v", err)
+	}
+}
+
+func TestSourceRegistrationsRejectsOtherFiles(t *testing.T) {
+	if _, err := SourceRegistrations(strings.NewReader("hello\n")); err == nil {
+		t.Error("a file without the header was accepted")
+	}
+	if got, err := SourceRegistrations(strings.NewReader("reg_user,realm,token\n\n0 total.\n")); err != nil || len(got) != 0 {
+		t.Errorf("empty list = %v, %v", got, err)
+	}
+}

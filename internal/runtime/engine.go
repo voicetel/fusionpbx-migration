@@ -233,8 +233,17 @@ type dialJob struct {
 	RoomAttrs []Attr
 }
 
+// maxDialTargets is Twilio's per-<Dial> noun cap, which the platform
+// enforces: more than 10 <Number>/<Sip>/<Client> children refuse the whole
+// document and no leg rings at all. A migrated group can have more members,
+// so oversized steps are chunked into rounds.
+const maxDialTargets = 10
+
 // startDial emits the job's current step.
 func (e *exec) startDial(job *dialJob) {
+	if job.Kind != "conference" {
+		job.Steps = e.chunkSteps(job.Steps)
+	}
 	if job.Kind != "conference" && len(job.Steps) == 0 {
 		e.note("%s produced no dialable legs", job.Kind)
 		e.dialExhausted(job)
@@ -281,6 +290,34 @@ type RecordResult struct {
 	URL           string
 	Duration      string
 	Transcription string // TranscriptionText when the request carries a completed one
+}
+
+// chunkSteps splits any step with more legs than one <Dial> may carry
+// (Twilio's 10-noun cap) into 10-leg rounds. The rounds ring in turn: a
+// later round only rings when nobody in the earlier rounds answered, so a
+// very large simultaneous group rings in rounds instead of all at once —
+// noted, because FreeSWITCH would have rung every member together. The
+// chunking is idempotent: chunked jobs pass through unchanged, so a
+// re-entered startDial notes nothing new.
+func (e *exec) chunkSteps(steps []dialStep) []dialStep {
+	out := steps
+	for i := 0; i < len(out); i++ {
+		if len(out[i].Legs) <= maxDialTargets {
+			continue
+		}
+		st := dialStep{Legs: out[i].Legs, Timeout: out[i].Timeout}
+		var chunks []dialStep
+		for len(st.Legs) > maxDialTargets {
+			chunks = append(chunks, dialStep{Legs: st.Legs[:maxDialTargets:maxDialTargets], Timeout: st.Timeout})
+			st.Legs = st.Legs[maxDialTargets:]
+		}
+		chunks = append(chunks, st)
+		e.note("dial step has %d legs; TwiML caps a <Dial> at %d targets, so it rings in %d rounds (a round only rings when nobody answered before it)",
+			len(out[i].Legs), maxDialTargets, len(chunks))
+		out = append(out[:i:i], append(chunks, out[i+1:]...)...)
+		i += len(chunks) - 1
+	}
+	return out
 }
 
 // resumeDial handles a <Dial action> callback (and a <Record> action: the

@@ -30,9 +30,11 @@ credentials are sufficient).
 The dump contains SIP passwords, password hashes and PINs. Treat the dump,
 the snapshot JSON (it also holds the extracted voicemail/recording audio), the
 IR (`ir.json`) and the state ledger (`state.json`) as credential-bearing: keep
-them `0600`, never commit or share them, and delete them after cutover. Only
-`runtime.json` (written by `map --execute`) is credential-free; `map` refuses
-to run on a stripped document. The report is not a credential file, but it
+them `0600`, never commit or share them, and delete them after cutover.
+`runtime.json` (written by `map --execute`) has no SIP, gateway or device
+passwords and no settings that hold one, but it keeps the PINs that callers
+enter (voicemail, conference, call flow, PIN lists), so it is confidential too
+and stays `0600`; `map` refuses to run on it. The report is not a credential file, but it
 still reveals site details — keep it with the migration files.
 
 ## 2. Ingest + model
@@ -82,10 +84,16 @@ kind only, `all` for every extension). They are kept in `state.json` under
 keep that file. Provisioned desk phones and the VoiceML apps read the password
 from the credential; a device configured by hand has to be given the new one.
 
-`--execute` writes the enriched IR with provisioned SIDs folded in and every
-credential stripped to `--runtime-out` (default `runtime.json`; it must
-differ from `--ir`). Keep the credential-bearing `ir.json` for later re-runs
-and the credential-free `runtime.json` for `fusion-runtime` and the report.
+Calls from migrated devices always run through `fusion-runtime`, which sets the
+caller ID per extension. Texts sent from the VoiceML apps do not: until a number
+has texted the extension, the app sends from the number the domain's credential
+list is named after, and without one the text is refused. If the site will text
+from the apps, pass `--list-caller-id <domain>=+1...` with a number the tenant
+owns, one per domain.
+
+`--execute` writes the enriched IR with provisioned SIDs folded in and the
+passwords removed to `--runtime-out` (default `runtime.json`; it must
+differ from `--ir`). Keep `ir.json` for later re-runs and `runtime.json` for `fusion-runtime` and the report.
 Other optional flags: `--sip-domain-suffix`, `--domain-label name=label`,
 `--assign-destinations`, `--assign-phone E164=domain`, `--map-acl
 acl=domain`, `--show-form` (passwords redacted).
@@ -110,7 +118,7 @@ table, IVR retry counters, pending actions) is in memory, so run one instance
 per tenant and expect a restart to drop calls in progress (durable/multi-instance
 state is task #13). After `map` writes a new `runtime.json`, reload the config
 in place with `SIGHUP`. The runtime refuses a config that still carries
-passwords; use the credential-free `runtime.json` (`--allow-credentials-in-config`
+passwords; use the `runtime.json` that `map` wrote (`--allow-credentials-in-config`
 is lab-only). Optional: `--default-tz <IANA zone>`, `--max-sessions`, `--log-pii`.
 
 ## 5. Report
@@ -229,7 +237,20 @@ side of its boundary.
    with `--renew` replaces a lost or used one. Do not try the codes out from
    the migration host: ten failed activations from one address within ten
    minutes ban it, for SIP as well.
-5. Smoke-test every scenario from step 8 on the real DIDs.
+5. Check that the phones and apps came across. Before the switch, on the
+   FusionPBX server, save what is registered there:
+   `fs_cli -x "show registrations" > registrations.txt`. Afterwards:
+
+   ```bash
+   fusion-migrate status --ir runtime.json --state state.json \
+       --base-url https://<tenant-host> --account-sid AC... --api-key-file key.txt \
+       --source-registrations registrations.txt --require 1000,1001 --watch 30s
+   ```
+
+   It marks extensions that were online on FusionPBX and are missing now, and
+   returns when the required ones are registered. Without `--watch` it looks
+   once and fails if one is not.
+6. Smoke-test every scenario from step 8 on the real DIDs.
 
 ## 10. Rollback
 
