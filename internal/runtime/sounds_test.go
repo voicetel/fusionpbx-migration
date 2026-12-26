@@ -106,6 +106,7 @@ func TestPhraseGreeting(t *testing.T) {
 			{Function: "execute", Data: "sleep(100)"},
 			{Function: "execute", Data: "sleep(1500)"},
 			{Function: "play-file", Data: "${lua streamfile.lua welcome.wav}"},
+			{Function: "execute", Data: "lua(streamfile.lua welcome.wav)"},
 			{Function: "play-file", Data: "ivr/ivr-please_try_again.wav"},
 		}},
 		{UUID: "p2", DomainUUID: "d2", Name: "Other", Actions: []model.PhraseAction{{Function: "play-file", Data: "welcome.wav"}}},
@@ -115,7 +116,7 @@ func TestPhraseGreeting(t *testing.T) {
 	}
 	const welcome = "<Play>https://cdn/welcome.wav</Play>"
 	for ref, want := range map[string]string{
-		"phrase:p1": welcome + `<Pause length="2"/>` + welcome + "<Say>Please try again.</Say></Gather>",
+		"phrase:p1": welcome + `<Pause length="2"/>` + welcome + welcome + "<Say>Please try again.</Say></Gather>",
 		"phrase:p2": `method="POST"/><Redirect>`, // another domain's
 		"phrase:p3": `method="POST">` + welcome + "</Gather>",
 	} {
@@ -124,8 +125,58 @@ func TestPhraseGreeting(t *testing.T) {
 			t.Errorf("%s: %s\nwant %s", ref, got, want)
 		}
 	}
+	cfg.Phrases = append(cfg.Phrases, model.Phrase{UUID: "p4", DomainUUID: "d1", Name: "Database",
+		Actions: []model.PhraseAction{{Function: "execute", Data: "lua(streamfile.lua later.wav)"}}})
+	cfg.IVRMenus[0].Greeting = "phrase:p4"
+	if got := MissingSounds(cfg); len(got) != 1 || !strings.Contains(got[0].Problem, `"later.wav" is a recording that was not uploaded`) {
+		t.Errorf("not uploaded: %+v", got)
+	}
 	cfg.IVRMenus[0].Greeting = "phrase:p3"
 	if got := MissingSounds(cfg); len(got) != 1 || !strings.Contains(got[0].Problem, "later.wav") || !strings.Contains(got[0].Problem, "system(ls)") {
 		t.Errorf("missing sounds: %+v", got)
+	}
+}
+
+// A recording as the destination of a route, call flow or ring group.
+func TestRecordingAsDestination(t *testing.T) {
+	const played = `<Pause length="1"/><Play>https://cdn/welcome.wav</Play>`
+	cfg := soundsCfg()
+	cfg.Dialplans = []model.Dialplan{dp("closed", "public", "10",
+		detail("0", "condition", "destination_number", "^2000$", ""),
+		detail("0", "action", "lua", "streamfile.lua welcome.wav", ""),
+		detail("0", "action", "lua", "streamfile.lua later.wav", ""),
+		detail("0", "action", "hangup", "", ""))}
+	if got := body(rinterp(cfg).RunVoice(destCall("2000"), "")); got != "<Response>"+played+`<Pause length="1"/><Hangup/></Response>` {
+		t.Errorf("dialplan: %s", got)
+	}
+	if got := SkippedActions(cfg.Dialplans); len(got) != 0 {
+		t.Errorf("reported as skipped: %+v", got)
+	}
+
+	cfg.CallFlows = []model.CallFlow{{UUID: "f1", DomainUUID: "d1", Name: "night", Enabled: true, Status: "false",
+		AltDestApp: "lua", AltDestData: "streamfile.lua welcome.wav"}}
+	cfg.Dialplans[0].Details = []model.DialplanDetail{
+		detail("0", "condition", "destination_number", "^2000$", ""),
+		detail("0", "action", "set", "slept=false", ""),
+		detail("0", "action", "set", "call_flow_uuid=f1", ""),
+		detail("0", "action", "lua", "call_flow.lua", "")}
+	if got := body(rinterp(cfg).RunVoice(destCall("2000"), "")); !strings.Contains(got, played) {
+		t.Errorf("call flow: %s", got)
+	}
+}
+
+func TestStreamedFile(t *testing.T) {
+	for data, want := range map[string]string{
+		"streamfile.lua a.wav":           "a.wav",
+		"lua streamfile.lua a b (1).wav": "a b (1).wav",
+		"${lua streamfile.lua a.wav}":    "a.wav",
+		"lua(streamfile.lua a.wav)":      "a.wav",
+		"streamfile.lua":                 "",
+		"sleep(100)":                     "",
+		"other.lua streamfile.lua x":     "",
+	} {
+		if got, ok := streamedFile(data); got != want || ok != (want != "") {
+			t.Errorf("%s: %q, %v", data, got, ok)
+		}
 	}
 }
