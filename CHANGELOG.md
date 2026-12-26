@@ -9,6 +9,11 @@ workflow.
 
 ### Added
 
+- Ring-group members and follow-me destinations set to confirm are asked to
+  press 1 before the caller is connected, so a mobile's voicemail no longer
+  takes the call. Call screening works: the caller says a name and the person
+  called hears it. Before, the caller was recorded without being told, and the
+  call went through unasked.
 - `${regex(…)}`, `${cond(…)}` and `${strftime_tz(…)}` in dialplans are
   evaluated.
 - Call return (`*69`) and redial (`*870`) work: the runtime keeps the switch's
@@ -85,7 +90,6 @@ workflow.
   as FusionPBX's own dialplans set it: outbound call-block rules, the default
   outbound caller ID and recording by direction apply to it. The runtime called
   it `local` until the outbound route ran.
-
 - Dialplans in the context `${domain_name}` run for every domain; before, they
   never ran. Global dialplans no longer run for calls in the `public` context,
   as in FusionPBX.
