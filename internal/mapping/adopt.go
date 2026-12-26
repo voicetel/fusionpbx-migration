@@ -132,13 +132,13 @@ func (e *Executor) create(op Op, path string, form url.Values) OpResult {
 	if sid == "" {
 		return fail(errors.New("response carried no sid"))
 	}
-	e.State.Created[op.Key] = Created{Kind: op.Kind, Sid: sid}
+	e.State.Created[op.Key] = created(op, sid)
 	return OpResult{Op: op, Status: "created", Sid: sid}
 }
 
 // adopt records an existing resource and brings it in line with the plan.
 func (e *Executor) adopt(op Op, path string, form url.Values, sid string) OpResult {
-	e.State.Created[op.Key] = Created{Kind: op.Kind, Sid: sid}
+	e.State.Created[op.Key] = created(op, sid)
 	if _, err := e.Client.Update(path+"/"+sid, updateForm(op.Kind, form)); err != nil {
 		return OpResult{Op: op, Status: "failed", Sid: sid, Error: err.Error()}
 	}

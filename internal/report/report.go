@@ -61,6 +61,7 @@ func Build(cfg *model.Config, ledger *mapping.State, now time.Time) *Report {
 	b := &builder{cfg: cfg, ledger: ledger, executed: cfg.Provisioned.AccountSid != ""}
 	b.domains()
 	b.extensions()
+	b.codes(now)
 	b.destinations()
 	b.dialplans()
 	b.simpleFeatures()
@@ -200,6 +201,22 @@ func (b *builder) extensions() {
 				"has a generated SIP password (in the state ledger): devices that VoiceML provisions pick it up by themselves; "+
 					"one configured by hand (an ATA, a third-party softphone) stops registering until it is entered there")
 		}
+	}
+}
+
+// codes summarizes the app provision codes; the codes themselves are only in
+// the hand-over list.
+func (b *builder) codes(now time.Time) {
+	list := b.ledger.Handovers(b.cfg, now)
+	expired := len(b.ledger.Codes) - len(list)
+	if len(list) > 0 {
+		first := slices.MinFunc(list, func(x, y mapping.Handover) int { return x.ExpiresAt.Compare(y.ExpiresAt) }).ExpiresAt
+		b.add("softphone activation", "", StatusManualFollowUp,
+			fmt.Sprintf("%d app provision code(s) to hand out (written by fusion-migrate codes); the first expires on %s", len(list), first.Format(time.DateOnly)))
+	}
+	if expired > 0 {
+		b.add("softphone activation", "", StatusManualFollowUp,
+			fmt.Sprintf("%d app provision code(s) have expired; run fusion-migrate codes again for the apps that were not signed in", expired))
 	}
 }
 
