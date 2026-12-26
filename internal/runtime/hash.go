@@ -3,6 +3,7 @@ package runtime
 import (
 	"fmt"
 	"strings"
+	"sync/atomic"
 )
 
 // maxHashEntries bounds the hash table, which is part of the state that is
@@ -26,41 +27,58 @@ func (e *exec) hash(args string) string {
 	toggles := e.in.toggles
 	toggles.mu.Lock()
 	old, exists := toggles.Hash[key]
-	full := len(toggles.Hash) >= maxHashEntries
 	toggles.mu.Unlock()
 
 	switch op {
 	case "select":
 		return old
 	case "insert", "insert_ifempty":
-		switch {
-		case value == "":
+		if value == "" {
 			return "-ERR Usage: hash insert/realm/key/value"
-		case exists && op == "insert_ifempty":
-			return "-ERR key already exists"
-		case exists && old == value, e.hashUseless(f[2], value):
-			return "+OK"
-		case full && !exists:
-			e.note("hash: %d entries, no room for %q", maxHashEntries, key)
-			return "-ERR full"
 		}
-		if err := toggles.change(func(t *toggleState) { t.Hash[key] = value }); err != nil {
-			e.note("hash: %v", err)
+		// Written anew on every call, mostly for nothing.
+		if op == "insert" && exists && old == value || e.hashUseless(f[2], value) {
+			return hashOK
 		}
-		return "+OK"
 	case "delete", "delete_ifmatch":
-		switch {
-		case !exists:
-			return "-ERR Not found"
-		case op == "delete_ifmatch" && old != value:
-			return "-ERR Doesn't match"
-		}
-		if err := toggles.change(func(t *toggleState) { delete(t.Hash, key) }); err != nil {
-			e.note("hash: %v", err)
-		}
-		return "+OK"
+	default:
+		return fmt.Sprintf("-ERR unknown operation %q", f[0])
 	}
-	return fmt.Sprintf("-ERR unknown operation %q", f[0])
+	// Another call or instance may change the entry meanwhile, so the edit
+	// decides. The store can repeat it later, when nobody reads the answer.
+	var answer atomic.Value
+	err := toggles.change(func(t *toggleState) { answer.Store(hashEdit(t.Hash, op, key, value)) })
+	if err != nil {
+		e.note("hash: %v", err)
+	}
+	result, _ := answer.Load().(string)
+	if result != hashOK {
+		e.note("hash %s %q: %s", op, key, result)
+	}
+	return result
+}
+
+const hashOK = "+OK"
+
+// hashEdit carries out an operation that changes the table.
+func hashEdit(table map[string]string, op, key, value string) string {
+	old, exists := table[key]
+	switch {
+	case op == "insert_ifempty" && exists:
+		return "-ERR key already exists"
+	case strings.HasPrefix(op, "insert"):
+		if !exists && len(table) >= maxHashEntries {
+			return fmt.Sprintf("-ERR no room for more than %d entries", maxHashEntries)
+		}
+		table[key] = value
+	case !exists:
+		return "-ERR Not found"
+	case op == "delete_ifmatch" && old != value:
+		return "-ERR Doesn't match"
+	default:
+		delete(table, key)
+	}
+	return hashOK
 }
 
 // hashUseless reports entries that nothing the runtime carries out reads: the
