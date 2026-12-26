@@ -229,17 +229,18 @@ type DeviceProfile struct {
 type Destination struct {
 	UUID         string `json:"uuid"`
 	DomainUUID   string `json:"domain_uuid"`
-	Number       string `json:"number"`           // destination_number as entered
-	Prefix       string `json:"prefix,omitempty"` // destination_prefix (country code)
+	Number       string `json:"number"`              // destination_number as entered
+	Prefix       string `json:"prefix,omitempty"`    // destination_prefix (country code)
+	AreaCode     string `json:"area_code,omitempty"` // destination_area_code (5.x separate area code)
 	Context      string `json:"context,omitempty"`
 	Type         string `json:"type,omitempty"` // inbound / outbound / local
 	DialplanUUID string `json:"dialplan_uuid,omitempty"`
 	Enabled      bool   `json:"enabled"`
 }
 
-// E164 renders the destination as an E.164 number when it looks like one
-// (prefix + number, or an 11-digit NANP number starting with 1, or a 10-digit
-// NANP number). Returns "" when no sensible E.164 form exists.
+// E164 renders the destination's canonical E.164 number (FusionPBX to_regex
+// primary form): prefix (country code) + area code + number, or number with
+// its own area code included. Returns "" when no sensible E.164 form exists.
 func (d Destination) E164() string {
 	num := strings.TrimPrefix(strings.TrimSpace(d.Number), "+")
 	if num == "" || strings.ContainsAny(num, "^$()[]\\|.*?") {
@@ -251,6 +252,15 @@ func (d Destination) E164() string {
 		}
 	}
 	prefix := strings.TrimPrefix(strings.TrimSpace(d.Prefix), "+")
+	area := strings.TrimPrefix(strings.TrimSpace(d.AreaCode), "+")
+	for _, r := range area {
+		if r < '0' || r > '9' {
+			return ""
+		}
+	}
+	if area != "" && !strings.HasPrefix(num, area) && (prefix == "" || !strings.HasPrefix(num, prefix+area)) {
+		num = area + num
+	}
 	switch {
 	case prefix != "" && !strings.HasPrefix(num, prefix):
 		num = prefix + num
