@@ -21,7 +21,7 @@ type planItem struct {
 
 // pending is what a parked plan waits for.
 type pending struct {
-	Kind string // ivr, dial, flowpin, confpin, pinnumber, read
+	Kind string // ivr, ivrpin, dial, flowpin, confpin, pinnumber, read
 	Ref  string // menu / call-flow / conference-center uuid
 	Seq  int
 

@@ -355,7 +355,7 @@ func (b *builder) callRecording() {
 func (b *builder) simpleFeatures() {
 	if n := len(b.cfg.IVRMenus); n > 0 {
 		b.add("ivr_menus", "", StatusApproximated,
-			fmt.Sprintf("%d IVR menu(s) follow ivr_menu.lua per call: long/short greetings, digit length, timeouts and failures, regex options with $1, direct dial, exit action; confirm macros, TTS and ringback are not reproduced", n))
+			fmt.Sprintf("%d IVR menu(s) follow ivr_menu.lua per call: long/short greetings, digit length, timeouts and failures, regex options with $1, direct dial, exit action, and the PIN where the dialplan runs the ivr application; confirm macros, TTS and ringback are not reproduced", n))
 	}
 	if n := len(b.cfg.RingGroups); n > 0 {
 		b.add("ring_groups", "", StatusApproximated,
