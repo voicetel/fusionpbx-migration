@@ -3,6 +3,7 @@ package runtime
 import (
 	"hash/fnv"
 	"math/rand/v2"
+	"strconv"
 	"strings"
 
 	"fusionpbx-migration/internal/model"
@@ -17,6 +18,8 @@ import (
 //   - forwards the whole group when ring_group_forward_enabled,
 //   - rings members per strategy: simultaneous and enterprise together;
 //     sequence, random and rollover one after another,
+//   - follows the members' call forwarding and follow-me when the group is
+//     set to (ringGroupMembers),
 //   - classifies each member like the script: a local user (user_exists)
 //     rings the user, a non-numeric member is a dial string, a number goes
 //     out through the outbound routes (loopback),
@@ -49,14 +52,15 @@ func (e *exec) actRingGroup(key string) {
 	}
 	strategy := strings.ToLower(strings.TrimSpace(rg.Strategy))
 	dests := append([]model.RingGroupDestination(nil), rg.Destinations...)
+	if strategy == "random" {
+		shuffle(dests, e.sess.CallSid)
+	}
+	dests = e.ringGroupMembers(rg, dests)
 	for _, d := range dests { // expanding the dial string starts the recording, whoever answers
 		if e.recordsUser(e.findExtension(e.call.DomainUUID, strings.TrimSpace(d.Number))) {
 			e.vars.Set("record_stereo", "true")
 			e.sess.Recording = true
 		}
-	}
-	if strategy == "random" {
-		shuffle(dests, e.sess.CallSid)
 	}
 
 	// A member without its own destination_timeout rings for the group's
@@ -108,6 +112,55 @@ func (e *exec) actRingGroup(key string) {
 		}
 	}
 	e.startDial(job)
+}
+
+// ringGroupForwards is how many forwards index.lua follows for a member.
+const ringGroupForwards = 3
+
+// ringGroupMembers puts the destinations of members who forward their calls
+// or have follow-me on in their place, where the group is set to. As in
+// index.lua the first follow-me destination takes the member's place and the
+// others go to the end, a follow-me destination is not followed further, and
+// one with a timeout of 0 is left out.
+func (e *exec) ringGroupMembers(rg *model.RingGroup, dests []model.RingGroupDestination) []model.RingGroupDestination {
+	if !rg.FollowForwards && !rg.FollowFollowMe {
+		return dests
+	}
+	out := make([]model.RingGroupDestination, 0, len(dests))
+	var more []model.RingGroupDestination
+	for _, d := range dests {
+		if rg.FollowForwards {
+			d.Number = e.followAllForward(rg.DomainUUID, strings.TrimSpace(e.vars.Expand(d.Number)), ringGroupForwards)
+		}
+		var fm *model.FollowMe
+		if rg.FollowFollowMe {
+			if x := e.findExtension(rg.DomainUUID, strings.TrimSpace(d.Number)); x != nil {
+				fm = e.followMeFor(x.Extension)
+			}
+		}
+		if fm == nil {
+			out = append(out, d)
+			continue
+		}
+		var members []model.RingGroupDestination
+		for _, f := range fm.Destinations {
+			delay, ring := atoiOr(f.DelaySec, 0), atoiOr(f.TimeoutSec, 30)
+			if ring <= 0 {
+				continue
+			}
+			to := d.TimeoutSec
+			if whole := atoiOr(d.TimeoutSec, 0); whole <= 0 || ring < whole-delay {
+				to = strconv.Itoa(ring)
+			}
+			members = append(members, model.RingGroupDestination{
+				Number: f.DestNumber, DelaySec: strconv.Itoa(delay + atoiOr(d.DelaySec, 0)), TimeoutSec: to, Prompt: f.Prompt,
+			})
+		}
+		if len(members) > 0 {
+			out, more = append(out, members[0]), append(more, members[1:]...)
+		}
+	}
+	return append(out, more...)
 }
 
 // memberLegs classifies a ring-group / follow-me member the way the lua
@@ -320,7 +373,7 @@ func (e *exec) followMeLegs(fm *model.FollowMe) ([]leg, int) {
 		if to := atoiOr(dest.TimeoutSec, 30); delay+to > longest {
 			longest = delay + to
 		}
-		num = e.followAllForward(fm.DomainUUID, num)
+		num = e.followAllForward(fm.DomainUUID, num, followMeForwards)
 		// user_exists id <num> <domain>: a migrated extension on the rule's
 		// domain is a local user (no recursive follow-me); anything else is
 		// an external number or dial string.
@@ -346,20 +399,23 @@ func (e *exec) followMeLegs(fm *model.FollowMe) ([]leg, int) {
 	return legs, longest
 }
 
+// followMeForwards breaks a forwarding cycle (follow_me's lua has no bound
+// and would recurse until the stack dies).
+const followMeForwards = 8
+
 // followAllForward applies index.lua's get_forward_all: when a LOCAL user
 // destination has forward_all_enabled, the destination is replaced by its
-// forward_all_destination, recursively. The loop bound breaks a forwarding
-// cycle (lua has no bound and would recurse until the stack dies).
-func (e *exec) followAllForward(domainUUID, num string) string {
-	for i := 0; i < 8; i++ {
+// forward_all_destination, up to hops times.
+func (e *exec) followAllForward(domainUUID, num string, hops int) string {
+	for range hops {
 		x := e.findExtension(domainUUID, num)
 		if x == nil || !x.ForwardEnabled || strings.TrimSpace(x.ForwardDest) == "" {
 			return num
 		}
-		e.note("follow-me destination %q has call-forward-all → %q; following the forward", num, x.ForwardDest)
+		e.note("destination %q has call-forward-all → %q; following the forward", num, x.ForwardDest)
 		num = strings.TrimSpace(e.vars.Expand(x.ForwardDest))
 	}
-	e.note("follow-me destination %q: call-forward-all cycle detected; stopping after 8 hops", num)
+	e.note("destination %q: stopping after %d call forwards", num, hops)
 	return num
 }
 
