@@ -1,6 +1,19 @@
 package runtime
 
-import "strings"
+import (
+	"crypto/sha256"
+	"crypto/subtle"
+	"strings"
+)
+
+// disaPinMatches compares the entered digits with the configured PIN in
+// constant time: the SHA-256 digests are equal-length, so probing the prompt
+// leaks neither the PIN nor how long a matched prefix is.
+func disaPinMatches(digits, pin string) bool {
+	d := sha256.Sum256([]byte(digits))
+	p := sha256.Sum256([]byte(pin))
+	return subtle.ConstantTimeCompare(d[:], p[:]) == 1
+}
 
 // disa.lua: a caller enters a PIN and a number, and the call goes on as if
 // it had been dialled inside. Its options are channel variables.
@@ -68,7 +81,7 @@ func (e *exec) resumeDISA(digits string) {
 		return
 	}
 	switch {
-	case p.Ref == "pin" && complete && digits == pin:
+	case p.Ref == "pin" && complete && disaPinMatches(digits, pin):
 		e.add(Pause(1))
 		e.disaDestination()
 	case p.Ref == "pin":
@@ -83,6 +96,38 @@ func (e *exec) resumeDISA(digits string) {
 	}
 }
 
+// disaCallerID resolves the caller ID the authenticated caller presents: the
+// DISA dialplan's outbound caller ID, else the caller ID of the extension
+// behind the DISA number (a *3472 feature code belongs to extension 3472
+// when one exists).
+func (e *exec) disaCallerID() (name, number string) {
+	// Only what the dialplan or the extension sets is read: the channel's
+	// caller_id_number and caller_id_name are the caller's own identity,
+	// and reading them would present a number the site never sanctioned.
+	name = e.disaVar("outbound_caller_id_name", "")
+	number = e.disaVar("outbound_caller_id_number", "")
+	if number != "" {
+		return name, number
+	}
+	x := e.findExtension(e.call.DomainUUID, strings.TrimPrefix(e.call.DestinationNumber, "*"))
+	if x == nil {
+		return name, ""
+	}
+	if name == "" {
+		name = x.Vars["outbound_caller_id_name"]
+	}
+	if n := x.Vars["outbound_caller_id_number"]; n != "" {
+		return name, n
+	}
+	if x.EffectiveCIDNum != "" {
+		if name == "" {
+			name = x.EffectiveCIDName
+		}
+		return name, x.EffectiveCIDNum
+	}
+	return name, x.Extension
+}
+
 func (e *exec) disaDial(to string) {
 	e.sess.Pending = nil
 	if to == "" {
@@ -93,13 +138,24 @@ func (e *exec) disaDial(to string) {
 	if isTrue(e.disaVar("privacy", "")) {
 		e.note("disa.lua: the caller ID cannot be withheld")
 	}
-	if e.findExtension(e.call.DomainUUID, to) == nil {
-		for _, kind := range []string{"name", "number"} {
-			if v := e.disaVar("outbound_caller_id_"+kind, e.disaVar("caller_id_"+kind, "")); v != "" {
-				e.vars.Set("outbound_caller_id_"+kind, v)
-				e.vars.Set("effective_caller_id_"+kind, v)
-			}
-		}
+	// The authenticated caller goes on as the DISA caller ID — the site's,
+	// never their own number — on inside and outside destinations alike.
+	cidName, cidNumber := e.disaCallerID()
+	if cidName != "" {
+		e.vars.Set("outbound_caller_id_name", cidName)
+		e.vars.Set("effective_caller_id_name", cidName)
+	}
+	if cidNumber != "" {
+		e.vars.Set("outbound_caller_id_number", cidNumber)
+		e.vars.Set("effective_caller_id_number", cidNumber)
+	}
+	if cidNumber == "" && e.findExtension(e.call.DomainUUID, to) == nil {
+		// An outside call with no caller ID to carry would present the
+		// caller's own number, which the site has not sanctioned (and the
+		// platform refuses). The secure default is to hang up.
+		e.note("disa.lua: no caller ID for the DISA caller; the outside call is refused (set outbound_caller_id_number or give extension %s one)", strings.TrimPrefix(e.call.DestinationNumber, "*"))
+		e.hangup()
+		return
 	}
 	e.vars.Set("disa_outbound", "true")
 	e.actTransfer(to + " XML " + e.disaVar("context", e.call.Context))
