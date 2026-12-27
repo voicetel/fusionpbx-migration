@@ -56,7 +56,9 @@ writes nothing anywhere. Pass --execute with --base-url (https),
 $VOICEML_API_KEY) to provision for real; it then writes the state ledger
 after every created resource and the fusion-runtime document to
 --runtime-out. That document has no passwords, but it holds the PINs callers
-enter (voicemail, conference, call flow): keep it private as well.
+enter (voicemail, conference, call flow): keep it private as well. What earlier
+runs created and the plan no longer has is listed and stays, unless --prune is
+given; phone numbers and what was on the tenant before are never pruned.
 
 codes creates a single-use code per migrated extension that signs a VoiceML
 app (browser, mobile, desktop) in, and writes the list to hand out (.csv or
@@ -355,6 +357,7 @@ func cmdMap(args []string) error {
 	runtimeOut := fs.String("runtime-out", "runtime.json", "where --execute writes the fusion-runtime document (no passwords; it does hold caller PINs)")
 	genPasswords := fs.String("generate-passwords", "none", "choose a new SIP password for extensions: missing (none in the source), weak (missing or refused by VoiceML), all, or none; kept in the --state ledger and reused by later runs")
 	checkTenant := fs.Bool("check-tenant", false, "dry run only: look up (read-only) which planned resources already exist on the tenant and would be adopted")
+	prune := fs.Bool("prune", false, "delete the resources of earlier runs that this plan no longer has (listed as left over); needs the flags of the earlier runs, and --execute to do it")
 	showForm := fs.Bool("show-form", false, "print plan form values (Password redacted)")
 	if err := parseArgs(fs, args); err != nil {
 		return err
@@ -439,6 +442,11 @@ func cmdMap(args []string) error {
 	if err != nil {
 		return err
 	}
+	if *prune {
+		if err := state.CheckPrune(plan); err != nil {
+			return err
+		}
+	}
 	if *execute && len(state.Passwords) > 0 {
 		// Before the first one is sent: a password lost after its credential
 		// was created cannot be recovered.
@@ -462,7 +470,8 @@ func cmdMap(args []string) error {
 	if res != nil {
 		printResults(res)
 	}
-	printLeftovers(state.Leftovers(plan, cfg))
+	leftovers := state.Leftovers(plan, cfg)
+	printLeftovers(leftovers, *prune)
 	if runErr != nil {
 		return runErr
 	}
@@ -470,6 +479,11 @@ func cmdMap(args []string) error {
 	if !*execute {
 		if *checkTenant {
 			if err := printExisting(exec, plan); err != nil {
+				return err
+			}
+		}
+		if *prune {
+			if err := runPrune(exec, plan, cfg); err != nil {
 				return err
 			}
 		}
@@ -486,7 +500,32 @@ func cmdMap(args []string) error {
 	fmt.Printf("map: fusion-runtime document (no passwords, but caller PINs: keep it private) → %s\n", *runtimeOut)
 
 	if res.Failed > 0 {
+		if *prune && len(leftovers) > 0 {
+			fmt.Println("map: nothing was pruned, because of the failures")
+		}
 		return fmt.Errorf("map: %d op(s) failed; fix the cause and re-run (state makes it idempotent)", res.Failed)
+	}
+	if *prune {
+		return runPrune(exec, plan, cfg)
+	}
+	return nil
+}
+
+// runPrune deletes, or in a dry run names, what the plan no longer has.
+func runPrune(exec *mapping.Executor, plan *mapping.PlanResult, cfg *model.Config) error {
+	results, err := exec.Prune(plan, cfg)
+	failed := 0
+	for _, r := range results {
+		fmt.Printf("map: prune: %-8s %s: %s\n", r.Status, r.Key, r.Detail)
+		if r.Status == "failed" {
+			failed++
+		}
+	}
+	if err != nil {
+		return err
+	}
+	if failed > 0 {
+		return fmt.Errorf("map: %d resource(s) could not be pruned; fix the cause and re-run", failed)
 	}
 	return nil
 }
@@ -680,12 +719,15 @@ func printResults(res *mapping.RunResult) {
 	}
 }
 
-func printLeftovers(list []mapping.Leftover) {
+func printLeftovers(list []mapping.Leftover, prune bool) {
 	if len(list) == 0 {
 		return
 	}
-	fmt.Printf("map: %d resource(s) of earlier runs are not in this plan. They stay active on VoiceML, and map does not delete them; "+
-		"add the flag that was left out, or delete them there:\n", len(list))
+	fate := "They stay active on VoiceML; add the flag that was left out, or delete them with --prune"
+	if prune {
+		fate = "If one is missing because a flag was left out, add the flag"
+	}
+	fmt.Printf("map: %d resource(s) of earlier runs are not in this plan. %s:\n", len(list), fate)
 	for _, l := range list {
 		fmt.Printf("map: left over %s %s → %s\n", l.Kind, l.Name, l.Path)
 	}

@@ -95,15 +95,26 @@ func (e *Executor) Teardown(includeAdopted bool) ([]TeardownResult, error) {
 type teardown struct {
 	e              *Executor
 	includeAdopted bool
-	out            []TeardownResult
+	// prune, when set, limits the run to these ledger keys; a value is the
+	// reason to keep that one all the same.
+	prune map[string]string
+	out   []TeardownResult
 }
 
 func (t *teardown) note(key, status, detail string) {
 	t.out = append(t.out, TeardownResult{Key: key, Status: status, Detail: detail})
 }
 
-// kept reports whether an entry is a resource the migration only adopted.
-func (t *teardown) kept(c Created) bool { return c.Adopted && !t.includeAdopted }
+// kept reports whether an entry's resource stays: one the migration only
+// adopted or, in a prune, one that is not to go.
+func (t *teardown) kept(key string, c Created) bool {
+	if t.prune != nil {
+		if reason, listed := t.prune[key]; !listed || reason != "" {
+			return true
+		}
+	}
+	return c.Adopted && !t.includeAdopted
+}
 
 // remove deletes one path; done runs when it is gone (404 included).
 func (t *teardown) remove(key, path string, done func()) error {
@@ -242,7 +253,7 @@ func (t *teardown) mappings() error {
 		slices.Sort(keys)
 		for _, lk := range keys {
 			list, ok := t.e.State.Created[lk]
-			if !ok || t.kept(domain) && t.kept(list) {
+			if !ok || t.kept(dk, domain) && t.kept(lk, list) {
 				continue
 			}
 			for _, surface := range lists[lk] {
@@ -261,9 +272,21 @@ func (t *teardown) resources() error {
 	for _, kind := range teardownOrder {
 		for _, key := range t.keysOf(kind) {
 			c := state.Created[key]
+			reason, listed := t.prune[key]
 			switch {
-			case t.kept(c):
+			case t.prune != nil && !listed:
+				continue // the plan has it
+			case reason != "":
+				t.note(key, "kept", reason)
+				continue
+			case t.kept(key, c) && t.prune != nil:
+				t.note(key, "kept", "it existed before the migration; delete it by hand if it is not needed")
+				continue
+			case t.kept(key, c):
 				t.note(key, "kept", "it existed before the migration, which updated its settings (--include-adopted deletes it)")
+				continue
+			case c.Path == "" && t.prune != nil:
+				t.note(key, "failed", "the ledger is from an older version and lacks its path; delete "+c.Sid+" by hand")
 				continue
 			case c.Path == "":
 				t.note(key, "failed", "the ledger is from an older version and lacks its path; run map --execute once to refresh it")
@@ -273,6 +296,9 @@ func (t *teardown) resources() error {
 				delete(state.Created, key)
 				if uuid, ok := strings.CutPrefix(key, "credential:"); ok {
 					delete(state.Passwords, uuid)
+					if t.prune != nil {
+						delete(state.Codes, uuid) // went with the credential
+					}
 				}
 			})
 			if err != nil {

@@ -82,7 +82,8 @@ recreates the same features and functionality on the VoiceML platform
    with migrated extensions (optionally against
    `fs_cli -x "show registrations"` from the source, with `--require` and
    `--watch` to gate cutover). `teardown` restores phone-number routing and
-   deletes what the state ledger records.
+   deletes what the state ledger records. `map --prune` deletes only what the
+   current plan no longer has.
 
 ## Quick start
 
