@@ -495,6 +495,38 @@ func TestOfflineMembersAreReported(t *testing.T) {
 	}
 }
 
+func TestOfflineMembersResolveAliasesAndForwards(t *testing.T) {
+	offline := map[string]string{"forward_user_not_registered_enabled": "true", "forward_user_not_registered_destination": "12165285911"}
+	cfg := &model.Config{
+		Extensions: []model.Extension{
+			{UUID: "a", DomainUUID: "d1", Extension: "1000", NumberAlias: "5000", Vars: offline},
+			{UUID: "b", DomainUUID: "d1", Extension: "1001", ForwardEnabled: true, ForwardDest: "1002"},
+			{UUID: "c", DomainUUID: "d1", Extension: "1002", Vars: offline},
+			{UUID: "d", DomainUUID: "d1", Extension: "1003"},
+		},
+		RingGroups: []model.RingGroup{
+			{UUID: "g1", DomainUUID: "d1", Name: "sales", Extension: "2000", Strategy: "simultaneous", FollowForwards: true,
+				Destinations: []model.RingGroupDestination{{Number: "5000"}, {Number: "1001"}}},
+			{UUID: "g2", DomainUUID: "d1", Name: "alias", Extension: "2001", Strategy: "simultaneous",
+				Destinations: []model.RingGroupDestination{{Number: "5000"}, {Number: "1003"}}},
+			{UUID: "g3", DomainUUID: "d1", Name: "no-forward", Extension: "2002", Strategy: "simultaneous",
+				Destinations: []model.RingGroupDestination{{Number: "1001"}, {Number: "1003"}}},
+		},
+	}
+	got := find(t, Build(cfg, nil, now), "ring_groups", StatusNotMigratable)
+	if len(got) != 2 {
+		t.Fatalf("entries = %+v", got)
+	}
+	if got[0].ObjectID != "2000-sales" || !strings.Contains(got[0].Detail,
+		"does not ring: 5000 → 12165285911, 1001 → 12165285911;") {
+		t.Errorf("sales = %+v", got[0])
+	}
+	if got[1].ObjectID != "2001-alias" || !strings.Contains(got[1].Detail,
+		"does not ring: 5000 → 12165285911;") {
+		t.Errorf("alias = %+v", got[1])
+	}
+}
+
 func TestTablesWithoutEffectOnCalls(t *testing.T) {
 	cfg := &model.Config{}
 	for table, want := range map[string]string{
