@@ -223,6 +223,39 @@ func TestUnusableIdentitiesAreFollowUps(t *testing.T) {
 	}
 }
 
+func TestGeneratedPasswordNotReportedWithoutSIPDomain(t *testing.T) {
+	cfg := &model.Config{
+		Domains: []model.Domain{{UUID: "d1", Name: "pbx.example.com"}, {UUID: "d2", Name: "---"}},
+		Extensions: []model.Extension{
+			{UUID: "e1", DomainUUID: "d1", Extension: "1000", Password: "Secret-Pass-1", Enabled: true},
+			{UUID: "e2", DomainUUID: "d2", Extension: "2000", Password: "Secret-Pass-1", Enabled: true},
+		},
+	}
+	ledger := &mapping.State{}
+	ledger.GeneratePasswords(cfg, mapping.PasswordsAll)
+	r := Build(cfg, ledger, now)
+	var got []Entry
+	for _, e := range find(t, r, "extensions", StatusManualFollowUp) {
+		if strings.Contains(e.Detail, "generated SIP password") {
+			got = append(got, e)
+		}
+	}
+	if len(got) != 1 || got[0].ObjectID != "1000" {
+		t.Errorf("generated passwords without a domain label = %+v", got)
+	}
+	cfg.Provisioned.SIPDomains = map[string]string{"---": "site2.vml.voice.tel"}
+	r = Build(cfg, ledger, now)
+	got = nil
+	for _, e := range find(t, r, "extensions", StatusManualFollowUp) {
+		if strings.Contains(e.Detail, "generated SIP password") {
+			got = append(got, e)
+		}
+	}
+	if len(got) != 2 || got[0].ObjectID != "1000" || got[1].ObjectID != "2000" {
+		t.Errorf("generated passwords on labelled domains = %+v", got)
+	}
+}
+
 func TestPendingMediaIsFollowUpNotMigrated(t *testing.T) {
 	cfg := testConfig()
 	cfg.Voicemails = []model.Voicemail{{
