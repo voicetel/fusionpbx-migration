@@ -257,6 +257,63 @@ func TestCallFlowPINWithoutFeatureCode(t *testing.T) {
 	}
 }
 
+// A call_flow_pin_number containing a comma is one literal PIN, not a
+// comma-separated list: call_flow.lua compares digits == pin_number against
+// the whole value and gathers len+1 digits for it. Partial values never pass,
+// and three wrong entries fail authentication.
+func TestCallFlowPINCommaValueIsExact(t *testing.T) {
+	cfg := rcfg(dp("flow", "public", "333",
+		detail("0", "condition", "destination_number", "^9000$", ""),
+		detail("0", "action", "set", "call_flow_uuid=cf1", ""),
+		detail("0", "action", "lua", "call_flow.lua", ""),
+	))
+	f := testCallFlow("")
+	f.FeatureCode, f.PinNumbers = "", "1234,5678"
+	cfg.CallFlows = []model.CallFlow{f}
+
+	// The gather requests the whole 9-character value plus the trailing digit.
+	in := rinterp(cfg)
+	got := body(in.RunVoice(destCall("9000"), ""))
+	if !strings.Contains(got, `numDigits="10"`) {
+		t.Fatalf("comma PIN gather: %s", got)
+	}
+
+	const failed = "<Response><Say>Authentication failed.</Say><Hangup/></Response>"
+	const joined = "<Response><Play>http://cdn/first.wav</Play><Hangup/></Response>"
+	for _, partial := range []string{"1234", "5678"} {
+		in := rinterp(cfg)
+		body(in.RunVoice(destCall("9000"), ""))
+		for i := range 3 {
+			got = body(cb(in, EndpointPIN, destCall("9000"), fmt.Sprintf("call_flow_pin=cf1&seq=%d", i+1), partial))
+			if got == joined || strings.HasPrefix(got, failed) {
+				t.Fatalf("partial PIN %q was treated as a complete entry: %s", partial, got)
+			}
+		}
+		if in.flowStatus(&cfg.CallFlows[0]) != "true" {
+			t.Fatalf("partial PIN %q changed flow state", partial)
+		}
+	}
+
+	// Three wrong entries of the requested length fail authentication.
+	in = rinterp(cfg)
+	body(in.RunVoice(destCall("9000"), ""))
+	for i := range 3 {
+		got = body(cb(in, EndpointPIN, destCall("9000"), fmt.Sprintf("call_flow_pin=cf1&seq=%d", i+1), "123456789"))
+	}
+	if got != failed {
+		t.Fatalf("three wrong comma-PIN entries: %s", got)
+	}
+
+	// The exact whole value (including the comma) matches; DTMF cannot type a
+	// comma, so this pins the comparison itself to the stored value.
+	in = rinterp(cfg)
+	body(in.RunVoice(destCall("9000"), ""))
+	got = body(cb(in, EndpointPIN, destCall("9000"), "call_flow_pin=cf1&seq=1", "1234,5678"))
+	if got != joined {
+		t.Fatalf("exact comma PIN: %s", got)
+	}
+}
+
 // End-to-end from the raw dialplan_xml call_flow_edit.php writes: parse it the
 // way the model builder does and run both conditions.
 func TestRunVoice_CallFlow_FromRawDialplanXML(t *testing.T) {
