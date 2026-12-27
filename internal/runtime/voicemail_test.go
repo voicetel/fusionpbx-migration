@@ -519,3 +519,43 @@ func TestVoicemailDeposit_KeysAndRecordingSeq(t *testing.T) {
 		t.Errorf("a late key took the caller from the recording: %s", got)
 	}
 }
+
+func TestVoicemailRetrieval_UnknownOrDisabledMailboxHangsUpSilently(t *testing.T) {
+	disabled := vmBox()
+	disabled.Enabled = false
+	cfg := &model.Config{
+		Domains:   []model.Domain{{UUID: "d1", Name: "pbx.example.com"}},
+		Dialplans: vmDialplan(),
+		Voicemails: []model.Voicemail{
+			disabled,
+			{UUID: "v2", DomainUUID: "d1", Extension: "1001", Password: "5678", Enabled: true},
+		},
+	}
+	in := vmInterp(t, cfg)
+
+	// External caller enters an unknown mailbox id: hang up with no sound.
+	in.RunVoice(vmCallerCall("*97", ""), "")
+	if got := string(in.RunVoicemailDigits(vmCallerCall("*97", ""), "7777")); !strings.Contains(got, "<Hangup/>") || strings.Contains(got, "<Say>") {
+		t.Errorf("unknown mailbox: %s", got)
+	}
+	// A disabled mailbox does the same.
+	in.RunVoice(vmCallerCall("*97", ""), "")
+	if got := string(in.RunVoicemailDigits(vmCallerCall("*97", ""), "1000")); !strings.Contains(got, "<Hangup/>") || strings.Contains(got, "<Say>") {
+		t.Errorf("disabled mailbox: %s", got)
+	}
+	// A dialplan check of an explicit mailbox id that is unknown also hangs
+	// up with no sound.
+	cfg.Dialplans = []model.Dialplan{{
+		UUID: "dp", DomainUUID: "d1", Context: "pbx.example.com", Order: "10", Enabled: true,
+		Details: []model.DialplanDetail{
+			detail("0", "condition", "destination_number", `^\*97$`, ""),
+			detail("0", "action", "set", "voicemail_action=check", ""),
+			detail("0", "action", "set", "voicemail_id=9999", ""),
+			detail("0", "action", "lua", "voicemail.lua", ""),
+		},
+	}}
+	in = vmInterp(t, cfg)
+	if got := string(in.RunVoice(vmCallerCall("*97", ""), "")); !strings.Contains(got, "<Hangup/>") || strings.Contains(got, "<Say>") {
+		t.Errorf("explicit unknown mailbox: %s", got)
+	}
+}
