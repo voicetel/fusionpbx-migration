@@ -548,6 +548,7 @@ func TestPartialTablesAreApproximated(t *testing.T) {
 func TestTablesWithoutEffectOnCalls(t *testing.T) {
 	cfg := &model.Config{}
 	for table, want := range map[string]string{
+		"v_extension_users":       "portal users are assigned to an extension",
 		"v_ring_group_users":      "calls are not affected",
 		"v_conference_users":      "calls are not affected",
 		"v_conference_room_users": "calls are not affected",
