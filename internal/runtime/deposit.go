@@ -1,6 +1,7 @@
 package runtime
 
 import (
+	"math"
 	"net/url"
 	"strconv"
 	"strings"
@@ -207,7 +208,9 @@ func (e *exec) vmSilence() int {
 
 // resumeDeposit handles the voicemail <Record>'s action callback. The message
 // is filed at once, because the caller may hang up at any time; the menu that
-// follows can take it back. Nothing recorded is asked for again, three times.
+// follows can take it back. A recording of not more than the silence that ends
+// one (message_silence_seconds) is asked for again, three times; one of a second
+// or less is never a message, so silence or a hangup at the beep leaves none.
 func (e *exec) resumeDeposit(p *pending, rec RecordResult) {
 	box := e.sn.findVoicemail(e.call.DomainUUID, p.RecordBox)
 	if box == nil {
@@ -215,14 +218,28 @@ func (e *exec) resumeDeposit(p *pending, rec RecordResult) {
 		e.hangup()
 		return
 	}
+	seconds := math.MaxInt // unknown: keep the message
 	if rec.SID == "" {
+		seconds = 0
+	} else if n, err := strconv.Atoi(strings.TrimSpace(rec.Duration)); err == nil {
+		seconds = n
+	}
+	message := seconds > 1
+	if rec.HungUp && !message {
+		e.note("the caller left no message (%d s recorded)", seconds)
+		e.hangup()
+		return
+	}
+	if !rec.HungUp && seconds <= e.vmLimit("message_silence_seconds", 3) {
 		e.add(Say("Your recording is below the minimal acceptable length, please try again.", "", ""))
-		if p.VMTries+1 >= vmMaxTimeouts {
+		if p.VMTries+1 < vmMaxTimeouts {
+			e.vmPromptAndRecord(box, p.VMTries+1, nil)
+			return
+		}
+		if !message {
 			e.vmGoodbye()
 			return
 		}
-		e.vmPromptAndRecord(box, p.VMTries+1, nil)
-		return
 	}
 	e.vmFileNewMessage(box, rec)
 	if e.vmSkipOptions(box) {
