@@ -75,7 +75,7 @@
     }
   ],
   "dialplans": [
-    {
+{
       "uuid": "dp-did",
       "domain_uuid": "d1",
       "name": "inbound route 8025550102",
@@ -2403,6 +2403,459 @@
           "enabled": true
         }
       ]
+    },
+    {
+      "uuid": "dp-call-flow",
+      "domain_uuid": "d1",
+      "name": "call flow main office",
+      "context": "pbx.example.com",
+      "order": "185",
+      "enabled": true,
+      "details": [
+        {
+          "uuid": "dp-cf-c0",
+          "group": "0",
+          "order": "10",
+          "tag": "condition",
+          "type": "destination_number",
+          "data": "^(?:flow\\+)?\\*860$",
+          "enabled": true,
+          "break_on": "on-true"
+        },
+        {
+          "uuid": "dp-cf-a0-1",
+          "group": "0",
+          "order": "20",
+          "tag": "action",
+          "type": "set",
+          "data": "feature_code=true",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-cf-a0-2",
+          "group": "0",
+          "order": "30",
+          "tag": "action",
+          "type": "set",
+          "data": "call_flow_uuid=cf-main",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-cf-a0-3",
+          "group": "0",
+          "order": "40",
+          "tag": "action",
+          "type": "lua",
+          "data": "call_flow.lua",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-cf-c1",
+          "group": "1",
+          "order": "10",
+          "tag": "condition",
+          "type": "destination_number",
+          "data": "^8640$",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-cf-a1-1",
+          "group": "1",
+          "order": "20",
+          "tag": "action",
+          "type": "set",
+          "data": "call_flow_uuid=cf-main",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-cf-a1-2",
+          "group": "1",
+          "order": "30",
+          "tag": "action",
+          "type": "lua",
+          "data": "call_flow.lua",
+          "enabled": true
+        }
+      ]
+    },
+    {
+      "uuid": "dp-cb-pub-dir",
+      "domain_uuid": "d1",
+      "name": "call_direction inbound block test",
+      "context": "public",
+      "order": "36",
+      "continue": true,
+      "enabled": true,
+      "details": [
+        {
+          "uuid": "dp-cb-pub-dir-c",
+          "group": "0",
+          "order": "10",
+          "tag": "condition",
+          "type": "destination_number",
+          "data": "^8621$",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-cb-pub-dir-a",
+          "group": "0",
+          "order": "20",
+          "tag": "action",
+          "type": "export",
+          "data": "call_direction=inbound",
+          "enabled": true,
+          "inline": true
+        }
+      ]
+    },
+    {
+      "uuid": "dp-cb-pub",
+      "domain_uuid": "d1",
+      "name": "call_block",
+      "context": "public",
+      "order": "40",
+      "continue": true,
+      "enabled": true,
+      "details": [
+        {
+          "uuid": "dp-cb-pub-c1",
+          "group": "0",
+          "order": "10",
+          "tag": "condition",
+          "type": "destination_number",
+          "data": "^8621$",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-cb-pub-c2",
+          "group": "0",
+          "order": "20",
+          "tag": "condition",
+          "type": "${call_direction}",
+          "data": "^(inbound|outbound)$",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-cb-pub-a",
+          "group": "0",
+          "order": "30",
+          "tag": "action",
+          "type": "lua",
+          "data": "app.lua call_block",
+          "enabled": true
+        }
+      ]
+    },
+    {
+      "uuid": "dp-cb-pub-rest",
+      "domain_uuid": "d1",
+      "name": "call block test fallback public",
+      "context": "public",
+      "order": "191",
+      "enabled": true,
+      "details": [
+        {
+          "uuid": "dp-cb-pub-rest-c",
+          "group": "0",
+          "order": "10",
+          "tag": "condition",
+          "type": "destination_number",
+          "data": "^8621$",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-cb-pub-rest-a",
+          "group": "0",
+          "order": "20",
+          "tag": "action",
+          "type": "bridge",
+          "data": "user/1000@pbx.example.com",
+          "enabled": true
+        }
+      ]
+    },
+    {
+      "uuid": "dp-cb-dom-dir",
+      "domain_uuid": "d1",
+      "name": "call_direction domain block test",
+      "context": "pbx.example.com",
+      "order": "30",
+      "continue": true,
+      "enabled": true,
+      "details": [
+        {
+          "uuid": "dp-cb-dom-dir-c0",
+          "group": "0",
+          "order": "10",
+          "tag": "condition",
+          "type": "destination_number",
+          "data": "^8622$",
+          "break_on": "on-true",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-cb-dom-dir-a0",
+          "group": "0",
+          "order": "20",
+          "tag": "action",
+          "type": "export",
+          "data": "call_direction=inbound",
+          "enabled": true,
+          "inline": true
+        },
+        {
+          "uuid": "dp-cb-dom-dir-c1",
+          "group": "1",
+          "order": "10",
+          "tag": "condition",
+          "type": "destination_number",
+          "data": "^12165550777$",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-cb-dom-dir-a1",
+          "group": "1",
+          "order": "20",
+          "tag": "action",
+          "type": "export",
+          "data": "call_direction=outbound",
+          "inline": true,
+          "enabled": true
+        }
+      ]
+    },
+    {
+      "uuid": "dp-cb-dom",
+      "domain_uuid": "d1",
+      "name": "call_block domain",
+      "context": "pbx.example.com",
+      "order": "40",
+      "continue": true,
+      "enabled": true,
+      "details": [
+        {
+          "uuid": "dp-cb-dom-c1",
+          "group": "0",
+          "order": "10",
+          "tag": "condition",
+          "type": "destination_number",
+          "data": "^(8622|12165550777)$",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-cb-dom-c2",
+          "group": "0",
+          "order": "20",
+          "tag": "condition",
+          "type": "${call_direction}",
+          "data": "^(inbound|outbound)$",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-cb-dom-a",
+          "group": "0",
+          "order": "30",
+          "tag": "action",
+          "type": "lua",
+          "data": "app.lua call_block",
+          "enabled": true
+        }
+      ]
+    },
+    {
+      "uuid": "dp-cb-dom-rest-in",
+      "domain_uuid": "d1",
+      "name": "call block test fallback domain inbound",
+      "context": "pbx.example.com",
+      "order": "192",
+      "enabled": true,
+      "details": [
+        {
+          "uuid": "dp-cb-dom-rest-in-c",
+          "group": "0",
+          "order": "10",
+          "tag": "condition",
+          "type": "destination_number",
+          "data": "^8622$",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-cb-dom-rest-in-a",
+          "group": "0",
+          "order": "20",
+          "tag": "action",
+          "type": "bridge",
+          "data": "user/1001@pbx.example.com",
+          "enabled": true
+        }
+      ]
+    },
+    {
+      "uuid": "dp-cb-dom-rest-out",
+      "domain_uuid": "d1",
+      "name": "call block test fallback outbound",
+      "context": "pbx.example.com",
+      "order": "193",
+      "enabled": true,
+      "details": [
+        {
+          "uuid": "dp-cb-dom-rest-out-c",
+          "group": "0",
+          "order": "10",
+          "tag": "condition",
+          "type": "destination_number",
+          "data": "^12165550777$",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-cb-dom-rest-out-a",
+          "group": "0",
+          "order": "20",
+          "tag": "action",
+          "type": "bridge",
+          "data": "sofia/gateway/gw-acme/12165550777",
+          "enabled": true
+        }
+      ]
+    },
+    {
+      "uuid": "dp-emergency-911",
+      "domain_uuid": "d1",
+      "name": "emergency 911",
+      "context": "pbx.example.com",
+      "order": "95",
+      "enabled": true,
+      "details": [
+        {
+          "uuid": "dp-em-911-c",
+          "group": "0",
+          "order": "10",
+          "tag": "condition",
+          "type": "destination_number",
+          "data": "^911$",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-em-911-a1",
+          "group": "0",
+          "order": "20",
+          "tag": "action",
+          "type": "set",
+          "data": "emergency_caller_id_number=8025550102",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-em-911-a2",
+          "group": "0",
+          "order": "30",
+          "tag": "action",
+          "type": "set",
+          "data": "outbound_caller_id_number=12165550101",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-em-911-a3",
+          "group": "0",
+          "order": "40",
+          "tag": "action",
+          "type": "bridge",
+          "data": "sofia/gateway/gw-other/911",
+          "enabled": true
+        }
+      ]
+    },
+    {
+      "uuid": "dp-emergency-933",
+      "domain_uuid": "d1",
+      "name": "emergency 933 address check",
+      "context": "pbx.example.com",
+      "order": "96",
+      "enabled": true,
+      "details": [
+        {
+          "uuid": "dp-em-933-c",
+          "group": "0",
+          "order": "10",
+          "tag": "condition",
+          "type": "destination_number",
+          "data": "^933$",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-em-933-a1",
+          "group": "0",
+          "order": "20",
+          "tag": "action",
+          "type": "set",
+          "data": "outbound_caller_id_number=12165550101",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-em-933-a2",
+          "group": "0",
+          "order": "30",
+          "tag": "action",
+          "type": "bridge",
+          "data": "sofia/gateway/gw-other/933",
+          "enabled": true
+        }
+      ]
+    },
+    {
+      "uuid": "dp-phrase-app",
+      "domain_uuid": "d1",
+      "name": "phrase app front desk",
+      "context": "public",
+      "order": "187",
+      "enabled": true,
+      "details": [
+        {
+          "uuid": "dp-phrase-app-c",
+          "group": "0",
+          "order": "10",
+          "tag": "condition",
+          "type": "destination_number",
+          "data": "^8630$",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-phrase-app-a",
+          "group": "0",
+          "order": "20",
+          "tag": "action",
+          "type": "phrase",
+          "data": "phrase-front-desk",
+          "enabled": true
+        }
+      ]
+    },
+    {
+      "uuid": "dp-phrase-play",
+      "domain_uuid": "d1",
+      "name": "phrase playback front desk",
+      "context": "public",
+      "order": "188",
+      "enabled": true,
+      "details": [
+        {
+          "uuid": "dp-phrase-play-c",
+          "group": "0",
+          "order": "10",
+          "tag": "condition",
+          "type": "destination_number",
+          "data": "^8631$",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-phrase-play-a",
+          "group": "0",
+          "order": "20",
+          "tag": "action",
+          "type": "playback",
+          "data": "phrase:phrase-front-desk",
+          "enabled": true
+        }
+      ]
     }
   ],
   "ivr_menus": [
@@ -2464,7 +2917,24 @@
       "enabled": true
     }
   ],
-  "call_flows": [],
+  "call_flows": [
+    {
+      "uuid": "cf-main",
+      "domain_uuid": "d1",
+      "name": "Main office flow",
+      "extension": "8640",
+      "feature_code": "*860",
+      "first_destination_app": "playback",
+      "first_destination_data": "https://cdn.example.com/flow-open.wav",
+      "alternate_destination_app": "playback",
+      "alternate_destination_data": "https://cdn.example.com/flow-closed.wav",
+      "sound": "https://cdn.example.com/flow-open-confirm.wav",
+      "alternate_sound": "https://cdn.example.com/flow-closed-confirm.wav",
+      "pin_numbers": "7357",
+      "status": "true",
+      "enabled": true
+    }
+  ],
   "time_conditions": [
     {
       "uuid": "dp-tc",
@@ -2629,7 +3099,49 @@
       ]
     }
   ],
-  "call_blocks": [],
+  "call_blocks": [
+    {
+      "uuid": "cb-in-busy",
+      "domain_uuid": "d1",
+      "direction": "inbound",
+      "name": "",
+      "country_code": "1",
+      "number": "2165550199",
+      "block_type": "busy",
+      "enabled": true
+    },
+    {
+      "uuid": "cb-in-prefix",
+      "domain_uuid": "d1",
+      "direction": "inbound",
+      "name": "",
+      "number": "1216555099",
+      "block_type": "reject",
+      "enabled": true
+    },
+    {
+      "uuid": "cb-in-ext",
+      "domain_uuid": "d1",
+      "direction": "inbound",
+      "name": "",
+      "country_code": "1",
+      "number": "2165550888",
+      "block_type": "extension",
+      "action": "1001",
+      "enabled": true
+    },
+    {
+      "uuid": "cb-out-ext1000",
+      "domain_uuid": "d1",
+      "extension_uuid": "ext-1000",
+      "direction": "outbound",
+      "name": "",
+      "country_code": "1",
+      "number": "2165550777",
+      "block_type": "busy",
+      "enabled": true
+    }
+  ],
   "music_on_hold": [],
   "pin_numbers": [
     {
@@ -2659,6 +3171,35 @@
         {
           "regex": "^(\\d{10})$",
           "replace": "1$1"
+        }
+      ]
+    }
+  ],
+  "phrases": [
+    {
+      "uuid": "phrase-front-desk",
+      "domain_uuid": "d1",
+      "name": "Front desk announcement",
+      "actions": [
+        {
+          "function": "play-file",
+          "data": "en/us/callie/ivr/ivr-thank_you.wav"
+        },
+        {
+          "function": "speak-text",
+          "data": "Welcome to our office."
+        },
+        {
+          "function": "play-file",
+          "data": "welcome.wav"
+        },
+        {
+          "function": "execute",
+          "data": "sleep(1500)"
+        },
+        {
+          "function": "play-file",
+          "data": "https://cdn.example.com/phrases/closing.wav"
         }
       ]
     }
