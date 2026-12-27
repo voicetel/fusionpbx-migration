@@ -180,6 +180,9 @@ func TestParseFlags(t *testing.T) {
 	if _, err := parseFlags([]string{"--config", "x.json", "--base-url", "http://x", "--allow-insecure-http"}); err != nil {
 		t.Errorf("lab override: %v", err)
 	}
+	if o, err := parseFlags([]string{"--version"}); err != nil || !o.version {
+		t.Errorf("--version needs nothing else: %v", err)
+	}
 	args := []string{"--config", "x.json", "--base-url", "https://x", "--insecure-skip-signature"}
 	if _, err := parseFlags(append(args, "false", "--log-pii")); err == nil || !strings.Contains(err.Error(), `"false"`) {
 		t.Errorf("a stray argument must be refused: %v", err)

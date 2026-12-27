@@ -126,6 +126,7 @@ sequence, is the [`docs/cutover-runbook.md`](docs/cutover-runbook.md).
     internal/report          migration report generation
     internal/runtime         dialplan/IVR/call-flow interpreter → TwiML
     internal/verify          offline scenario replay and TwiML golden comparison
+    internal/version         the version that the programs print
     scenarios/reference      shipped reference scenario suite (ir.json + cases/*.json)
     docs/RELEASING.md        how releases are cut
     docs/mapping-matrix.md   FusionPBX feature → VoiceML mechanism matrix
@@ -197,4 +198,5 @@ Headlines:
 Binaries (`fusion-migrate`, `fusion-runtime` — linux/amd64 and arm64, with
 `SHA256SUMS`) are attached to each [release](https://github.com/voicetel/fusionpbx-migration/releases).
 `CHANGELOG.md` describes what each version changed; `docs/RELEASING.md`
-documents how releases are cut.
+documents how releases are cut. `fusion-migrate version` and
+`fusion-runtime --version` print what is installed.

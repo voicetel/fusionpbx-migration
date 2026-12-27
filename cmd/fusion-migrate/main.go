@@ -22,6 +22,7 @@ import (
 	"fusionpbx-migration/internal/model"
 	"fusionpbx-migration/internal/report"
 	"fusionpbx-migration/internal/verify"
+	"fusionpbx-migration/internal/version"
 )
 
 const usage = `fusion-migrate — FusionPBX → VoiceML migration assistant
@@ -37,6 +38,7 @@ Usage:
   fusion-migrate status  --ir <ir.json> --state <state.json> show which extensions have registered
   fusion-migrate teardown --state <state.json>               undo what map and codes created
   fusion-migrate verify  --suite <dir> [--update]            replay call scenarios against the runtime
+  fusion-migrate version                                     print the version
 
 --source accepts a PostgreSQL DSN (postgres://… or "host=… dbname=…"; keep
 the password in PGPASSWORD or ~/.pgpass, not on the command line), a SQLite
@@ -139,6 +141,8 @@ func main() {
 		}
 	case "help", "-h", "--help":
 		fmt.Print(usage)
+	case "version", "-version", "--version":
+		fmt.Println("fusion-migrate", version.String())
 	default:
 		fmt.Fprintf(os.Stderr, "unknown command %q\n\n%s", os.Args[1], usage)
 		os.Exit(2)

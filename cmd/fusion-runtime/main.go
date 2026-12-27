@@ -54,6 +54,7 @@ import (
 
 	"fusionpbx-migration/internal/model"
 	"fusionpbx-migration/internal/runtime"
+	"fusionpbx-migration/internal/version"
 )
 
 // maxBody bounds a webhook body; Twilio-style webhooks are a few KB.
@@ -73,7 +74,7 @@ type options struct {
 	tlsCert, tlsKey, defaultTZ               string
 	maxSessions                              int
 	insecureSkipSignature, allowHTTP, logPII bool
-	allowCredentials                         bool
+	allowCredentials, version                bool
 }
 
 // configList collects repeated --config / --auth-token-file flags (one per
@@ -106,6 +107,7 @@ func parseFlags(args []string) (*options, error) {
 	fs.BoolVar(&o.allowHTTP, "allow-insecure-http", false, "permit an http:// --base-url (lab use only)")
 	fs.BoolVar(&o.logPII, "log-pii", false, "log phone numbers and caller IDs unmasked")
 	fs.BoolVar(&o.allowCredentials, "allow-credentials-in-config", false, "accept a config that still carries passwords (the IR instead of runtime.json)")
+	fs.BoolVar(&o.version, "version", false, "print the version and exit")
 	if err := fs.Parse(args); err != nil {
 		return nil, err
 	}
@@ -113,6 +115,8 @@ func parseFlags(args []string) (*options, error) {
 		return nil, fmt.Errorf("unexpected argument %q (write --flag=false to turn a flag off)", fs.Arg(0))
 	}
 	switch {
+	case o.version:
+		return o, nil
 	case len(o.configs) == 0:
 		return nil, errors.New("--config is required")
 	case o.baseURL == "":
@@ -356,6 +360,11 @@ func run() error {
 	if err != nil {
 		return err
 	}
+	if o.version {
+		fmt.Println("fusion-runtime", version.String())
+		return nil
+	}
+	log.Printf("fusion-runtime: version %s", version.String())
 	tokens, err := readTokenFiles(o)
 	if err != nil {
 		return err
