@@ -16,6 +16,7 @@ attached by the Release workflow.
 - `*21` (toggling follow-me by phone) now also turns off do-not-disturb and
   forward-all on the extension, as `follow_me.lua` does: an extension in
   do-not-disturb or forwarding all calls follows its rule again after `*21`.
+  An extension without a follow-me rule gets the same instead of a hangup.
 - On an IVR run by `ivr_menu.lua`, pressing a `menu-exit` option no longer
   hangs up the caller: the option is skipped as it is by the script, and the
   menu treats the digits as unmatched input instead.
