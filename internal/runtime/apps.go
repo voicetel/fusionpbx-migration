@@ -149,9 +149,12 @@ func (e *exec) actExecuteExtension(data string) {
 		e.note("execute_extension %q: too many nested extensions; skipped", data)
 		return
 	}
-	// Only the hunt sees the other destination and context.
-	outer := e.call
-	inner := *outer
+	// FreeSWITCH runs the inner extension with a cloned hunt caller profile
+	// until all its applications finish, so ${destination_number} and
+	// ${context} (and transfer's default context) see the inner values for
+	// the whole inner action list, blocking ones included.
+	outer := extensionFrame{Destination: e.call.DestinationNumber, Context: e.call.Context}
+	inner := *e.call
 	inner.DestinationNumber = args[0]
 	if len(args) > 2 {
 		inner.Context = args[2]
@@ -159,20 +162,32 @@ func (e *exec) actExecuteExtension(data string) {
 	e.call = &inner
 	e.vars.Set("destination_number", inner.DestinationNumber)
 	e.vars.Set("context", inner.Context)
+	e.sess.Destination = inner.DestinationNumber
+	e.sess.Context = inner.Context
 	items := e.collect()
-	e.call = outer
-	e.vars.Set("destination_number", outer.DestinationNumber)
-	e.vars.Set("context", outer.Context)
 
 	if len(items) == 0 {
+		e.restoreExtension(outer)
 		e.note("execute_extension %q: no such extension", data)
 		return
 	}
 	for i := range items {
 		items[i].Depth = e.depth + 1
 	}
+	items = append(items, planItem{Restore: &outer})
 	e.sess.Plan = append(items, e.sess.Plan[e.sess.Cursor:]...)
 	e.sess.Cursor = 0
+}
+
+// restoreExtension puts the outer extension's destination and context back
+// when an execute_extension's action list is done (or empty).
+func (e *exec) restoreExtension(frame extensionFrame) {
+	e.call.DestinationNumber = frame.Destination
+	e.call.Context = frame.Context
+	e.vars.Set("destination_number", frame.Destination)
+	e.vars.Set("context", frame.Context)
+	e.sess.Destination = frame.Destination
+	e.sess.Context = frame.Context
 }
 
 // actSay is the say application, "<language> <type> <method> [<gender>]
