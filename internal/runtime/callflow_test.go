@@ -474,6 +474,48 @@ func TestRunVoice_FollowMe_Star21Toggle(t *testing.T) {
 	}
 }
 
+// follow_me.lua clears do_not_disturb and forward_all_enabled on the
+// extension as it toggles the rule, so an extension in do-not-disturb or
+// forwarding all calls really starts following the rule after *21.
+func TestRunVoice_FollowMe_Star21ClearsDoNotDisturbAndForwardAll(t *testing.T) {
+	for name, setup := range map[string]func(*model.Extension){
+		"do not disturb": func(x *model.Extension) { x.Vars = map[string]string{"do_not_disturb": "true"} },
+		"forward all":    func(x *model.Extension) { x.ForwardEnabled, x.ForwardDest = true, "15552223333" },
+	} {
+		t.Run(name, func(t *testing.T) {
+			cfg := followMeCfg(true)
+			cfg.FollowMes[0].Enabled = false
+			cfg.Dialplans = append(cfg.Dialplans, model.Dialplan{
+				UUID: "dp21", DomainUUID: "d1", Context: "public", Order: "5", Enabled: true,
+				Details: []model.DialplanDetail{
+					detail("0", "condition", "destination_number", `^\*21$`, ""),
+					detail("0", "action", "answer", "", ""),
+					detail("0", "action", "lua", "follow_me.lua", ""),
+				},
+			})
+			x := &cfg.Extensions[0]
+			setup(x)
+			dest := x.ForwardDest
+			in := interp(cfg)
+			c := destCall("*21")
+			c.CallerIDNumber = "1000"
+			c.Caller = x
+			if got := string(in.RunVoice(c, "")); !strings.Contains(got, "Call forwarding has been set.") {
+				t.Fatalf("*21 toggle: %s", got)
+			}
+			got := string(in.RunVoice(destCall("1000"), ""))
+			if !strings.Contains(got, "<Number>+15559876543</Number>") || strings.Contains(got, "USER_BUSY") {
+				t.Errorf("after *21 the follow-me rule does not route: %s", got)
+			}
+			over := in.directoryEntry(x)
+			if doNotDisturb(over) || over.ForwardEnabled || over.ForwardDest != dest {
+				t.Errorf("extension flags after *21: do_not_disturb=%v forward=%v/%q, want false/false/%q",
+					doNotDisturb(over), over.ForwardEnabled, over.ForwardDest, dest)
+			}
+		})
+	}
+}
+
 // index.lua's get_forward_all: a local destination with forward_all_enabled is
 // replaced by its forward destination before dialing.
 func TestRunVoice_FollowMe_ForwardAll(t *testing.T) {
