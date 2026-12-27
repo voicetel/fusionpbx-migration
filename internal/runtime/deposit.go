@@ -341,7 +341,9 @@ func (e *exec) vmFileNewMessage(box *model.Voicemail, rec RecordResult) {
 
 // vmFile writes an index entry, as a new message.
 func (e *exec) vmFile(key string, entry *VMIndexEntry) {
+	now := e.in.Now()
 	err := e.in.toggles.change(func(t *toggleState) {
+		t.pruneDeletedIndex(now)
 		t.VoicemailIndex[key] = entry
 		delete(t.Voicemail, key)
 	})
@@ -359,6 +361,7 @@ func (e *exec) vmUnfile(sid string) {
 		for key, entry := range t.VoicemailIndex {
 			if entry != nil && entry.SID == sid {
 				delete(t.VoicemailIndex, key)
+				delete(t.Voicemail, key)
 			}
 		}
 	})
