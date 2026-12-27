@@ -79,7 +79,9 @@ func (e *exec) actSet(data string) {
 		return
 	}
 	name = strings.TrimPrefix(strings.TrimSpace(name), "nolocal:")
-	if value == "_undef_" {
+	if value == "" {
+		// FreeSWITCH's base_set passes NULL for an empty value and removes
+		// the channel variable; "_undef_" is an ordinary value there.
 		e.vars.Unset(name)
 		return
 	}
