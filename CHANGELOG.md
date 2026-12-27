@@ -8,6 +8,9 @@ attached by the Release workflow.
 
 ### Fixed
 
+- Both programs refuse an argument that is no flag. They used to ignore it and
+  every flag after it, so `--insecure-skip-signature false` accepted unsigned
+  webhooks; a flag is turned off with `=false`.
 - `fusion-runtime` refuses a `--state-file` that is the ledger of
   `fusion-migrate`, and `fusion-migrate` a `--state` file that is the runtime's.
   Each used to accept the other's file and write over it. With the ledger, the
