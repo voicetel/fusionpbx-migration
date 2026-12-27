@@ -15,6 +15,9 @@ attached by the Release workflow.
 
 ### Fixed
 
+- A control character or a byte that is not UTF-8, in a caller's name for
+  example, no longer makes the TwiML invalid XML, which lost the call: the
+  former is left out, the latter replaced.
 - `fusion-runtime` no longer panics when a `respond` action has empty or
   whitespace-only data (for example from an unset variable): it emits
   `<Hangup/>`, as it already did for unmapped codes.
