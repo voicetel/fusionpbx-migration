@@ -13,7 +13,7 @@
         "destination": "",
         "now": "2026-12-08T12:00:00Z"
       },
-      "expect": "\u003c?xml version=\"1.0\" encoding=\"UTF-8\"?\u003e\u003cResponse\u003e\u003cDial timeout=\"15\" action=\"https://runtime.invalid/domain/d1/dial?seq=1\" method=\"POST\" referUrl=\"https://runtime.invalid/domain/d1/refer?context=public\" referMethod=\"POST\"\u003e\u003cSip\u003esip:1000@pbx.example.com\u003c/Sip\u003e\u003c/Dial\u003e\u003c/Response\u003e"
+      "expect": "\u003c?xml version=\"1.0\" encoding=\"UTF-8\"?\u003e\u003cResponse\u003e\u003cDial timeout=\"10\" action=\"https://runtime.invalid/domain/d1/dial?seq=1\" method=\"POST\" referUrl=\"https://runtime.invalid/domain/d1/refer?context=public\" referMethod=\"POST\"\u003e\u003cSip\u003esip:1000@pbx.example.com\u003c/Sip\u003e\u003c/Dial\u003e\u003c/Response\u003e"
     },
     {
       "endpoint": "dial",
@@ -27,7 +27,7 @@
         "destination": "",
         "now": "2026-12-08T12:00:15Z"
       },
-      "expect": "\u003c?xml version=\"1.0\" encoding=\"UTF-8\"?\u003e\u003cResponse\u003e\u003cDial timeout=\"15\" action=\"https://runtime.invalid/domain/d1/dial?seq=2\" method=\"POST\" referUrl=\"https://runtime.invalid/domain/d1/refer?context=public\" referMethod=\"POST\"\u003e\u003cSip\u003esip:1001@pbx.example.com\u003c/Sip\u003e\u003c/Dial\u003e\u003c/Response\u003e"
+      "expect": "\u003c?xml version=\"1.0\" encoding=\"UTF-8\"?\u003e\u003cResponse\u003e\u003cDial timeout=\"10\" action=\"https://runtime.invalid/domain/d1/dial?seq=2\" method=\"POST\" referUrl=\"https://runtime.invalid/domain/d1/refer?context=public\" referMethod=\"POST\"\u003e\u003cSip\u003esip:1001@pbx.example.com\u003c/Sip\u003e\u003c/Dial\u003e\u003c/Response\u003e"
     },
     {
       "endpoint": "dial",
@@ -54,7 +54,7 @@
         "destination": "",
         "now": "2026-12-08T12:00:42Z"
       },
-      "expect": "\u003c?xml version=\"1.0\" encoding=\"UTF-8\"?\u003e\u003cResponse\u003e\u003cDial timeout=\"15\" action=\"https://runtime.invalid/domain/d1/dial?seq=4\" method=\"POST\" referUrl=\"https://runtime.invalid/domain/d1/refer?context=public\" referMethod=\"POST\"\u003e\u003cSip\u003esip:1000@pbx.example.com\u003c/Sip\u003e\u003c/Dial\u003e\u003c/Response\u003e"
+      "expect": "\u003c?xml version=\"1.0\" encoding=\"UTF-8\"?\u003e\u003cResponse\u003e\u003cDial timeout=\"10\" action=\"https://runtime.invalid/domain/d1/dial?seq=4\" method=\"POST\" referUrl=\"https://runtime.invalid/domain/d1/refer?context=public\" referMethod=\"POST\"\u003e\u003cSip\u003esip:1000@pbx.example.com\u003c/Sip\u003e\u003c/Dial\u003e\u003c/Response\u003e"
     },
     {
       "endpoint": "dial",
@@ -68,7 +68,7 @@
         "destination": "",
         "now": "2026-12-08T12:00:57Z"
       },
-      "expect": "\u003c?xml version=\"1.0\" encoding=\"UTF-8\"?\u003e\u003cResponse\u003e\u003cDial timeout=\"15\" action=\"https://runtime.invalid/domain/d1/dial?seq=5\" method=\"POST\" referUrl=\"https://runtime.invalid/domain/d1/refer?context=public\" referMethod=\"POST\"\u003e\u003cSip\u003esip:1001@pbx.example.com\u003c/Sip\u003e\u003c/Dial\u003e\u003c/Response\u003e"
+      "expect": "\u003c?xml version=\"1.0\" encoding=\"UTF-8\"?\u003e\u003cResponse\u003e\u003cDial timeout=\"10\" action=\"https://runtime.invalid/domain/d1/dial?seq=5\" method=\"POST\" referUrl=\"https://runtime.invalid/domain/d1/refer?context=public\" referMethod=\"POST\"\u003e\u003cSip\u003esip:1001@pbx.example.com\u003c/Sip\u003e\u003c/Dial\u003e\u003c/Response\u003e"
     },
     {
       "endpoint": "dial",
