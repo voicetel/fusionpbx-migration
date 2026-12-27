@@ -33,10 +33,10 @@ Translation and import use the vendored catalogue only; the tool does not perfor
 
 Resolution order for each device's `device_template` (`Device.Template`, trimmed):
 
-1. **Explicit `Options.Substitutions[source]`** (operator override, CLI flag):
+1. **Explicit `Options.Substitutions[source]`** (operator override, `devices --model-override source=target`):
    - Non-empty value → candidate `template_id`, reported as `template_substituted` (`info`) with `"operator override"`.
    - Explicit `""` value → **blocks** substitution for that source (falls through to validating the source itself).
-2. **Built-in default substitution** (unless `Options.DisableDefaultSubstitutions`):
+2. **Built-in default substitution** (unless `Options.DisableDefaultSubstitutions`, `devices --no-default-models`):
    - Non-empty default → candidate `template_id`, reported as `template_substituted` (`info`) with `"built-in default substitution"`.
    - Empty default → left unmapped and reported with an explicit "override required" reason.
 3. Otherwise the source itself is the candidate.
