@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"sync"
@@ -629,5 +630,24 @@ func TestLostStateAfterDial(t *testing.T) {
 		if got := strings.Contains(string(out), "<Dial"); got != tt.again {
 			t.Errorf("%s, bridged %q: dialed again = %t, want %t:\n%s", tt.status, tt.bridged, got, tt.again, out)
 		}
+	}
+}
+
+// The ledger of fusion-migrate must not become the runtime's state file.
+func TestStateFileRefusesMigrationLedger(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "state.json")
+	ledger := `{"account_sid":"AC1","created":{},"passwords":{"x1":{"password":"p"}}}`
+	if err := os.WriteFile(path, []byte(ledger), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	in := New(&model.Config{})
+	if err := in.UseStateFile(path); err == nil {
+		t.Fatal("a migration ledger was accepted")
+	}
+	if err := in.setFlowStatus("f1", "false"); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := os.ReadFile(path); err != nil || string(got) != ledger {
+		t.Errorf("the ledger was changed: %s (%v)", got, err)
 	}
 }

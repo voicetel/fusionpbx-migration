@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strings"
 	"testing"
 
@@ -569,5 +570,16 @@ func TestPlanRefusesUnknownDomainLabel(t *testing.T) {
 	o.DomainLabels = map[string]string{"PBX.example.com": "voicetel"}
 	if _, err := Plan(testConfig(), o); err == nil || !strings.Contains(err.Error(), `no domain "PBX.example.com"`) {
 		t.Fatalf("Plan with unknown domain label: err = %v", err)
+	}
+}
+
+// The state file of fusion-runtime must not become the ledger.
+func TestLoadStateRefusesRuntimeState(t *testing.T) {
+	path := t.TempDir() + "/runtime-state.json"
+	if err := os.WriteFile(path, []byte(`{"call_flow_status":{},"follow_me_enabled":{},"voicemail_messages":{}}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := LoadState(path); err == nil {
+		t.Fatal("the runtime's state was accepted as a ledger")
 	}
 }
