@@ -47,3 +47,28 @@ func TestFailureHandlerUsesFirstOriginateCause(t *testing.T) {
 		t.Fatalf("busy forward lost: %s", final)
 	}
 }
+
+// The list covers all bridges of the call: once a first extension was busy, a
+// second one that does not answer counts as busy as well. An answered bridge
+// is listed too, and then the last cause decides.
+func TestOriginateCausesCoverTheCall(t *testing.T) {
+	for first, want := range map[string]string{"busy": "transfer_to=1002", "completed": "transfer_to=1003"} {
+		cfg := rcfg(dp("two bridges", "public", "10",
+			detail("0", "condition", "destination_number", "^1000$", ""),
+			detail("0", "action", "set", "continue_on_fail=true", ""),
+			detail("0", "action", "bridge", "user/1000@pbx.example.com", ""),
+			detail("0", "action", "set", "dialed_extension=1001", ""),
+			detail("0", "action", "set", "forward_busy_enabled=true", ""),
+			detail("0", "action", "set", "forward_busy_destination=1002", ""),
+			detail("0", "action", "set", "forward_no_answer_enabled=true", ""),
+			detail("0", "action", "set", "forward_no_answer_destination=1003", ""),
+			detail("0", "action", "bridge", "user/1001@pbx.example.com", ""),
+			detail("0", "action", "lua", "app.lua failure_handler", "")))
+		in, c := rinterp(cfg), destCall("1000")
+		in.RunVoice(c, "")
+		dialed(in, c, "seq=1", first)
+		if got := body(dialed(in, c, "seq=2", "no-answer")); !strings.Contains(got, want) {
+			t.Errorf("first bridge %s: got %s, want %s", first, got, want)
+		}
+	}
+}
