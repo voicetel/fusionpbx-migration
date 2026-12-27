@@ -81,3 +81,42 @@ func TestExchangedNumbers(t *testing.T) {
 		t.Errorf("second run: %d failed", res.Failed)
 	}
 }
+
+// loginNotes counts the credentials a run noted as new.
+func loginNotes(res *RunResult) int {
+	n := 0
+	for _, r := range res.Results {
+		if r.Op.Kind == "credential" && strings.Contains(r.Note, "run devices again") {
+			n++
+		}
+	}
+	return n
+}
+
+func TestNewLoginIsNoted(t *testing.T) {
+	n, base := newTenant(t)
+	state, cfg := emptyState(), testConfig()
+	if got := loginNotes(execute(t, base, state)); got != 0 {
+		t.Errorf("first run: %d notes", got)
+	}
+	cfg.Extensions[0].Extension = "1010"
+	if got := loginNotes(executeConfig(t, base, state, cfg, opts())); got != 1 {
+		t.Errorf("renumbered: %d notes", got)
+	}
+	if got := loginNotes(executeConfig(t, base, state, cfg, opts())); got != 0 {
+		t.Errorf("unchanged: %d notes", got)
+	}
+	c := state.Created["credential:e-uuid-1"]
+	n.rows[strings.TrimSuffix(c.Path, "/"+c.Sid)] = nil
+	if got := loginNotes(executeConfig(t, base, state, cfg, opts())); got != 1 {
+		t.Errorf("deleted on the tenant: %d notes", got)
+	}
+	// The old one went in an earlier run, whose create failed.
+	c = state.Created["credential:e-uuid-1"]
+	n.rows[strings.TrimSuffix(c.Path, "/"+c.Sid)] = nil
+	delete(state.Created, "credential:e-uuid-1")
+	state.Devices = map[string]ImportedDevice{"001565aabbcc": {}}
+	if got := loginNotes(executeConfig(t, base, state, cfg, opts())); got != 1 {
+		t.Errorf("with imported phones: %d notes", got)
+	}
+}

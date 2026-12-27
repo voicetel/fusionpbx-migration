@@ -265,7 +265,7 @@ func (e *Executor) execute(op Op) OpResult {
 			if err := e.dropRenumbered(op.Key, prev, path); err != nil {
 				return OpResult{Op: op, Status: "failed", Sid: prev.Sid, Error: err.Error()}
 			}
-			return e.create(op, path, form)
+			return e.newLogin(e.create(op, path, form), true)
 		case err == nil:
 			next := created(op, path, prev.Sid)
 			next.Adopted, next.Domain = prev.Adopted, prev.Domain
@@ -276,8 +276,20 @@ func (e *Executor) execute(op Op) OpResult {
 		}
 		// Deleted on the tenant since the last run: make it again.
 		delete(e.State.Created, op.Key)
+		return e.newLogin(e.create(op, path, form), true)
 	}
-	return e.create(op, path, form)
+	return e.newLogin(e.create(op, path, form), false)
+}
+
+// newLogin notes what a new credential asks for when it replaces one, or when
+// desk phones were imported already: they refer to a credential by its sid, and
+// the one they have may have gone in an earlier run.
+func (e *Executor) newLogin(res OpResult, replaced bool) OpResult {
+	made := res.Status == "created" || res.Status == "adopted"
+	if made && res.Op.Kind == "credential" && (replaced || len(e.State.Devices) > 0) {
+		res.Note = res.Op.Note + " has a new login: run devices again for its desk phone in VoiceML Apps and codes for its app, and configure any other phone by hand"
+	}
+	return res
 }
 
 // renumbered reports whether a credential's username is no longer the
