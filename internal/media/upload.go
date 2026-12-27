@@ -170,9 +170,17 @@ func UploadVoicemail(ctx context.Context, cfg *model.Config, dir string, putter 
 		box := path.Join(domains[g.DomainUUID], g.Mailbox)
 		var files []string
 		if g.Filename != "" {
-			files = append(files, path.Join(box, path.Base(filepath.ToSlash(g.Filename))))
+			base := path.Base(filepath.ToSlash(g.Filename))
+			// A standard greeting_<id>.<ext> name is resolved below in the
+			// format preference play_greeting.lua uses; only legacy or
+			// non-standard filenames are taken as given.
+			if !strings.HasPrefix(base, "greeting_"+g.GreetingID+".") {
+				files = append(files, path.Join(box, base))
+			}
 		}
-		for _, ext := range []string{".wav", ".mp3", ".ogg"} { // play_greeting.lua's order
+		// play_greeting.lua tests .mp3 then .ogg over its wav default, so .ogg
+		// wins when several formats of one greeting are present.
+		for _, ext := range []string{".ogg", ".mp3", ".wav"} {
 			files = append(files, path.Join(box, "greeting_"+g.GreetingID+ext))
 		}
 		if err := t.put(&g.MigratedURL, true, files...); err != nil {
