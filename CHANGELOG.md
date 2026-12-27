@@ -4,7 +4,23 @@ All notable changes to `fusionpbx-migration` are documented here. Releases are
 tagged `vMAJOR.MINOR.PATCH`; binaries for linux/amd64 and linux/arm64 plus `SHA256SUMS` are
 attached by the Release workflow.
 
-## Unreleased
+## v0.4.0 — 2026-12-27
+
+**Upgrading from v0.3.3:** install both binaries, run `map --execute` again with
+the same `state.json` and flags, and restart `fusion-runtime` with the new
+`runtime.json`. `model` and `media` need not run again.
+
+- If you ever gave an ACL to another domain with `--map-acl`, do this soon: its
+  addresses can still call the former domain without a password. The first run
+  takes each ACL in `--map-acl` off all migrated domains but the one named
+  there. If you mapped one to a second migrated domain by hand, map it there
+  again afterwards.
+- An extension whose number changed in FusionPBX since the first `map` gets a new
+  login. Configure its phone with the new number, and run `codes` again for its
+  app.
+
+This release was tested with the scenario suite, generated webhooks and a
+simulated VoiceML account, not with live calls or a live account.
 
 ### Added
 
@@ -18,6 +34,8 @@ attached by the Release workflow.
 - The state keeps the entry of a voicemail message deleted by phone for 30 days,
   with the time of deletion, before removing it. It used to go at once. The
   caller cannot reach the message in either case.
+- The report lists notifications and SIP profiles as `approximated`, as the
+  mapping matrix does. It called them not migratable.
 
 ### Fixed
 
