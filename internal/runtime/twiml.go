@@ -252,12 +252,25 @@ func writeVerb(buf *bytes.Buffer, v *Verb, depth int) {
 	fmt.Fprintf(buf, "</%s>", v.Name)
 }
 
+// xmlText leaves out the characters XML does not allow in any form (control
+// characters, for the most part) and puts U+FFFD for bytes that are not UTF-8.
+// One of them, in a caller's name for example, would spoil the document.
+func xmlText(s string) string {
+	return strings.Map(func(r rune) rune {
+		switch {
+		case r < ' ' && r != '\t' && r != '\n' && r != '\r', r == 0xFFFE, r == 0xFFFF:
+			return -1
+		}
+		return r
+	}, s)
+}
+
 func escapeText(s string) string {
 	r := strings.NewReplacer("&", "&amp;", "<", "&lt;", ">", "&gt;")
-	return r.Replace(s)
+	return r.Replace(xmlText(s))
 }
 
 func escapeAttr(s string) string {
 	r := strings.NewReplacer("&", "&amp;", "<", "&lt;", ">", "&gt;", `"`, "&quot;", "'", "&apos;")
-	return r.Replace(s)
+	return r.Replace(xmlText(s))
 }
