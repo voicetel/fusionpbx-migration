@@ -49,8 +49,9 @@ answers 503 once shutdown has begun, so a load balancer drains it).
 
 By default per-call sessions live in the process's memory: a restart or
 deploy drops every call that is mid-IVR or mid-dial, and only one instance
-can serve a tenant. `--store=postgres` moves sessions (and the toggle/voicemail
-state) into PostgreSQL, which a FusionPBX site already runs:
+can serve a tenant. Two parties who are talking stay connected; the call ends
+when the called party hangs up. `--store=postgres` moves sessions (and the
+toggle/voicemail state) into PostgreSQL, which a FusionPBX site already runs:
 
 ```sh
 fusion-runtime \
@@ -67,7 +68,7 @@ fusion-runtime \
   create the table yourself and grant SELECT/INSERT/UPDATE/DELETE).
 - `--store-tenant` scopes the rows when several runtimes share one database;
   the default is `fusion-runtime`. Sessions expire after
-  4 idle hours and are swept every minute by every running instance.
+  5 idle hours and are swept every minute by every running instance.
 - Availability: run a second instance (another host or another port behind a
   load balancer) against the same store and tenant; both serve the same
   calls. A call's webhooks are handled one at a time, also across instances
@@ -146,7 +147,7 @@ with `/srv/fusion/secrets/store.env` (0600) holding
 
 ## Operating notes
 
-- Sessions idle longer than 4 hours are swept; a call that has not sent a
+- Sessions idle longer than 5 hours are swept; a call that has not sent a
   webhook in that window is over.
 - `LiveSessions` (log line `swept N idle session(s); N live`) is the live
   call count; the `--max-sessions` ceiling answers webhooks with 503 +
