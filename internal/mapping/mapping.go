@@ -126,6 +126,8 @@ type Executor struct {
 	Persist func(*State) error
 
 	runID string // see idempotencyKey
+	// lists keeps the lists read so far, by path; nil reads them again.
+	lists map[string][]map[string]any
 }
 
 // Run executes every op in order, resolving {state:<key>} refs from the
