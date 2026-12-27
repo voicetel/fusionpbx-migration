@@ -3,6 +3,7 @@ package runtime
 import (
 	"crypto/sha256"
 	"crypto/subtle"
+	"slices"
 	"strings"
 )
 
@@ -97,9 +98,9 @@ func (e *exec) resumeDISA(digits string) {
 }
 
 // disaCallerID resolves the caller ID the authenticated caller presents: the
-// DISA dialplan's outbound caller ID, else the caller ID of the extension
-// behind the DISA number (a *3472 feature code belongs to extension 3472
-// when one exists).
+// DISA dialplan's outbound caller ID, else that of the extension that calls
+// or, for a call from outside, of the extension behind the DISA number (a *3472
+// feature code belongs to extension 3472 when one exists).
 func (e *exec) disaCallerID() (name, number string) {
 	// Only what the dialplan or the extension sets is read: the channel's
 	// caller_id_number and caller_id_name are the caller's own identity,
@@ -109,7 +110,10 @@ func (e *exec) disaCallerID() (name, number string) {
 	if number != "" {
 		return name, number
 	}
-	x := e.findExtension(e.call.DomainUUID, strings.TrimPrefix(e.call.DestinationNumber, "*"))
+	x := e.call.Caller
+	if x == nil {
+		x = e.findExtension(e.call.DomainUUID, strings.TrimPrefix(e.call.DestinationNumber, "*"))
+	}
 	if x == nil {
 		return name, ""
 	}
@@ -149,14 +153,31 @@ func (e *exec) disaDial(to string) {
 		e.vars.Set("outbound_caller_id_number", cidNumber)
 		e.vars.Set("effective_caller_id_number", cidNumber)
 	}
-	if cidNumber == "" && e.findExtension(e.call.DomainUUID, to) == nil {
-		// An outside call with no caller ID to carry would present the
-		// caller's own number, which the site has not sanctioned (and the
-		// platform refuses). The secure default is to hang up.
-		e.note("disa.lua: no caller ID for the DISA caller; the outside call is refused (set outbound_caller_id_number or give extension %s one)", strings.TrimPrefix(e.call.DestinationNumber, "*"))
-		e.hangup()
-		return
-	}
 	e.vars.Set("disa_outbound", "true")
 	e.actTransfer(to + " XML " + e.disaVar("context", e.call.Context))
+}
+
+// sanctionedSteps leaves out the telephone numbers that a call from outside,
+// let in by disa.lua, would ring with no caller ID of the site: they would get
+// the caller's own number. Inside, such a call rings as any other.
+func (e *exec) sanctionedSteps(job *dialJob) []dialStep {
+	if through, _ := e.vars.Get("disa_outbound"); !isTrue(through) || e.call.Caller != nil {
+		return job.Steps
+	}
+	outside := func(l leg) bool {
+		n := carrierServiceNumber(l.Target)
+		return l.Kind == "number" && n != emergencyNumber && n != emergencyAddressCheck
+	}
+	var out []dialStep
+	for _, st := range job.Steps {
+		if slices.ContainsFunc(st.Legs, outside) && e.stepCallerID(job, st) == "" {
+			e.note("disa.lua: no caller ID for a call to an outside number; it is refused (set outbound_caller_id_number in the DISA dialplan)")
+			e.vars.Set("originate_disposition", "OUTGOING_CALL_BARRED")
+			if st.Legs = slices.DeleteFunc(slices.Clone(st.Legs), outside); len(st.Legs) == 0 {
+				continue
+			}
+		}
+		out = append(out, st)
+	}
+	return out
 }

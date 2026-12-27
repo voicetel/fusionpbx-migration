@@ -10,10 +10,11 @@ attached by the Release workflow.
 
 - DISA is hardened (#232): the PIN is compared in constant time; the
   authenticated caller presents the DISA caller ID — the dialplan's
-  `outbound_caller_id_*`, else the caller ID of the extension behind the DISA
-  number — on inside and outside destinations alike (before, their own caller
-  ID presented); an outside call with no caller ID to carry is hung up on
-  instead of going out as the caller's own number.
+  `outbound_caller_id_*`, else that of the calling extension or, for a call from
+  outside, of the extension behind the DISA number — on inside and outside
+  destinations alike (before, their own caller ID presented); a call from
+  outside with no such caller ID does not reach telephone numbers, instead of
+  going out as the caller's own number (#233).
 
 ### Fixed
 
