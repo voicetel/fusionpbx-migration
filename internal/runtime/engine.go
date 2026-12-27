@@ -339,6 +339,10 @@ type dialJob struct {
 	// Conference jobs: the <Conference> element to join.
 	Room      string
 	RoomAttrs []Attr
+	// Causes are the failed steps' FreeSWITCH hangup causes, in order; the
+	// originate_causes channel variable is built from them for the failure
+	// handler.
+	Causes []string `json:"causes,omitempty"`
 }
 
 // maxDialTargets is Twilio's per-<Dial> noun cap, which the platform
@@ -349,6 +353,11 @@ const maxDialTargets = 10
 
 // startDial emits the job's current step.
 func (e *exec) startDial(job *dialJob) {
+	if job.Step == 0 && len(job.Causes) == 0 {
+		// switch_ivr_originate clears the previous bridge's list unless
+		// preserve_originated_vars is set.
+		e.vars.Unset("originate_causes")
+	}
 	if job.Kind != "conference" {
 		job.Steps = e.chunkSteps(job.Steps)
 	}
@@ -504,6 +513,8 @@ func (e *exec) resumeDial(seq, status, sipCode string, rec RecordResult) {
 		e.run()
 		return
 	}
+	job.Causes = append(job.Causes, cause)
+	e.setOriginateCauses(job.Causes)
 	if cause == "NO_ANSWER" && sipCode == "480" { // not registered
 		if st := &job.Steps[job.Step]; len(st.Offline) > 0 {
 			st.Legs, st.Offline = st.Offline, nil
@@ -521,6 +532,21 @@ func (e *exec) resumeDial(seq, status, sipCode string, rec RecordResult) {
 		return
 	}
 	e.dialExhausted(job)
+}
+
+// setOriginateCauses sets the channel variable FreeSWITCH builds from the
+// origination statuses; each entry is "<uuid>;<CAUSE>", joined with "|". A
+// multi-valued variable carries the ARRAY:: prefix as FreeSWITCH writes it.
+func (e *exec) setOriginateCauses(causes []string) {
+	parts := make([]string, len(causes))
+	for i, cause := range causes {
+		parts[i] = e.sess.CallSid + ";" + cause
+	}
+	if len(parts) > 1 {
+		e.vars.Set("originate_causes", "ARRAY::"+strings.Join(parts, "|:"))
+		return
+	}
+	e.vars.Set("originate_causes", parts[0])
 }
 
 // dialExhausted runs when every step of a job failed.
