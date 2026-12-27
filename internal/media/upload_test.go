@@ -262,3 +262,16 @@ func TestUploadGreetingFiles(t *testing.T) {
 		t.Errorf("content type %s", got)
 	}
 }
+
+func TestObjectURL(t *testing.T) {
+	p := &S3Putter{Bucket: "b", Region: "us-east-1"}
+	for key, want := range map[string]string{
+		"a/b.wav":        "/a/b.wav",
+		"a/day + #1.wav": "/a/day%20%2B%20%231.wav",
+		"a/50%2B.wav":    "/a/50%252B.wav",
+	} {
+		if got := p.objectURL(key); got != "https://b.s3.us-east-1.amazonaws.com"+want {
+			t.Errorf("%q: %s", key, got)
+		}
+	}
+}
