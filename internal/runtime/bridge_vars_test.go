@@ -4,6 +4,8 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+
+	"fusionpbx-migration/internal/model"
 )
 
 func TestBridgeVariables(t *testing.T) {
@@ -52,6 +54,30 @@ func TestExportedCallerID(t *testing.T) {
 			detail("0", "action", "bridge", "user/1001@pbx.example.com", ""))))
 		if got := body(in.RunVoice(destCall("600"), "")); !strings.Contains(got, `callerId="`+want+`"`) {
 			t.Errorf("%s: %s", app, got)
+		}
+	}
+}
+
+// FreeSWITCH's export list holds the variable's name, so a set or unset after
+// export changes what the dialed leg gets.
+func TestExportedCallerIDFollowsLaterChanges(t *testing.T) {
+	for _, tc := range []struct {
+		name, second, want string
+	}{
+		{"set after export", "set origination_caller_id_number=2083790911", "+12083790911"},
+		{"unset after export", "unset origination_caller_id_number", "+12165285911"},
+		{"empty export clears it", "export origination_caller_id_number=", "+12165285911"},
+	} {
+		details := []model.DialplanDetail{
+			detail("0", "condition", "destination_number", "^600$", ""),
+			detail("0", "action", "set", "effective_caller_id_number=2165285911", ""),
+			detail("0", "action", "export", "origination_caller_id_number=2165280911", ""),
+			detail("0", "action", strings.Fields(tc.second)[0], strings.TrimPrefix(tc.second, strings.Fields(tc.second)[0]+" "), ""),
+			detail("0", "action", "bridge", "user/1001@pbx.example.com", ""),
+		}
+		in := rinterp(rcfg(dp("b", "public", "1", details...)))
+		if got := body(in.RunVoice(destCall("600"), "")); !strings.Contains(got, `callerId="`+tc.want+`"`) {
+			t.Errorf("%s: %s", tc.name, got)
 		}
 	}
 }
