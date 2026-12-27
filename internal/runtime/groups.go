@@ -372,15 +372,19 @@ func (e *exec) followMeFor(userAtDomain string) *model.FollowMe {
 		}
 		domainUUID = d.UUID
 	}
-	fm := e.sn.findFollowMe(domainUUID, ext)
-	if fm == nil || len(fm.Destinations) == 0 {
-		return nil
+	if x := e.findExtension(domainUUID, ext); x != nil {
+		return e.in.activeFollowMe(e.sn, x)
 	}
-	if !e.in.followMeEnabled(domainUUID, fm.Extension, fm) {
-		return nil
-	}
-	// directory.lua turns follow-me off for these.
-	if x := e.findExtension(domainUUID, ext); x != nil && (doNotDisturb(x) || x.ForwardEnabled) {
+	return nil
+}
+
+// activeFollowMe is the follow-me rule in effect for an extension, nil for
+// none. directory.lua turns follow-me off for an extension in do not disturb
+// and for one that forwards all its calls.
+func (in *Interpreter) activeFollowMe(sn *snapshot, x *model.Extension) *model.FollowMe {
+	fm := sn.findFollowMe(x.DomainUUID, x.Extension)
+	if fm == nil || len(fm.Destinations) == 0 || doNotDisturb(x) || x.ForwardEnabled ||
+		!in.followMeEnabled(x.DomainUUID, fm.Extension, fm) {
 		return nil
 	}
 	return fm
@@ -436,6 +440,8 @@ func (e *exec) followMeUnanswered() {
 // simultaneously) and the largest per-destination delay+timeout. TwiML
 // cannot express per-leg delay or per-leg timeout; each loss is noted.
 func (e *exec) followMeLegs(fm *model.FollowMe) ([]leg, int) {
+	e.followingMe = true
+	defer func() { e.followingMe = false }()
 	var legs []leg
 	longest := 0
 	for _, dest := range fm.Destinations {

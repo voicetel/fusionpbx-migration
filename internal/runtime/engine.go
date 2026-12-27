@@ -80,8 +80,11 @@ type exec struct {
 	linger bool
 	notes  []string
 	// followMeTimeout is the longest follow-me timeout among the legs of
-	// the bridge step being built (0 = no follow-me intercept).
+	// the bridge step being built (0 = nobody's follow-me rings).
 	followMeTimeout int
+	// followingMe is on while follow-me destinations are resolved: one that is
+	// a loopback/ target does not follow its extension's follow-me in turn.
+	followingMe bool
 	// depth is that of the plan item being run (planItem.Depth); nested
 	// counts the execute_extension actions of this request.
 	depth, nested int

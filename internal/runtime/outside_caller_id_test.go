@@ -29,6 +29,7 @@ func TestOutsideLegsOfAPhonesCall(t *testing.T) {
 			dp("i", "pbx.example.com", "2", detail("0", "condition", "destination_number", "^603$", ""),
 				detail("0", "action", "bridge", "user/1001@pbx.example.com", "")),
 			dp("u", "pbx.example.com", "3", detail("0", "condition", "destination_number", `^(10\d\d)$`, ""),
+				detail("0", "action", "lua", "app.lua follow_me", ""),
 				detail("0", "action", "bridge", "user/$1@pbx.example.com", "")))
 		cfg.Dialplans[0].Continue = true
 		cfg.Variables = map[string]string{"default_outbound_caller_id_number": "2165280911"}
