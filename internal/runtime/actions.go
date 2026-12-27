@@ -151,8 +151,8 @@ func (e *exec) actPlayback(data string) {
 //	a,b            legs ringing simultaneously (also ":_:" enterprise)
 //	a|b            failover: b rings only when a fails
 //
-// Leg forms: user/<u>@<d> (follow-me aware), group/<call group>@<d>, sofia/<profile>/<u>@<d>,
-// sofia/gateway/<gw>/<number>, loopback/<dest>, a bare number or extension.
+// Leg forms: user/<u>@<d>, group/<call group>@<d>, sofia/<profile>/<u>@<d>,
+// sofia/gateway/<gw>/<number>, loopback/<dest> (follow-me aware), a bare number or extension.
 func (e *exec) actBridge(data string) {
 	data = strings.TrimSpace(data)
 	data, all := stripVars(data, "{")
@@ -190,8 +190,8 @@ func (e *exec) actBridge(data string) {
 			continue
 		}
 		if e.followMeTimeout > 0 {
-			// The follow-me intercept replaces the user's leg; its own
-			// per-destination timeouts rule (500_follow-me-destinations.xml
+			// Follow-me took the place of a loopback leg; its own
+			// per-destination timeouts rule (520_follow-me-destinations.xml
 			// unsets call_timeout).
 			timeout = e.followMeTimeout
 		}
@@ -325,12 +325,22 @@ func (e *exec) legsFor(target string) []leg {
 	case strings.HasPrefix(lower, "loopback/"):
 		// loopback/<dest>[/<context>] re-runs the dialplan for dest as a new
 		// leg; FusionPBX uses it to send ring-group members to outbound
-		// routes. A local user dials the user, anything else dials out.
+		// routes. For a local user the dialplan follows call forwarding and
+		// follow-me; anything else dials out.
 		dest := strings.SplitN(target[len("loopback/"):], "/", 2)[0]
-		if x := e.findExtension(e.call.DomainUUID, dest); x != nil {
-			return e.userLegs(dest + "@" + e.call.DomainName)
+		if x := e.findExtension(e.call.DomainUUID, dest); x != nil && !doNotDisturb(x) {
+			dest = e.followAllForward(e.call.DomainUUID, dest, followMeForwards)
 		}
-		return e.numberLeg(dest)
+		if e.findExtension(e.call.DomainUUID, dest) == nil {
+			return e.numberLeg(dest)
+		}
+		if fm := e.followMeFor(dest); fm != nil && !e.followingMe {
+			e.note("bridge target %q goes to follow-me (%d destinations)", target, len(fm.Destinations))
+			legs, timeout := e.followMeLegs(fm)
+			e.followMeTimeout = max(e.followMeTimeout, timeout)
+			return legs
+		}
+		return e.userLegs(dest + "@" + e.call.DomainName)
 	case lower == "error/user_busy":
 		e.busy = true
 		return nil
@@ -351,7 +361,7 @@ func (e *exec) legsFor(target string) []leg {
 }
 
 // addressLegs resolves "<user>@<host>": a migrated domain's user becomes a
-// VoiceML SIP leg (follow-me aware); a foreign host is dialed as a SIP URI.
+// VoiceML SIP leg; a foreign host is dialed as a SIP URI.
 func (e *exec) addressLegs(addr string) []leg {
 	addr = strings.TrimPrefix(strings.TrimPrefix(addr, "sip:"), "SIP:")
 	user, host, found := strings.Cut(addr, "@")
@@ -367,22 +377,14 @@ func (e *exec) addressLegs(addr string) []leg {
 	return []leg{{Kind: "sip", Target: "sip:" + addr}}
 }
 
-// userLegs resolves user/<u>@<d>: an active follow-me rule expands into its
-// destinations (the static 500_follow-me-destinations.xml intercept, which
-// never migrates as a DB row); otherwise it is the user's VoiceML SIP leg.
+// userLegs resolves user/<u>@<d> to the user's VoiceML SIP leg. It does not
+// follow follow-me, as directory.lua's dial string does not: that is the work
+// of a dialplan (520_follow-me-destinations.xml), for a number that is dialed.
 func (e *exec) userLegs(userAtDomain string) []leg {
 	user, domain, _ := strings.Cut(userAtDomain, "@")
 	if x := e.vars.directory(user, domain); x != nil && doNotDisturb(x) {
 		e.busy = true // directory.lua's dial string is error/user_busy
 		return nil
-	}
-	if fm := e.followMeFor(userAtDomain); fm != nil {
-		e.note("bridge target user/%s intercepted by follow-me (%d destinations)", userAtDomain, len(fm.Destinations))
-		legs, timeout := e.followMeLegs(fm)
-		if timeout > e.followMeTimeout {
-			e.followMeTimeout = timeout
-		}
-		return legs
 	}
 	return []leg{{Kind: "sip", Target: e.sipTarget(userAtDomain)}}
 }
