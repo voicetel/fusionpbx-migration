@@ -542,6 +542,42 @@
           "enabled": true
         },
         {
+          "uuid": "dp-local-h1",
+          "group": "0",
+          "order": "55",
+          "tag": "action",
+          "type": "hash",
+          "data": "insert/${domain_name}-call_return/${dialed_extension}/${caller_id_number}",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-local-h2",
+          "group": "0",
+          "order": "56",
+          "tag": "action",
+          "type": "hash",
+          "data": "insert/${domain_name}-last_dial_ext/${dialed_extension}/${uuid}",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-local-h3",
+          "group": "0",
+          "order": "57",
+          "tag": "action",
+          "type": "set",
+          "data": "called_party_call_group=${user_data(${dialed_extension}@${domain_name} var call_group)}",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-local-h4",
+          "group": "0",
+          "order": "58",
+          "tag": "action",
+          "type": "hash",
+          "data": "insert/${domain_name}-last_dial/${called_party_call_group}/${uuid}",
+          "enabled": true
+        },
+        {
           "uuid": "dp-local-a5",
           "group": "0",
           "order": "60",
@@ -2023,6 +2059,212 @@
           "enabled": true
         }
       ]
+    },
+    {
+      "uuid": "dp-redial",
+      "domain_uuid": "d1",
+      "name": "redial",
+      "context": "pbx.example.com",
+      "order": "61",
+      "enabled": true,
+      "continue": true,
+      "details": [
+        {
+          "uuid": "dp-redial-1",
+          "group": "0",
+          "order": "10",
+          "tag": "condition",
+          "type": "destination_number",
+          "data": "^(redial|\\*870)$",
+          "enabled": true,
+          "break_on": "on-true"
+        },
+        {
+          "uuid": "dp-redial-2",
+          "group": "0",
+          "order": "20",
+          "tag": "action",
+          "type": "transfer",
+          "data": "${hash(select/${domain_name}-last_dial/${caller_id_number})}",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-redial-3",
+          "group": "1",
+          "order": "30",
+          "tag": "condition",
+          "type": "",
+          "data": "",
+          "enabled": true,
+          "break_on": "never"
+        },
+        {
+          "uuid": "dp-redial-4",
+          "group": "1",
+          "order": "40",
+          "tag": "action",
+          "type": "hash",
+          "data": "insert/${domain_name}-last_dial/${caller_id_number}/${destination_number}",
+          "enabled": true
+        }
+      ]
+    },
+    {
+      "uuid": "dp-call-return",
+      "domain_uuid": "d1",
+      "name": "call_return",
+      "context": "pbx.example.com",
+      "order": "281",
+      "enabled": true,
+      "details": [
+        {
+          "uuid": "dp-call-return-1",
+          "group": "0",
+          "order": "10",
+          "tag": "condition",
+          "type": "destination_number",
+          "data": "^\\*69$",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-call-return-2",
+          "group": "0",
+          "order": "20",
+          "tag": "action",
+          "type": "transfer",
+          "data": "${hash(select/${domain_name}-call_return/${caller_id_number})}",
+          "enabled": true
+        }
+      ]
+    },
+    {
+      "uuid": "dp-pin",
+      "domain_uuid": "d1",
+      "name": "pin_number database",
+      "context": "public",
+      "order": "170",
+      "enabled": true,
+      "details": [
+        {
+          "uuid": "dp-pin-1",
+          "group": "0",
+          "order": "10",
+          "tag": "condition",
+          "type": "destination_number",
+          "data": "^8901$",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-pin-2",
+          "group": "0",
+          "order": "20",
+          "tag": "action",
+          "type": "set",
+          "data": "pin_number=database",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-pin-3",
+          "group": "0",
+          "order": "30",
+          "tag": "action",
+          "type": "lua",
+          "data": "pin_number.lua",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-pin-4",
+          "group": "0",
+          "order": "40",
+          "tag": "action",
+          "type": "playback",
+          "data": "http://cdn.example.com/pin-accepted.wav",
+          "enabled": true
+        }
+      ]
+    },
+    {
+      "uuid": "dp-pin-vm",
+      "domain_uuid": "d1",
+      "name": "pin_number voicemail",
+      "context": "public",
+      "order": "171",
+      "enabled": true,
+      "details": [
+        {
+          "uuid": "dp-pin-vm-1",
+          "group": "0",
+          "order": "10",
+          "tag": "condition",
+          "type": "destination_number",
+          "data": "^8902$",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-pin-vm-2",
+          "group": "0",
+          "order": "20",
+          "tag": "action",
+          "type": "set",
+          "data": "pin_number=voicemail",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-pin-vm-3",
+          "group": "0",
+          "order": "30",
+          "tag": "action",
+          "type": "lua",
+          "data": "pin_number.lua",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-pin-vm-4",
+          "group": "0",
+          "order": "40",
+          "tag": "action",
+          "type": "playback",
+          "data": "http://cdn.example.com/voicemail-pin-accepted.wav",
+          "enabled": true
+        }
+      ]
+    },
+    {
+      "uuid": "dp-streamfile",
+      "domain_uuid": "d1",
+      "name": "streamfile recording",
+      "context": "public",
+      "order": "180",
+      "enabled": true,
+      "details": [
+        {
+          "uuid": "dp-streamfile-1",
+          "group": "0",
+          "order": "10",
+          "tag": "condition",
+          "type": "destination_number",
+          "data": "^8600$",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-streamfile-2",
+          "group": "0",
+          "order": "20",
+          "tag": "action",
+          "type": "lua",
+          "data": "streamfile.lua welcome.wav",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-streamfile-3",
+          "group": "0",
+          "order": "30",
+          "tag": "action",
+          "type": "hangup",
+          "data": "",
+          "enabled": true
+        }
+      ]
     }
   ],
   "ivr_menus": [
@@ -2207,7 +2449,16 @@
       "enabled": true
     }
   ],
-  "recordings": [],
+  "recordings": [
+    {
+      "uuid": "rec-welcome",
+      "domain_uuid": "d1",
+      "name": "Welcome recording",
+      "filename": "welcome.wav",
+      "media_file": "media/v_recordings/welcome.wav",
+      "migrated_url": "https://cdn.example.com/recordings/welcome.wav"
+    }
+  ],
   "follow_me": [
     {
       "uuid": "fm-1001",
@@ -2242,7 +2493,15 @@
   ],
   "call_blocks": [],
   "music_on_hold": [],
-  "pin_numbers": [],
+  "pin_numbers": [
+    {
+      "uuid": "pin-acct7",
+      "domain_uuid": "d1",
+      "pin_number": "2468",
+      "account_code": "acct7",
+      "enabled": true
+    }
+  ],
   "access_controls": [],
   "provisioned": {
     "byoc_trunks": {
