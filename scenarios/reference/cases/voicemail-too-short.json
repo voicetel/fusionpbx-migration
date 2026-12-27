@@ -1,0 +1,52 @@
+{
+  "description": "A caller who says nothing is asked for the message again and nothing is filed; one who hangs up at the beep leaves no message either, as in FusionPBX.",
+  "call": {
+    "domain_uuid": "d1",
+    "destination": "8500",
+    "caller_id_number": "+12165550107",
+    "now": "2026-12-26T13:00:00Z"
+  },
+  "steps": [
+    {
+      "endpoint": "voice",
+      "expect": "\u003c?xml version=\"1.0\" encoding=\"UTF-8\"?\u003e\u003cResponse\u003e\u003cGather numDigits=\"8\" timeout=\"1\" finishOnKey=\"#\" input=\"dtmf\" action=\"https://runtime.invalid/domain/d1/vm?seq=1\" method=\"POST\"\u003e\u003cSay\u003eThe person at extension 1 0 0 0 is not available.\u003c/Say\u003e\u003cSay\u003eRecord your message at the tone, press any key or stop talking to end the recording.\u003c/Say\u003e\u003c/Gather\u003e\u003cRecord maxLength=\"300\" timeout=\"3\" playBeep=\"true\" transcribe=\"true\" action=\"https://runtime.invalid/domain/d1/dial?seq=2\u0026amp;voicemail=vm-1000\" method=\"POST\" transcribeCallback=\"https://runtime.invalid/domain/d1/vmtrans?seq=3\" transcribeCallbackMethod=\"POST\"/\u003e\u003c/Response\u003e"
+    },
+    {
+      "endpoint": "dial",
+      "digits": "timeout",
+      "recording_sid": "REshort1",
+      "recording_url": "https://api.invalid/2010-04-01/Accounts/AC00000000000000000000000000000000/Recordings/REshort1",
+      "recording_duration": "3",
+      "expect": "\u003c?xml version=\"1.0\" encoding=\"UTF-8\"?\u003e\u003cResponse\u003e\u003cSay\u003eYour recording is below the minimal acceptable length, please try again.\u003c/Say\u003e\u003cGather numDigits=\"8\" timeout=\"1\" finishOnKey=\"#\" input=\"dtmf\" action=\"https://runtime.invalid/domain/d1/vm?seq=4\" method=\"POST\"\u003e\u003cSay\u003eRecord your message at the tone, press any key or stop talking to end the recording.\u003c/Say\u003e\u003c/Gather\u003e\u003cRecord maxLength=\"300\" timeout=\"3\" playBeep=\"true\" transcribe=\"true\" action=\"https://runtime.invalid/domain/d1/dial?seq=5\u0026amp;voicemail=vm-1000\" method=\"POST\" transcribeCallback=\"https://runtime.invalid/domain/d1/vmtrans?seq=6\" transcribeCallbackMethod=\"POST\"/\u003e\u003c/Response\u003e"
+    },
+    {
+      "endpoint": "dial",
+      "digits": "hangup",
+      "recording_sid": "REshort2",
+      "recording_url": "https://api.invalid/2010-04-01/Accounts/AC00000000000000000000000000000000/Recordings/REshort2",
+      "recording_duration": "0",
+      "expect": "\u003c?xml version=\"1.0\" encoding=\"UTF-8\"?\u003e\u003cResponse\u003e\u003cHangup/\u003e\u003c/Response\u003e"
+    },
+    {
+      "endpoint": "voice",
+      "call": {
+        "call_sid": "CAvmowner",
+        "domain_uuid": "",
+        "destination": "*97",
+        "caller_extension": "1000"
+      },
+      "expect": "\u003c?xml version=\"1.0\" encoding=\"UTF-8\"?\u003e\u003cResponse\u003e\u003cPause length=\"1\"/\u003e\u003cGather numDigits=\"20\" timeout=\"5\" finishOnKey=\"#\" input=\"dtmf\" action=\"https://runtime.invalid/domain/d1/vm?seq=1\" method=\"POST\"\u003e\u003cSay\u003ePlease enter your pin number, followed by the pound key.\u003c/Say\u003e\u003c/Gather\u003e\u003cRedirect\u003ehttps://runtime.invalid/domain/d1/vm?seq=1\u003c/Redirect\u003e\u003c/Response\u003e"
+    },
+    {
+      "endpoint": "vm",
+      "digits": "1234",
+      "call": {
+        "call_sid": "CAvmowner",
+        "domain_uuid": "",
+        "destination": "*97",
+        "caller_extension": "1000"
+      },
+      "expect": "\u003c?xml version=\"1.0\" encoding=\"UTF-8\"?\u003e\u003cResponse\u003e\u003cGather numDigits=\"1\" timeout=\"3\" finishOnKey=\"#\" input=\"dtmf\" action=\"https://runtime.invalid/domain/d1/vm?seq=2\" method=\"POST\"\u003e\u003cSay\u003eYou have 1 new message.\u003c/Say\u003e\u003cSay\u003eYou have 0 saved messages.\u003c/Say\u003e\u003cSay\u003eTo listen to new messages, press 1.\u003c/Say\u003e\u003cSay\u003eTo exit, press star.\u003c/Say\u003e\u003c/Gather\u003e\u003cRedirect\u003ehttps://runtime.invalid/domain/d1/vm?seq=2\u003c/Redirect\u003e\u003c/Response\u003e"
+    }
+  ]
+}
