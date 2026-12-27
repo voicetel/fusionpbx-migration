@@ -1,0 +1,13 @@
+{
+  "description": "streamfile.lua plays a recording from the library after a one-second pause.",
+  "call": {
+    "domain_uuid": "d1",
+    "destination": "8600"
+  },
+  "steps": [
+    {
+      "endpoint": "voice",
+      "expect": "\u003c?xml version=\"1.0\" encoding=\"UTF-8\"?\u003e\u003cResponse\u003e\u003cPause length=\"1\"/\u003e\u003cPlay\u003ehttps://cdn.example.com/recordings/welcome.wav\u003c/Play\u003e\u003cHangup/\u003e\u003c/Response\u003e"
+    }
+  ]
+}
