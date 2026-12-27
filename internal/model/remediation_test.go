@@ -302,3 +302,28 @@ func TestScopedName(t *testing.T) {
 		t.Errorf("len = %d", len(got))
 	}
 }
+
+func TestBuild_VoicemailOptionsSortedByOrder(t *testing.T) {
+	sd := snapshot(t, "5.0", map[string][]map[string]string{
+		"v_domains":    {{"domain_uuid": "d1", "domain_name": "example.com"}},
+		"v_voicemails": {{"voicemail_uuid": "v1", "domain_uuid": "d1", "voicemail_id": "1000"}},
+		"v_voicemail_options": {
+			{"voicemail_uuid": "v1", "voicemail_option_digits": "2", "voicemail_option_action": "menu-exec-app", "voicemail_option_param": "transfer 22", "voicemail_option_order": "20"},
+			{"voicemail_uuid": "v1", "voicemail_option_digits": "3", "voicemail_option_action": "menu-exec-app", "voicemail_option_param": "transfer 33", "voicemail_option_order": "5"},
+			{"voicemail_uuid": "v1", "voicemail_option_digits": "4", "voicemail_option_action": "menu-exec-app", "voicemail_option_param": "transfer 44", "voicemail_option_order": ""},
+			{"voicemail_uuid": "v1", "voicemail_option_digits": "1", "voicemail_option_action": "menu-exec-app", "voicemail_option_param": "transfer 11", "voicemail_option_order": "5"},
+		},
+	})
+	cfg, err := Build(sd)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, o := range cfg.Voicemails[0].Options {
+		got = append(got, o.Digits+"@"+o.Order)
+	}
+	want := []string{"3@5", "1@5", "2@20", "4@"}
+	if strings.Join(got, ",") != strings.Join(want, ",") {
+		t.Errorf("options order = %v, want %v", got, want)
+	}
+}
