@@ -36,16 +36,17 @@ func TestConfirmQuestion(t *testing.T) {
 		hangsUp  = "<Response><Hangup/></Response>"
 	)
 	first := asked(t, in, "key=1", "")
-	if strings.Count(first, "<Gather") != 2 || !strings.Contains(first, "To accept, press 1. To reject, press 2.") || !strings.HasSuffix(first, "<Hangup/></Response>") {
+	if strings.Count(first, "<Gather") != 3 || !strings.Contains(first, "To accept, press 1. To reject, press 2.") || !strings.HasSuffix(first, "<Hangup/></Response>") {
 		t.Errorf("question: %s", first)
 	}
 	for _, tc := range []struct{ query, digits, want string }{
 		{"key=1&try=1", "1", connects},
-		{"key=1&try=2", "1", connects},
+		{"key=1&try=3", "1", connects},
 		{"key=5&try=1", "5", connects},
 		{"key=1&try=1", "2", hangsUp},
 		{"key=1&try=1", "", hangsUp},
-		{"key=1&try=2", "7", hangsUp},
+		{"key=1&try=3", "7", hangsUp},
+		{"key=1&try=x", "7", hangsUp},
 	} {
 		if got := asked(t, in, tc.query, tc.digits); got != tc.want {
 			t.Errorf("%s, digits %q: %s", tc.query, tc.digits, got)
@@ -53,6 +54,9 @@ func TestConfirmQuestion(t *testing.T) {
 	}
 	if got := asked(t, in, "key=1&try=1", "7"); !strings.Contains(got, "invalid entry") || !strings.Contains(got, "try=2") || !strings.HasSuffix(got, "<Hangup/></Response>") {
 		t.Errorf("another key: %s", got)
+	}
+	if got := asked(t, in, "key=1&try=2", "7"); strings.Count(got, "<Gather") != 1 || !strings.Contains(got, "try=3") {
+		t.Errorf("another key again: %s", got)
 	}
 	if got := asked(t, in, "key=1&sound=http://cdn/ask.wav", ""); !strings.Contains(got, "<Play>http://cdn/ask.wav</Play>") {
 		t.Errorf("own sound: %s", got)
@@ -173,10 +177,10 @@ func TestCallScreening(t *testing.T) {
 // index.lua then leaves out the no-answer destination and voicemail.
 func TestFollowMeRejected(t *testing.T) {
 	for name, tc := range map[string]struct{ first, digits, want string }{
-		"rejected":           {"", "2", "<Response><Hangup/></Response>"},
-		"rejected at last":   {"7", "2", "<Response><Hangup/></Response>"},
-		"nothing pressed":    {"", "", "%2A991000<"},
-		"another key, twice": {"7", "7", "%2A991000<"},
+		"rejected":            {"", "2", "<Response><Hangup/></Response>"},
+		"rejected at last":    {"7", "2", "<Response><Hangup/></Response>"},
+		"nothing pressed":     {"", "", "%2A991000<"},
+		"another key, thrice": {"77", "7", "%2A991000<"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			cfg := followMeCfg(true)
@@ -194,8 +198,8 @@ func TestFollowMeRejected(t *testing.T) {
 				return strings.ReplaceAll(query, "&amp;", "&")
 			}
 			query := next(asked(t, in, next(body(in.RunVoice(c, ""))), ""))
-			if tc.first != "" {
-				query = next(asked(t, in, query, tc.first))
+			for _, key := range tc.first {
+				query = next(asked(t, in, query, string(key)))
 			}
 			asked(t, in, query, tc.digits)
 			out, err := in.Handle(Request{Endpoint: EndpointDial, Call: c, DialCallStatus: "completed", DialBridged: "false"})
