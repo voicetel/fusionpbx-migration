@@ -127,6 +127,10 @@ type Extension struct {
 	Language string `json:"language,omitempty"`
 	Dialect  string `json:"dialect,omitempty"`
 	Voice    string `json:"voice,omitempty"`
+	// AuthACL and CIDR restrict which networks may register or authenticate
+	// as this extension (directory.lua emits auth-acl and cidr).
+	AuthACL string `json:"auth_acl,omitempty"`
+	CIDR    string `json:"cidr,omitempty"`
 	// Virtual extensions (extension_type) exist in the dialplan and have a
 	// mailbox, but no device may register as them.
 	Virtual       bool   `json:"virtual,omitempty"`
