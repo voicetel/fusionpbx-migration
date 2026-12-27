@@ -326,11 +326,14 @@ func (t *translator) translateDevice(d model.Device) *DeviceRecord {
 }
 
 // borrowed returns the phone as provision.php serves it while a user of
-// another device is logged in on it: with that device's lines, keys and
-// settings and, if it is enabled, its label and profile. The phone keeps its
-// own template, which is for its hardware.
+// another device is logged in on it (provision.php:769-805): only an enabled
+// phone borrows, and it gets that device's lines, device keys and settings.
+// When the alternate device is enabled it also gives its label, profile and
+// user, and its model template when the vendors match; otherwise the phone
+// keeps its own template (and, when the alternate is disabled, its own label,
+// profile and user too).
 func (t *translator) borrowed(d model.Device, mac string) model.Device {
-	if d.AlternateUUID == "" || d.AlternateUUID == d.UUID {
+	if !d.Enabled || d.AlternateUUID == "" || d.AlternateUUID == d.UUID {
 		return d
 	}
 	alt, ok := t.devices[d.AlternateUUID]
@@ -341,11 +344,12 @@ func (t *translator) borrowed(d model.Device, mac string) model.Device {
 	}
 	out := alt
 	out.UUID, out.MAC, out.Vendor, out.Enabled, out.DomainUUID = d.UUID, d.MAC, d.Vendor, d.Enabled, d.DomainUUID
-	if d.Template != "" {
+	if !alt.Enabled || !strings.EqualFold(strings.TrimSpace(d.Vendor), strings.TrimSpace(alt.Vendor)) {
 		out.Template = d.Template
 	}
 	if !alt.Enabled {
 		out.Label, out.Description, out.ProfileUUID = d.Label, d.Description, d.ProfileUUID
+		out.UserUUID, out.Username = d.UserUUID, d.Username
 	}
 	t.note(d, mac, "device", "alternate_applied", alt.UUID, LevelWarning,
 		fmt.Sprintf("the phone (%q) is lent to the user of device %q and is imported with that device's lines, keys and settings; VoiceML has no hot desking, so give it back in FusionPBX before the export if it should have its own", d.Label, alt.Label))

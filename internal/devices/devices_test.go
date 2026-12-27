@@ -779,13 +779,26 @@ func TestTranslateAlternateDevice(t *testing.T) {
 			Settings: []model.DeviceSetting{{Name: "location", Value: location, Enabled: true}}}
 	}
 	for name, tc := range map[string]struct {
-		change                              func(phone, lent *model.Device)
-		extension, label, location, finding string
+		change                     func(phone, lent *model.Device)
+		extension, template, label string
+		location, finding          string
+		enabled                    bool
 	}{
-		"enabled":  {nil, "ext-1002", "Guest", "theirs", "alternate_applied"},
-		"disabled": {func(_, l *model.Device) { l.Enabled = false }, "ext-1002", "Desk", "own", "alternate_applied"},
-		"missing":  {func(p, _ *model.Device) { p.AlternateUUID = "gone" }, "ext-1001", "Desk", "own", "alternate_missing"},
-		"none":     {func(p, _ *model.Device) { p.AlternateUUID = "" }, "ext-1001", "Desk", "own", ""},
+		// Same vendor, enabled alternate: provision.php:791-792 uses the alternate's device_template.
+		"enabled": {nil, "ext-1002", "yealink/t46s", "Guest", "theirs", "alternate_applied", true},
+		// Disabled alternate: lines/keys still come from the alternate ($device_uuid was overridden),
+		// template, label, profile and user stay the phone's own (provision.php:788).
+		"disabled alternate": {func(_, l *model.Device) { l.Enabled = false }, "ext-1002", "yealink/t54w", "Desk", "own", "alternate_applied", true},
+		// Different vendor: template stays the phone's own (provision.php:791).
+		"different vendor": {func(_, l *model.Device) { l.Vendor = "snom"; l.Template = "snom/3xx" }, "ext-1002", "yealink/t54w", "Guest", "theirs", "alternate_applied", true},
+		// Vendor compare is case-insensitive on the phone side like provision.php:574 strtolower().
+		"mixed case phone vendor": {func(p, _ *model.Device) { p.Vendor = "Yealink" }, "ext-1002", "yealink/t46s", "Guest", "theirs", "alternate_applied", true},
+		// Disabled phone: provision.php:773 filters device_enabled = true before reading device_uuid_alternate.
+		"disabled phone":         {func(p, _ *model.Device) { p.Enabled = false }, "ext-1001", "yealink/t54w", "Desk", "own", "", false},
+		"disabled phone no alt1": {func(p, l *model.Device) { p.Enabled = false; l.Lines = nil; l.UserUUID = ""; l.Username = "" }, "ext-1001", "yealink/t54w", "Desk", "own", "", false},
+		"disabled phone missing": {func(p, _ *model.Device) { p.Enabled = false; p.AlternateUUID = "gone" }, "ext-1001", "yealink/t54w", "Desk", "own", "", false},
+		"missing":                {func(p, _ *model.Device) { p.AlternateUUID = "gone" }, "ext-1001", "yealink/t54w", "Desk", "own", "alternate_missing", true},
+		"none":                   {func(p, _ *model.Device) { p.AlternateUUID = "" }, "ext-1001", "yealink/t54w", "Desk", "own", "", true},
 	} {
 		t.Run(name, func(t *testing.T) {
 			p, l := phone, lent
@@ -806,7 +819,7 @@ func TestTranslateAlternateDevice(t *testing.T) {
 				t.Fatalf("devices: %+v", doc.Devices)
 			}
 			got := doc.Devices[0]
-			if got.DeviceUUID != "phone" || got.MAC != "001565aabb01" || got.TemplateID != "yealink/t54w" || !got.Enabled {
+			if got.DeviceUUID != "phone" || got.MAC != "001565aabb01" || got.TemplateID != tc.template || got.Enabled != tc.enabled {
 				t.Errorf("not the phone itself: %+v", got)
 			}
 			if got.ExtensionUUID != tc.extension || "ext-"+got.Keys["line"][0].Value != tc.extension ||
