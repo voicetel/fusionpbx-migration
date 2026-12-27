@@ -148,3 +148,38 @@ func TestDISAPINCompare(t *testing.T) {
 		}
 	}
 }
+
+// Without a caller ID of the site, a call from outside still reaches what is
+// inside, but no telephone number, also not as a member of a ring group. An
+// extension that uses DISA presents its own.
+func TestDISAWithoutCallerID(t *testing.T) {
+	cfg := disaConfig("pin_number=4711", "digit_min_length=3")
+	cfg.Dialplans = append(cfg.Dialplans, dp("rg", "pbx.example.com", "400",
+		detail("0", "condition", "destination_number", `^(7000)$`, ""),
+		detail("0", "action", "set", "ring_group_uuid=rg1", ""),
+		detail("0", "action", "lua", "app.lua ring_groups", "")))
+	cfg.RingGroups = []model.RingGroup{{UUID: "rg1", DomainUUID: "d1", Extension: "7000", Enabled: true, Strategy: "simultaneous",
+		Destinations: []model.RingGroupDestination{{Number: "1001", TimeoutSec: "20"}, {Number: "12165285911", TimeoutSec: "20"}}}}
+	for name, tc := range map[string]struct {
+		call       *Call
+		dest       string
+		want, none string
+	}{
+		"ring group":        {pstnCall("*3472"), "7000", "<Sip>sip:1001@", "<Number"},
+		"number":            {pstnCall("*3472"), "12165285911", "<Hangup", "<Number"},
+		"extension outside": {deviceCall(cfg, "*3472"), "12165285911", `callerId="+18029886911"`, "<Hangup"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			in := rinterp(cfg)
+			in.RunVoice(tc.call, "")
+			cb(in, EndpointRead, tc.call, "seq=1", "4711")
+			if got := body(cb(in, EndpointRead, tc.call, "seq=2", tc.dest)); !strings.Contains(got, "transfer_to="+tc.dest+"<") {
+				t.Fatalf("not transferred: %s", got)
+			}
+			got := body(cb(in, EndpointVoice, tc.call, "context=pbx.example.com&transfer_to="+tc.dest, ""))
+			if !strings.Contains(got, tc.want) || strings.Contains(got, tc.none) {
+				t.Errorf("got %s, want %s and no %s", got, tc.want, tc.none)
+			}
+		})
+	}
+}
