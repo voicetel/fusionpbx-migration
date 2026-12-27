@@ -161,3 +161,16 @@ func TestDeviceSecretsAreStrippedWithoutMutatingInput(t *testing.T) {
 		}
 	}
 }
+
+func TestBuildDeviceAlternate(t *testing.T) {
+	cfg, err := Build(snapshot(t, "5.0", map[string][]map[string]string{
+		"v_domains": {{"domain_uuid": "d1", "domain_name": "one.example"}},
+		"v_devices": {{"device_uuid": "p1", "domain_uuid": "d1", "device_uuid_alternate": "p2"}},
+	}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := cfg.Devices[0].AlternateUUID; got != "p2" {
+		t.Errorf("alternate = %q", got)
+	}
+}

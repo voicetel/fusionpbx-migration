@@ -36,6 +36,14 @@
       "enabled": true,
       "additional_lines": [],
       "keys": {
+        "memory": [
+          {
+            "id": "20",
+            "category": "memory",
+            "value": "1003",
+            "protected": "false"
+          }
+        ],
         "programmable": [
           {
             "id": "1",
@@ -48,6 +56,7 @@
       },
       "settings": {
         "admin_password": "Domain-Admin-1",
+        "location": "Disabled HQ",
         "ntp_server_primary": "pool.ntp.org"
       }
     },
@@ -211,8 +220,8 @@
       "scope": "profile",
       "kind": "profile_disabled",
       "ref": "prof-disabled",
-      "level": "warning",
-      "message": "profile prof-disabled is disabled; its keys and settings were not flattened"
+      "level": "info",
+      "message": "profile prof-disabled is disabled; its keys and settings are applied all the same, as in FusionPBX"
     },
     {
       "device_uuid": "dev-konftel-dangling",
