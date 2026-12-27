@@ -35,9 +35,10 @@ func (in *Interpreter) setFlowStatus(uuid, status string) error {
 	return in.toggles.change(func(t *toggleState) { t.CallFlow[uuid] = status })
 }
 
-// pinMatches reports whether the collected digits equal one of the flow's
-// comma-separated PINs (call_flow.lua compares the playAndGetDigits result
-// against call_flow_pin_number).
+// pinMatches reports whether the collected digits equal one of the
+// comma-separated PINs (pin_number.lua's custom mode splits its list this
+// way). Call-flow PINs use callFlowPINMatches instead: call_flow.lua compares
+// digits == pin_number against the whole value without splitting commas.
 func pinMatches(pins, digits string) bool {
 	digits = strings.TrimSpace(digits)
 	for _, p := range strings.Split(pins, ",") {
@@ -46,6 +47,25 @@ func pinMatches(pins, digits string) bool {
 		}
 	}
 	return false
+}
+
+// callFlowPINMatches reports whether the collected digits equal the flow's
+// call_flow_pin_number value exactly. call_flow.lua runs
+// validate_pin_number(pin_number) with digits == pin_number, so a value
+// containing a comma is one literal PIN, never a list of alternatives.
+func callFlowPINMatches(pin, digits string) bool {
+	pin = strings.TrimSpace(pin)
+	return pin != "" && strings.TrimSpace(digits) == pin
+}
+
+// callFlowPINLength is the number of digits the flow's gather requests:
+// call_flow.lua derives pin_number = #pin_number and max_digits from the
+// whole value, with 4 as the fallback when no PIN is configured.
+func callFlowPINLength(pin string) int {
+	if n := len(strings.TrimSpace(pin)); n > 0 {
+		return n
+	}
+	return 4
 }
 
 // actCallFlow implements call_flow.lua.
@@ -102,15 +122,7 @@ const callFlowPINTries = 3
 // how a longer number shows as a wrong one; a caller ends the PIN with # or by
 // waiting.
 func (e *exec) gatherCallFlowPIN(f *model.CallFlow) {
-	pinLen := 0
-	for _, p := range strings.Split(f.PinNumbers, ",") {
-		if n := len(strings.TrimSpace(p)); n > pinLen {
-			pinLen = n
-		}
-	}
-	if pinLen == 0 {
-		pinLen = 4
-	}
+	pinLen := callFlowPINLength(f.PinNumbers)
 	action, seq := e.callbackURL(EndpointPIN, url.Values{"call_flow_pin": {f.UUID}})
 	if action == "" {
 		e.note("call flow %q is PIN-protected but the runtime base URL is not configured; cannot gather digits", f.Name)
@@ -142,9 +154,9 @@ func (e *exec) resumeCallFlowPIN(flowUUID, seq, digits string) {
 		return
 	}
 	p := e.sess.Pending
-	if !pinMatches(f.PinNumbers, digits) {
+	if !callFlowPINMatches(f.PinNumbers, digits) {
 		p.Timeouts++
-		if len(strings.TrimSpace(digits)) >= shortestPIN(f.PinNumbers) || p.Timeouts >= callFlowPINTries {
+		if len(strings.TrimSpace(digits)) >= callFlowPINLength(f.PinNumbers) || p.Timeouts >= callFlowPINTries {
 			p.Tries, p.Timeouts = p.Tries+1, 0
 		}
 		if p.Tries < callFlowPINTries {
@@ -162,17 +174,6 @@ func (e *exec) resumeCallFlowPIN(flowUUID, seq, digits string) {
 	if !e.halted() {
 		e.run()
 	}
-}
-
-// shortestPIN is the length from which digits count as an entered PIN.
-func shortestPIN(pins string) int {
-	least := 0
-	for _, p := range strings.Split(pins, ",") {
-		if n := len(strings.TrimSpace(p)); n > 0 && (least == 0 || n < least) {
-			least = n
-		}
-	}
-	return max(least, 1)
 }
 
 // toggleCallFlow flips the flow's status and plays the confirmation, per
