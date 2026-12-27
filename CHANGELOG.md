@@ -7,6 +7,12 @@ attached by the Release workflow.
 
 ## Unreleased
 
+### Added
+
+- `*97` has the advanced menu of FusionPBX (`5`): users record a greeting or
+  choose another, and change their PIN. The changes are kept in the state file or
+  store, which holds PINs from now on. Not tried on a live call yet.
+
 ### Fixed
 
 - A caller who says nothing, or hangs up at the beep, no longer leaves an empty

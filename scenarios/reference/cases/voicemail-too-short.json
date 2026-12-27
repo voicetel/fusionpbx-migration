@@ -46,7 +46,7 @@
         "destination": "*97",
         "caller_extension": "1000"
       },
-      "expect": "\u003c?xml version=\"1.0\" encoding=\"UTF-8\"?\u003e\u003cResponse\u003e\u003cGather numDigits=\"1\" timeout=\"3\" finishOnKey=\"#\" input=\"dtmf\" action=\"https://runtime.invalid/domain/d1/vm?seq=2\" method=\"POST\"\u003e\u003cSay\u003eYou have 1 new message.\u003c/Say\u003e\u003cSay\u003eYou have 0 saved messages.\u003c/Say\u003e\u003cSay\u003eTo listen to new messages, press 1.\u003c/Say\u003e\u003cSay\u003eTo exit, press star.\u003c/Say\u003e\u003c/Gather\u003e\u003cRedirect\u003ehttps://runtime.invalid/domain/d1/vm?seq=2\u003c/Redirect\u003e\u003c/Response\u003e"
+      "expect": "\u003c?xml version=\"1.0\" encoding=\"UTF-8\"?\u003e\u003cResponse\u003e\u003cGather numDigits=\"1\" timeout=\"3\" finishOnKey=\"#\" input=\"dtmf\" action=\"https://runtime.invalid/domain/d1/vm?seq=2\" method=\"POST\"\u003e\u003cSay\u003eYou have 1 new message.\u003c/Say\u003e\u003cSay\u003eYou have 0 saved messages.\u003c/Say\u003e\u003cSay\u003eTo listen to new messages, press 1.\u003c/Say\u003e\u003cSay\u003eFor advanced options, press 5.\u003c/Say\u003e\u003cSay\u003eTo exit, press star.\u003c/Say\u003e\u003c/Gather\u003e\u003cRedirect\u003ehttps://runtime.invalid/domain/d1/vm?seq=2\u003c/Redirect\u003e\u003c/Response\u003e"
     }
   ]
 }
