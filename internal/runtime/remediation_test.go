@@ -525,7 +525,7 @@ func TestSessionCapAndSweep(t *testing.T) {
 	if _, err := in.Handle(Request{Endpoint: EndpointVoice, Call: c}); !errors.Is(err, ErrTooManySessions) {
 		t.Fatalf("cap: %v", err)
 	}
-	now = now.Add(5 * time.Hour)
+	now = now.Add(sessionTTL + time.Minute)
 	if n := in.SweepSessions(); n != 2 {
 		t.Fatalf("swept %d, want 2", n)
 	}
