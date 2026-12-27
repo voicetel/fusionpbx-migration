@@ -594,3 +594,40 @@ func TestTogglesKeepTheLaterState(t *testing.T) {
 		})
 	}
 }
+
+// A dial that ended after a conversation is not placed again when the state is
+// lost; one that nobody answered is.
+func TestLostStateAfterDial(t *testing.T) {
+	cfg := &model.Config{
+		Domains: []model.Domain{{UUID: "d1", Name: "pbx.example.com"}},
+		Dialplans: []model.Dialplan{{
+			UUID: "dp", DomainUUID: "d1", Context: "public", Order: "10", Enabled: true,
+			Details: []model.DialplanDetail{
+				detail("0", "condition", "destination_number", "^9000$", ""),
+				detail("0", "action", "bridge", "sofia/gateway/gw/18025550102", ""),
+			},
+		}},
+	}
+	for _, tt := range []struct {
+		status, bridged string
+		again           bool
+	}{
+		{"completed", "true", false},
+		{"answered", "", false},
+		{"completed", "false", true}, // hung up before the caller was connected
+		{"no-answer", "", true},
+	} {
+		in := vmInterp(t, cfg)
+		in.BaseURL = "https://rt.example.com"
+		out, err := in.Handle(Request{
+			Endpoint: EndpointDial, DialCallStatus: tt.status, DialBridged: tt.bridged,
+			Call: &Call{CallSid: "CAlost", DomainUUID: "d1", Context: "public", DestinationNumber: "9000"},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := strings.Contains(string(out), "<Dial"); got != tt.again {
+			t.Errorf("%s, bridged %q: dialed again = %t, want %t:\n%s", tt.status, tt.bridged, got, tt.again, out)
+		}
+	}
+}
