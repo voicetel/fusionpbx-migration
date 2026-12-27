@@ -217,7 +217,7 @@ func (b *builder) extensions() {
 			b.add("extensions", e.Extension, StatusManualFollowUp,
 				"works on a SIP phone, but cannot be activated in a VoiceML app: "+c.AppProblem)
 		}
-		if _, ok := b.ledger.Passwords[e.UUID]; ok && e.Enabled && checks[e.UUID].Refused == "" {
+		if _, ok := b.ledger.Passwords[e.UUID]; ok && e.Enabled && checks[e.UUID].Refused == "" && noDomain[e.DomainUUID] == "" {
 			b.add("extensions", e.Extension, StatusManualFollowUp,
 				"has a generated SIP password (in the state ledger): devices that VoiceML provisions pick it up by themselves; "+
 					"one configured by hand (an ATA, a third-party softphone) stops registering until it is entered there")
