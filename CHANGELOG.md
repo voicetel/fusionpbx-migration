@@ -17,9 +17,11 @@ attached by the Release workflow.
   forward-all on the extension, as `follow_me.lua` does: an extension in
   do-not-disturb or forwarding all calls follows its rule again after `*21`.
   An extension without a follow-me rule gets the same instead of a hangup.
-- On an IVR run by `ivr_menu.lua`, pressing a `menu-exit` option no longer
-  hangs up the caller: the option is skipped as it is by the script, and the
-  menu treats the digits as unmatched input instead.
+- On an IVR run by `ivr_menu.lua`, `menu-exit`, `menu-top`, `menu-back`,
+  `menu-sub` and `menu-play-sound` options are skipped, as the script skips them,
+  and the digits count as unmatched input. `menu-exit` used to hang up the caller
+  and `menu-sub` to open the sub-menu. The `ivr` application, FusionPBX's default,
+  still carries them out.
 - Both programs refuse an argument that is no flag. They used to ignore it and
   every flag after it, so `--insecure-skip-signature false` accepted unsigned
   webhooks; a flag is turned off with `=false`.
