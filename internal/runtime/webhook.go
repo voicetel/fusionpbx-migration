@@ -30,8 +30,9 @@ func (in *Interpreter) Webhook(domainUUID, endpoint string, query, form url.Valu
 }
 
 // webhookCall is the call a webhook is about. A call from one of the
-// domain's VoiceML SIP devices (From sip:<ext>@<its SIP domain>) is an
-// internal call; every other call is an inbound call in the public context.
+// domain's VoiceML SIP devices (From sip:<ext>@<its SIP domain>) or from a
+// Voice SDK client named after an extension (From client:<ext>) is an internal
+// call; every other call is an inbound call in the public context.
 func (in *Interpreter) webhookCall(domainUUID string, form url.Values) *Call {
 	from, to := form.Get("From"), form.Get("To")
 	c := &Call{
@@ -46,6 +47,8 @@ func (in *Interpreter) webhookCall(domainUUID string, form url.Values) *Call {
 		From:              from,
 	}
 	if x, dialed, ok := in.ResolveSIPCaller(domainUUID, from, to); ok {
+		c.PlacedBy(x, dialed)
+	} else if x, dialed, ok := in.resolveClientCaller(domainUUID, from, to); ok {
 		c.PlacedBy(x, dialed)
 	}
 	return c
