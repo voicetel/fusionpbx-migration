@@ -171,9 +171,11 @@ func StreamedRecordings(cfg *model.Config) (usedBy []string) {
 // are, sorted by name. Those of skipped actions are not in it.
 func UnresolvedCalls(cfg *model.Config) []Skipped {
 	var out skippedList
-	check := func(s, missing, usedBy string) {
+	// The runtime does not know who is registered: what it makes of
+	// sofia_contact and group_call is good for a bridge only.
+	check := func(s, missing, usedBy string, condition bool) {
 		for _, name := range apiCalls(s) {
-			if !evaluatedAPIs[name] {
+			if !evaluatedAPIs[name] || condition && (name == "sofia_contact" || name == "group_call") {
 				out.add(name, missing, usedBy)
 			}
 		}
@@ -181,13 +183,13 @@ func UnresolvedCalls(cfg *model.Config) []Skipped {
 	for _, dp := range cfg.Dialplans {
 		for _, d := range dp.Details {
 			if dp.Enabled && d.Enabled && d.Tag == "condition" {
-				check(d.Type+"\n"+d.Data, "a condition on it does not match", fmt.Sprintf("dialplan %q", dp.Name))
+				check(d.Type+"\n"+d.Data, "a condition on it does not match", fmt.Sprintf("dialplan %q", dp.Name), true)
 			}
 		}
 	}
 	eachAction(cfg, func(app, data, usedBy string) {
 		if _, _, skipped := skippedAction(app, data); !skipped && appHandlers[strings.ToLower(strings.TrimSpace(app))] != nil {
-			check(data, "an action gets the text instead of its result", usedBy)
+			check(data, "an action gets the text instead of its result", usedBy, false)
 		}
 	})
 	return out.sorted()
