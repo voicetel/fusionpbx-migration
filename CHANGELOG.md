@@ -17,6 +17,9 @@ attached by the Release workflow.
   number and no outside caller ID is set, the call presents the extension's
   outbound number, or the site's default. VoiceML refused such calls, and the
   inside phones that ring together with the outside number did not ring either.
+- A call flow's PIN with a digit too many is wrong. It was accepted, because the
+  prompt ended at the length of the PIN. As on FusionPBX, callers now end the PIN
+  with `#` or wait five seconds.
 
 ## v0.3.0 — 2026-12-26
 
