@@ -35,6 +35,9 @@ attached by the Release workflow.
   `loopback/<extension>` target still follows it, and now call forwarding too.
 - A call to an extension with follow-me and do not disturb both on goes to the
   busy destination or voicemail. It was hung up.
+- A call placed by a Voice SDK client whose identity is an extension is a call
+  of that extension: outbound routes, feature codes and its caller ID work as
+  from its phone. It was treated as a call from outside.
 
 ## v0.3.0 — 2026-12-26
 
