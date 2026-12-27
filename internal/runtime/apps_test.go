@@ -135,6 +135,45 @@ func TestExecuteExtensionReturnsAndEnds(t *testing.T) {
 	}
 }
 
+func TestExecuteExtensionKeepsInnerContextForActions(t *testing.T) {
+	in := rinterp(rcfg(
+		dp("main", "public", "10",
+			detail("0", "condition", "destination_number", "^500$", ""),
+			detail("0", "action", "execute_extension", "sub XML other", ""),
+			detail("0", "action", "playback", "http://cdn/back-${destination_number}-${context}.wav", "")),
+		dp("sub", "other", "20",
+			detail("0", "condition", "destination_number", "^sub$", ""),
+			detail("0", "action", "playback", "http://cdn/in-${destination_number}-${context}.wav", ""))))
+	got := body(in.RunVoice(destCall("500"), ""))
+	if !strings.Contains(got, "<Play>http://cdn/in-sub-other.wav</Play>") ||
+		!strings.Contains(got, "<Play>http://cdn/back-500-public.wav</Play>") {
+		t.Errorf("execute_extension context: %s", got)
+	}
+}
+
+// A blocking inner application (read) resumes with the inner destination and
+// context until its extension's actions are finished.
+func TestExecuteExtensionKeepsInnerContextAcrossCallback(t *testing.T) {
+	in := rinterp(rcfg(
+		dp("main", "public", "10",
+			detail("0", "condition", "destination_number", "^500$", ""),
+			detail("0", "action", "execute_extension", "sub XML other", ""),
+			detail("0", "action", "playback", "http://cdn/back-${destination_number}-${context}.wav", "")),
+		dp("sub", "other", "20",
+			detail("0", "condition", "destination_number", "^sub$", ""),
+			detail("0", "action", "read", "1 1 silence got 1000 #", ""),
+			detail("0", "action", "playback", "http://cdn/in-${destination_number}-${context}.wav", ""))))
+	c := destCall("500")
+	if got := body(in.RunVoice(c, "")); !strings.Contains(got, "/domain/d1/read?seq=1") {
+		t.Fatalf("inner read did not prompt: %s", got)
+	}
+	got := body(cb(in, EndpointRead, c, "seq=1", "1"))
+	if !strings.Contains(got, "<Play>http://cdn/in-sub-other.wav</Play>") ||
+		!strings.Contains(got, "<Play>http://cdn/back-500-public.wav</Play>") {
+		t.Errorf("after inner read callback: %s", got)
+	}
+}
+
 func TestFailureHandlerForwards(t *testing.T) {
 	for _, tc := range []struct {
 		name, vars, status, sip, want string

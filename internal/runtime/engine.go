@@ -18,6 +18,16 @@ type planItem struct {
 	Data string `json:"data"`
 	// Depth counts the execute_extension actions the item came through.
 	Depth int `json:"depth,omitempty"`
+	// Restore ends an execute_extension: when the action list of the inner
+	// extension is exhausted, the outer destination and context come back.
+	Restore *extensionFrame `json:"restore,omitempty"`
+}
+
+// extensionFrame is the destination/context of an extension level of an
+// execute_extension stack.
+type extensionFrame struct {
+	Destination string `json:"destination"`
+	Context     string `json:"context"`
 }
 
 // pending is what a parked plan waits for.
@@ -242,6 +252,10 @@ func (e *exec) run() {
 	for !e.halted() && e.sess.Cursor < len(e.sess.Plan) {
 		it := e.sess.Plan[e.sess.Cursor]
 		e.sess.Cursor++
+		if it.Restore != nil {
+			e.restoreExtension(*it.Restore)
+			continue
+		}
 		e.depth = it.Depth
 		if step, ok := menuSteps[it.App]; ok && len(e.sess.Menus) > 0 {
 			step(e, it.Data)
