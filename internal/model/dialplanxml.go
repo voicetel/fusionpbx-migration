@@ -2,6 +2,7 @@ package model
 
 import (
 	"encoding/xml"
+	"errors"
 	"fmt"
 	"io"
 	"strconv"
@@ -20,143 +21,237 @@ const blankField = "${_blank}"
 //
 // Mapping rules (mirroring the FusionPBX dialplan editor's own XML→rows
 // importer and mod_dialplan_xml's reading of the element):
+//
 //   - Each <condition> element becomes one condition group, numbered
 //     sequentially from 0.
+//
 //   - A condition's field/expression pair becomes one condition row. A
 //     condition without a field attribute always passes, whatever its
 //     expression ("Absolute Condition"); field="" tests an empty string.
+//
 //   - Every FreeSWITCH datetime attribute on the element (wday, hour,
 //     time-of-day, date-time, …) becomes its own condition row of that type;
 //     mod_dialplan_xml ANDs them with the field test, as the group does.
+//
 //   - A <condition regex="all|any|xor"> carries its tests as <regex
 //     field=… expression=…/> children; each child becomes a condition row
 //     tagged with the group's Regex mode.
+//
 //   - <action>/<anti-action> children keep document order within their group
 //     via order values incrementing by 10 (the editor's convention).
+//
 //   - An enabled="false" attribute has no effect: mod_dialplan_xml does not
 //     read it. FusionPBX leaves disabled rows out when it writes the XML, so
 //     it only occurs in XML typed by hand, where the switch runs the element.
+//
 //   - Attribute values (expression, break, data) are kept verbatim so the
 //     runtime sees exactly what FreeSWITCH would have.
 //
-// The returned continue flag reflects the extension's continue="true"
-// attribute (keep evaluating further dialplans after a match).
+//   - What FreeSWITCH also reads and only hand-written XML has: the text of an
+//     <expression> child replaces the expression attribute, the text of an
+//     action its data, loop="n" adds an action n times, and a <condition>
+//     within a <condition> follows it when that one passed. The rows cannot
+//     hold a nested condition whose failure does not end the extension, which
+//     is an error.
+//
+// The returned continue flag reflects the extension's continue attribute
+// (keep evaluating further dialplans after a match).
 func ParseDialplanXML(raw string) (details []DialplanDetail, continueFlag bool, err error) {
 	dec := xml.NewDecoder(strings.NewReader(raw))
-	group := -1
-	order := 0
-	regexMode := ""
-	emit := func(tag, typ, data, brk, mode string, inline bool) {
-		order += 10
-		details = append(details, DialplanDetail{
-			Group:   strconv.Itoa(group),
-			Order:   strconv.Itoa(order),
-			Tag:     tag,
-			Type:    typ,
-			Data:    data,
-			Inline:  inline,
-			BreakOn: brk,
-			Regex:   mode,
-			Enabled: true,
-		})
-	}
+	p := &dialplanParser{}
 	for {
-		tok, tokErr := dec.Token()
-		if tokErr == io.EOF {
+		tok, err := dec.Token()
+		if err == io.EOF {
 			break
 		}
-		if tokErr != nil {
-			return nil, false, tokErr
+		if err != nil {
+			return nil, false, err
 		}
-		se, ok := tok.(xml.StartElement)
-		if !ok {
-			continue
-		}
-		switch se.Name.Local {
-		case "extension":
-			for _, a := range se.Attr {
-				if a.Name.Local == "continue" && strings.EqualFold(a.Value, "true") {
-					continueFlag = true
-				}
+		switch t := tok.(type) {
+		case xml.StartElement:
+			if err := p.start(t); err != nil {
+				return nil, false, err
 			}
-		case "condition":
-			group++
-			order = 0
-			regexMode = ""
-			var field, expr, brk string
-			hasField := false
-			type attr struct{ k, v string }
-			var timeAttrs []attr
-			for _, a := range se.Attr {
-				switch a.Name.Local {
-				case "field":
-					field, hasField = a.Value, true
-				case "expression":
-					expr = a.Value
-				case "break":
-					brk = a.Value
-				case "regex":
-					regexMode = strings.ToLower(strings.TrimSpace(a.Value))
-				default:
-					if timeFieldTypes[a.Name.Local] {
-						timeAttrs = append(timeAttrs, attr{a.Name.Local, a.Value})
-					}
-				}
-			}
-			switch {
-			case regexMode != "":
-				// Tests come from <regex> children; the break rule rides
-				// on a bare marker row so it is not lost.
-				emit("condition", "", "", brk, regexMode, false)
-			case hasField || expr != "" || len(timeAttrs) == 0:
-				switch {
-				case !hasField:
-					field, expr = "", ""
-				case strings.TrimSpace(field) == "":
-					field = blankField
-				}
-				emit("condition", field, expr, brk, "", false)
-				brk = ""
-			}
-			for _, ta := range timeAttrs {
-				emit("condition", ta.k, ta.v, brk, "", false)
-				brk = ""
-			}
-		case "regex":
-			if group < 0 || regexMode == "" {
-				return nil, false, fmt.Errorf("<regex> outside of a <condition regex=…>")
-			}
-			var field, expr string
-			for _, a := range se.Attr {
-				switch a.Name.Local {
-				case "field":
-					field = a.Value
-				case "expression":
-					expr = a.Value
-				}
-			}
-			emit("condition", field, expr, "", regexMode, false)
-		case "action", "anti-action":
-			if group < 0 {
-				return nil, false, fmt.Errorf("<%s> outside of any <condition>", se.Name.Local)
-			}
-			var app, data string
-			var inline bool
-			for _, a := range se.Attr {
-				switch a.Name.Local {
-				case "application":
-					app = a.Value
-				case "data":
-					data = a.Value
-				case "inline":
-					inline = strings.EqualFold(a.Value, "true")
-				}
-			}
-			emit(se.Name.Local, app, data, "", "", inline)
+		case xml.CharData:
+			p.text.Write(t)
+		case xml.EndElement:
+			p.end(t.Name.Local)
 		}
 	}
-	if group < 0 {
+	if p.groups == 0 {
 		return nil, false, fmt.Errorf("no <condition> element found")
 	}
-	return details, continueFlag, nil
+	return p.details, p.cont, nil
+}
+
+// openCondition is a <condition> that is being read.
+type openCondition struct {
+	group, order int
+	regexMode    string
+	stops        bool // its failure ends the extension: break="on-false"
+}
+
+type dialplanParser struct {
+	details []DialplanDetail
+	cont    bool
+	groups  int
+	open    []*openCondition
+	// text is what was read of the innermost element so far, test the row
+	// that an <expression> belongs to (-1: none), loop how often the action
+	// being read is added.
+	text strings.Builder
+	test int
+	loop int
+}
+
+// emit adds a row to the condition being read.
+func (p *dialplanParser) emit(d DialplanDetail) {
+	c := p.open[len(p.open)-1]
+	c.order += 10
+	d.Group, d.Order, d.Enabled = strconv.Itoa(c.group), strconv.Itoa(c.order), true
+	p.details = append(p.details, d)
+}
+
+func (p *dialplanParser) start(se xml.StartElement) error {
+	p.text.Reset()
+	attrs := map[string]string{}
+	for _, a := range se.Attr {
+		attrs[a.Name.Local] = a.Value
+	}
+	switch name := se.Name.Local; name {
+	case "extension":
+		p.cont = switchTrue(attrs["continue"])
+	case "condition":
+		return p.condition(se.Attr, attrs)
+	case "regex":
+		if len(p.open) == 0 || p.open[len(p.open)-1].regexMode == "" {
+			return fmt.Errorf("<regex> outside of a <condition regex=…>")
+		}
+		return p.regex(se.Attr, attrs)
+	case "action", "anti-action":
+		if len(p.open) == 0 {
+			return fmt.Errorf("<%s> outside of any <condition>", name)
+		}
+		if name == "anti-action" && len(p.open) > 1 {
+			return errNested
+		}
+		p.loop = 1
+		if v, ok := attrs["loop"]; ok {
+			p.loop = 0
+			_, _ = fmt.Sscan(v, &p.loop) // atoi: 0 for what is no number
+		}
+		p.emit(DialplanDetail{Tag: name, Type: attrs["application"], Data: attrs["data"], Inline: switchTrue(attrs["inline"])})
+	}
+	return nil
+}
+
+// regex adds a <regex> test: a field, or else a datetime attribute.
+func (p *dialplanParser) regex(list []xml.Attr, attrs map[string]string) error {
+	d := DialplanDetail{Tag: "condition", Regex: p.open[len(p.open)-1].regexMode}
+	if field, ok := attrs["field"]; ok {
+		if d.Type, d.Data = field, attrs["expression"]; strings.TrimSpace(field) == "" {
+			d.Type = blankField
+		}
+		p.emit(d)
+		p.test = len(p.details) - 1
+		return nil
+	}
+	for _, a := range list {
+		if !timeFieldTypes[a.Name.Local] {
+			continue
+		}
+		if d.Type != "" {
+			return fmt.Errorf("<regex> with several datetime attributes is not supported")
+		}
+		d.Type, d.Data = a.Name.Local, a.Value
+	}
+	if d.Type == "" {
+		return fmt.Errorf("<regex> without a field is not supported")
+	}
+	p.emit(d)
+	return nil
+}
+
+var errNested = errors.New("a <condition> within a <condition> goes on after a failure (break, anti-action or require-nested), which is not supported")
+
+func (p *dialplanParser) condition(list []xml.Attr, attrs map[string]string) error {
+	brk := attrs["break"]
+	c := &openCondition{group: p.groups, regexMode: strings.ToLower(strings.TrimSpace(attrs["regex"])),
+		stops: brk == "" || strings.EqualFold(brk, "on-false")}
+	if n := len(p.open); n > 0 {
+		if _, set := attrs["require-nested"]; set || !c.stops || !p.open[n-1].stops {
+			return errNested
+		}
+	}
+	p.groups++
+	p.open = append(p.open, c)
+	p.test = -1
+
+	field, hasField := attrs["field"]
+	var times []xml.Attr
+	for _, a := range list {
+		if timeFieldTypes[a.Name.Local] {
+			times = append(times, a)
+		}
+	}
+	switch {
+	case c.regexMode != "":
+		// Tests come from <regex> children; the break rule rides on a bare
+		// marker row so it is not lost.
+		p.emit(DialplanDetail{Tag: "condition", BreakOn: brk, Regex: c.regexMode})
+		brk = ""
+	case hasField:
+		if strings.TrimSpace(field) == "" {
+			field = blankField
+		}
+		p.emit(DialplanDetail{Tag: "condition", Type: field, Data: attrs["expression"], BreakOn: brk})
+		p.test = len(p.details) - 1
+		brk = ""
+	case attrs["expression"] != "" || len(times) == 0:
+		p.emit(DialplanDetail{Tag: "condition", BreakOn: brk})
+		brk = ""
+	}
+	for _, a := range times {
+		p.emit(DialplanDetail{Tag: "condition", Type: a.Name.Local, Data: a.Value, BreakOn: brk})
+		brk = ""
+	}
+	return nil
+}
+
+// maxLoop bounds loop="n".
+const maxLoop = 100
+
+func (p *dialplanParser) end(name string) {
+	text := p.text.String()
+	p.text.Reset()
+	switch name {
+	case "condition":
+		p.open = p.open[:len(p.open)-1]
+		p.test = -1
+	case "regex":
+		p.test = -1
+	case "expression":
+		if p.test >= 0 {
+			p.details[p.test].Data = text
+		}
+	case "action", "anti-action":
+		last := p.details[len(p.details)-1]
+		if text != "" {
+			last.Data = text
+		}
+		p.details = p.details[:len(p.details)-1]
+		for range min(p.loop, maxLoop) {
+			p.details = append(p.details, last)
+		}
+	}
+}
+
+// switchTrue is FreeSWITCH's switch_true.
+func switchTrue(s string) bool {
+	switch strings.ToLower(s) {
+	case "yes", "on", "true", "t", "enabled", "active", "allow":
+		return true
+	}
+	n, err := strconv.ParseFloat(s, 64)
+	return err == nil && int(n) != 0
 }
