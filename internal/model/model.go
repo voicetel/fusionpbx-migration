@@ -286,7 +286,7 @@ func (d Destination) ResolveE164() (number, problem string) {
 	if num == "" || !allDigits(num) || !allDigits(prefix) || !allDigits(area) {
 		return "", "" // a pattern route, not a single number
 	}
-	if area != "" && !international && prefix == "" && !isNANPArea(area) {
+	if area != "" && !international && prefix == "" && !IsNANPArea(area) {
 		// non-NANP national form
 		return "", fmt.Sprintf("destination_prefix (country code) is empty and the area code %s is not a NANP area code", area)
 	}
@@ -313,13 +313,14 @@ func (d Destination) ResolveE164() (number, problem string) {
 	return "+" + num, ""
 }
 
-func isNANPArea(area string) bool {
+// IsNANPArea reports whether the digits can be a North American area code.
+func IsNANPArea(area string) bool {
 	return len(area) == 3 && area[0] >= '2' && area[0] <= '9'
 }
 
 // joinArea puts the country and area code before num, unless num has them.
 func joinArea(prefix, area, num string) string {
-	nanp := prefix == "1" || (prefix == "" && isNANPArea(area))
+	nanp := prefix == "1" || (prefix == "" && IsNANPArea(area))
 	switch {
 	case nanp && len(num) == 11 && strings.HasPrefix(num, "1"+area):
 		return num
