@@ -128,3 +128,27 @@ func TestDryRunNeverWritesGeneratedPasswords(t *testing.T) {
 		t.Error("an unknown mode was accepted")
 	}
 }
+
+func TestMissingLedgerIsRefused(t *testing.T) {
+	dir := t.TempDir()
+	ir, list := filepath.Join(dir, "ir.json"), filepath.Join(dir, "codes.csv")
+	for path, text := range map[string]string{ir: `{"domains":[{"uuid":"d1","name":"x"}]}`, list: "earlier list"} {
+		if err := os.WriteFile(path, []byte(text), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Setenv("VOICEML_API_KEY", "key")
+	common := []string{"--ir", ir, "--state", filepath.Join(dir, "typo.json"), "--base-url", "https://api.invalid", "--account-sid", "AC1"}
+	for name, err := range map[string]error{
+		"status":          cmdStatus(common),
+		"codes":           cmdCodes(append(common, "--out", list, "--execute")),
+		"codes (dry run)": cmdCodes(common),
+	} {
+		if err == nil || !strings.Contains(err.Error(), "--state") {
+			t.Errorf("%s: err = %v", name, err)
+		}
+	}
+	if raw, _ := os.ReadFile(list); string(raw) != "earlier list" {
+		t.Errorf("the list was overwritten: %q", raw)
+	}
+}

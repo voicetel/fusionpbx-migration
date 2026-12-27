@@ -3,7 +3,6 @@ package main
 import (
 	"flag"
 	"fmt"
-	"os"
 
 	"fusionpbx-migration/internal/devices"
 	"fusionpbx-migration/internal/mapping"
@@ -21,10 +20,7 @@ func cmdTeardown(args []string) error {
 	if *statePath == "" {
 		return fmt.Errorf("teardown: --state is required\n\n%s", usage)
 	}
-	if _, err := os.Stat(*statePath); err != nil {
-		return fmt.Errorf("teardown: --state: %w", err)
-	}
-	state, err := mapping.LoadState(*statePath)
+	state, err := loadLedger("teardown", *statePath)
 	if err != nil {
 		return err
 	}

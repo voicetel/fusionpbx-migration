@@ -39,7 +39,7 @@ func cmdCodes(args []string) error {
 	if err != nil {
 		return err
 	}
-	state, err := mapping.LoadState(*statePath)
+	state, err := loadLedger("codes", *statePath)
 	if err != nil {
 		return err
 	}
