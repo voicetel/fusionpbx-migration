@@ -105,7 +105,7 @@ type Interpreter struct {
 
 	// coreVars is FreeSWITCH's process-wide core variable table (set_global /
 	// switch_core_set_variable) for this Interpreter, seeded from the initial
-	// global settings in New and kept across Reload. Access is guarded by
+	// global settings in New and updated by Reload. Access is guarded by
 	// coreMu. It is process-local: instances sharing a --store=postgres Store
 	// do not share it with each other.
 	coreMu   sync.RWMutex
@@ -243,8 +243,18 @@ func (in *Interpreter) delCoreVar(name string) {
 // Reload atomically replaces the configuration. In-flight requests finish on
 // the old snapshot; live sessions and toggles are kept (a session whose
 // parked plan references an object the new config dropped degrades to the
-// "not found" path of that action).
-func (in *Interpreter) Reload(cfg *model.Config) { in.cur.Store(buildSnapshot(cfg)) }
+// "not found" path of that action). The global variables of the new config take
+// effect, over a set_global of the same name, as reloadxml sets them again in
+// FreeSWITCH; what only set_global made stays.
+func (in *Interpreter) Reload(cfg *model.Config) {
+	sn := buildSnapshot(cfg)
+	in.coreMu.Lock()
+	defer in.coreMu.Unlock()
+	for name := range in.cur.Swap(sn).global {
+		delete(in.coreVars, name)
+	}
+	maps.Copy(in.coreVars, sn.global)
+}
 
 // SetMaxSessions bounds the number of live call sessions.
 func (in *Interpreter) SetMaxSessions(n int) { in.sessions = newSessionStore(n) }

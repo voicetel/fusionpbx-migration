@@ -41,7 +41,12 @@ attached by the Release workflow.
 - `set_global` now sets a process-wide variable shared by all calls on the same
   `fusion-runtime` process (as FreeSWITCH's core variable), instead of a
   per-call channel variable. `name=` or `name` without `=` removes it. It is
-  not shared across instances using `--store=postgres`.
+  not shared across instances using `--store=postgres`. A reload (`SIGHUP`) sets
+  the variables of `runtime.json` again and keeps the others; a restart forgets
+  them.
+- `map --check-tenant` also lists the credentials, IP addresses and connection
+  policy targets that exist on the tenant. It skipped them before, though
+  `--execute` adopts them.
 - `map`: a resource whose update fails on a re-run stays in `runtime.json`. It
   was left out before, which moved a trunk's calls to VoiceML's carrier or
   turned the message lamps off.
