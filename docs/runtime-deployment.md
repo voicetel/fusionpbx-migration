@@ -39,6 +39,11 @@ fusion-runtime \
   PINs: keep it private, as `runtime.json`. To reset a forgotten PIN, stop
   `fusion-runtime` and take `password` out of the mailbox's entry under
   `mailboxes`; the migrated PIN is valid again.
+- A voicemail message deleted in `*97` can no longer be reached by phone. For 30
+  days its entry under `voicemail_index` still names the caller, the time and
+  the recording, with the time of deletion in `deleted`. To bring it back, stop
+  `fusion-runtime`, remove `deleted` from the entry and the message's key from
+  `voicemail_messages`. The recording itself stays on VoiceML.
 - Greetings recorded by phone are recordings of the VoiceML account. Deleting
   one there takes the greeting away from its mailbox.
 

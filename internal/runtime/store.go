@@ -315,8 +315,9 @@ type toggleState struct {
 	// "@" and that mailbox's uuid after it. A message left through the mailbox <Record>
 	// lands in the platform's Recording resource; the runtime stores only
 	// this pointer (sid, media URL, mailbox, status flags) — never the
-	// audio or a metadata copy. Deleting a message in *97 removes its entry;
-	// the recording stays on the platform.
+	// audio or a metadata copy. Deleting a message in *97 hides it at once
+	// and removes its entry vmDeletedKept later; the recording stays on the
+	// platform.
 	VoicemailIndex map[string]*VMIndexEntry `json:"voicemail_index,omitempty"`
 	// Mailboxes is mailbox uuid → what its user changed by phone, the PIN
 	// among it.
@@ -336,7 +337,12 @@ type VMIndexEntry struct {
 	Created       time.Time `json:"created"`
 	Duration      string    `json:"duration,omitempty"` // RecordingDuration as received
 	Transcription string    `json:"transcription,omitempty"`
+	Deleted       time.Time `json:"deleted,omitzero"` // when it was deleted by phone
 }
+
+// vmDeletedKept is how long the entry of a message deleted by phone stays in
+// the state, so that the owner can still find who called and the recording.
+const vmDeletedKept = 30 * 24 * time.Hour
 
 func newToggleState() *toggleState {
 	return &toggleState{Agents: map[string]string{}, CallFlow: map[string]string{}, FollowMe: map[string]bool{}, Hash: map[string]string{}, Extensions: map[string]map[string]string{}, Voicemail: map[string]string{}, VoicemailIndex: map[string]*VMIndexEntry{}, Mailboxes: map[string]MailboxSettings{}}
@@ -398,17 +404,19 @@ func (t *toggleState) adoptLocked(from *toggleState) {
 	if from.Mailboxes != nil {
 		t.Mailboxes = from.Mailboxes
 	}
-	t.pruneDeletedIndex()
+	t.pruneDeletedIndex(time.Now())
 }
 
-// pruneDeletedIndex drops post-cutover voicemail index entries that were
-// deleted by phone, together with their status overrides. Older runs kept
-// the index entry (caller, URL, transcription) with status "deleted" for
-// ever; deleted messages cannot be restored by phone. A migrated message has
-// no index entry — it lives in runtime.json — so its "deleted" status stays.
-func (t *toggleState) pruneDeletedIndex() {
-	for key := range t.VoicemailIndex {
-		if t.Voicemail[key] == "deleted" {
+// pruneDeletedIndex drops the index entries of messages deleted by phone
+// vmDeletedKept or longer ago, with their status overrides. Entries deleted by
+// a version that did not record the time go at once. A migrated message has no
+// index entry — it lives in runtime.json — so its "deleted" status stays.
+func (t *toggleState) pruneDeletedIndex(now time.Time) {
+	for key, entry := range t.VoicemailIndex {
+		if t.Voicemail[key] != "deleted" {
+			continue
+		}
+		if entry == nil || entry.Deleted.IsZero() || now.Sub(entry.Deleted) >= vmDeletedKept {
 			delete(t.VoicemailIndex, key)
 			delete(t.Voicemail, key)
 		}

@@ -431,23 +431,23 @@ func (e *exec) vmSave(key string) {
 	e.add(Say("Message saved.", "", ""))
 }
 
-// vmDelete removes the message from *97. For a post-cutover message the
-// index entry and its status override are dropped (the caller cannot bring
-// it back, and the toggles document would otherwise grow with every message
-// ever deleted); a migrated message stays in runtime.json, so its "deleted"
-// status override is kept to hide it. Earlier deleted index entries are
-// pruned too. The platform Recording is left in place: destroying a customer
-// recording is an owner decision (default hide), and migrated messages' IR
-// audio is not the runtime's to delete either.
+// vmDelete hides the message from *97 for good. The index entry of a
+// post-cutover message stays for vmDeletedKept and is then dropped, so that the
+// toggles document does not grow with every message ever deleted; a migrated
+// message stays in runtime.json, so its "deleted" status is kept. The platform
+// Recording is left in place: destroying a customer recording is an owner
+// decision, and migrated messages' IR audio is not the runtime's to delete
+// either.
 func (e *exec) vmDelete(key string) {
+	now := e.in.Now()
 	err := e.in.toggles.change(func(t *toggleState) {
-		if _, ok := t.VoicemailIndex[key]; ok {
-			delete(t.VoicemailIndex, key)
-			delete(t.Voicemail, key)
-		} else {
-			t.Voicemail[key] = "deleted"
+		t.pruneDeletedIndex(now)
+		if entry := t.VoicemailIndex[key]; entry != nil && entry.Deleted.IsZero() {
+			cp := *entry
+			cp.Deleted = now
+			t.VoicemailIndex[key] = &cp
 		}
-		t.pruneDeletedIndex()
+		t.Voicemail[key] = "deleted"
 	})
 	if err != nil {
 		e.note("voicemail: persist deleted message: %v", err)
@@ -516,9 +516,14 @@ func (e *exec) vmAdvance(box *model.Voicemail) {
 	e.vmPlay(box)
 }
 
-// vmSetStatus persists a message's save/delete toggle to the state file.
+// vmSetStatus persists a message's status to the state file. One that another
+// call deleted meanwhile stays deleted.
 func (e *exec) vmSetStatus(uuid, status string) {
-	if err := e.in.toggles.change(func(t *toggleState) { t.Voicemail[uuid] = status }); err != nil {
+	if err := e.in.toggles.change(func(t *toggleState) {
+		if t.Voicemail[uuid] != "deleted" {
+			t.Voicemail[uuid] = status
+		}
+	}); err != nil {
 		e.note("voicemail: persist message status: %v", err)
 	}
 	e.in.messagesChanged()
