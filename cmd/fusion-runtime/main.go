@@ -10,8 +10,11 @@
 //	/domain/{uuid}/pin        call-flow PIN <Gather> callback (?call_flow_pin=&seq=)
 //	/domain/{uuid}/confpin    conference-center PIN <Gather> callback (?center=&seq=)
 //	/domain/{uuid}/pinnumber  pin_number.lua <Gather> callback (?seq=)
+//	/domain/{uuid}/read       read application <Gather> callback (?seq=)
 //	/domain/{uuid}/vm         voicemail retrieval <Gather> callback (*97) (?seq=)
 //	/domain/{uuid}/vmtrans    voicemail <Record> transcribeCallback (?seq=)
+//	/domain/{uuid}/refer      <Dial referUrl>: the called phone transfers the caller (?context=)
+//	/domain/{uuid}/confirm    url of a <Dial> target: asks the called party
 //	/domain/{uuid}/hangup     status callback: drops per-call state
 //	/healthz                  liveness (GET)
 //	/readyz                   readiness (GET)
