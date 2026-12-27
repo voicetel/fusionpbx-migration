@@ -6,6 +6,17 @@ attached by the Release workflow.
 
 ## Unreleased
 
+### Added
+
+- Reference scenarios for call flows (initial destination, three wrong PINs,
+  PIN toggle by feature code, later call routed by the new flow position),
+  call block (inbound busy, number-prefix reject and extension routing, an
+  outbound rule scoped to one extension, and non-matching calls passing
+  through), emergency routing (911 with `emergency_caller_id_number` over
+  `outbound_caller_id_number`, and 933 rewritten to address check 922), and
+  user-defined phrases (FreeSWITCH prompt, text, recording-library file,
+  pauses and URL in order via `phrase` and `phrase:` playback) (#237).
+
 ### Security
 
 - DISA is hardened (#232): the PIN is compared in constant time; the

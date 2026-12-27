@@ -1,0 +1,112 @@
+{
+  "description": "Call flow: initial status plays the primary destination; an extension toggles it via *860 after a wrong-PIN caller fails all three tries, and a later call routes to the alternate destination.",
+  "call": {
+    "domain_uuid": "d1",
+    "destination": "8640",
+    "caller_id_number": "+18029886911"
+  },
+  "steps": [
+    {
+      "endpoint": "voice",
+      "query": {
+        "context": "pbx.example.com",
+        "transfer_to": "8640"
+      },
+      "expect": "\u003c?xml version=\"1.0\" encoding=\"UTF-8\"?\u003e\u003cResponse\u003e\u003cPlay\u003ehttps://cdn.example.com/flow-open.wav\u003c/Play\u003e\u003cHangup/\u003e\u003c/Response\u003e"
+    },
+    {
+      "endpoint": "voice",
+      "call": {
+        "call_sid": "verify-cf-wrongpin",
+        "domain_uuid": "d1",
+        "destination": "*860",
+        "caller_extension": "1001"
+      },
+      "expect": "\u003c?xml version=\"1.0\" encoding=\"UTF-8\"?\u003e\u003cResponse\u003e\u003cGather numDigits=\"5\" timeout=\"5\" finishOnKey=\"#\" input=\"dtmf\" action=\"https://runtime.invalid/domain/d1/pin?call_flow_pin=cf-main\u0026amp;seq=1\" method=\"POST\"\u003e\u003cSay\u003ePlease enter your pin number, followed by the pound key.\u003c/Say\u003e\u003c/Gather\u003e\u003cRedirect\u003ehttps://runtime.invalid/domain/d1/pin?call_flow_pin=cf-main\u0026amp;seq=1\u003c/Redirect\u003e\u003c/Response\u003e"
+    },
+    {
+      "endpoint": "pin",
+      "query": {
+        "call_flow_pin": "cf-main",
+        "seq": "1"
+      },
+      "digits": "1111",
+      "call": {
+        "call_sid": "verify-cf-wrongpin",
+        "domain_uuid": "d1",
+        "destination": "*860",
+        "caller_extension": "1001"
+      },
+      "expect": "\u003c?xml version=\"1.0\" encoding=\"UTF-8\"?\u003e\u003cResponse\u003e\u003cGather numDigits=\"5\" timeout=\"5\" finishOnKey=\"#\" input=\"dtmf\" action=\"https://runtime.invalid/domain/d1/pin?call_flow_pin=cf-main\u0026amp;seq=2\" method=\"POST\"\u003e\u003cSay\u003ePlease enter your pin number, followed by the pound key.\u003c/Say\u003e\u003c/Gather\u003e\u003cRedirect\u003ehttps://runtime.invalid/domain/d1/pin?call_flow_pin=cf-main\u0026amp;seq=2\u003c/Redirect\u003e\u003c/Response\u003e"
+    },
+    {
+      "endpoint": "pin",
+      "query": {
+        "call_flow_pin": "cf-main",
+        "seq": "2"
+      },
+      "digits": "2222",
+      "call": {
+        "call_sid": "verify-cf-wrongpin",
+        "domain_uuid": "d1",
+        "destination": "*860",
+        "caller_extension": "1001"
+      },
+      "expect": "\u003c?xml version=\"1.0\" encoding=\"UTF-8\"?\u003e\u003cResponse\u003e\u003cGather numDigits=\"5\" timeout=\"5\" finishOnKey=\"#\" input=\"dtmf\" action=\"https://runtime.invalid/domain/d1/pin?call_flow_pin=cf-main\u0026amp;seq=3\" method=\"POST\"\u003e\u003cSay\u003ePlease enter your pin number, followed by the pound key.\u003c/Say\u003e\u003c/Gather\u003e\u003cRedirect\u003ehttps://runtime.invalid/domain/d1/pin?call_flow_pin=cf-main\u0026amp;seq=3\u003c/Redirect\u003e\u003c/Response\u003e"
+    },
+    {
+      "endpoint": "pin",
+      "query": {
+        "call_flow_pin": "cf-main",
+        "seq": "3"
+      },
+      "digits": "3333",
+      "call": {
+        "call_sid": "verify-cf-wrongpin",
+        "domain_uuid": "d1",
+        "destination": "*860",
+        "caller_extension": "1001"
+      },
+      "expect": "\u003c?xml version=\"1.0\" encoding=\"UTF-8\"?\u003e\u003cResponse\u003e\u003cSay\u003eAuthentication failed.\u003c/Say\u003e\u003cHangup/\u003e\u003c/Response\u003e"
+    },
+    {
+      "endpoint": "voice",
+      "call": {
+        "call_sid": "verify-cf-rightpin",
+        "domain_uuid": "d1",
+        "destination": "*860",
+        "caller_extension": "1001"
+      },
+      "expect": "\u003c?xml version=\"1.0\" encoding=\"UTF-8\"?\u003e\u003cResponse\u003e\u003cGather numDigits=\"5\" timeout=\"5\" finishOnKey=\"#\" input=\"dtmf\" action=\"https://runtime.invalid/domain/d1/pin?call_flow_pin=cf-main\u0026amp;seq=1\" method=\"POST\"\u003e\u003cSay\u003ePlease enter your pin number, followed by the pound key.\u003c/Say\u003e\u003c/Gather\u003e\u003cRedirect\u003ehttps://runtime.invalid/domain/d1/pin?call_flow_pin=cf-main\u0026amp;seq=1\u003c/Redirect\u003e\u003c/Response\u003e"
+    },
+    {
+      "endpoint": "pin",
+      "query": {
+        "call_flow_pin": "cf-main",
+        "seq": "1"
+      },
+      "digits": "7357",
+      "call": {
+        "call_sid": "verify-cf-rightpin",
+        "domain_uuid": "d1",
+        "destination": "*860",
+        "caller_extension": "1001"
+      },
+      "expect": "\u003c?xml version=\"1.0\" encoding=\"UTF-8\"?\u003e\u003cResponse\u003e\u003cPause length=\"1\"/\u003e\u003cPlay\u003ehttps://cdn.example.com/flow-closed-confirm.wav\u003c/Play\u003e\u003cPause length=\"1\"/\u003e\u003cHangup/\u003e\u003c/Response\u003e"
+    },
+    {
+      "endpoint": "voice",
+      "query": {
+        "context": "pbx.example.com",
+        "transfer_to": "8640"
+      },
+      "call": {
+        "call_sid": "verify-cf-after",
+        "domain_uuid": "d1",
+        "destination": "8640",
+        "caller_id_number": "+18029886911"
+      },
+      "expect": "\u003c?xml version=\"1.0\" encoding=\"UTF-8\"?\u003e\u003cResponse\u003e\u003cPlay\u003ehttps://cdn.example.com/flow-closed.wav\u003c/Play\u003e\u003cHangup/\u003e\u003c/Response\u003e"
+    }
+  ]
+}
