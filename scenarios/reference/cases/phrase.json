@@ -1,0 +1,22 @@
+{
+  "description": "User-defined phrase: a FreeSWITCH prompt, speak-text, a migrated recording-library file, pauses and a URL play in order via both the phrase application and a phrase: playback reference.",
+  "call": {
+    "domain_uuid": "d1",
+    "destination": "8630"
+  },
+  "steps": [
+    {
+      "endpoint": "voice",
+      "expect": "\u003c?xml version=\"1.0\" encoding=\"UTF-8\"?\u003e\u003cResponse\u003e\u003cSay\u003eThank you.\u003c/Say\u003e\u003cSay\u003eWelcome to our office.\u003c/Say\u003e\u003cPlay\u003ehttps://cdn.example.com/recordings/welcome.wav\u003c/Play\u003e\u003cPause length=\"2\"/\u003e\u003cPlay\u003ehttps://cdn.example.com/phrases/closing.wav\u003c/Play\u003e\u003cHangup/\u003e\u003c/Response\u003e"
+    },
+    {
+      "endpoint": "voice",
+      "call": {
+        "call_sid": "verify-phrase-play",
+        "domain_uuid": "d1",
+        "destination": "8631"
+      },
+      "expect": "\u003c?xml version=\"1.0\" encoding=\"UTF-8\"?\u003e\u003cResponse\u003e\u003cSay\u003eThank you.\u003c/Say\u003e\u003cSay\u003eWelcome to our office.\u003c/Say\u003e\u003cPlay\u003ehttps://cdn.example.com/recordings/welcome.wav\u003c/Play\u003e\u003cPause length=\"2\"/\u003e\u003cPlay\u003ehttps://cdn.example.com/phrases/closing.wav\u003c/Play\u003e\u003cHangup/\u003e\u003c/Response\u003e"
+    }
+  ]
+}
