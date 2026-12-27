@@ -177,3 +177,32 @@ func TestSetGlobalInlineVisibleLaterInSameHunt(t *testing.T) {
 		t.Fatalf("inline set_global was not visible to a later dialplan condition in the same hunt: %s", got)
 	}
 }
+
+// A reload brings the variables of the new config into effect, as reloadxml
+// does, and keeps those that only set_global made.
+func TestReloadUpdatesGlobals(t *testing.T) {
+	in := runtime.New(setGlobalCfg())
+	in.BaseURL = "https://rt.example.com"
+	seed := func(sid, want string) {
+		t.Helper()
+		if got := runSG(t, in, "seed", sid); !strings.Contains(got, "https://cdn.example/seed-"+want+".wav") {
+			t.Fatalf("want seeded_global %q, got %s", want, got)
+		}
+	}
+	runSG(t, in, "set", "CA-r1")
+	runSG(t, in, "seedset", "CA-r2")
+	seed("CA-r3", "override")
+
+	next := setGlobalCfg()
+	next.Variables["seeded_global"] = "edited"
+	in.Reload(next)
+	seed("CA-r4", "edited")
+	if got := runSG(t, in, "read", "CA-r5"); !strings.Contains(got, "https://cdn.example/read-on.wav") {
+		t.Fatalf("the reload dropped a variable made by set_global: %s", got)
+	}
+
+	next = setGlobalCfg()
+	next.Variables = nil
+	in.Reload(next)
+	seed("CA-r6", "")
+}
