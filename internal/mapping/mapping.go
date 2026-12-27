@@ -64,6 +64,8 @@ type Created struct {
 	Path string `json:"path,omitempty"` // account-relative; empty for phone numbers
 	// Adopted marks a resource that was on the tenant before the migration.
 	Adopted bool `json:"adopted,omitempty"`
+	// Domain is the sid of the SIP domain an ACL is mapped to.
+	Domain string `json:"domain,omitempty"`
 	// Previous is a phone number's routing before the migration.
 	Previous *PhoneRouting `json:"previous,omitempty"`
 }
@@ -108,6 +110,7 @@ type OpResult struct {
 	Status string `json:"status"` // created, adopted, updated, applied, skipped, failed, planned
 	Sid    string `json:"sid,omitempty"`
 	Error  string `json:"error,omitempty"`
+	Note   string `json:"note,omitempty"` // done, with something left to check
 }
 
 // RunResult summarizes an executor run.
@@ -163,7 +166,8 @@ func (e *Executor) Run(plan *PlanResult, cfg *model.Config, opts Options) (*RunR
 			continue
 		}
 		before := len(e.State.Created)
-		prev := e.State.Created[op.Key]
+		key := op.ledgerKey()
+		prev := e.State.Created[key]
 		res := e.execute(op)
 		out.Results = append(out.Results, res)
 		switch res.Status {
@@ -180,7 +184,7 @@ func (e *Executor) Run(plan *PlanResult, cfg *model.Config, opts Options) (*RunR
 		case "failed":
 			out.Failed++
 		}
-		if e.Persist != nil && (len(e.State.Created) != before || e.State.Created[op.Key] != prev) {
+		if e.Persist != nil && (len(e.State.Created) != before || e.State.Created[key] != prev) {
 			if err := e.Persist(e.State); err != nil {
 				return out, fmt.Errorf("mapping: persisting the state ledger after %s: %w (resources created so far are recorded up to the previous op)", op.Kind, err)
 			}
@@ -242,7 +246,14 @@ func (e *Executor) execute(op Op) OpResult {
 		if _, err := e.Client.Update(path, form); err != nil && !isCode(err, codeAlreadyMapped) {
 			return OpResult{Op: op, Status: "failed", Error: err.Error()}
 		}
-		return OpResult{Op: op, Status: "applied"}
+		note := ""
+		if key := op.ledgerKey(); key != "" {
+			domainSid := strings.TrimPrefix(strings.TrimSuffix(path, "/"+aclSurface), "/SIP/Domains/")
+			if note, err = e.moveACL(key, domainSid); err != nil {
+				return OpResult{Op: op, Status: "failed", Error: err.Error()}
+			}
+		}
+		return OpResult{Op: op, Status: "applied", Note: note}
 	}
 
 	if prev := e.State.Created[op.Key]; prev.Sid != "" {
@@ -257,7 +268,7 @@ func (e *Executor) execute(op Op) OpResult {
 			return e.create(op, path, form)
 		case err == nil:
 			next := created(op, path, prev.Sid)
-			next.Adopted = prev.Adopted
+			next.Adopted, next.Domain = prev.Adopted, prev.Domain
 			e.State.Created[op.Key] = next
 			return OpResult{Op: op, Status: "updated", Sid: prev.Sid}
 		case !isNotFound(err):
