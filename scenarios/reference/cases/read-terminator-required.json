@@ -1,19 +1,19 @@
 {
- "description": "read with '=#': the terminator is required on the switch \u2014 a read that ends without it is a failure. The Gather callback carries only the digits, so the runtime cannot tell a timeout from an early terminator: digits that stop without '#' read as success \u2014 the documented approximation.",
- "call": {
-  "domain_uuid": "d1",
-  "destination": "8612",
-  "caller_id_number": "+12165285911"
- },
- "steps": [
-  {
-   "endpoint": "voice",
-   "expect": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><Response><Gather numDigits=\"4\" timeout=\"10\" finishOnKey=\"#\" input=\"dtmf\" action=\"https://runtime.invalid/domain/d1/read?seq=1\" method=\"POST\"><Play>tone_stream://%(10000,0,350,440)</Play></Gather><Redirect>https://runtime.invalid/domain/d1/read?seq=1</Redirect></Response>"
+  "description": "read with '=#': '#' is required on the switch. A read that times out after 3 digits without pressing '#' posts Digits='123' and FinishedOnKey='' — the runtime enforces read_result=failure.",
+  "call": {
+    "domain_uuid": "d1",
+    "destination": "8612",
+    "caller_id_number": "+12165285911"
   },
-  {
-   "endpoint": "read",
-   "digits": "123",
-   "expect": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><Response><Play>http://cdn/success-123.wav</Play><Hangup/></Response>"
-  }
- ]
+  "steps": [
+    {
+      "endpoint": "voice",
+      "expect": "\u003c?xml version=\"1.0\" encoding=\"UTF-8\"?\u003e\u003cResponse\u003e\u003cGather numDigits=\"4\" timeout=\"10\" finishOnKey=\"#\" input=\"dtmf\" action=\"https://runtime.invalid/domain/d1/read?seq=1\" method=\"POST\"\u003e\u003cPlay\u003etone_stream://%(10000,0,350,440)\u003c/Play\u003e\u003c/Gather\u003e\u003cRedirect\u003ehttps://runtime.invalid/domain/d1/read?seq=1\u003c/Redirect\u003e\u003c/Response\u003e"
+    },
+    {
+      "endpoint": "read",
+      "digits": "123",
+      "expect": "\u003c?xml version=\"1.0\" encoding=\"UTF-8\"?\u003e\u003cResponse\u003e\u003cPlay\u003ehttp://cdn/failure-123.wav\u003c/Play\u003e\u003cHangup/\u003e\u003c/Response\u003e"
+    }
+  ]
 }

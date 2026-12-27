@@ -46,13 +46,18 @@ type pending struct {
 	// PINUser is the extension entered for pin_number.lua's voicemail mode.
 	PINUser string
 
-	// Min is the least number of digits the read application takes; Ref is
-	// its variable, and the file of the record application.
+	// Min/Max are the least and most digits the read application takes; Ref
+	// is its variable, and the file of the record application.
 	Min int
+	Max int
 
-	// TermFails is the read application's "xterm" rule: the terminator is kept
-	// in the digits and read_result is failure whatever was entered.
-	TermFails bool
+	// Read terminator rules from FreeSWITCH's terminator argument:
+	// KeepTerm ("+term") appends the pressed terminator to the digits,
+	// TermRequired ("=term") fails when no terminator was pressed, and
+	// TermFails ("xterm") fails when the terminator was pressed.
+	KeepTerm     bool
+	TermRequired bool
+	TermFails    bool
 
 	// Dial job state.
 	Job *dialJob

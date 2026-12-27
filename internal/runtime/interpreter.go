@@ -422,6 +422,9 @@ type Request struct {
 	// Digits and DialCallStatus are the webhook form values.
 	Digits         string
 	DialCallStatus string
+	// FinishedOnKey is the <Gather> DTMF callback's finish key value: the key
+	// that ended collection, or "" when numDigits or the timeout ended it.
+	FinishedOnKey string
 	// DialBridged is "false" when the called party hung up before the
 	// caller was connected; DialCallStatus may be completed all the same.
 	DialBridged string
@@ -532,7 +535,7 @@ func (in *Interpreter) Handle(r Request) ([]byte, error) {
 	case EndpointPINNumber:
 		return in.callback(sn, sess, c, func(e *exec) { e.resumePINNumber(q.Get("seq"), r.Digits) }, true), nil
 	case EndpointRead:
-		return in.callback(sn, sess, c, func(e *exec) { e.resumeRead(q.Get("seq"), r.Digits) }, true), nil
+		return in.callback(sn, sess, c, func(e *exec) { e.resumeRead(q.Get("seq"), r.Digits, r.FinishedOnKey) }, true), nil
 	case EndpointRefer:
 		return in.refer(sn, sess, c, r.ReferTransferTarget, q.Get("context")), nil
 	case EndpointVM:

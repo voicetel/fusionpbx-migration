@@ -94,7 +94,7 @@ func TestReadResult(t *testing.T) {
 		{"4 4 silence pin 100 #", "1234", `numDigits="4" timeout="1"`, "1234-success"},
 		{"4 4 silence pin 5500 #", "12", `timeout="6"`, "12-failure"},
 		{"0 0 http://cdn/ask.wav pin 5000 =*", "", `numDigits="1" timeout="5" finishOnKey="*"`, "-failure"},
-		{"1 9 silence pin 5000 none", "12", `finishOnKey=""`, "12-success"},
+		{"1 9 silence pin 5000 none", "12", `finishOnKey=""`, "12-timeout"},
 	} {
 		in := rinterp(rcfg(dp("p", "public", "10",
 			detail("0", "condition", "destination_number", "^500$", ""),
