@@ -221,7 +221,7 @@ func TestUploadVoicemail(t *testing.T) {
 			},
 		}
 		n, missing, err := UploadVoicemail(context.Background(), cfg, dir, &fakePutter{}, "")
-		if err != nil || n != 4 || !reflect.DeepEqual(missing, []string{"pbx.example.com/1000/greeting_2.wav", "pbx.example.com/1000/msg_m2.wav"}) {
+		if err != nil || n != 4 || !reflect.DeepEqual(missing, []string{"pbx.example.com/1000/greeting_2.ogg", "pbx.example.com/1000/msg_m2.wav"}) {
 			t.Fatalf("%q: uploaded %d, missing %v, %v", inner, n, missing, err)
 		}
 		const base = "https://media.example.com/voicemail/pbx.example.com/1000/"
@@ -236,7 +236,8 @@ func TestUploadVoicemail(t *testing.T) {
 func TestUploadGreetingFiles(t *testing.T) {
 	dir := t.TempDir()
 	const box = "pbx.example.com/1000/"
-	for _, name := range []string{"greeting_1.ogg", "holiday.wav", "greeting_2.wav", "greeting_3.mp3"} {
+	for _, name := range []string{"greeting_1.ogg", "holiday.wav", "greeting_2.wav", "greeting_3.mp3",
+		"greeting_5.wav", "greeting_5.mp3", "greeting_5.ogg", "greeting_6.wav", "greeting_6.mp3"} {
 		writeMedia(t, dir, box+name, []byte("audio"))
 	}
 	greeting := func(id, file string) model.VoicemailGreeting {
@@ -245,13 +246,14 @@ func TestUploadGreetingFiles(t *testing.T) {
 	cfg := &model.Config{
 		Domains: []model.Domain{{UUID: "d1", Name: "pbx.example.com"}},
 		VoicemailGreetings: []model.VoicemailGreeting{
-			greeting("1", ""), greeting("2", "holiday.wav"), greeting("3", "greeting_3.wav"), greeting("4", "../../secret.wav")},
+			greeting("1", ""), greeting("2", "holiday.wav"), greeting("3", "greeting_3.wav"), greeting("4", "../../secret.wav"),
+			greeting("5", "greeting_5.wav"), greeting("6", "")},
 	}
 	_, missing, err := UploadVoicemail(context.Background(), cfg, dir, &fakePutter{}, "")
 	if err != nil || !reflect.DeepEqual(missing, []string{box + "secret.wav"}) {
 		t.Fatalf("missing %v, %v", missing, err)
 	}
-	for i, want := range []string{"greeting_1.ogg", "holiday.wav", "greeting_3.mp3", ""} {
+	for i, want := range []string{"greeting_1.ogg", "holiday.wav", "greeting_3.mp3", "", "greeting_5.ogg", "greeting_6.mp3"} {
 		if got := cfg.VoicemailGreetings[i].MigratedURL; want == "" && got != "" || !strings.HasSuffix(got, want) {
 			t.Errorf("greeting %d: %q, want %s", i+1, got, want)
 		}
