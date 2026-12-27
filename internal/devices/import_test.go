@@ -23,6 +23,7 @@ type apps struct {
 	requests []string
 	fail     map[string][]int // request → statuses to answer first
 	reverse  bool             // answer import results in reverse order
+	warning  string           // top-level warning the answers carry
 }
 
 func (a *apps) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -68,7 +69,11 @@ func (a *apps) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		if a.reverse {
 			slices.Reverse(results)
 		}
-		reply(map[string]any{"results": results})
+		out := map[string]any{"results": results}
+		if a.warning != "" {
+			out["warning"] = a.warning
+		}
+		reply(out)
 	case r.Method == "PUT":
 		var in map[string]string
 		_ = json.NewDecoder(r.Body).Decode(&in)
@@ -76,7 +81,11 @@ func (a *apps) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			in["password"] = "Generated-Pass-1"
 		}
 		a.access[strings.TrimPrefix(path, "access/")] = in
-		reply(in)
+		out := map[string]string{"username": in["username"], "password": in["password"]}
+		if a.warning != "" {
+			out["warning"] = a.warning
+		}
+		reply(out)
 	case r.Method == "DELETE":
 		mac := strings.TrimPrefix(path, "desk-phones/")
 		_, had := a.phones[mac]
@@ -322,5 +331,53 @@ func TestImportUnmappedAdditionalLineIsWarningNotSkippedPhone(t *testing.T) {
 	}
 	if _, ok := state.Devices[mac1]; !ok || len(a.phones[mac1].AdditionalLines) != 0 {
 		t.Errorf("phone/ledger state: phones=%+v ledger=%+v", a.phones, state.Devices)
+	}
+}
+
+// TestImportSurfacesZeroTouchWarning: the answer's top-level safe `warning`
+// (the device writes succeeded, but the account's zero-touch registrations
+// could not be scheduled) must reach the results as a warning, not vanish —
+// the phones are imported, so it is not a failure (task #170).
+func TestImportSurfacesZeroTouchWarning(t *testing.T) {
+	a, c := newApps(t)
+	state, cfg := mapped(), site(mac1)
+	a.warning = "zero-touch registrations could not be scheduled; they keep their current provisioning URL until the next lease"
+	im := importer(c, state)
+	im.AllowedCIDRs = []string{"192.0.2.0/24"}
+
+	res, err := im.Run(cfg, func() Document {
+		t.Helper()
+		doc, err := Translate(cfg, Options{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return doc
+	}())
+	if err != nil {
+		t.Fatalf("run: %v", err)
+	}
+	var warnings []Result
+	var imported bool
+	for _, r := range res {
+		if r.Status == "warning" {
+			warnings = append(warnings, r)
+		}
+		if r.Status == "created" && r.Subject == mac1 {
+			imported = true
+		}
+	}
+	if !imported {
+		t.Fatalf("the phone must be imported despite the warning: %+v", res)
+	}
+	if len(warnings) != 2 { // one for the import, one for the access set
+		t.Fatalf("want 2 warning results (import + access), got %+v", res)
+	}
+	for _, w := range warnings {
+		if w.Subject != "zero-touch" || !strings.Contains(w.Detail, "zero-touch") {
+			t.Errorf("warning result = %+v", w)
+		}
+	}
+	if a.phones[mac1].MAC != mac1 {
+		t.Errorf("the phone must still be stored: %+v", a.phones)
 	}
 }

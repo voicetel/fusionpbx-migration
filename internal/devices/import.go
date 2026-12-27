@@ -135,9 +135,12 @@ func (im *Importer) Run(cfg *model.Config, doc Document) ([]Result, error) {
 			}
 			continue
 		}
-		results, err := im.Client.importDevices(batch)
+		results, warning, err := im.Client.importDevices(batch)
 		if err != nil {
 			return out, err
+		}
+		if warning != "" {
+			out = append(out, Result{"zero-touch", "warning", warning})
 		}
 		// Match results to the requested phones by MAC, never by position:
 		// the API returns the MAC of every result, and an unexpected order
@@ -264,7 +267,7 @@ func (im *Importer) setAccess(cfg *model.Config, phones []ImportDevice, foreign 
 			out = append(out, Result{subject, "planned", how})
 			continue
 		}
-		password, err := im.Client.setAccess(sid, username, password)
+		password, accessWarning, err := im.Client.setAccess(sid, username, password)
 		if err != nil {
 			out = append(out, Result{subject, "failed", err.Error()})
 			continue
@@ -277,6 +280,9 @@ func (im *Importer) setAccess(cfg *model.Config, phones []ImportDevice, foreign 
 			return out, err
 		}
 		out = append(out, Result{subject, "created", how})
+		if accessWarning != "" {
+			out = append(out, Result{"zero-touch", "warning", accessWarning})
+		}
 	}
 	return out, nil
 }
