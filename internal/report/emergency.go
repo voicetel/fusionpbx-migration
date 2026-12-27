@@ -29,7 +29,7 @@ func (b *builder) emergencyCalls() {
 	}
 	if len(foreign) > 0 {
 		b.add(feature, "", StatusManualFollowUp,
-			fmt.Sprintf("%d extension(s) present a number on 911 calls that map did not find in the VoiceML account; the calls are refused unless it is ported or verified there: %s", len(foreign), strings.Join(foreign, ", ")))
+			fmt.Sprintf("%d extension(s) present a number on 911 calls that map did not route (it only checks DIDs named by --assign-phone/--assign-destinations); confirm the number is owned or verified on the VoiceML account, otherwise the calls are refused: %s", len(foreign), strings.Join(foreign, ", ")))
 	}
 }
 
@@ -42,7 +42,7 @@ func (b *builder) outsideCalls() {
 	}
 	if len(foreign) > 0 {
 		b.add("caller_ids", "", StatusManualFollowUp,
-			fmt.Sprintf("%d extension(s) have an outbound caller ID number that map did not find in the VoiceML account; their outside calls are refused unless it is ported or verified there: %s", len(foreign), strings.Join(foreign, ", ")))
+			fmt.Sprintf("%d extension(s) have an outbound caller ID number that map did not route (it only checks DIDs named by --assign-phone/--assign-destinations); confirm the number is owned or verified on the VoiceML account, otherwise their outside calls are refused: %s", len(foreign), strings.Join(foreign, ", ")))
 	}
 }
 
