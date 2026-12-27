@@ -112,7 +112,7 @@ func TestBridgeFailoverAndContinueOnFail(t *testing.T) {
 	))
 	in := rinterp(cfg)
 	got := body(in.RunVoice(destCall("1000"), ""))
-	want := `<Response><Dial timeout="60" action="https://rt.example.com/domain/d1/dial?seq=1" method="POST" referUrl="https://rt.example.com/domain/d1/refer?context=public" referMethod="POST"><Sip>sip:1000@pbx.example.com</Sip></Dial></Response>`
+	want := `<Response><Dial timeout="55" action="https://rt.example.com/domain/d1/dial?seq=1" method="POST" referUrl="https://rt.example.com/domain/d1/refer?context=public" referMethod="POST"><Sip>sip:1000@pbx.example.com</Sip></Dial></Response>`
 	if got != want {
 		t.Fatalf("first step:\n got %s\nwant %s", got, want)
 	}
@@ -343,11 +343,11 @@ func TestRingGroupLuaSequenceThenTimeoutApp(t *testing.T) {
 	}}
 	in := rinterp(cfg)
 	got := body(in.RunVoice(destCall("2000"), ""))
-	if !strings.Contains(got, `<Dial timeout="15"`) || !strings.Contains(got, "<Sip>sip:1000@pbx.example.com</Sip>") {
+	if !strings.Contains(got, `<Dial timeout="10"`) || !strings.Contains(got, "<Sip>sip:1000@pbx.example.com</Sip>") {
 		t.Fatalf("first member must be the local user as SIP: %s", got)
 	}
 	got = body(in.RunDialResult(destCall("2000"), "no-answer"))
-	if !strings.Contains(got, `<Dial timeout="20"`) || !strings.Contains(got, "<Number>+18025550102</Number>") {
+	if !strings.Contains(got, `<Dial timeout="15"`) || !strings.Contains(got, "<Number>+18025550102</Number>") {
 		t.Fatalf("external member must be a normalized number: %s", got)
 	}
 	got = body(in.RunDialResult(destCall("2000"), "no-answer"))

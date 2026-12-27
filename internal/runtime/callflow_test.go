@@ -370,7 +370,7 @@ func followMeCfg(enabled bool) *model.Config {
 // destination timeout: extensions as <Sip>, outside numbers as <Number> legs.
 func TestRunVoice_FollowMe(t *testing.T) {
 	got := string(interp(followMeCfg(true)).RunVoice(destCall("1000"), ""))
-	want := xmlHeader + `<Response><Dial timeout="35">` +
+	want := xmlHeader + `<Response><Dial timeout="30">` +
 		`<Sip>sip:1001@pbx.example.com</Sip><Number>+15559876543</Number></Dial><Hangup/></Response>`
 	if got != want {
 		t.Fatalf("follow-me:\n got %s\nwant %s", got, want)
@@ -417,7 +417,7 @@ func TestFollowMeUnanswered(t *testing.T) {
 // A disabled rule leaves the plain extension bridge alone.
 func TestRunVoice_FollowMe_Disabled(t *testing.T) {
 	got := string(interp(followMeCfg(false)).RunVoice(destCall("1000"), ""))
-	want := xmlHeader + `<Response><Dial timeout="60"><Sip>sip:1000@pbx.example.com</Sip></Dial><Hangup/></Response>`
+	want := xmlHeader + `<Response><Dial timeout="55"><Sip>sip:1000@pbx.example.com</Sip></Dial><Hangup/></Response>`
 	if got != want {
 		t.Fatalf("disabled follow-me:\n got %s\nwant %s", got, want)
 	}
@@ -528,7 +528,7 @@ func TestRunVoice_FollowMe_ForwardAll(t *testing.T) {
 	cfg.Extensions[1].ForwardEnabled = true
 	cfg.Extensions[1].ForwardDest = "15552223333"
 	got := string(interp(cfg).RunVoice(destCall("1000"), ""))
-	want := xmlHeader + `<Response><Dial timeout="35">` +
+	want := xmlHeader + `<Response><Dial timeout="30">` +
 		`<Number>+15552223333</Number><Number>+15559876543</Number></Dial><Hangup/></Response>`
 	if got != want {
 		t.Fatalf("forward-all destination:\n got %s\nwant %s", got, want)
@@ -544,7 +544,7 @@ func TestRunVoice_FollowMe_SIPDestination(t *testing.T) {
 		{DestNumber: "sofia/external/bob@remote.example.net"},
 	}
 	got := string(interp(cfg).RunVoice(destCall("1000"), ""))
-	want := xmlHeader + `<Response><Dial timeout="30">` +
+	want := xmlHeader + `<Response><Dial timeout="25">` +
 		`<Sip>sip:alice@remote.example.net</Sip><Sip>sip:bob@remote.example.net</Sip></Dial><Hangup/></Response>`
 	if got != want {
 		t.Fatalf("sip destinations:\n got %s\nwant %s", got, want)
@@ -572,7 +572,7 @@ func TestRunVoice_RingGroupGolden(t *testing.T) {
 		}},
 	}
 	got := string(interp(cfg).RunVoice(destCall("7100"), ""))
-	want := xmlHeader + `<Response><Dial timeout="25">` +
+	want := xmlHeader + `<Response><Dial timeout="20">` +
 		`<Sip>sip:1001@pbx.example.com</Sip><Number>+15559876543</Number></Dial><Hangup/></Response>`
 	if got != want {
 		t.Fatalf("ring group:\n got %s\nwant %s", got, want)
@@ -651,13 +651,13 @@ func TestRunVoice_QueueGolden(t *testing.T) {
 	// Agents ring one at a time in tier order; the logged-out agent is
 	// skipped.
 	got := string(in.RunVoice(destCall("8200"), ""))
-	want := xmlHeader + `<Response><Dial timeout="15" action="https://rt.example.com/domain/d1/dial?seq=1" method="POST" referUrl="https://rt.example.com/domain/d1/refer?context=public" referMethod="POST">` +
+	want := xmlHeader + `<Response><Dial timeout="10" action="https://rt.example.com/domain/d1/dial?seq=1" method="POST" referUrl="https://rt.example.com/domain/d1/refer?context=public" referMethod="POST">` +
 		`<Sip>sip:1001@pbx.example.com</Sip></Dial></Response>`
 	if got != want {
 		t.Fatalf("queue first agent:\n got %s\nwant %s", got, want)
 	}
 	got = string(in.RunDialResult(destCall("8200"), "no-answer"))
-	want = xmlHeader + `<Response><Dial timeout="25" action="https://rt.example.com/domain/d1/dial?seq=2" method="POST">` +
+	want = xmlHeader + `<Response><Dial timeout="20" action="https://rt.example.com/domain/d1/dial?seq=2" method="POST">` +
 		`<Number>+18025550102</Number></Dial></Response>`
 	if got != want {
 		t.Fatalf("queue second agent:\n got %s\nwant %s", got, want)

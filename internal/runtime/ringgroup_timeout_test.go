@@ -60,23 +60,23 @@ func rings(t *testing.T, cfg *model.Config, results ...string) string {
 
 func TestRingGroupTimes(t *testing.T) {
 	for _, tc := range []struct{ name, strategy, limit, members, want string }{
-		{"limit of the group", "simultaneous", "20", "30 40", "1000,1001/20"},
-		{"below the limit", "simultaneous", "60", "30 40", "1000,1001/40"},
-		{"no limit set", "simultaneous", "", "30 100", "1000,1001/100"},
-		{"limit that is no number", "simultaneous", "abc", "30 100", "1000,1001/60"},
-		{"no timeout of its own", "simultaneous", "25", "- -", "1000,1001/25"},
-		{"set to 0", "simultaneous", "60", "30 0 40", "1000,1002/40"},
-		{"delay within the limit", "simultaneous", "30", "10 30+10", "1000,1001/30"},
-		{"delay beyond the limit", "simultaneous", "30", "20 30+30", "1000/20"},
-		{"enterprise", "enterprise", "20", "30 40", "1000,1001/20"},
+		{"limit of the group", "simultaneous", "20", "30 40", "1000,1001/15"},
+		{"below the limit", "simultaneous", "60", "30 40", "1000,1001/35"},
+		{"no limit set", "simultaneous", "", "30 100", "1000,1001/95"},
+		{"limit that is no number", "simultaneous", "abc", "30 100", "1000,1001/55"},
+		{"no timeout of its own", "simultaneous", "25", "- -", "1000,1001/20"},
+		{"set to 0", "simultaneous", "60", "30 0 40", "1000,1002/35"},
+		{"delay within the limit", "simultaneous", "30", "10 30+10", "1000,1001/25"},
+		{"delay beyond the limit", "simultaneous", "30", "20 30+30", "1000/15"},
+		{"enterprise", "enterprise", "20", "30 40", "1000,1001/15"},
 		{"all set to 0", "simultaneous", "30", "0 0", ""},
-		{"one member, its own timeout", "simultaneous", "20", "45", "1000/45"},
-		{"sequence", "sequence", "20", "30 0 10", "1000/20 1002/10"},
-		{"sequence, delays", "sequence", "20", "30+5 10+20", "1000/15"},
-		{"rollover, first uses it up", "rollover", "30", "30 30 30", "1000/30"},
-		{"rollover, two rounds", "rollover", "60", "30 30 30", "1000/30 1001/30"},
-		{"rollover, never equal", "rollover", "50", "30 30 30", "1000/30 1001/30 1002/30"},
-		{"rollover, the last timeout", "rollover", "40", "10 0 20 0", "1000/20 1001/20"},
+		{"one member, its own timeout", "simultaneous", "20", "45", "1000/40"},
+		{"sequence", "sequence", "20", "30 0 10", "1000/15 1002/5"},
+		{"sequence, delays", "sequence", "20", "30+5 10+20", "1000/10"},
+		{"rollover, first uses it up", "rollover", "30", "30 30 30", "1000/25"},
+		{"rollover, two rounds", "rollover", "60", "30 30 30", "1000/25 1001/25"},
+		{"rollover, never equal", "rollover", "50", "30 30 30", "1000/25 1001/25 1002/25"},
+		{"rollover, the last timeout", "rollover", "40", "10 0 20 0", "1000/15 1001/15"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if got := rings(t, ringTimesConfig(tc.strategy, tc.limit, tc.members), "no-answer"); got != tc.want {
@@ -89,17 +89,17 @@ func TestRingGroupTimes(t *testing.T) {
 // Only members who let it ring count towards a rollover group's limit.
 func TestRolloverCountsUnanswered(t *testing.T) {
 	cfg := ringTimesConfig("rollover", "30", "30 30 30 30")
-	if got, want := rings(t, cfg, "busy", "no-answer:480", "no-answer"), "1000/30 1001/30 1002/30"; got != want {
+	if got, want := rings(t, cfg, "busy", "no-answer:480", "no-answer"), "1000/25 1001/25 1002/25"; got != want {
 		t.Errorf("rings %q, want %q", got, want)
 	}
 }
 
 func TestMemberInDoNotDisturbHasNoTimes(t *testing.T) {
 	for _, tc := range []struct{ name, strategy, limit, members, want string }{
-		{"the only one left", "simultaneous", "10", "60 30", "1001/30"},
-		{"two left", "simultaneous", "10", "60 30 30", "1001,1002/10"},
-		{"rollover, the last", "rollover", "60", "60 20 30", "1001/30 1002/30"},
-		{"sequence", "sequence", "10", "60 30", "1001/30"},
+		{"the only one left", "simultaneous", "10", "60 30", "1001/25"},
+		{"two left", "simultaneous", "10", "60 30 30", "1001,1002/5"},
+		{"rollover, the last", "rollover", "60", "60 20 30", "1001/25 1002/25"},
+		{"sequence", "sequence", "10", "60 30", "1001/25"},
 		{"nobody left", "simultaneous", "10", "60", ""},
 	} {
 		cfg := ringTimesConfig(tc.strategy, tc.limit, tc.members)
@@ -111,7 +111,7 @@ func TestMemberInDoNotDisturbHasNoTimes(t *testing.T) {
 	// The timeout of a member who is left out is not the rollover's.
 	cfg := ringTimesConfig("rollover", "60", "20 20 60")
 	cfg.Extensions[2].Vars = map[string]string{"do_not_disturb": "true"}
-	if got := rings(t, cfg, "no-answer"); got != "1000/20 1001/20" {
+	if got := rings(t, cfg, "no-answer"); got != "1000/15 1001/15" {
 		t.Errorf("rollover: rings %q", got)
 	}
 }
@@ -138,25 +138,25 @@ func TestOfflineMemberIsReplaced(t *testing.T) {
 		cfg  *model.Config
 		want string
 	}{
-		{"sequence", config("sequence", "30", "20 30", "1009"), "1000/20 1009/20 1001/30"},
-		{"one member", config("simultaneous", "30", "20", "1009"), "1000/20 1009/20"},
-		{"no destination", config("sequence", "30", "20 30", ""), "1000/20 1001/30"},
-		{"rollover counts it once", config("rollover", "60", "30 30 30", "1009"), "1000/30 1009/30 1001/30"},
-		{"together", config("simultaneous", "30", "20 30", "1009"), "1000,1001/30"},
+		{"sequence", config("sequence", "30", "20 30", "1009"), "1000/15 1009/15 1001/25"},
+		{"one member", config("simultaneous", "30", "20", "1009"), "1000/15 1009/15"},
+		{"no destination", config("sequence", "30", "20 30", ""), "1000/15 1001/25"},
+		{"rollover counts it once", config("rollover", "60", "30 30 30", "1009"), "1000/25 1009/25 1001/25"},
+		{"together", config("simultaneous", "30", "20 30", "1009"), "1000,1001/25"},
 	} {
 		if got := rings(t, tc.cfg, "no-answer:480", "no-answer"); got != tc.want {
 			t.Errorf("%s: rings %q, want %q", tc.name, got, tc.want)
 		}
 	}
 	// Online, but nobody answers: no replacement.
-	if got := rings(t, config("sequence", "30", "20 30", "1009"), "no-answer:487"); got != "1000/20 1001/30" {
+	if got := rings(t, config("sequence", "30", "20 30", "1009"), "no-answer:487"); got != "1000/15 1001/25" {
 		t.Errorf("online: rings %q", got)
 	}
 	// The replacement's own forwarding is followed where the group is set to.
 	cfg := config("sequence", "30", "20", "1009")
 	cfg.RingGroups[0].FollowForwards = true
 	cfg.Extensions[2].ForwardEnabled, cfg.Extensions[2].ForwardDest = true, "1001"
-	if got := rings(t, cfg, "no-answer:480", "no-answer"); got != "1000/20 1001/20" {
+	if got := rings(t, cfg, "no-answer:480", "no-answer"); got != "1000/15 1001/15" {
 		t.Errorf("forwarded: rings %q", got)
 	}
 }
