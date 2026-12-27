@@ -38,10 +38,6 @@ func isTimeField(field string) bool { return timeFields[field] }
 // switch_xml_std_datetime_check's per-attribute branches exactly (including
 // its quirks: minute-of-day adds 1 to the minute; week is yday/7+1).
 func timeFieldMatch(field, data string, now time.Time) bool {
-	if data == "" {
-		// An empty attribute is ignored by FS (zstr check) → treated as pass.
-		return true
-	}
 	switch field {
 	case "year":
 		return numberCmp(data, now.Year())
@@ -77,6 +73,11 @@ func timeFieldMatch(field, data string, now time.Time) bool {
 	case "date-time":
 		return fulldateCmp(data, now)
 	case "tz-offset":
+		// Only tz-offset and dst are guarded by zstr() in switch_xml_std_datetime_check;
+		// an empty tz-offset sets loffset = eoffset and passes.
+		if data == "" {
+			return true
+		}
 		// FS: attribute matches when tz-offset == the current gmtoff in hours.
 		n, err := strconv.Atoi(strings.TrimSpace(data))
 		if err != nil {
@@ -86,11 +87,16 @@ func timeFieldMatch(field, data string, now time.Time) bool {
 		_, off := now.Zone()
 		return n == off/3600
 	case "dst":
+		if data == "" {
+			return true // ignored by zstr() in switch_xml_std_datetime_check
+		}
 		// FS: tm_isdst > 0 && switch_true(attr), so dst="false" never matches.
 		// FS reads tm_isdst in the switch's own zone; this host's zone says
 		// nothing about the old switch, so the call's zone decides here.
 		return now.IsDST() && fsTrue(data)
 	}
+	// Every other attribute reaches its comparator even when data is "" (the C
+	// check tests only that the attribute is non-NULL, not !zstr()).
 	log.Printf("[fusion-runtime] unhandled time field %q; treating as no-match", field)
 	return false
 }
@@ -105,20 +111,17 @@ func fsTrue(s string) bool {
 	return err == nil && int(n) != 0
 }
 
-// numberCmp ports switch_number_cmp: exp is a comma-separated list of numbers
-// or ranges ("a-b"). A reversed range (a > b) wraps, e.g. "22-6" matches
-// 22,23,0..6. Matching stops at the first malformed token (returns false).
+// numberCmp ports switch_number_cmp (src/switch_utils.c): exp is a
+// comma-separated list of numbers or ranges ("a-b") read with strtol, so a
+// token with no leading number is a = 0 (e.g. "" and "abc" match val 0, and an
+// empty token after a trailing comma is also compared). A reversed range
+// (a > b) wraps, e.g. "22-6" matches 22,23,0..6. After each token, a non-comma
+// ends the loop with no match.
 func numberCmp(exp string, val int) bool {
-	for exp != "" {
-		a, rest, ok := parseLeadingInt(exp)
-		if !ok {
-			return false
-		}
+	for {
+		a, rest := strtolPrefix(exp)
 		if strings.HasPrefix(rest, "-") {
-			b, rest2, ok := parseLeadingInt(rest[1:])
-			if !ok {
-				return false
-			}
+			b, rest2 := strtolPrefix(rest[1:])
 			rest = rest2
 			if a <= b {
 				if val >= a && val <= b {
@@ -135,14 +138,14 @@ func numberCmp(exp string, val int) bool {
 		}
 		exp = rest[1:]
 	}
-	return false
 }
 
-// parseLeadingInt mirrors strtol's leading-integer behavior: optional
-// whitespace, optional sign, digits. Reports ok=false when no digits.
-func parseLeadingInt(s string) (int, string, bool) {
+// strtolPrefix reads C's `int a = strtol(s, &s, 10)` on 64-bit Linux: strtol reads a
+// 64-bit long (saturating to LONG_MAX/LONG_MIN on overflow) and stores it in a
+// 32-bit int (no digits → 0 and rest = s).
+func strtolPrefix(s string) (int, string) {
 	i := 0
-	for i < len(s) && (s[i] == ' ' || s[i] == '\t') {
+	for i < len(s) && (s[i] == ' ' || s[i] == '\t' || s[i] == '\n' || s[i] == '\r' || s[i] == '\v' || s[i] == '\f') {
 		i++
 	}
 	j := i
@@ -154,13 +157,10 @@ func parseLeadingInt(s string) (int, string, bool) {
 		k++
 	}
 	if k == j {
-		return 0, s, false
+		return 0, s
 	}
-	n, err := strconv.Atoi(s[i:k])
-	if err != nil {
-		return 0, s, false
-	}
-	return n, s[k:], true
+	n, _ := strconv.ParseInt(s[i:k], 10, 64) // on ErrRange ParseInt returns LONG_MAX/LONG_MIN
+	return int(int32(n)), s[k:]              // #nosec G115 -- deliberate C int truncation of strtol's 64-bit long
 }
 
 // dowNames mirrors FreeSWITCH's DOW table: sun=1 … sat=7.

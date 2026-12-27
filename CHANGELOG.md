@@ -38,6 +38,9 @@ attached by the Release workflow.
 - `map` lists what earlier runs created and the plan no longer has, such as the
   credential of an extension disabled since. It stays active until it is
   deleted on VoiceML.
+- Time conditions with an empty value (`wday=""`, `time-of-day=""`,
+  `date-time=""`, `hour=""`, …) now match only what FreeSWITCH's
+  `switch_xml_std_datetime_check` matches instead of matching all day.
 - A call that a carrier sends to the SIP domain (`map --map-acl`) reaches the
   inbound routes. The runtime took the whole `sip:` address for the dialed number
   and hung up. Forwarded to an outside number, such a call now presents the number
