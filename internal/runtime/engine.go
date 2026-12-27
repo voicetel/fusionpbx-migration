@@ -350,7 +350,7 @@ const maxDialTargets = 10
 // startDial emits the job's current step.
 func (e *exec) startDial(job *dialJob) {
 	if job.Kind != "conference" {
-		job.Steps = e.chunkSteps(job.Steps)
+		job.Steps = e.chunkSteps(e.sanctionedSteps(job))
 	}
 	if job.Kind != "conference" && len(job.Steps) == 0 {
 		e.note("%s produced no dialable legs", job.Kind)
