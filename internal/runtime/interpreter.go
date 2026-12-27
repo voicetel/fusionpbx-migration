@@ -260,9 +260,10 @@ func (in *Interpreter) HasDomain(uuid string) bool { return in.snap().domainsByU
 
 // ResolveSIPCaller maps a webhook From/To pair for a call that arrived from
 // one of the domain's VoiceML SIP endpoints to the calling extension and the
-// dialed user. ok is false for any other call (PSTN, foreign SIP). Calls into
-// a VoiceML SIP domain are authenticated by the domain's credential list, so
-// the From user is the authenticated device identity.
+// dialed user. ok is false for any other call (PSTN, foreign SIP). VoiceML
+// lets a call into the SIP domain when it has a credential of the domain or
+// comes from an address admitted with map --map-acl. It takes the From of the
+// latter as it is, so such an address can call as any extension.
 func (in *Interpreter) ResolveSIPCaller(domainUUID, from, to string) (caller *model.Extension, dialed string, ok bool) {
 	sn := in.snap()
 	d := sn.domainsByUUID[domainUUID]
@@ -322,19 +323,20 @@ func cutClient(s string) (string, bool) {
 	return s[len(scheme):], true
 }
 
-// splitSIPURI parses "sip:user@host[:port][;params]" → user, host.
+// splitSIPURI parses "sip:user[;params]@host[:port][;params]" → user, host.
 func splitSIPURI(s string) (user, host string, ok bool) {
 	s = strings.TrimSpace(s)
 	if !strings.HasPrefix(strings.ToLower(s), "sip:") {
 		return "", "", false
 	}
 	s = s[4:]
-	if i := strings.IndexAny(s, ";?>"); i >= 0 {
-		s = s[:i]
-	}
 	user, host, found := strings.Cut(s, "@")
+	user, _, _ = strings.Cut(user, ";") // a carrier's ";npdi=yes" is not the number
 	if !found || user == "" {
 		return "", "", false
+	}
+	if i := strings.IndexAny(host, ";?>"); i >= 0 {
+		host = host[:i]
 	}
 	if h, _, hasPort := strings.Cut(host, ":"); hasPort {
 		host = h
