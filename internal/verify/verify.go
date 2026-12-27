@@ -58,10 +58,11 @@ type Step struct {
 	// Endpoint selects the runtime route, exactly as cmd/fusion-runtime
 	// dispatches it: voice (initial fetch, or ?transfer_to= re-entry), ivr,
 	// dial (a <Dial action> callback), pin (call-flow PIN), confpin
-	// (conference-center PIN), pinnumber (pin_number.lua), vm (*97
-	// retrieval), vmtrans (voicemail <Record> transcribeCallback), refer (a
-	// called phone transfers the caller), confirm (the called party is asked
-	// before being connected) or hangup.
+	// (conference-center PIN), pinnumber (pin_number.lua), read (the read
+	// application's digits callback), vm (*97 retrieval), vmtrans (voicemail
+	// <Record> transcribeCallback), refer (a called phone transfers the
+	// caller), confirm (the called party is asked before being connected) or
+	// hangup.
 	Endpoint string `json:"endpoint"`
 	// Query carries the route's query parameters as the runtime put them on
 	// its callback URL (transfer_to, context, menu, seq, call_flow_pin,
@@ -238,7 +239,7 @@ func runScenario(cfg *model.Config, name string, sc *Scenario, update bool) ([]S
 			runtime.EndpointConfPIN, runtime.EndpointPINNumber, runtime.EndpointRead, runtime.EndpointVM,
 			runtime.EndpointVMTrans, runtime.EndpointRefer, runtime.EndpointConfirm, runtime.EndpointHangup:
 		default:
-			r.Err = fmt.Sprintf("unknown endpoint %q (want voice, ivr, dial, pin, confpin, pinnumber, vm, vmtrans, refer, confirm or hangup)", st.Endpoint)
+			r.Err = fmt.Sprintf("unknown endpoint %q (want voice, ivr, dial, pin, confpin, pinnumber, read, vm, vmtrans, refer, confirm or hangup)", st.Endpoint)
 			results = append(results, r)
 			continue
 		}
