@@ -522,10 +522,10 @@ func (e *exec) followAllForward(domainUUID, num string, hops int) string {
 // actFollowMeToggle implements follow_me.lua (*21): toggle follow_me_enabled
 // for the CALLING user's extension, clear its do-not-disturb and forward-all,
 // play the confirmation, hang up. The script keys off the authenticated
-// caller's extension_uuid; the runtime
-// only honors the toggle for a call that arrived from one of the domain's
-// authenticated VoiceML SIP devices — never from a caller-ID number, which
-// any PSTN caller can forge.
+// caller's extension_uuid and does not ask for a rule; the runtime only honors
+// the toggle for a call that arrived from one of the domain's authenticated
+// VoiceML SIP devices — never from a caller-ID number, which any PSTN caller
+// can forge.
 func (e *exec) actFollowMeToggle() {
 	if e.call.Caller == nil {
 		e.note("follow_me.lua (*21): caller is not an authenticated extension of this domain; refusing to toggle")
@@ -533,18 +533,17 @@ func (e *exec) actFollowMeToggle() {
 		e.hangup()
 		return
 	}
-	fm := e.sn.findFollowMe(e.call.DomainUUID, e.call.Caller.Extension)
-	if fm == nil {
-		e.note("follow_me.lua (*21): no follow-me rule for extension %q; hanging up", e.call.Caller.Extension)
-		e.hangup()
-		return
+	x := e.in.directoryEntry(e.call.Caller)
+	next := !isTrue(x.Vars["follow_me_enabled"])
+	if fm := e.sn.findFollowMe(e.call.DomainUUID, x.Extension); fm != nil {
+		next = !e.in.followMeEnabled(e.call.DomainUUID, x.Extension, fm)
+	} else {
+		e.note("follow_me.lua (*21): extension %q has no follow-me rule", x.Extension)
 	}
-	next := !e.in.followMeEnabled(e.call.DomainUUID, fm.Extension, fm)
-	forwardDest := e.in.directoryEntry(e.call.Caller).ForwardDest
-	if err := e.in.setFollowMeToggle(e.call.DomainUUID, fm.Extension, e.call.Caller.UUID, next, forwardDest); err != nil {
-		e.note("follow-me toggle for %q could not be persisted: %v", fm.Extension, err)
+	if err := e.in.setFollowMeToggle(e.call.DomainUUID, x.Extension, x.UUID, next, x.ForwardDest); err != nil {
+		e.note("follow-me toggle for %q could not be persisted: %v", x.Extension, err)
 	}
-	e.note("follow-me for extension %q toggled → %v", fm.Extension, next)
+	e.note("follow-me for extension %q toggled → %v", x.Extension, next)
 	// follow_me.lua: sleep 2000 → streamFile(ivr-call_forwarding_has_been_{set,cancelled}) → sleep 1000 → hangup.
 	e.add(Pause(2))
 	if next {
