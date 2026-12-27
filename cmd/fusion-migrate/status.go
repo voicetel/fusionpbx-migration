@@ -34,7 +34,7 @@ func cmdStatus(args []string) error {
 	if err != nil {
 		return err
 	}
-	state, err := mapping.LoadState(*statePath)
+	state, err := loadLedger("status", *statePath)
 	if err != nil {
 		return err
 	}

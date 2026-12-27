@@ -3,6 +3,7 @@ package main
 import (
 	"flag"
 	"fmt"
+	"os"
 	"time"
 
 	"fusionpbx-migration/internal/devices"
@@ -73,4 +74,13 @@ func (t *tenantFlags) appsClient(cmd, appsURL string) (*devices.Client, error) {
 		return nil, fmt.Errorf("%s: %w", cmd, err)
 	}
 	return &devices.Client{BaseURL: appsURL, AccountSid: *t.accountSid, APIKey: key}, nil
+}
+
+// loadLedger reads the state ledger for a command that needs one of an
+// earlier map run. mapping.LoadState takes a missing file for a first run.
+func loadLedger(cmd, path string) (*mapping.State, error) {
+	if _, err := os.Stat(path); err != nil {
+		return nil, fmt.Errorf("%s: --state: %w", cmd, err)
+	}
+	return mapping.LoadState(path)
 }
