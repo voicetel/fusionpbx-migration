@@ -4,10 +4,12 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
+	"net/netip"
 	"net/url"
 	"regexp"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 
 	"fusionpbx-migration/internal/model"
@@ -502,23 +504,27 @@ func splitACLNode(node string) (nodeType, cidr string) {
 	return "", node
 }
 
-// splitCIDR splits "1.2.3.4" or "1.2.3.0/24" into address and prefix
-// length (default "32" for a bare address).
+// splitCIDR splits "1.2.3.4", "1.2.3.0/24" or "2001:db8::/64" into
+// address and prefix length. A bare address defaults to the whole address:
+// "32" for IPv4 and "128" for IPv6.
 func splitCIDR(cidr string) (string, string, error) {
 	cidr = strings.TrimSpace(cidr)
 	if cidr == "" {
 		return "", "", fmt.Errorf("empty cidr")
 	}
-	if ip, prefix, ok := strings.Cut(cidr, "/"); ok {
-		if prefix == "" {
-			return "", "", fmt.Errorf("cidr %q: empty prefix length", cidr)
+	if strings.Contains(cidr, "/") {
+		p, err := netip.ParsePrefix(cidr)
+		if err != nil {
+			return "", "", fmt.Errorf("cidr %q: %w", cidr, err)
 		}
-		for _, r := range prefix {
-			if r < '0' || r > '9' {
-				return "", "", fmt.Errorf("cidr %q: non-numeric prefix length", cidr)
-			}
-		}
-		return ip, prefix, nil
+		return p.Addr().String(), strconv.Itoa(p.Bits()), nil
 	}
-	return cidr, "32", nil
+	addr, err := netip.ParseAddr(cidr)
+	if err != nil {
+		return "", "", fmt.Errorf("address %q: %w", cidr, err)
+	}
+	if addr.Is4() {
+		return addr.String(), "32", nil
+	}
+	return addr.String(), "128", nil
 }
