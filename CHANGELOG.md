@@ -2,10 +2,21 @@
 
 All notable changes to `fusionpbx-migration` are documented here. Releases are
 tagged `vMAJOR.MINOR.PATCH` (currently `v0.1.0`, `v0.2.0`, `v0.2.1`,
-`v0.3.0`); binaries for linux/amd64 and linux/arm64 plus `SHA256SUMS` are
+`v0.3.0`, `v0.3.1`); binaries for linux/amd64 and linux/arm64 plus `SHA256SUMS` are
 attached by the Release workflow.
 
-## Unreleased
+## v0.3.1 — 2026-12-26
+
+**Upgrading from v0.3.0:** install both binaries and restart `fusion-runtime`.
+`runtime.json` stays as it is. Run `report` again for the corrected warnings.
+From an older version, follow the upgrade steps of v0.3.0.
+
+If you issue Voice SDK access tokens: a client whose identity is an extension
+number now calls as that extension. Give such an identity only to that
+extension's user.
+
+This release was tested with the scenario suite and generated webhooks, not with
+live calls.
 
 ### Fixed
 
@@ -38,6 +49,12 @@ attached by the Release workflow.
 - A call placed by a Voice SDK client whose identity is an extension is a call
   of that extension: outbound routes, feature codes and its caller ID work as
   from its phone. It was treated as a call from outside.
+- The report's country warning also appears where `default_countrycode` is set
+  to another country than that of the inbound numbers, not only where it is 1 or
+  missing.
+- The report's list of ring-group members that VoiceML cannot replace while
+  their phone is offline includes members entered by their number alias, and
+  follows call forwarding in groups that do.
 
 ## v0.3.0 — 2026-12-26
 
