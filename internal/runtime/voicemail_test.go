@@ -2,6 +2,8 @@ package runtime
 
 import (
 	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -154,6 +156,88 @@ func TestVoicemailRetrieval_DeleteHidesMessage(t *testing.T) {
 	got = string(in.RunVoicemailDigits(vmCallerCall("*97", "1000"), "1"))
 	if strings.Contains(got, "You have 2 new messages") {
 		t.Fatalf("deleted message must be hidden:\n%s", got)
+	}
+	// A migrated message is still in runtime.json, so its override stays.
+	in.toggles.mu.Lock()
+	status := in.toggles.Voicemail["m1"]
+	in.toggles.mu.Unlock()
+	if status != "deleted" {
+		t.Fatalf("migrated message status = %q, want deleted", status)
+	}
+}
+
+func TestVoicemailDeletePrunesEarlierDeletedIndexEntries(t *testing.T) {
+	cfg := &model.Config{
+		Domains:    []model.Domain{{UUID: "d1", Name: "pbx.example.com"}},
+		Dialplans:  vmDepositDialplan(),
+		Voicemails: []model.Voicemail{vmBox()},
+	}
+	in := vmInterp(t, cfg)
+	vmDeposit(t, in, RecordResult{SID: "REold", URL: "https://api.example.com/Recordings/REold"})
+	// State written by an earlier runtime: the index entry is still there
+	// beside the "deleted" override.
+	in.toggles.mu.Lock()
+	in.toggles.Voicemail["REold"] = "deleted"
+	in.toggles.Voicemail["m1"] = "deleted" // a migrated message's override
+	in.toggles.mu.Unlock()
+	vmDeposit(t, in, RecordResult{SID: "REnew", URL: "https://api.example.com/Recordings/REnew"})
+
+	in.RunVoice(vmCallerCall("*97", "1000"), "")
+	in.RunVoicemailDigits(vmCallerCall("*97", "1000"), "1234")
+	got := string(in.RunVoicemailDigits(vmCallerCall("*97", "1000"), "1"))
+	if !strings.Contains(got, "REnew") || strings.Contains(got, "REold") {
+		t.Fatalf("only the new message should be listed:\n%s", got)
+	}
+	if got := string(in.RunVoicemailDigits(vmCallerCall("*97", "1000"), "7")); !strings.Contains(got, "Message deleted.") {
+		t.Fatalf("delete failed: %s", got)
+	}
+
+	in.toggles.mu.Lock()
+	defer in.toggles.mu.Unlock()
+	for _, key := range []string{"REold", "REnew"} {
+		if _, ok := in.toggles.VoicemailIndex[key]; ok {
+			t.Errorf("index entry %s was not pruned", key)
+		}
+		if _, ok := in.toggles.Voicemail[key]; ok {
+			t.Errorf("status override %s was not pruned", key)
+		}
+	}
+	if in.toggles.Voicemail["m1"] != "deleted" {
+		t.Errorf("migrated message status was removed: %v", in.toggles.Voicemail)
+	}
+}
+
+func TestVoicemailStateFileDropsEarlierDeletedIndexEntries(t *testing.T) {
+	state := filepath.Join(t.TempDir(), "state.json")
+	raw := `{
+  "call_flow_status": {},
+  "follow_me_enabled": {},
+  "voicemail_messages": {"REold": "deleted", "RElive": "saved", "m1": "deleted"},
+  "voicemail_index": {
+    "REold": {"sid": "REold", "box_uuid": "v1", "domain_uuid": "d1"},
+    "RElive": {"sid": "RElive", "box_uuid": "v1", "domain_uuid": "d1"}
+  }
+}`
+	if err := os.WriteFile(state, []byte(raw), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	in := vmInterp(t, vmDepositConfig(nil))
+	if err := in.UseStateFile(state); err != nil {
+		t.Fatalf("UseStateFile: %v", err)
+	}
+	in.toggles.mu.Lock()
+	defer in.toggles.mu.Unlock()
+	if _, ok := in.toggles.VoicemailIndex["REold"]; ok {
+		t.Error("previously deleted index entry was loaded")
+	}
+	if in.toggles.VoicemailIndex["RElive"] == nil {
+		t.Error("live index entry was dropped")
+	}
+	if _, ok := in.toggles.Voicemail["REold"]; ok {
+		t.Error("previously deleted index status was loaded")
+	}
+	if in.toggles.Voicemail["RElive"] != "saved" || in.toggles.Voicemail["m1"] != "deleted" {
+		t.Errorf("statuses = %v", in.toggles.Voicemail)
 	}
 }
 
@@ -338,9 +422,10 @@ func TestVoicemailNewMessage_SaveAndDelete(t *testing.T) {
 	}
 	in.toggles.mu.Lock()
 	_, kept := in.toggles.VoicemailIndex["REsave0001"]
+	_, statusKept := in.toggles.Voicemail["REsave0001"]
 	in.toggles.mu.Unlock()
-	if !kept {
-		t.Fatalf("the index entry stays so hide-or-delete remains an owner decision")
+	if kept || statusKept {
+		t.Fatalf("deleting a post-cutover message must remove its index entry and status (index=%v status=%v)", kept, statusKept)
 	}
 }
 
