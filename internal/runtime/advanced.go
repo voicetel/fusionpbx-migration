@@ -125,7 +125,9 @@ func (e *exec) vmAdvancedSelect(box *model.Voicemail, digits string) {
 		p.Timeouts = 0
 		e.vmMenu(box)
 	default:
-		if p.Timeouts++; p.Timeouts >= vmMaxTimeouts {
+		// advanced.lua: if (timeouts <= max_timeouts) then advanced() else goodbye
+		// — three invalid keys are retried, the fourth hangs up.
+		if p.Timeouts++; p.Timeouts > vmMaxTimeouts {
 			e.vmGoodbye()
 			return
 		}
