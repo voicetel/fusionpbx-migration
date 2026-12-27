@@ -24,7 +24,7 @@ func TestIvrMenuLuaMenuExitOptionDoesNotHangUpCaller(t *testing.T) {
 			UUID: "m1", DomainUUID: "d1", Name: "main", Extension: "8200",
 			Greeting: "https://cdn.example/long.wav", GreetShort: "https://cdn.example/short.wav",
 			InvalidSound: "https://cdn.example/invalid.wav",
-			MaxRetries: "3", MaxTimeouts: "3", TimeoutMS: "3000", DigitLen: "4",
+			MaxRetries:   "3", MaxTimeouts: "3", TimeoutMS: "3000", DigitLen: "4",
 			Options: []model.IVRMenuOption{
 				{Digits: "0", Action: "menu-exit"}, // FusionPBX editor 'exit' destination row
 			},
