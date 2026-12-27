@@ -266,9 +266,11 @@ func TestTransferWithLegFlag(t *testing.T) {
 
 func TestPlaybackOfStreams(t *testing.T) {
 	for data, want := range map[string]string{
-		"{loops=-1}tone_stream://%(251,0,1004)": "<Play>tone_stream://%(251,0,1004)</Play>",
-		"silence_stream://2000":                 `<Pause length="2"/>`,
-		"{loops=2}http://cdn/a.wav":             "<Play>http://cdn/a.wav</Play>",
+		"{loops=-1}tone_stream://%(251,0,1004)":       "<Play>tone_stream://%(251,0,1004);loops=-1</Play>",
+		"{loops=2}tone_stream://%(200,0,500)":         "<Play>tone_stream://%(200,0,500);loops=2</Play>",
+		"{loops=2}tone_stream://%(200,0,500);loops=9": "<Play>tone_stream://%(200,0,500);loops=2</Play>",
+		"silence_stream://2000":                       `<Pause length="2"/>`,
+		"{loops=2}http://cdn/a.wav":                   "<Play>http://cdn/a.wav</Play>",
 	} {
 		in := rinterp(rcfg(dp("p", "public", "10", detail("0", "condition", "destination_number", "^500$", ""),
 			detail("0", "action", "playback", data, ""))))
