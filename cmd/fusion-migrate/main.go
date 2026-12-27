@@ -442,6 +442,7 @@ func cmdMap(args []string) error {
 	if res != nil {
 		printResults(res)
 	}
+	printLeftovers(state.Leftovers(plan, cfg))
 	if runErr != nil {
 		return runErr
 	}
@@ -659,6 +660,17 @@ func printResults(res *mapping.RunResult) {
 		case "created", "adopted", "updated":
 			fmt.Printf("map: %s %s → %s\n", r.Status, r.Op.Kind, r.Sid)
 		}
+	}
+}
+
+func printLeftovers(list []mapping.Leftover) {
+	if len(list) == 0 {
+		return
+	}
+	fmt.Printf("map: %d resource(s) of earlier runs are not in this plan. They stay active on VoiceML, and map does not delete them; "+
+		"add the flag that was left out, or delete them there:\n", len(list))
+	for _, l := range list {
+		fmt.Printf("map: left over %s %s → %s\n", l.Kind, l.Name, l.Path)
 	}
 }
 
