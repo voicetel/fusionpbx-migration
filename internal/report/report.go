@@ -208,6 +208,14 @@ func (b *builder) extensions() {
 			b.add("extensions", e.Extension, StatusManualFollowUp,
 				"uses the extension language/voice "+speech+" (extension_language/dialect/voice); fusion-runtime speaks its Say prompts in English and plays the stock prompt files, so review what callers hear")
 		}
+		if e.AuthACL != "" || e.CIDR != "" {
+			restriction := e.AuthACL
+			if e.CIDR != "" {
+				restriction = strings.TrimSpace(restriction + " cidr " + e.CIDR)
+			}
+			b.add("extensions", e.Extension, StatusManualFollowUp,
+				"restricts registration/authentication by network ("+strings.TrimSpace(restriction)+"); VoiceML has no per-extension network restriction (only domain IP ACLs with --map-acl or provisioning CIDRs), so enforce it at the network edge")
+		}
 		if len(e.ParamNames) > 0 {
 			b.add("extensions", e.Extension, StatusManualFollowUp,
 				"per-extension param setting(s) from v_extension_settings are not applied by fusion-runtime (review SIP registration / voicemail parameters on the endpoint or platform): "+
