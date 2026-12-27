@@ -383,7 +383,7 @@ func (e *exec) pinNumberOK(p *pending, digits string) bool {
 	}
 	switch {
 	case p.voicemailPIN():
-		box := e.sn.findVoicemail(e.call.DomainUUID, p.PINUser)
+		box := e.findVoicemail(e.call.DomainUUID, p.PINUser)
 		return box != nil && box.Enabled && box.Extension == p.PINUser && box.Password == digits
 	case strings.EqualFold(p.Ref, "database"):
 		for _, pn := range e.sn.cfg.PINNumbers {

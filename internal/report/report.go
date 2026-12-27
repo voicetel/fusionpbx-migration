@@ -874,7 +874,7 @@ func (b *builder) simpleFeatures() {
 		}
 		b.add("voicemail", "", StatusMigrated, detail)
 		b.add("voicemail", "", StatusApproximated,
-			"greetings, recording limits, option keys, copies to other mailboxes and the *97 keys follow FusionPBX. Not available by phone: the advanced menu (record or choose a greeting, record a name, change the password), emailing a message, a new introduction when forwarding, and the deletion queue. A deleted message leaves the mailbox, but its recording stays in the account until it is deleted there")
+			"greetings, recording limits, option keys, copies to other mailboxes and the *97 keys follow FusionPBX. A greeting recorded or chosen and a PIN changed in the advanced menu are kept in the runtime's state, not in runtime.json. Not available by phone: recording a name (nothing plays it), emailing a message, a new introduction when forwarding, and the deletion queue. A deleted message leaves the mailbox, but its recording stays in the account until it is deleted there")
 		if withEmail > 0 {
 			b.add("voicemail", "", StatusManualFollowUp,
 				fmt.Sprintf("%d mailbox(es) have a voicemail_mail_to address: email delivery is the customer's own recording-callback wiring (as on Twilio, the migration does not send mail)", withEmail))
