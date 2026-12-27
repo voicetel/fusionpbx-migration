@@ -38,6 +38,10 @@ attached by the Release workflow.
 - `map` lists what earlier runs created and the plan no longer has, such as the
   credential of an extension disabled since. It stays active until it is
   deleted on VoiceML.
+- A call that a carrier sends to the SIP domain (`map --map-acl`) reaches the
+  inbound routes. The runtime took the whole `sip:` address for the dialed number
+  and hung up. Forwarded to an outside number, such a call now presents the number
+  that was called; VoiceML refused it without one.
 
 ## v0.3.1 — 2026-12-26
 

@@ -31,6 +31,8 @@ func carrierServiceNumber(n string) string {
 // step. FusionPBX's 911 route sets none for an extension that has no emergency
 // number, and its ring groups and follow-me present the outbound number of an
 // extension that calls them: such a step presents a number of the extension.
+// VoiceML treats a carrier's call to the SIP domain the same way; forwarded
+// outside, it presents the number that was called.
 func (e *exec) stepCallerID(job *dialJob, st dialStep) string {
 	callerID := job.CallerID
 	if st.CallerID != "" {
@@ -52,13 +54,20 @@ func (e *exec) stepCallerID(job *dialJob, st dialStep) string {
 		e.note("call to %s: the extension has no number to present; VoiceML refuses the call", l.Target)
 		return callerID
 	}
-	if e.call.Caller == nil || !slices.ContainsFunc(st.Legs, func(l leg) bool { return l.Kind == "number" }) {
+	calledUser, _, viaSIP := splitSIPURI(e.call.To)
+	if e.call.Caller == nil && !viaSIP || !slices.ContainsFunc(st.Legs, func(l leg) bool { return l.Kind == "number" }) {
 		return callerID
+	}
+	if e.call.Caller == nil {
+		// A carrier's call to the SIP domain, forwarded outside.
+		if n := e.vars.normalizeNumber(calledUser); strings.HasPrefix(n, "+") {
+			return n
+		}
 	}
 	if n := firstNumber(e.vars, outboundNumberVars...); n != "" {
 		return n
 	}
-	e.note("%s calls an outside number and has none to present; VoiceML refuses the call", e.call.Caller.Extension)
+	e.note("%s calls an outside number and has none to present; VoiceML refuses the call", e.call.CallerIDNumber)
 	return callerID
 }
 

@@ -32,7 +32,8 @@ func (in *Interpreter) Webhook(domainUUID, endpoint string, query, form url.Valu
 // webhookCall is the call a webhook is about. A call from one of the
 // domain's VoiceML SIP devices (From sip:<ext>@<its SIP domain>) or from a
 // Voice SDK client named after an extension (From client:<ext>) is an internal
-// call; every other call is an inbound call in the public context.
+// call; every other call is an inbound call in the public context. That includes
+// a carrier's call to the SIP domain, which has SIP addresses for both parties.
 func (in *Interpreter) webhookCall(domainUUID string, form url.Values) *Call {
 	from, to := form.Get("From"), form.Get("To")
 	c := &Call{
@@ -40,8 +41,8 @@ func (in *Interpreter) webhookCall(domainUUID string, form url.Values) *Call {
 		DomainUUID:        domainUUID,
 		DomainName:        in.DomainName(domainUUID),
 		Context:           "public",
-		DestinationNumber: strings.TrimPrefix(to, "+"),
-		CallerIDNumber:    strings.TrimPrefix(from, "+"),
+		DestinationNumber: partyNumber(to),
+		CallerIDNumber:    partyNumber(from),
 		CallerIDName:      form.Get("CallerName"),
 		To:                to,
 		From:              from,
@@ -52,6 +53,15 @@ func (in *Interpreter) webhookCall(domainUUID string, form url.Values) *Call {
 		c.PlacedBy(x, dialed)
 	}
 	return c
+}
+
+// partyNumber is the number or user of a From or To as a dialplan sees it:
+// FreeSWITCH takes the user part of a SIP address.
+func partyNumber(party string) string {
+	if user, _, ok := splitSIPURI(party); ok {
+		party = user
+	}
+	return strings.TrimPrefix(party, "+")
 }
 
 // PlacedBy makes the call one that a migrated extension placed: it runs in
