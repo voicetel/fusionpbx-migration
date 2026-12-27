@@ -1018,6 +1018,7 @@ func (b *builder) mediaFeatures() {
 // instead of the generic "not modeled" line.
 var gapDescriptions = map[string]string{
 	"v_users":                      "portal user accounts: VoiceML has no per-extension user model",
+	"v_extension_users":            "which portal users are assigned to an extension: VoiceML has no per-extension user model; calls are not affected",
 	"v_ring_group_users":           "which portal users manage a ring group: VoiceML has no per-extension user model; calls are not affected",
 	"v_conference_users":           "which portal users see a conference: VoiceML has no per-extension user model; calls are not affected",
 	"v_conference_room_users":      "which portal users manage a conference room: VoiceML has no per-extension user model; calls are not affected",
