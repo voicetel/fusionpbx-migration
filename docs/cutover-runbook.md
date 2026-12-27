@@ -106,8 +106,10 @@ password, and without its `--map-gateway` a gateway's calls go over VoiceML's
 carrier again.
 
 An extension whose number changed in FusionPBX gets a new credential in place
-of the old one: configure its phone with the new number, and run `codes` again
-for its app. When two extensions exchanged their numbers, the first run fails
+of the old one, and `map` prints a note. Run `devices --execute` again for desk
+phones already imported into VoiceML Apps, which keep the deleted login until
+then, and `codes` for its app. Configure any other phone with the new number by
+hand. When two extensions exchanged their numbers, the first run fails
 for one of them; run `map` again.
 
 An ACL that `--map-acl` now gives to another domain is taken off the former one,

@@ -4,6 +4,14 @@ All notable changes to `fusionpbx-migration` are documented here. Releases are
 tagged `vMAJOR.MINOR.PATCH`; binaries for linux/amd64 and linux/arm64 plus `SHA256SUMS` are
 attached by the Release workflow.
 
+## Unreleased
+
+### Fixed
+
+- `map` prints a note when an extension gets a new login. A desk phone already
+  imported into VoiceML Apps keeps the deleted one until `devices --execute` runs
+  again. The notes of v0.4.0 mention only the phone's own configuration and `codes`.
+
 ## v0.4.0 — 2026-12-27
 
 **Upgrading from v0.3.3:** install both binaries, run `map --execute` again with
