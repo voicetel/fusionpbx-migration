@@ -1121,6 +1121,12 @@ func (b *builder) voicemailOptions() {
 			Description: s(row, "voicemail_option_description"),
 		})
 	}
+	// record_message.lua selects the mailbox's options ORDER BY
+	// voicemail_option_order asc and runs matching ones in that order.
+	for i := range b.cfg.Voicemails {
+		opts := b.cfg.Voicemails[i].Options
+		sort.SliceStable(opts, func(x, y int) bool { return numLess(opts[x].Order, opts[y].Order) })
+	}
 }
 
 // voicemailDestinations resolves distribution lists (copy-to mailboxes).
