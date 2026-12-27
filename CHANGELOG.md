@@ -69,6 +69,18 @@ attached by the Release workflow.
 - `status` and `codes` refuse a `--state` file that does not exist. `status`
   reported nothing missing, and `codes --execute` replaced the list to hand out
   with an empty one.
+- `media --voicemail` chooses a mailbox's standard greeting file in the order
+  FusionPBX's `play_greeting.lua` uses (`.ogg`, then `.mp3`, then `.wav`);
+  a `.wav` greeting used to win over the other two.
+- `map --domain-label` and `devices --model-override` refuse an entry that
+  names no domain or no device template in the IR. A mistyped or
+  differently-cased name was ignored without a word, and the domain or phone
+  got the derived value instead.
+- The `*97` advanced menu allows three invalid entries to re-prompt and hangs
+  up on the fourth, as `advanced.lua` does. It hung up on the third.
+- Voicemail retrieval (`*97`) hangs up without playing a message when an
+  external caller enters an unknown or disabled mailbox id, as
+  `check_password.lua` does; it used to say the extension was not valid first.
 
 ## v0.3.1 — 2026-12-26
 
