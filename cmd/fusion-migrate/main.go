@@ -412,6 +412,10 @@ func cmdMap(args []string) error {
 	if err != nil {
 		return err
 	}
+	// Refuse another account's ledger before password generation writes to it.
+	if *execute && state.AccountSid != "" && state.AccountSid != *tenant.accountSid {
+		return fmt.Errorf("map: the state ledger belongs to account %s, not %s; use a separate --state file per account", state.AccountSid, *tenant.accountSid)
+	}
 	state.GeneratePasswords(cfg, pwMode)
 	opts.Generated = state.Passwords
 
