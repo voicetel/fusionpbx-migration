@@ -33,7 +33,7 @@ func testConfig() *model.Config {
 			{UUID: "q1", Name: "support", Extension: "7300", Strategy: "longest-idle-agent"},
 		},
 		Voicemails: []model.Voicemail{{UUID: "v1"}},
-		Gateways:   []model.Gateway{{UUID: "g1"}},
+		Gateways:   []model.Gateway{{UUID: "g1", Enabled: true}},
 		Recordings: []model.Recording{{UUID: "r1"}},
 		ACLs: []model.AccessControl{
 			{UUID: "a1", Name: "providers", Default: "deny", Nodes: []string{"allow 203.0.113.0/24", "deny 198.51.100.0/24"}},
@@ -469,6 +469,20 @@ func TestReportMappedGateways(t *testing.T) {
 	rows := find(t, r, "gateways", StatusManualFollowUp)
 	if len(rows) != 2 || !strings.HasPrefix(rows[1].Detail, "1 SIP gateway(s)") {
 		t.Errorf("follow-ups: %+v", rows)
+	}
+}
+
+func TestDisabledGatewayIsNotReported(t *testing.T) {
+	cfg := &model.Config{
+		Gateways:    []model.Gateway{{UUID: "g1", Name: "off", Enabled: false}, {UUID: "g2", Name: "old", Enabled: false}},
+		Provisioned: model.Provisioned{ByocTrunks: map[string]string{"g2": "BY2"}},
+	}
+	r := Build(cfg, nil, now)
+	if got := find(t, r, "gateways", StatusApproximated); len(got) != 0 {
+		t.Errorf("disabled mapped gateway reported: %+v", got)
+	}
+	if got := find(t, r, "gateways", StatusManualFollowUp); len(got) != 0 {
+		t.Errorf("disabled gateway reported: %+v", got)
 	}
 }
 
