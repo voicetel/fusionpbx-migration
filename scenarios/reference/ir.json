@@ -47,6 +47,7 @@
       "enabled": true,
       "user_context": "pbx.example.com",
       "vars": {
+        "effective_caller_id_number": "1003",
         "forward_busy_enabled": "true",
         "forward_busy_destination": "1001"
       }
