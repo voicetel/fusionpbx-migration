@@ -34,3 +34,26 @@ func TestSetEmptyClearsAndUndefIsLiteral(t *testing.T) {
 		})
 	}
 }
+
+func TestTextCallerIDIsNotPresented(t *testing.T) {
+	for value, want := range map[string]string{
+		"_undef_":      "",
+		"Unknown":      "",
+		"anonymous":    `callerId="anonymous"`,
+		"+12165550101": `callerId="+12165550101"`,
+	} {
+		t.Run(value, func(t *testing.T) {
+			cfg := rcfg(dp("p", "public", "10",
+				detail("0", "condition", "destination_number", "^500$", ""),
+				detail("0", "action", "set", "effective_caller_id_number="+value, ""),
+				detail("0", "action", "bridge", "sofia/gateway/gw/+18025550102", "")))
+			got := body(rinterp(cfg).RunVoice(destCall("500"), ""))
+			if !strings.Contains(got, "<Dial") || !strings.Contains(got, "18025550102") {
+				t.Fatalf("no dial: %s", got)
+			}
+			if want == "" && strings.Contains(got, "callerId=") || !strings.Contains(got, want) {
+				t.Errorf("got %s, want %q", got, want)
+			}
+		})
+	}
+}
