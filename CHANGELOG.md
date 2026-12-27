@@ -89,6 +89,12 @@ attached by the Release workflow.
 - An IVR menu's caller-ID prefix now sets both `caller_id_name` and
   `effective_caller_id_name` as `ivr_menu.lua` does, and is not applied to an
   unnamed caller.
+- `map --map-gateway` skips a gateway that uses TLS and says why. VoiceML cannot
+  place calls over TLS yet, so the trunk it made could not carry one. For one
+  mapped earlier, delete the trunk or point its target at UDP or TCP.
+- A dial string such as `sofia/internal/1001@pbx.example.com;transport=tcp`
+  rings the migrated extension. With URI parameters or as `sips:` it was sent to
+  the old PBX's name.
 
 ## v0.3.1 — 2026-12-26
 

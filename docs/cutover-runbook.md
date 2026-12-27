@@ -134,6 +134,9 @@ target. Before the cutover:
   registers nor answers a password challenge, so the gateway's username and
   password are of no use there.
 - Check that the carrier takes numbers in E.164 (`+12165550101`).
+- A gateway that uses TLS is skipped, because VoiceML cannot place calls over
+  TLS yet; its calls go over VoiceML's carrier. If the carrier also takes UDP or
+  TCP, set that transport on the gateway in FusionPBX and export again.
 - Make a test call and look at the called leg's notifications. When the trunk
   cannot place a call (no answer from the carrier, a 5xx, 401 or 403), it goes
   out over VoiceML's carrier with the warning `32401`: the call succeeds, but
