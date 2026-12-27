@@ -15,6 +15,9 @@ attached by the Release workflow.
 
 ### Fixed
 
+- `fusion-runtime` no longer panics when a `respond` action has empty or
+  whitespace-only data (for example from an unset variable): it emits
+  `<Hangup/>`, as it already did for unmapped codes.
 - Dialplan XML with an `<expression>` outside a condition or regex test (or
   inside an action) no longer crashes `model` or silently rewrites the
   condition's pattern: it is reported and the editor's rows are used.

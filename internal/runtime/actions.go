@@ -585,7 +585,11 @@ func (e *exec) actTransfer(data string) {
 // actRespond maps a SIP response code to <Reject> or <Hangup>. TwiML's
 // <Reject reason> accepts only "busy" and "rejected".
 func (e *exec) actRespond(data string) {
-	code := strings.Fields(data + " ")[0]
+	fields := strings.Fields(data)
+	code := ""
+	if len(fields) > 0 {
+		code = fields[0]
+	}
 	switch code {
 	case "486", "600":
 		e.add(Reject("busy"))
