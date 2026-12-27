@@ -49,9 +49,11 @@ recreates the same features and functionality on the VoiceML platform
 
 ## Pipeline
 
-1. **ingest** — detect FusionPBX version (from `v_default_settings` /
-   `v_vars`), read every `v_*` table into JSON snapshots. Works against a live
-   connection or a restored dump; the two are indistinguishable downstream.
+1. **ingest** — detect FusionPBX version (from `v_software.software_version`,
+   left blank when that table or row is absent; there is no schema
+   fingerprinting fallback), read every `v_*` table into JSON snapshots. Works
+   against a live connection or a restored dump; the two are indistinguishable
+   downstream.
 2. **model** — build the normalized IR: domains, extensions, destinations,
    dialplans (from dialplan_xml + details), IVR menus, ring groups, call flows,
    time conditions, call-center queues/agents/tiers, conference centers,
