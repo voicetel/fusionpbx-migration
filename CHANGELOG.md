@@ -56,6 +56,9 @@ attached by the Release workflow.
 - `map` lists what earlier runs created and the plan no longer has, such as the
   credential of an extension disabled since. It stays active until it is
   deleted on VoiceML.
+- A called party who hangs up is no longer rung again when the runtime has lost
+  the call's state, after a restart or a conversation of four hours. The call
+  ends.
 - Time conditions with an empty value (`wday=""`, `time-of-day=""`,
   `date-time=""`, `hour=""`, …) now match only what FreeSWITCH's
   `switch_xml_std_datetime_check` matches instead of matching all day.
