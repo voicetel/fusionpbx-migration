@@ -183,3 +183,122 @@ func TestDISAWithoutCallerID(t *testing.T) {
 		})
 	}
 }
+
+// Stock 420_disa.xml leaves outbound_caller_id_* unset. When an extension
+// shares the DISA number's digits (*3472 -> extension 3472) and has no outside
+// caller ID of its own, its internal extension number is not a caller ID:
+// VoiceML refuses an explicit callerId that is neither owned nor verified with
+// 21210 on <Sip> as well as <Number>. Inside bridges omit callerId, and outside
+// numbers are refused by sanctionedSteps in the runtime (note +
+// originate_disposition=OUTGOING_CALL_BARRED), not handed to VoiceML with it.
+func TestDISAExtensionInternalNumberIsNotCallerID(t *testing.T) {
+	local := dp("loc", "pbx.example.com", "1000",
+		detail("0", "condition", "destination_number", `^(1001)$`, ""),
+		detail("0", "action", "bridge", "user/$1@pbx.example.com", ""))
+	for _, eff := range []string{"", "3472"} {
+		cfg := disaConfig("pin_number=4711", "digit_min_length=4")
+		cfg.Extensions = append(cfg.Extensions, model.Extension{
+			UUID: "x3472", DomainUUID: "d1", Extension: "3472", EffectiveCIDNum: eff, Enabled: true,
+		})
+		cfg.Dialplans = append(cfg.Dialplans, local, dp("rg", "pbx.example.com", "700",
+			detail("0", "condition", "destination_number", `^(7000)$`, ""),
+			detail("0", "action", "set", "ring_group_uuid=rg1", ""),
+			detail("0", "action", "lua", "app.lua ring_groups", "")))
+		cfg.RingGroups = []model.RingGroup{{UUID: "rg1", DomainUUID: "d1", Extension: "7000", Enabled: true, Strategy: "simultaneous",
+			Destinations: []model.RingGroupDestination{{Number: "1001", TimeoutSec: "20"}, {Number: "12165550101", TimeoutSec: "20"}}}}
+
+		dial := func(dest string) string {
+			c := pstnCall("*3472")
+			c.To = "sip:*3472@pbx.example.com"
+			in := rinterp(cfg)
+			in.RunVoice(c, "")
+			cb(in, EndpointRead, c, "seq=1", "4711")
+			got := body(cb(in, EndpointRead, c, "seq=2", dest))
+			if strings.Contains(got, "transfer_to=") {
+				return body(cb(in, EndpointVoice, c, "context=pbx.example.com&transfer_to="+dest, ""))
+			}
+			return got
+		}
+
+		if got := dial("1001"); !strings.Contains(got, "<Sip>sip:1001@") || strings.Contains(got, "callerId=") {
+			t.Errorf("EffectiveCIDNum %q: inside bridge to 1001 = %s, want <Sip> without a bogus callerId", eff, got)
+		}
+		if got := dial("12165550101"); !strings.Contains(got, "<Hangup") || strings.Contains(got, "<Number") || strings.Contains(got, "<Dial") {
+			t.Errorf("EffectiveCIDNum %q: outside call to 12165550101 = %s, want runtime <Hangup> and no <Dial>", eff, got)
+		}
+		if got := dial("7000"); !strings.Contains(got, "<Sip>sip:1001@") || strings.Contains(got, "<Number") || strings.Contains(got, "callerId=") {
+			t.Errorf("EffectiveCIDNum %q: ring group 7000 = %s, want internal <Sip> only and no bogus callerId", eff, got)
+		}
+	}
+}
+
+// #236: a DISA call from a registered extension that has no caller ID
+// configured (no outbound_caller_id_number, no effective_caller_id_number)
+// presents no callerId attribute on <Dial> — exactly like a non-DISA call
+// from the same phone — instead of inventing callerId="<extension number>".
+func TestDISAExtensionOriginWithoutCallerIDMatchesPlainBridge(t *testing.T) {
+	bridge := dp("out", "pbx.example.com", "500",
+		detail("0", "condition", "destination_number", `^(\d{10,11})$`, ""),
+		detail("0", "action", "bridge", "sofia/gateway/gw/$1", ""))
+	local := dp("loc", "pbx.example.com", "1000",
+		detail("0", "condition", "destination_number", `^(1001)$`, ""),
+		detail("0", "action", "bridge", "user/$1@pbx.example.com", ""))
+
+	cfg := disaConfig("pin_number=4711", "digit_min_length=4")
+	cfg.Dialplans = append(cfg.Dialplans, bridge, local)
+	cfg.Extensions = append(cfg.Extensions, model.Extension{
+		UUID: "x2000", DomainUUID: "d1", Extension: "2000", Enabled: true,
+	}, model.Extension{
+		UUID: "x1001", DomainUUID: "d1", Extension: "1001", Enabled: true,
+	})
+
+	plainCfg := rcfg(bridge, local)
+	plainCfg.Extensions = append([]model.Extension(nil), cfg.Extensions...)
+
+	pCaller := model.Extension{UUID: "p2000", DomainUUID: "d1", Extension: "2000", Enabled: true, UserContext: "pbx.example.com"}
+	plainCall := func(dest string) string {
+		c := destCall(dest)
+		c.Context, c.Caller, c.CallerIDNumber = "pbx.example.com", &pCaller, "2000"
+		return body(rinterp(plainCfg).RunVoice(c, ""))
+	}
+	disaCall := func(dest string) string {
+		caller := model.Extension{UUID: "p2000", DomainUUID: "d1", Extension: "2000", Enabled: true, UserContext: "pbx.example.com"}
+		c := destCall("*3472")
+		c.Context, c.Caller, c.CallerIDNumber = "pbx.example.com", &caller, "2000"
+		in := rinterp(cfg)
+		in.RunVoice(c, "")
+		cb(in, EndpointRead, c, "seq=1", "4711")
+		cb(in, EndpointRead, c, "seq=2", dest)
+		return body(cb(in, EndpointVoice, c, "context=pbx.example.com&transfer_to="+dest, ""))
+	}
+
+	gotPlain, gotDISA := plainCall("12165550101"), disaCall("12165550101")
+	if strings.Contains(gotPlain, "callerId=") {
+		t.Fatalf("precondition: plain bridge unexpectedly carries callerId: %s", gotPlain)
+	}
+	if strings.Contains(gotDISA, "callerId=") || !strings.Contains(gotDISA, "<Number>+12165550101</Number>") {
+		t.Errorf("extension DISA outside dial = %s, want <Number> with no callerId like %s", gotDISA, gotPlain)
+	}
+	if gotIn := disaCall("1001"); !strings.Contains(gotIn, "<Sip>sip:1001@") || strings.Contains(gotIn, `callerId="2000"`) {
+		t.Errorf("extension DISA inside dial = %s, want <Sip> without bare extension callerId", gotIn)
+	}
+}
+
+// An extension with an E.164 effective_caller_id_number (but no
+// outbound_caller_id_number) still presents it through DISA.
+func TestDISAExtensionE164EffectiveCallerID(t *testing.T) {
+	cfg := disaConfig("pin_number=4711", "digit_min_length=4")
+	cfg.Extensions = append(cfg.Extensions, model.Extension{
+		UUID: "x3472", DomainUUID: "d1", Extension: "3472", EffectiveCIDNum: "+18025497700", Enabled: true,
+	})
+	c := pstnCall("*3472")
+	c.To = "sip:*3472@pbx.example.com"
+	in := rinterp(cfg)
+	in.RunVoice(c, "")
+	cb(in, EndpointRead, c, "seq=1", "4711")
+	cb(in, EndpointRead, c, "seq=2", "12165550101")
+	got := body(cb(in, EndpointVoice, c, "context=pbx.example.com&transfer_to=12165550101", ""))
+	if !strings.Contains(got, `<Number>+12165550101</Number>`) || !strings.Contains(got, `callerId="+18025497700"`) {
+		t.Errorf("E.164 effective_caller_id_number not presented on outside DISA call: %s", got)
+	}
+}
