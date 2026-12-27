@@ -406,6 +406,8 @@ func (b *builder) extensions() {
 			Language:         s(row, "extension_language"),
 			Dialect:          s(row, "extension_dialect"),
 			Voice:            s(row, "extension_voice"),
+			AuthACL:          s(row, "auth_acl"),
+			CIDR:             s(row, "cidr"),
 			Virtual:          strings.EqualFold(s(row, "extension_type"), "virtual"),
 			MWIAccount:       s(row, "mwi_account"),
 			UserContext:      s(row, "user_context"),
