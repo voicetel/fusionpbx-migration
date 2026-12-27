@@ -757,6 +757,23 @@ func TestExtensionLanguageIsReported(t *testing.T) {
 	}
 }
 
+func TestExtensionNetworkRestrictionIsReported(t *testing.T) {
+	cfg := testConfig()
+	cfg.Extensions[0].AuthACL = "providers"
+	cfg.Extensions[1].CIDR = "192.0.2.0/24"
+	r := Build(cfg, nil, now)
+	var got []Entry
+	for _, e := range find(t, r, "extensions", StatusManualFollowUp) {
+		if strings.Contains(e.Detail, "per-extension network restriction") {
+			got = append(got, e)
+		}
+	}
+	if len(got) != 2 || got[0].ObjectID != "1000" || !strings.Contains(got[0].Detail, "providers") ||
+		got[1].ObjectID != "1001" || !strings.Contains(got[1].Detail, "192.0.2.0/24") {
+		t.Errorf("network restriction follow-ups = %+v", got)
+	}
+}
+
 func TestVirtualExtensionsAreCountedNotFollowedUp(t *testing.T) {
 	cfg := &model.Config{Extensions: []model.Extension{{UUID: "v", Extension: "700", Virtual: true, Enabled: true}}}
 	r := Build(cfg, nil, now)
