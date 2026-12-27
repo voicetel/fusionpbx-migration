@@ -575,7 +575,7 @@ func TestSiteCountry(t *testing.T) {
 func TestSiteCountryMismatchForOtherCountries(t *testing.T) {
 	for _, tc := range []struct {
 		name, country, number string
-		warn                   string
+		warn                  string
 	}{
 		{"foreign inbound", "44", "+33123456789", "inbound numbers of country 33, but its switch variable default_countrycode is 44"},
 		{"North American inbound", "44", "+12165285911", "inbound numbers of country 1, but its switch variable default_countrycode is 44"},
