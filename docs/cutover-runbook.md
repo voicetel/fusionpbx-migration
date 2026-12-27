@@ -44,6 +44,10 @@ fusion-migrate ingest --source pbx.sql --out snapshot/
 fusion-migrate model  --snapshot snapshot/ --out ir.json
 ```
 
+`ingest` counts histories, logs and portal accounts but does not copy them.
+`--include-table` captures such a table all the same, and `--exclude-table`
+leaves another one out (a name or `prefix*`, comma separated).
+
 A FusionPBX server often hosts several customers, one domain each. In one
 VoiceML account they would share bills, numbers and the extension directory that
 desk phones download, so build one IR per customer and give each its own
@@ -267,7 +271,8 @@ fusion-migrate verify --suite scenarios/<site>             # must pass clean
 ```
 
 Never commit an `--update` result without reading the diff — it pins whatever
-the runtime currently does, bugs included.
+the runtime currently does, bugs included. `--json <file>` saves the results for
+a CI job.
 
 ## 8. Live A/B verification
 
@@ -316,6 +321,17 @@ side of its boundary.
    address for an hour, for SIP as well. Do not download files to try it out.
    ATAs and third-party softphones are configured by hand.
 
+   A phone's configuration holds its SIP password. When all phones are in
+   offices with fixed addresses, add `--allowed-cidr 198.51.100.0/24,…` (at most
+   16 networks): nobody else can then fetch the files. By default any address
+   with the provisioning credential can.
+
+   The dry run names the phones whose template VoiceML cannot render. It takes a
+   similar model for some; `--model-override <vendor/model>=<vendor/model>`
+   chooses another, and `--no-default-models` turns the replacement off. Lines 2
+   and up use TCP and port 5060 unless `--line-transport` and `--line-port` say
+   otherwise; line 1 always does.
+
    For the VoiceML apps, create one
    sign-in code per extension and hand the list out privately:
 
@@ -343,7 +359,7 @@ side of its boundary.
 
    It marks extensions that were online on FusionPBX and are missing now, and
    returns when the required ones are registered. Without `--watch` it looks
-   once and fails if one is not.
+   once and fails if one is not. `--json <file>` saves the result for a script.
 6. Smoke-test every scenario from step 8 on the real DIDs.
 
 ## 10. Emergency calls
