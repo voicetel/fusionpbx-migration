@@ -31,7 +31,8 @@ and attaches them to a GitHub release with a `SHA256SUMS` file.
    --exit-status`), then check the release: `gh release view vX.Y.Z` — it
    must be published (not draft) with five assets:
    `fusion-migrate_linux_{amd64,arm64}`, `fusion-runtime_linux_{amd64,arm64}`,
-   `SHA256SUMS`.
+   `SHA256SUMS`. Run a downloaded `fusion-migrate version`: it must print the
+   tag, which `go build` takes from the checkout.
 
 ## Rules
 
