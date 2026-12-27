@@ -241,15 +241,13 @@ func (e *exec) ringGroupForward(rg *model.RingGroup) {
 // ringGroupForwards is how many forwards index.lua follows for a member.
 const ringGroupForwards = 3
 
-// ringGroupMembers puts the destinations of members who forward their calls
-// or have follow-me on in their place, where the group is set to. As in
+// ringGroupMembers leaves out members in do not disturb, who do not count for
+// the ring times either, and puts the destinations of members who forward their
+// calls or have follow-me on in their place, where the group is set to. As in
 // index.lua the first follow-me destination takes the member's place and the
 // others go to the end, a follow-me destination is not followed further, and
 // one with a timeout of 0 is left out.
 func (e *exec) ringGroupMembers(rg *model.RingGroup, dests []model.RingGroupDestination) []model.RingGroupDestination {
-	if !rg.FollowForwards && !rg.FollowFollowMe {
-		return dests
-	}
 	out := make([]model.RingGroupDestination, 0, len(dests))
 	var more []model.RingGroupDestination
 	for _, d := range dests {
@@ -257,8 +255,11 @@ func (e *exec) ringGroupMembers(rg *model.RingGroup, dests []model.RingGroupDest
 			d.Number = e.followAllForward(rg.DomainUUID, strings.TrimSpace(e.vars.Expand(d.Number)), ringGroupForwards)
 		}
 		var fm *model.FollowMe
-		if rg.FollowFollowMe {
-			if x := e.findExtension(rg.DomainUUID, strings.TrimSpace(d.Number)); x != nil {
+		if x := e.findExtension(rg.DomainUUID, strings.TrimSpace(e.vars.Expand(d.Number))); x != nil {
+			if doNotDisturb(x) {
+				continue
+			}
+			if rg.FollowFollowMe {
 				fm = e.followMeFor(x.Extension)
 			}
 		}

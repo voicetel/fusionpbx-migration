@@ -22,8 +22,10 @@ attached by the Release workflow.
   with `#` or wait five seconds.
 - Outside North America, a national number dialed without its 0 that begins with
   the digits of the country's own code (`331234567` in France) gets the code.
-  This now works in 13 more countries. In Germany and Austria such digits can
+  This now works in 14 more countries. In Germany and Austria such digits can
   also be a number that has its code, and are still taken as one.
+- Ring group members in do not disturb no longer count for the group's ring
+  times: when one other member is left, it rings for its own timeout.
 
 ## v0.3.0 — 2026-12-26
 
