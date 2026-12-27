@@ -1,5 +1,5 @@
 {
-  "description": "read with '+#': the terminator is kept in the digits and does not end the read — the gather runs to max digits or the timeout (the documented approximation); the digits land in the variable with the terminator.",
+  "description": "read with '+#': '#' is the gather's finish key and FinishedOnKey is '#', so the runtime appends it to the digits as FreeSWITCH does and sets read_result=success (min digits met).",
   "call": {
     "domain_uuid": "d1",
     "destination": "8611",
@@ -8,12 +8,13 @@
   "steps": [
     {
       "endpoint": "voice",
-      "expect": "\u003c?xml version=\"1.0\" encoding=\"UTF-8\"?\u003e\u003cResponse\u003e\u003cGather numDigits=\"4\" timeout=\"10\" finishOnKey=\"\" input=\"dtmf\" action=\"https://runtime.invalid/domain/d1/read?seq=1\" method=\"POST\"\u003e\u003cPlay\u003etone_stream://%(10000,0,350,440)\u003c/Play\u003e\u003c/Gather\u003e\u003cRedirect\u003ehttps://runtime.invalid/domain/d1/read?seq=1\u003c/Redirect\u003e\u003c/Response\u003e"
+      "expect": "\u003c?xml version=\"1.0\" encoding=\"UTF-8\"?\u003e\u003cResponse\u003e\u003cGather numDigits=\"4\" timeout=\"10\" finishOnKey=\"#\" input=\"dtmf\" action=\"https://runtime.invalid/domain/d1/read?seq=1\" method=\"POST\"\u003e\u003cPlay\u003etone_stream://%(10000,0,350,440)\u003c/Play\u003e\u003c/Gather\u003e\u003cRedirect\u003ehttps://runtime.invalid/domain/d1/read?seq=1\u003c/Redirect\u003e\u003c/Response\u003e"
     },
     {
       "endpoint": "read",
-      "digits": "12#",
-      "expect": "\u003c?xml version=\"1.0\" encoding=\"UTF-8\"?\u003e\u003cResponse\u003e\u003cPlay\u003ehttp://cdn/success-12#.wav\u003c/Play\u003e\u003cHangup/\u003e\u003c/Response\u003e"
+      "digits": "123",
+      "finished_on_key": "#",
+      "expect": "\u003c?xml version=\"1.0\" encoding=\"UTF-8\"?\u003e\u003cResponse\u003e\u003cPlay\u003ehttp://cdn/success-123#.wav\u003c/Play\u003e\u003cHangup/\u003e\u003c/Response\u003e"
     }
   ]
 }
