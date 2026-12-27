@@ -57,3 +57,28 @@ func TestTextCallerIDIsNotPresented(t *testing.T) {
 		})
 	}
 }
+
+// TestClampTimeout pins the FS ring seconds → VoiceML <Dial timeout>
+// conversion: VoiceML adds Twilio's five-second grace to the attribute, so
+// the runtime emits max(1, N-5); ring times below 6 s cannot be reproduced
+// (XML 1 is the platform floor and rings 6 s), and XML caps at 600
+// (605 s of ringing).
+func TestClampTimeout(t *testing.T) {
+	for _, tc := range []struct{ ring, want int }{
+		{0, 55}, // unset: the switch's 60 s default, minus the grace
+		{1, 1},  // the platform floor: XML 1 rings 6 s, not 1 s
+		{4, 1},  // below the floor
+		{5, 1},  // 5 s: still the floor
+		{6, 1},  // exact from here on: XML = N-5
+		{8, 3},
+		{30, 25},
+		{60, 55},
+		{600, 595},
+		{605, 600},
+		{610, 600}, // the XML cap: 605 s of ringing
+	} {
+		if got := clampTimeout(tc.ring); got != tc.want {
+			t.Errorf("clampTimeout(%d) = %d, want %d", tc.ring, got, tc.want)
+		}
+	}
+}
