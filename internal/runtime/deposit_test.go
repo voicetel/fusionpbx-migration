@@ -399,3 +399,59 @@ func TestVoicemailMenuEndsAfterThreeWrongAnswers(t *testing.T) {
 		t.Errorf("got %s", got)
 	}
 }
+
+func TestVoicemailShortRecording(t *testing.T) {
+	const again = "below the minimal acceptable length"
+	record := func(in *Interpreter, sid, seconds, digits string) string {
+		return body(in.must(Request{Endpoint: EndpointDial, Call: vmDepositCall(), RecordingSid: sid,
+			RecordingURL: "https://api.example.com/Recordings/" + sid, RecordingDuration: seconds, Digits: digits}))
+	}
+	silence := func(seconds string) func(*model.Config) {
+		return func(c *model.Config) {
+			c.Domains[0].Settings["voicemail/message_silence_seconds/numeric"] = seconds
+		}
+	}
+	for name, tc := range map[string]struct {
+		change          func(*model.Config)
+		seconds, digits string
+		again, filed    bool
+	}{
+		"silence":                  {seconds: "3", digits: "timeout", again: true},
+		"key at once":              {seconds: "1", digits: "#", again: true},
+		"long enough":              {seconds: "4", digits: "#", filed: true},
+		"no length":                {filed: true},
+		"unreadable length":        {seconds: "x", filed: true},
+		"hangup at the beep":       {seconds: "0", digits: "hangup"},
+		"hangup after a second":    {seconds: "1", digits: "hangup"},
+		"hangup, short message":    {seconds: "2", digits: "hangup", filed: true},
+		"longer silence, at limit": {change: silence("5"), seconds: "5", digits: "timeout", again: true},
+		"longer silence, over it":  {change: silence("5"), seconds: "6", digits: "timeout", filed: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			in := vmInterp(t, vmDepositConfig(tc.change))
+			in.RunVoice(vmDepositCall(), "")
+			got := record(in, "RE1", tc.seconds, tc.digits)
+			if strings.Contains(got, again) != tc.again || strings.Contains(got, "<Record ") != tc.again {
+				t.Errorf("asked again: want %v: %s", tc.again, got)
+			}
+			if filed := len(indexed(in)) == 1; filed != tc.filed {
+				t.Errorf("filed %v, want %v", filed, tc.filed)
+			}
+		})
+	}
+	for seconds, filed := range map[string]bool{"1": false, "3": true} {
+		t.Run("third recording of "+seconds+" s", func(t *testing.T) {
+			in := vmInterp(t, vmDepositConfig(nil))
+			in.RunVoice(vmDepositCall(), "")
+			record(in, "RE1", seconds, "timeout")
+			record(in, "RE2", seconds, "timeout")
+			got := record(in, "RE3", seconds, "timeout")
+			if !strings.Contains(got, again) || strings.Contains(got, "<Record ") || strings.Contains(got, "To re-record, press 3.") != filed {
+				t.Errorf("got %s", got)
+			}
+			if list := indexed(in); filed && !slices.Equal(list, []string{"RE3"}) || !filed && len(list) != 0 {
+				t.Errorf("filed: %v", list)
+			}
+		})
+	}
+}

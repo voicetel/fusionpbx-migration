@@ -460,7 +460,7 @@ func (in *Interpreter) Handle(r Request) ([]byte, error) {
 		if r.DialBridged == "false" && status == "completed" {
 			status = "no-answer" // the called party did not accept the call
 		}
-		rec := RecordResult{SID: r.RecordingSid, URL: r.RecordingURL, Duration: r.RecordingDuration}
+		rec := RecordResult{SID: r.RecordingSid, URL: r.RecordingURL, Duration: r.RecordingDuration, HungUp: r.Digits == "hangup"}
 		if r.TranscriptionStatus == "completed" {
 			rec.Transcription = strings.TrimSpace(r.TranscriptionText)
 		}
