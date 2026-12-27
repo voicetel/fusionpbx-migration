@@ -171,7 +171,7 @@ func (e *Executor) takeOver(key string, entry *Created) {
 		if c.Sid != entry.Sid || old == key {
 			continue
 		}
-		entry.Adopted = c.Adopted
+		entry.Adopted, entry.Domain = c.Adopted, c.Domain
 		delete(e.State.Created, old)
 		was, isCredential := strings.CutPrefix(old, "credential:")
 		if !isCredential {
