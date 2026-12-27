@@ -22,7 +22,8 @@ attached by the Release workflow.
   template when both have the same vendor and the alternate is enabled, as in
   FusionPBX; a disabled phone no longer borrows an alternate's lines.
 - The report no longer calls FIFO queues covered by the call-center queues: the
-  runtime does not carry them out.
+  runtime does not carry them out, and no longer warns that a ring group which
+  forwards as a whole drops its members' "not registered" destinations.
 - Dialplan XML typed by hand: a pattern in an `<expression>` element is read. It
   was ignored before, and the dialplan took every call. The text of an action,
   `loop` and nested conditions are read as FreeSWITCH reads them; a dialplan with
