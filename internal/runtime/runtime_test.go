@@ -66,7 +66,7 @@ func call() *Call {
 
 func TestMatchCondition(t *testing.T) {
 	c := call()
-	v := NewVars(map[string]string{"custom_flag": "yes"}, nil, nil)
+	v := NewVars(map[string]string{"custom_flag": "yes", "domain_name": "pbx.example.com"}, nil, nil)
 
 	cases := []struct {
 		field, expr string
@@ -78,10 +78,13 @@ func TestMatchCondition(t *testing.T) {
 		{"caller_id_number", "^\\+?15551234567$", true},
 		{"caller_id_name", "Alice", true},
 		{"context", "public", true},
-		{"domain_name", "pbx.example.com", true},
+		{"${domain_name}", "pbx.example.com", true},
+		{"domain_name", "^$", true},               // not a profile field: tests ""
+		{"domain_name", "pbx.example.com", false}, // domain_name is a channel var, not a profile field
+		{"CALLER_ID_NUMBER", `^15551234567$`, true},
 		{"", "", true}, // bare condition always matches
 		{"${custom_flag}", "^yes$", true},
-		{"custom_flag", "^yes$", true}, // unknown field → variable lookup
+		{"custom_flag", "^yes$", false}, // bare non-profile field tests "", not variables
 		{"destination_number", "", true},
 		{"destination_number", "(", false}, // invalid regex → no match
 		{"no_such_var_anywhere", "^x$", false},
