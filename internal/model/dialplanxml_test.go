@@ -1,6 +1,10 @@
 package model
 
-import "testing"
+import (
+	"slices"
+	"strings"
+	"testing"
+)
 
 // callFlowXML is the exact dialplan_xml shape call_flow_edit.php generates at
 // the baseline commit (ce872e84, lines 171-183): two conditions, no
@@ -154,5 +158,64 @@ func TestBuildPrefersDialplanXML(t *testing.T) {
 	}
 	if len(cfg.TimeConds) != 1 || cfg.TimeConds[0].FalseDestData != "2 XML d" {
 		t.Errorf("time conditions = %+v", cfg.TimeConds)
+	}
+}
+
+// What mod_dialplan_xml reads besides the attributes FusionPBX writes.
+func TestParseDialplanXML_HandWritten(t *testing.T) {
+	details, cont, err := ParseDialplanXML(`<extension continue="yes">
+  <condition field="destination_number" expression="^1$">
+    <expression><![CDATA[^(100)$]]></expression>
+    <action application="set" data="a=0">a=$1</action>
+    <action application="playback" data="beep.wav" loop="2"/>
+    <action application="answer" loop="0"/>
+    <condition field="caller_id_number" expression="^200$">
+      <action application="set" data="b=1" inline="1"/>
+    </condition>
+    <action application="hangup"/>
+  </condition>
+  <condition regex="any">
+    <regex field="caller_id_name"><expression>Bob</expression></regex>
+    <regex wday="2-6"/>
+  </condition>
+</extension>`)
+	if err != nil || !cont {
+		t.Fatalf("continue %v, err %v", cont, err)
+	}
+	var got []string
+	for _, d := range details {
+		got = append(got, strings.Join([]string{d.Group, d.Tag, d.Type, d.Data}, " "))
+	}
+	want := []string{
+		"0 condition destination_number ^(100)$",
+		"0 action set a=$1",
+		"0 action playback beep.wav",
+		"0 action playback beep.wav",
+		"1 condition caller_id_number ^200$",
+		"1 action set b=1",
+		"0 action hangup ",
+		"2 condition  ",
+		"2 condition caller_id_name Bob",
+		"2 condition wday 2-6",
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("got  %q\nwant %q", got, want)
+	}
+	if !details[5].Inline {
+		t.Error(`inline="1" is true for the switch`)
+	}
+}
+
+func TestParseDialplanXML_Unsupported(t *testing.T) {
+	for _, raw := range []string{
+		`<extension><condition break="never"><condition field="a" expression="b"/></condition></extension>`,
+		`<extension><condition><condition field="a" expression="b" break="never"/></condition></extension>`,
+		`<extension><condition><condition field="a" expression="b"><anti-action application="hangup"/></condition></condition></extension>`,
+		`<extension><condition><condition require-nested="false"/></condition></extension>`,
+		`<extension><condition regex="any"><regex expression="b"/></condition></extension>`,
+	} {
+		if _, _, err := ParseDialplanXML(raw); err == nil {
+			t.Errorf("%s: the rows cannot hold it, want an error", raw)
+		}
 	}
 }
