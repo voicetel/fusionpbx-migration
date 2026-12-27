@@ -516,6 +516,14 @@ func (in *Interpreter) Handle(r Request) ([]byte, error) {
 		if box := q.Get("voicemail"); box != "" && sess.Pending == nil && len(sess.Plan) == 0 {
 			return in.callback(sn, sess, c, func(e *exec) { e.resumeDeposit(&pending{RecordBox: box}, rec) }, false), nil
 		}
+		if (status == "completed" || status == "answered") && sess.Pending == nil && len(sess.Plan) == 0 {
+			// The state is lost, but the two have talked. The dialplan
+			// would ring the called party again.
+			return in.callback(sn, sess, c, func(e *exec) {
+				e.note("the dial ended after a conversation and the call's state is lost; hanging up")
+				e.hangup()
+			}, false), nil
+		}
 		return in.callback(sn, sess, c, func(e *exec) { e.resumeDial(q.Get("seq"), status, r.DialSipResponseCode, rec) }, true), nil
 	case EndpointPIN:
 		return in.callback(sn, sess, c, func(e *exec) { e.resumeCallFlowPIN(q.Get("call_flow_pin"), q.Get("seq"), r.Digits) }, false), nil
