@@ -125,5 +125,6 @@ func TestAdvancedMenuEnds(t *testing.T) {
 	press, _ := advancedMenu(t, vmInterp(t, vmDepositConfig(nil)))
 	press("9")
 	press("")
-	hears(t, press("9"), "<Hangup/>")
+	hears(t, press("9"), "To record a greeting, press 1.") // third invalid key asks again
+	hears(t, press("9"), "<Hangup/>")                      // fourth ends the call
 }
