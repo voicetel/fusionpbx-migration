@@ -34,6 +34,8 @@ func TestSetSeparatorSyntaxMatchesFreeSWITCH(t *testing.T) {
 		"set empty name is a no-op":   {[]string{"foo=hello", "=bar"}, "hello"},
 		"export comma does not split": {[]string{"export foo,bar"}, "domainval"},
 		"export bare name removes":    {[]string{"foo=hello", "export foo"}, "domainval"},
+		"export nolocal: keeps foo":   {[]string{"foo=hello", "export nolocal:foo=bar"}, "hello"},
+		"export _nolocal_ keeps foo":  {[]string{"foo=hello", "export _nolocal_foo=bar"}, "hello"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			got := body(rinterp(setSyntaxConfig(tc.actions...)).RunVoice(destCall("500"), ""))
