@@ -14,6 +14,7 @@ import (
 	"maps"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -472,32 +473,72 @@ func (b *builder) callRecording() {
 // ring-group member (runtime ringGroupForwards).
 const ringGroupForwardHops = 3
 
+func atoiOr(s string, def int) int {
+	if n, err := strconv.Atoi(strings.TrimSpace(s)); err == nil {
+		return n
+	}
+	return def
+}
+
+func isTrue(s string) bool {
+	switch strings.ToLower(strings.TrimSpace(s)) {
+	case "true", "1", "yes", "on":
+		return true
+	}
+	return false
+}
+
+func digitsOnly(s string) bool {
+	if s == "" {
+		return false
+	}
+	for _, r := range s {
+		if r < '0' || r > '9' {
+			return false
+		}
+	}
+	return true
+}
+
 // extensionByKey resolves a ring-group member the way runtime.findExtension
-// does: an extension number, then a number alias, then an enabled extension
-// uuid.
+// does: an enabled extension number, then an enabled number alias, then an
+// enabled extension uuid.
 func (b *builder) extensionByKey(domainUUID, key string) *model.Extension {
 	if key == "" {
 		return nil
 	}
 	for i := range b.cfg.Extensions {
 		x := &b.cfg.Extensions[i]
-		if x.DomainUUID == domainUUID && x.Extension == key {
+		if x.Enabled && x.DomainUUID == domainUUID && x.Extension == key {
 			return x
 		}
 	}
 	for i := range b.cfg.Extensions {
 		x := &b.cfg.Extensions[i]
-		if x.DomainUUID == domainUUID && x.NumberAlias == key {
+		if x.Enabled && x.DomainUUID == domainUUID && x.NumberAlias == key {
 			return x
 		}
 	}
 	for i := range b.cfg.Extensions {
 		x := &b.cfg.Extensions[i]
-		if x.DomainUUID == domainUUID && x.UUID == key && x.Enabled {
+		if x.Enabled && x.DomainUUID == domainUUID && x.UUID == key {
 			return x
 		}
 	}
 	return nil
+}
+
+func extensionVar(x *model.Extension, name string) string {
+	for k, v := range x.Vars {
+		if strings.EqualFold(k, name) {
+			return v
+		}
+	}
+	return ""
+}
+
+func doNotDisturb(x *model.Extension) bool {
+	return isTrue(extensionVar(x, "do_not_disturb"))
 }
 
 // followMemberForwards follows a member's call-forward-all chain the way the
@@ -513,16 +554,200 @@ func (b *builder) followMemberForwards(domainUUID, number string) string {
 	return number
 }
 
-// ringGroupOfflineForward is where the runtime sends a ring-group member
-// whose phone is not registered, or "" when the member has no such
-// destination. It resolves number aliases and follows forwarding when the
-// group is set to, as ringGroupMembers and offlineLegs do.
-func (b *builder) ringGroupOfflineForward(g model.RingGroup, member string) string {
-	member = strings.TrimSpace(member)
-	if g.FollowForwards {
-		member = b.followMemberForwards(g.DomainUUID, member)
+// activeFollowMe is the static follow-me rule in effect for an extension:
+// none when the rule is disabled or empty, the extension is in DND or
+// forwards all its calls (runtime activeFollowMe without live toggles).
+func (b *builder) activeFollowMe(x *model.Extension) *model.FollowMe {
+	if x == nil || doNotDisturb(x) || x.ForwardEnabled {
+		return nil
 	}
-	x := b.extensionByKey(g.DomainUUID, member)
+	for i := range b.cfg.FollowMes {
+		fm := &b.cfg.FollowMes[i]
+		if fm.DomainUUID == x.DomainUUID && (fm.UUID == x.Extension || fm.Extension == x.Extension) {
+			if len(fm.Destinations) == 0 || !fm.Enabled {
+				return nil
+			}
+			return fm
+		}
+	}
+	return nil
+}
+
+// ringGroupMember is a destination after runtime ringGroupMembers has
+// resolved forwarding, DND and follow-me, with the group member's original
+// number for the warning text.
+type ringGroupMember struct {
+	dest  model.RingGroupDestination
+	label string
+}
+
+// ringGroupMembersReport mirrors runtime ringGroupMembers for the static
+// configuration.
+func (b *builder) ringGroupMembersReport(g model.RingGroup) []ringGroupMember {
+	var out, more []ringGroupMember
+	for _, d := range g.Destinations {
+		label := strings.TrimSpace(d.Number)
+		if g.FollowForwards {
+			d.Number = b.followMemberForwards(g.DomainUUID, strings.TrimSpace(d.Number))
+		}
+		var fm *model.FollowMe
+		if x := b.extensionByKey(g.DomainUUID, strings.TrimSpace(d.Number)); x != nil {
+			if doNotDisturb(x) {
+				continue
+			}
+			if g.FollowFollowMe {
+				fm = b.activeFollowMe(x)
+			}
+		}
+		if fm == nil {
+			out = append(out, ringGroupMember{dest: d, label: label})
+			continue
+		}
+		var members []model.RingGroupDestination
+		for _, f := range fm.Destinations {
+			delay, ring := atoiOr(f.DelaySec, 0), atoiOr(f.TimeoutSec, 30)
+			if ring <= 0 {
+				continue
+			}
+			to := d.TimeoutSec
+			if strings.TrimSpace(d.TimeoutSec) == "" || ring < atoiOr(d.TimeoutSec, 0)-delay {
+				to = strconv.Itoa(ring)
+			}
+			members = append(members, model.RingGroupDestination{
+				Number: f.DestNumber, DelaySec: strconv.Itoa(delay + atoiOr(d.DelaySec, 0)), TimeoutSec: to, Prompt: f.Prompt,
+			})
+		}
+		if len(members) > 0 {
+			out = append(out, ringGroupMember{dest: members[0], label: label})
+			for _, m := range members[1:] {
+				more = append(more, ringGroupMember{dest: m, label: label})
+			}
+		}
+	}
+	return append(out, more...)
+}
+
+// callTimeout, memberTimeout and ringGroupLimit mirror the runtime helpers:
+// how long a round rings and whether a member rings at all.
+func ringGroupCallTimeout(g model.RingGroup) int {
+	if strings.TrimSpace(g.TimeoutSec) == "" {
+		return 300
+	}
+	if n := atoiOr(g.TimeoutSec, 0); n > 0 {
+		return n
+	}
+	return 60
+}
+
+func ringGroupMemberTimeout(g model.RingGroup, d model.RingGroupDestination) int {
+	def := atoiOr(g.TimeoutSec, 30)
+	if def <= 0 {
+		def = 30
+	}
+	return atoiOr(d.TimeoutSec, def)
+}
+
+func ringGroupLimit(g model.RingGroup, dests []ringGroupMember) int {
+	if len(dests) == 1 {
+		return ringGroupMemberTimeout(g, dests[0].dest)
+	}
+	return ringGroupCallTimeout(g)
+}
+
+// memberLegCount is how many dial legs the runtime's memberLegs builds for
+// one ring-group destination (0 for nothing to dial, such as an extension in
+// DND or a target the runtime skips).
+func (b *builder) memberLegCount(domainUUID, number string) int {
+	number = strings.TrimSpace(number)
+	if number == "" {
+		return 0
+	}
+	if x := b.extensionByKey(domainUUID, number); x != nil {
+		if doNotDisturb(x) {
+			return 0
+		}
+		return 1
+	}
+	if digitsOnly(strings.TrimPrefix(number, "+")) {
+		return 1
+	}
+	lower := strings.ToLower(number)
+	switch {
+	case lower == "error/user_busy", strings.HasPrefix(lower, "error/"),
+		strings.HasPrefix(lower, "directory/"), strings.HasPrefix(lower, "fifo/"):
+		return 0
+	case strings.HasPrefix(lower, "user/"):
+		user, _, _ := strings.Cut(number[len("user/"):], "@")
+		if x := b.extensionByKey(domainUUID, user); x != nil && doNotDisturb(x) {
+			return 0
+		}
+		return 1
+	case strings.HasPrefix(lower, "group/"):
+		rest := number[len("group/"):]
+		rest, _, _ = strings.Cut(rest, "+")
+		group, domain, _ := strings.Cut(rest, "@")
+		targetDomain := domainUUID
+		if domain != "" {
+			targetDomain = ""
+			for i := range b.cfg.Domains {
+				if strings.EqualFold(b.cfg.Domains[i].Name, domain) {
+					targetDomain = b.cfg.Domains[i].UUID
+					break
+				}
+			}
+			if targetDomain == "" {
+				return 0
+			}
+		}
+		n := 0
+		for i := range b.cfg.Extensions {
+			x := &b.cfg.Extensions[i]
+			if !x.Enabled || x.DomainUUID != targetDomain || doNotDisturb(x) {
+				continue
+			}
+			for _, cg := range strings.Split(x.CallGroup, ",") {
+				if cg = strings.TrimSpace(cg); cg != "" && strings.EqualFold(cg, strings.TrimSpace(group)) {
+					n++
+					break
+				}
+			}
+		}
+		return n
+	case strings.HasPrefix(lower, "loopback/"):
+		dest := strings.SplitN(number[len("loopback/"):], "/", 2)[0]
+		if x := b.extensionByKey(domainUUID, dest); x != nil && !doNotDisturb(x) {
+			dest = b.followMemberForwards(domainUUID, dest)
+		}
+		if x := b.extensionByKey(domainUUID, dest); x != nil {
+			if fm := b.activeFollowMe(x); fm != nil {
+				n := 0
+				for _, f := range fm.Destinations {
+					if atoiOr(f.TimeoutSec, 30) > 0 {
+						n += b.memberLegCount(domainUUID, f.DestNumber)
+					}
+				}
+				return n
+			}
+			if doNotDisturb(x) {
+				return 0
+			}
+			return 1
+		}
+		if strings.TrimSpace(dest) == "" {
+			return 0
+		}
+		return 1
+	default:
+		return 1
+	}
+}
+
+// offlineForwardFor is where the runtime sends a resolved ring-group member
+// whose phone is not registered, "" when the member has no such destination
+// the runtime can dial: enabled extension, offline forwarding set, forwarding
+// followed when the group does, and at least one dialable leg after DND.
+func (b *builder) offlineForwardFor(g model.RingGroup, member string) string {
+	x := b.extensionByKey(g.DomainUUID, strings.TrimSpace(member))
 	if x == nil {
 		return ""
 	}
@@ -533,24 +758,43 @@ func (b *builder) ringGroupOfflineForward(g model.RingGroup, member string) stri
 	if g.FollowForwards {
 		to = b.followMemberForwards(g.DomainUUID, to)
 	}
+	if b.memberLegCount(g.DomainUUID, to) == 0 {
+		return ""
+	}
 	return to
 }
 
 // offlineMembers names the members of groups that ring together whose calls
-// FusionPBX sends elsewhere while their phone is not registered.
+// FusionPBX sends elsewhere while their phone is not registered, where the
+// runtime's simultaneous Dial has more than one leg and drops the offline
+// leg set (runtime actRingGroup).
 func (b *builder) offlineMembers() {
 	for _, g := range b.cfg.RingGroups {
 		switch strings.ToLower(strings.TrimSpace(g.Strategy)) {
 		case "sequence", "random", "rollover":
 			continue
 		}
+		dests := b.ringGroupMembersReport(g)
+		limit := ringGroupLimit(g, dests)
+		legs := 0
 		var members []string
-		for _, d := range g.Destinations {
-			if to := b.ringGroupOfflineForward(g, d.Number); to != "" {
-				members = append(members, strings.TrimSpace(d.Number)+" → "+to)
+		for _, dm := range dests {
+			d := dm.dest
+			to := ringGroupMemberTimeout(g, d)
+			delay := atoiOr(d.DelaySec, 0)
+			if to <= 0 || delay >= limit {
+				continue
+			}
+			n := b.memberLegCount(g.DomainUUID, d.Number)
+			if n == 0 {
+				continue
+			}
+			legs += n
+			if off := b.offlineForwardFor(g, d.Number); off != "" {
+				members = append(members, dm.label+" → "+off)
 			}
 		}
-		if len(members) > 0 && len(g.Destinations) > 1 {
+		if len(members) > 0 && legs > 1 {
 			b.add("ring_groups", g.Extension+"-"+g.Name, StatusNotMigratable,
 				"the group rings its members together, so the \"not registered\" destination of a member whose phone is offline does not ring: "+strings.Join(members, ", ")+"; add those numbers to the group, or have it ring one member after another")
 		}
