@@ -94,6 +94,13 @@ duplicated, domain mappings are asserted on every run, and
 phone numbers are looked up by E.164 and updated in place (a number the tenant
 does not own is **skipped**, never claimed — port it first, step 9).
 
+Give a re-run the same flags as the first run. `map` deletes nothing: what an
+earlier run created and the plan no longer has is listed as `left over` and
+stays active on VoiceML. The phone of an extension that was disabled since can
+still register, an address removed from an ACL can still call without a
+password, and without its `--map-gateway` a gateway's calls go over VoiceML's
+carrier again. Check the list and delete by hand what should go.
+
 Add `--check-tenant` (with the same credentials) to the dry run to list what
 would be adopted. SIP domain names are shared by all VoiceML accounts, and a
 name held by another account only shows when the domain is created: that domain

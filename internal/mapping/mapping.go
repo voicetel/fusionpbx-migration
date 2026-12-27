@@ -8,9 +8,11 @@ package mapping
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"fusionpbx-migration/internal/model"
@@ -175,7 +177,7 @@ func (e *Executor) Run(plan *PlanResult, cfg *model.Config, opts Options) (*RunR
 		}
 	}
 
-	fillProvisioned(cfg, plan, out, e.Target, opts)
+	fillProvisioned(cfg, plan, e.State, e.Target, opts)
 	return out, nil
 }
 
@@ -384,8 +386,10 @@ func numberRow(resp map[string]any, number string) map[string]any {
 }
 
 // fillProvisioned records the VoiceML side of the migration on the IR's
-// Provisioned section (dry runs fill names without sids).
-func fillProvisioned(cfg *model.Config, plan *PlanResult, res *RunResult, t Target, opts Options) {
+// Provisioned section (dry runs fill names without sids). The sids are the
+// ledger's: a resource whose update failed is still there, and leaving it out
+// would take a working trunk or domain from the runtime.
+func fillProvisioned(cfg *model.Config, plan *PlanResult, state *State, t Target, opts Options) {
 	if cfg == nil {
 		return
 	}
@@ -404,12 +408,9 @@ func fillProvisioned(cfg *model.Config, plan *PlanResult, res *RunResult, t Targ
 		(*dst)[key] = sid
 	}
 	byKey := map[string]string{}
-	for _, r := range res.Results {
-		if r.Status == "failed" || r.Sid == "" {
-			continue
-		}
-		if r.Op.Key != "" {
-			byKey[r.Op.Key] = r.Sid
+	for _, op := range plan.Ops {
+		if op.Executable() && op.Key != "" && !t.DryRun {
+			byKey[op.Key] = state.Created[op.Key].Sid
 		}
 	}
 	for _, d := range cfg.Domains {
@@ -438,6 +439,58 @@ func fillProvisioned(cfg *model.Config, plan *PlanResult, res *RunResult, t Targ
 	for number := range plan.Phones {
 		setSid(&p.PhoneNumbers, number, byKey["phone:"+number])
 	}
+}
+
+// Leftover is a resource from an earlier run that the plan no longer has.
+type Leftover struct {
+	Kind string
+	Name string // what it stands for in FusionPBX, as far as that is known
+	Path string
+}
+
+// Leftovers lists what the ledger records and the plan does not contain. map
+// does not delete it, so that a disabled extension can still register, and an
+// address removed from an ACL can still call. Phone numbers are not listed:
+// they keep their routing in a run without the flag that assigns them.
+func (s *State) Leftovers(plan *PlanResult, cfg *model.Config) []Leftover {
+	planned := map[string]bool{}
+	for _, op := range plan.Ops {
+		if op.Executable() {
+			planned[op.Key] = true
+		}
+	}
+	names := map[string]string{}
+	for _, x := range cfg.Extensions {
+		names[x.UUID] = "extension " + x.Extension
+	}
+	for _, g := range cfg.Gateways {
+		names[g.UUID] = "gateway " + g.Name
+	}
+	for _, d := range cfg.Domains {
+		names[d.UUID] = "domain " + d.Name
+	}
+	for _, a := range cfg.ACLs {
+		names[a.UUID] = "ACL " + a.Name
+	}
+	var out []Leftover
+	for _, key := range slices.Sorted(maps.Keys(s.Created)) {
+		c := s.Created[key]
+		if planned[key] || c.Kind == "phone_number" {
+			continue
+		}
+		_, id, _ := strings.Cut(key, ":")
+		uuid, address, _ := strings.Cut(id, ":") // ip_address:<acl>:<cidr>
+		name := names[uuid]
+		if name == "" {
+			name = uuid + " (no longer in FusionPBX)"
+		}
+		path := c.Path
+		if path == "" {
+			path = c.Sid
+		}
+		out = append(out, Leftover{Kind: c.Kind, Name: strings.TrimSpace(name + " " + address), Path: path})
+	}
+	return out
 }
 
 // WriteRuntimeConfig writes the fusion-runtime document: the IR with
