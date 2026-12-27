@@ -1,0 +1,45 @@
+{
+  "description": "pin_number.lua (voicemail): asks for an extension and checks its mailbox password; a wrong password asks again and the right one continues.",
+  "call": {
+    "domain_uuid": "d1",
+    "destination": "8902"
+  },
+  "steps": [
+    {
+      "endpoint": "voice",
+      "expect": "\u003c?xml version=\"1.0\" encoding=\"UTF-8\"?\u003e\u003cResponse\u003e\u003cGather numDigits=\"6\" timeout=\"5\" finishOnKey=\"#\" input=\"dtmf\" action=\"https://runtime.invalid/domain/d1/pinnumber?seq=1\" method=\"POST\"\u003e\u003cSay\u003ePlease enter your extension number, followed by the pound key.\u003c/Say\u003e\u003c/Gather\u003e\u003cRedirect\u003ehttps://runtime.invalid/domain/d1/pinnumber?seq=1\u003c/Redirect\u003e\u003c/Response\u003e"
+    },
+    {
+      "endpoint": "pinnumber",
+      "query": {
+        "seq": "1"
+      },
+      "digits": "1000",
+      "expect": "\u003c?xml version=\"1.0\" encoding=\"UTF-8\"?\u003e\u003cResponse\u003e\u003cGather numDigits=\"20\" timeout=\"5\" finishOnKey=\"#\" input=\"dtmf\" action=\"https://runtime.invalid/domain/d1/pinnumber?seq=2\" method=\"POST\"\u003e\u003cSay\u003ePlease enter your pin number, followed by the pound key.\u003c/Say\u003e\u003c/Gather\u003e\u003cRedirect\u003ehttps://runtime.invalid/domain/d1/pinnumber?seq=2\u003c/Redirect\u003e\u003c/Response\u003e"
+    },
+    {
+      "endpoint": "pinnumber",
+      "query": {
+        "seq": "2"
+      },
+      "digits": "0000",
+      "expect": "\u003c?xml version=\"1.0\" encoding=\"UTF-8\"?\u003e\u003cResponse\u003e\u003cSay\u003eAuthentication failed.\u003c/Say\u003e\u003cGather numDigits=\"6\" timeout=\"5\" finishOnKey=\"#\" input=\"dtmf\" action=\"https://runtime.invalid/domain/d1/pinnumber?seq=3\" method=\"POST\"\u003e\u003cSay\u003ePlease enter your extension number, followed by the pound key.\u003c/Say\u003e\u003c/Gather\u003e\u003cRedirect\u003ehttps://runtime.invalid/domain/d1/pinnumber?seq=3\u003c/Redirect\u003e\u003c/Response\u003e"
+    },
+    {
+      "endpoint": "pinnumber",
+      "query": {
+        "seq": "3"
+      },
+      "digits": "1000",
+      "expect": "\u003c?xml version=\"1.0\" encoding=\"UTF-8\"?\u003e\u003cResponse\u003e\u003cGather numDigits=\"20\" timeout=\"5\" finishOnKey=\"#\" input=\"dtmf\" action=\"https://runtime.invalid/domain/d1/pinnumber?seq=4\" method=\"POST\"\u003e\u003cSay\u003ePlease enter your pin number, followed by the pound key.\u003c/Say\u003e\u003c/Gather\u003e\u003cRedirect\u003ehttps://runtime.invalid/domain/d1/pinnumber?seq=4\u003c/Redirect\u003e\u003c/Response\u003e"
+    },
+    {
+      "endpoint": "pinnumber",
+      "query": {
+        "seq": "4"
+      },
+      "digits": "1234",
+      "expect": "\u003c?xml version=\"1.0\" encoding=\"UTF-8\"?\u003e\u003cResponse\u003e\u003cPlay\u003ehttp://cdn.example.com/voicemail-pin-accepted.wav\u003c/Play\u003e\u003cHangup/\u003e\u003c/Response\u003e"
+    }
+  ]
+}

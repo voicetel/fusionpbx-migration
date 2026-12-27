@@ -1,0 +1,77 @@
+{
+  "description": "pin_number.lua (database): a wrong PIN retries and the right PIN from v_pin_numbers continues the dialplan; three wrong PINs hang up.",
+  "call": {
+    "domain_uuid": "d1",
+    "destination": "8901"
+  },
+  "steps": [
+    {
+      "endpoint": "voice",
+      "expect": "\u003c?xml version=\"1.0\" encoding=\"UTF-8\"?\u003e\u003cResponse\u003e\u003cGather numDigits=\"20\" timeout=\"5\" finishOnKey=\"#\" input=\"dtmf\" action=\"https://runtime.invalid/domain/d1/pinnumber?seq=1\" method=\"POST\"\u003e\u003cSay\u003ePlease enter your pin number, followed by the pound key.\u003c/Say\u003e\u003c/Gather\u003e\u003cRedirect\u003ehttps://runtime.invalid/domain/d1/pinnumber?seq=1\u003c/Redirect\u003e\u003c/Response\u003e"
+    },
+    {
+      "endpoint": "pinnumber",
+      "query": {
+        "seq": "1"
+      },
+      "digits": "0000",
+      "expect": "\u003c?xml version=\"1.0\" encoding=\"UTF-8\"?\u003e\u003cResponse\u003e\u003cSay\u003eAuthentication failed.\u003c/Say\u003e\u003cGather numDigits=\"20\" timeout=\"5\" finishOnKey=\"#\" input=\"dtmf\" action=\"https://runtime.invalid/domain/d1/pinnumber?seq=2\" method=\"POST\"\u003e\u003cSay\u003ePlease enter your pin number, followed by the pound key.\u003c/Say\u003e\u003c/Gather\u003e\u003cRedirect\u003ehttps://runtime.invalid/domain/d1/pinnumber?seq=2\u003c/Redirect\u003e\u003c/Response\u003e"
+    },
+    {
+      "endpoint": "pinnumber",
+      "query": {
+        "seq": "2"
+      },
+      "digits": "2468",
+      "expect": "\u003c?xml version=\"1.0\" encoding=\"UTF-8\"?\u003e\u003cResponse\u003e\u003cPlay\u003ehttp://cdn.example.com/pin-accepted.wav\u003c/Play\u003e\u003cHangup/\u003e\u003c/Response\u003e"
+    },
+    {
+      "endpoint": "voice",
+      "call": {
+        "call_sid": "pin-wrong",
+        "domain_uuid": "d1",
+        "destination": "8901"
+      },
+      "expect": "\u003c?xml version=\"1.0\" encoding=\"UTF-8\"?\u003e\u003cResponse\u003e\u003cGather numDigits=\"20\" timeout=\"5\" finishOnKey=\"#\" input=\"dtmf\" action=\"https://runtime.invalid/domain/d1/pinnumber?seq=1\" method=\"POST\"\u003e\u003cSay\u003ePlease enter your pin number, followed by the pound key.\u003c/Say\u003e\u003c/Gather\u003e\u003cRedirect\u003ehttps://runtime.invalid/domain/d1/pinnumber?seq=1\u003c/Redirect\u003e\u003c/Response\u003e"
+    },
+    {
+      "endpoint": "pinnumber",
+      "query": {
+        "seq": "1"
+      },
+      "digits": "0000",
+      "call": {
+        "call_sid": "pin-wrong",
+        "domain_uuid": "",
+        "destination": ""
+      },
+      "expect": "\u003c?xml version=\"1.0\" encoding=\"UTF-8\"?\u003e\u003cResponse\u003e\u003cSay\u003eAuthentication failed.\u003c/Say\u003e\u003cGather numDigits=\"20\" timeout=\"5\" finishOnKey=\"#\" input=\"dtmf\" action=\"https://runtime.invalid/domain/d1/pinnumber?seq=2\" method=\"POST\"\u003e\u003cSay\u003ePlease enter your pin number, followed by the pound key.\u003c/Say\u003e\u003c/Gather\u003e\u003cRedirect\u003ehttps://runtime.invalid/domain/d1/pinnumber?seq=2\u003c/Redirect\u003e\u003c/Response\u003e"
+    },
+    {
+      "endpoint": "pinnumber",
+      "query": {
+        "seq": "2"
+      },
+      "digits": "1111",
+      "call": {
+        "call_sid": "pin-wrong",
+        "domain_uuid": "",
+        "destination": ""
+      },
+      "expect": "\u003c?xml version=\"1.0\" encoding=\"UTF-8\"?\u003e\u003cResponse\u003e\u003cSay\u003eAuthentication failed.\u003c/Say\u003e\u003cGather numDigits=\"20\" timeout=\"5\" finishOnKey=\"#\" input=\"dtmf\" action=\"https://runtime.invalid/domain/d1/pinnumber?seq=3\" method=\"POST\"\u003e\u003cSay\u003ePlease enter your pin number, followed by the pound key.\u003c/Say\u003e\u003c/Gather\u003e\u003cRedirect\u003ehttps://runtime.invalid/domain/d1/pinnumber?seq=3\u003c/Redirect\u003e\u003c/Response\u003e"
+    },
+    {
+      "endpoint": "pinnumber",
+      "query": {
+        "seq": "3"
+      },
+      "digits": "2222",
+      "call": {
+        "call_sid": "pin-wrong",
+        "domain_uuid": "",
+        "destination": ""
+      },
+      "expect": "\u003c?xml version=\"1.0\" encoding=\"UTF-8\"?\u003e\u003cResponse\u003e\u003cSay\u003eAuthentication failed.\u003c/Say\u003e\u003cHangup/\u003e\u003c/Response\u003e"
+    }
+  ]
+}
