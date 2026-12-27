@@ -25,6 +25,13 @@ const (
 		<action application="set" data="user_record=${user_data ${destination_number}@${domain_name} var user_record}" inline="true"/>
 	</condition>
 </extension>`
+	stockFollowMe = `<extension name="follow-me-destinations" continue="false">
+	<condition field="${user_exists}" expression="^true$"/>
+	<condition field="${user_data ${destination_number}@${domain_name} var follow_me_enabled}" expression="^true$">
+		<action application="unset" data="call_timeout" inline="true"/>
+		<action application="lua" data="app.lua follow_me"/>
+	</condition>
+</extension>`
 	stockLocalExtension = `<extension name="local_extension" continue="true">
 	<condition field="${user_exists}" expression="true">
 		<action application="export" data="dialed_extension=${destination_number}" inline="true"/>

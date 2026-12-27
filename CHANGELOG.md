@@ -29,6 +29,12 @@ attached by the Release workflow.
 - The report's country warning also sees inbound numbers entered in full
   (`+44…`) or with a foreign area code and no country code, and no longer counts
   outbound destinations.
+- Follow-me applies when the extension is dialed, as on FusionPBX. Queues, call
+  groups and a `bridge` to `user/…` also rang the follow-me destinations of
+  their extensions, such as mobiles; now they ring the phone. A
+  `loopback/<extension>` target still follows it, and now call forwarding too.
+- A call to an extension with follow-me and do not disturb both on goes to the
+  busy destination or voicemail. It was hung up.
 
 ## v0.3.0 — 2026-12-26
 

@@ -95,6 +95,7 @@ func TestRingGroupMemberConfirms(t *testing.T) {
 
 func TestFollowMeDestinationConfirms(t *testing.T) {
 	cfg := stockConfig(t)
+	cfg.Dialplans = append(cfg.Dialplans, stock(t, "520", stockFollowMe))
 	cfg.FollowMes = []model.FollowMe{{UUID: "f1", DomainUUID: "d1", Extension: "1000", Enabled: true,
 		Destinations: []model.FollowMeDestination{{DestNumber: "1001"}, {DestNumber: "2165550101", Prompt: true}}}}
 	got := body(rinterp(cfg).RunVoice(pstnCall("1000"), ""))

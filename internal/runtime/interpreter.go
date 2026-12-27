@@ -685,7 +685,18 @@ func (in *Interpreter) buildVars(sn *snapshot, c *Call, sess *Session, fresh boo
 		if d == nil {
 			return nil
 		}
-		return in.directoryEntry(sn.extensions[d.UUID+"|"+user])
+		x := in.directoryEntry(sn.extensions[d.UUID+"|"+user])
+		if x == nil {
+			return nil
+		}
+		// The dialplan asks for this value, and directory.lua works it out.
+		out := *x
+		out.Vars = maps.Clone(x.Vars)
+		if out.Vars == nil {
+			out.Vars = map[string]string{}
+		}
+		out.Vars["follow_me_enabled"] = boolText(in.activeFollowMe(sn, x) != nil)
+		return &out
 	}
 	return v
 }
