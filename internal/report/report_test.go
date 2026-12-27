@@ -486,8 +486,9 @@ func TestOfflineMembersAreReported(t *testing.T) {
 	members := []model.RingGroupDestination{{Number: "1000"}, {Number: "1001"}}
 	cfg := &model.Config{
 		Extensions: []model.Extension{
-			{UUID: "a", DomainUUID: "d1", Extension: "1000", Vars: offline}, {UUID: "b", DomainUUID: "d1", Extension: "1001"},
-			{UUID: "c", DomainUUID: "d2", Extension: "1001", Vars: offline}},
+			{UUID: "a", DomainUUID: "d1", Extension: "1000", Enabled: true, Vars: offline},
+			{UUID: "b", DomainUUID: "d1", Extension: "1001", Enabled: true},
+			{UUID: "c", DomainUUID: "d2", Extension: "1001", Enabled: true, Vars: offline}},
 		RingGroups: []model.RingGroup{
 			{UUID: "g1", DomainUUID: "d1", Name: "sales", Extension: "2000", Strategy: "simultaneous", Destinations: members},
 			{UUID: "g2", DomainUUID: "d1", Name: "support", Extension: "2001", Strategy: "sequence", Destinations: members},
@@ -503,10 +504,10 @@ func TestOfflineMembersResolveAliasesAndForwards(t *testing.T) {
 	offline := map[string]string{"forward_user_not_registered_enabled": "true", "forward_user_not_registered_destination": "12165550101"}
 	cfg := &model.Config{
 		Extensions: []model.Extension{
-			{UUID: "a", DomainUUID: "d1", Extension: "1000", NumberAlias: "5000", Vars: offline},
-			{UUID: "b", DomainUUID: "d1", Extension: "1001", ForwardEnabled: true, ForwardDest: "1002"},
-			{UUID: "c", DomainUUID: "d1", Extension: "1002", Vars: offline},
-			{UUID: "d", DomainUUID: "d1", Extension: "1003"},
+			{UUID: "a", DomainUUID: "d1", Extension: "1000", NumberAlias: "5000", Enabled: true, Vars: offline},
+			{UUID: "b", DomainUUID: "d1", Extension: "1001", Enabled: true, ForwardEnabled: true, ForwardDest: "1002"},
+			{UUID: "c", DomainUUID: "d1", Extension: "1002", Enabled: true, Vars: offline},
+			{UUID: "d", DomainUUID: "d1", Extension: "1003", Enabled: true},
 		},
 		RingGroups: []model.RingGroup{
 			{UUID: "g1", DomainUUID: "d1", Name: "sales", Extension: "2000", Strategy: "simultaneous", FollowForwards: true,
