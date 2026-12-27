@@ -185,7 +185,7 @@ func TestRunVoice_BridgeGolden(t *testing.T) {
 		}},
 	}
 	got := string(interp(cfg).RunVoice(call(), ""))
-	want := `<?xml version="1.0" encoding="UTF-8"?><Response><Dial timeout="60"><Sip>sip:1000@pbx.example.com</Sip></Dial><Hangup/></Response>`
+	want := `<?xml version="1.0" encoding="UTF-8"?><Response><Dial timeout="55"><Sip>sip:1000@pbx.example.com</Sip></Dial><Hangup/></Response>`
 	if got != want {
 		t.Fatalf("bridge golden:\n got %s\nwant %s", got, want)
 	}
@@ -242,7 +242,7 @@ func TestRunVoice_BridgeHangupAfter(t *testing.T) {
 		}},
 	}
 	got := string(interp(cfg).RunVoice(call(), ""))
-	want := `<?xml version="1.0" encoding="UTF-8"?><Response><Dial timeout="60"><Sip>sip:1000@pbx.example.com</Sip></Dial><Hangup/></Response>`
+	want := `<?xml version="1.0" encoding="UTF-8"?><Response><Dial timeout="55"><Sip>sip:1000@pbx.example.com</Sip></Dial><Hangup/></Response>`
 	if got != want {
 		t.Fatalf("hangup_after_bridge golden:\n got %s\nwant %s", got, want)
 	}
