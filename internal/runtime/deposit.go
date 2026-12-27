@@ -57,8 +57,8 @@ func (e *exec) vmGreeting(box *model.Voicemail) []*Verb {
 		return nil
 	case "", "default":
 	default:
-		if g := e.sn.findVoicemailGreeting(box, number); g != nil && g.MigratedURL != "" {
-			return []*Verb{Play(g.MigratedURL)}
+		if audio := e.greetingURL(box, number); audio != "" {
+			return []*Verb{Play(audio)}
 		}
 		e.note("voicemail %s: greeting %s has no uploaded audio; default greeting", box.Extension, number)
 	}
@@ -94,7 +94,7 @@ func (e *exec) vmPromptAndRecord(box *model.Voicemail, tries int, prompts []*Ver
 // the mailbox when voicemail/remote_access allows it, other digits run the
 // mailbox's options, and the recording follows unless an option took the call.
 func (e *exec) vmDepositDigits(p *pending, digits string) {
-	box := e.sn.findVoicemail(e.call.DomainUUID, p.RecordBox)
+	box := e.findVoicemail(e.call.DomainUUID, p.RecordBox)
 	if box == nil {
 		e.hangup()
 		return
@@ -212,7 +212,7 @@ func (e *exec) vmSilence() int {
 // one (message_silence_seconds) is asked for again, three times; one of a second
 // or less is never a message, so silence or a hangup at the beep leaves none.
 func (e *exec) resumeDeposit(p *pending, rec RecordResult) {
-	box := e.sn.findVoicemail(e.call.DomainUUID, p.RecordBox)
+	box := e.findVoicemail(e.call.DomainUUID, p.RecordBox)
 	if box == nil {
 		e.note("voicemail deposit for missing mailbox %q; not indexed", p.RecordBox)
 		e.hangup()
@@ -323,7 +323,7 @@ func (e *exec) vmFileNewMessage(box *model.Voicemail, rec RecordResult) {
 		Duration: strings.TrimSpace(rec.Duration), Transcription: rec.Transcription,
 	}
 	for _, id := range box.Copies {
-		to := e.sn.findVoicemail(box.DomainUUID, id)
+		to := e.findVoicemail(box.DomainUUID, id)
 		if to == nil {
 			e.note("voicemail %s: copy to unknown mailbox %q skipped", box.Extension, id)
 			continue

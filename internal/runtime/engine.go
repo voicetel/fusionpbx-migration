@@ -65,8 +65,8 @@ type pending struct {
 	KeySeq int
 
 	// Voicemail retrieval state (*97 / voicemail.lua).
-	VMStage string   // id, pin, menu, message, forward, forwarded, recorded
-	VMList  []string // message uuids of the current list (new/saved)
+	VMStage string   // id, pin, menu, message, forward, forwarded, recorded; those of advanced.go
+	VMList  []string // message uuids of the current list (new/saved); a new recording's sid or greeting number, and its URL
 	VMIndex int
 	VMTries int
 	VMKind  string // "" = the new messages are listed, "saved"

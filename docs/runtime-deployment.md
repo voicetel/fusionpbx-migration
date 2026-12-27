@@ -32,9 +32,15 @@ fusion-runtime \
   from the environment needs a restart.
 - `--state-file` persists live operator state across restarts: call-flow
   (`*70`-style) and follow-me (`*21`) toggles, call forwarding and do not
-  disturb set by phone, agents logged in and out, `*97` message status flags
-  and the post-cutover voicemail index. Keep it on disk; without it a
-  restart reverts toggles and forgets new voicemail messages.
+  disturb set by phone, agents logged in and out, `*97` message status flags,
+  the post-cutover voicemail index, and the voicemail PINs and greetings that
+  users change in the `*97` advanced menu. Keep it on disk; without it a
+  restart reverts all of this and forgets new voicemail messages. It holds
+  PINs: keep it private, as `runtime.json`. To reset a forgotten PIN, stop
+  `fusion-runtime` and take `password` out of the mailbox's entry under
+  `mailboxes`; the migrated PIN is valid again.
+- Greetings recorded by phone are recordings of the VoiceML account. Deleting
+  one there takes the greeting away from its mailbox.
 
 Health endpoints: `GET /healthz` (liveness), `GET /readyz` (readiness —
 answers 503 once shutdown has begun, so a load balancer drains it).

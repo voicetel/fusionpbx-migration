@@ -1,0 +1,88 @@
+{
+  "description": "The advanced menu of *97: the user of 1001 changes the PIN, then records a greeting and saves it; the next call needs the new PIN.",
+  "call": {
+    "call_sid": "CAadvanced",
+    "domain_uuid": "d1",
+    "destination": "*97",
+    "now": "2026-12-26T13:00:00Z",
+    "caller_extension": "1001"
+  },
+  "steps": [
+    {
+      "endpoint": "voice",
+      "expect": "\u003c?xml version=\"1.0\" encoding=\"UTF-8\"?\u003e\u003cResponse\u003e\u003cPause length=\"1\"/\u003e\u003cGather numDigits=\"20\" timeout=\"5\" finishOnKey=\"#\" input=\"dtmf\" action=\"https://runtime.invalid/domain/d1/vm?seq=1\" method=\"POST\"\u003e\u003cSay\u003ePlease enter your pin number, followed by the pound key.\u003c/Say\u003e\u003c/Gather\u003e\u003cRedirect\u003ehttps://runtime.invalid/domain/d1/vm?seq=1\u003c/Redirect\u003e\u003c/Response\u003e"
+    },
+    {
+      "endpoint": "vm",
+      "digits": "5678",
+      "expect": "\u003c?xml version=\"1.0\" encoding=\"UTF-8\"?\u003e\u003cResponse\u003e\u003cGather numDigits=\"1\" timeout=\"3\" finishOnKey=\"#\" input=\"dtmf\" action=\"https://runtime.invalid/domain/d1/vm?seq=2\" method=\"POST\"\u003e\u003cSay\u003eYou have 0 new messages.\u003c/Say\u003e\u003cSay\u003eYou have 0 saved messages.\u003c/Say\u003e\u003cSay\u003eFor advanced options, press 5.\u003c/Say\u003e\u003cSay\u003eTo exit, press star.\u003c/Say\u003e\u003c/Gather\u003e\u003cRedirect\u003ehttps://runtime.invalid/domain/d1/vm?seq=2\u003c/Redirect\u003e\u003c/Response\u003e"
+    },
+    {
+      "endpoint": "vm",
+      "digits": "5",
+      "expect": "\u003c?xml version=\"1.0\" encoding=\"UTF-8\"?\u003e\u003cResponse\u003e\u003cGather numDigits=\"1\" timeout=\"5\" finishOnKey=\"#\" input=\"dtmf\" action=\"https://runtime.invalid/domain/d1/vm?seq=3\" method=\"POST\"\u003e\u003cSay\u003eTo record a greeting, press 1.\u003c/Say\u003e\u003cSay\u003eTo choose a greeting, press 2.\u003c/Say\u003e\u003cSay\u003eTo change your pin number, press 6.\u003c/Say\u003e\u003cSay\u003eFor the main menu, press 0.\u003c/Say\u003e\u003c/Gather\u003e\u003cRedirect\u003ehttps://runtime.invalid/domain/d1/vm?seq=3\u003c/Redirect\u003e\u003c/Response\u003e"
+    },
+    {
+      "endpoint": "vm",
+      "digits": "6",
+      "expect": "\u003c?xml version=\"1.0\" encoding=\"UTF-8\"?\u003e\u003cResponse\u003e\u003cGather numDigits=\"20\" timeout=\"5\" finishOnKey=\"#\" input=\"dtmf\" action=\"https://runtime.invalid/domain/d1/vm?seq=4\" method=\"POST\"\u003e\u003cSay\u003ePlease enter your new pin number, followed by the pound key.\u003c/Say\u003e\u003c/Gather\u003e\u003cRedirect\u003ehttps://runtime.invalid/domain/d1/vm?seq=4\u003c/Redirect\u003e\u003c/Response\u003e"
+    },
+    {
+      "endpoint": "vm",
+      "digits": "8642",
+      "expect": "\u003c?xml version=\"1.0\" encoding=\"UTF-8\"?\u003e\u003cResponse\u003e\u003cGather numDigits=\"1\" timeout=\"5\" finishOnKey=\"#\" input=\"dtmf\" action=\"https://runtime.invalid/domain/d1/vm?seq=5\" method=\"POST\"\u003e\u003cSay\u003eYour pin number has been changed to 8 6 4 2.\u003c/Say\u003e\u003cSay\u003eTo record a greeting, press 1.\u003c/Say\u003e\u003cSay\u003eTo choose a greeting, press 2.\u003c/Say\u003e\u003cSay\u003eTo change your pin number, press 6.\u003c/Say\u003e\u003cSay\u003eFor the main menu, press 0.\u003c/Say\u003e\u003c/Gather\u003e\u003cRedirect\u003ehttps://runtime.invalid/domain/d1/vm?seq=5\u003c/Redirect\u003e\u003c/Response\u003e"
+    },
+    {
+      "endpoint": "vm",
+      "digits": "1",
+      "expect": "\u003c?xml version=\"1.0\" encoding=\"UTF-8\"?\u003e\u003cResponse\u003e\u003cGather numDigits=\"1\" timeout=\"5\" finishOnKey=\"#\" input=\"dtmf\" action=\"https://runtime.invalid/domain/d1/vm?seq=6\" method=\"POST\"\u003e\u003cSay\u003eChoose a greeting between 1 and 9.\u003c/Say\u003e\u003c/Gather\u003e\u003cRedirect\u003ehttps://runtime.invalid/domain/d1/vm?seq=6\u003c/Redirect\u003e\u003c/Response\u003e"
+    },
+    {
+      "endpoint": "vm",
+      "digits": "2",
+      "expect": "\u003c?xml version=\"1.0\" encoding=\"UTF-8\"?\u003e\u003cResponse\u003e\u003cSay\u003eRecord your greeting at the tone, press any key or stop talking to end the recording.\u003c/Say\u003e\u003cRecord maxLength=\"90\" timeout=\"3\" playBeep=\"true\" action=\"https://runtime.invalid/domain/d1/vm?seq=7\" method=\"POST\"/\u003e\u003cRedirect\u003ehttps://runtime.invalid/domain/d1/vm?seq=7\u003c/Redirect\u003e\u003c/Response\u003e"
+    },
+    {
+      "endpoint": "vm",
+      "digits": "#",
+      "recording_sid": "RE0123456789",
+      "recording_url": "https://api.invalid/2010-04-01/Accounts/AC00000000000000000000000000000000/Recordings/RE0123456789",
+      "recording_duration": "7",
+      "expect": "\u003c?xml version=\"1.0\" encoding=\"UTF-8\"?\u003e\u003cResponse\u003e\u003cGather numDigits=\"1\" timeout=\"3\" finishOnKey=\"#\" input=\"dtmf\" action=\"https://runtime.invalid/domain/d1/vm?seq=8\" method=\"POST\"\u003e\u003cSay\u003eTo listen to the recording, press 1.\u003c/Say\u003e\u003cSay\u003eTo save the recording, press 2.\u003c/Say\u003e\u003cSay\u003eTo re-record, press 3.\u003c/Say\u003e\u003cSay\u003eTo delete the recording, press 7.\u003c/Say\u003e\u003c/Gather\u003e\u003cRedirect\u003ehttps://runtime.invalid/domain/d1/vm?seq=8\u003c/Redirect\u003e\u003c/Response\u003e"
+    },
+    {
+      "endpoint": "vm",
+      "digits": "2",
+      "expect": "\u003c?xml version=\"1.0\" encoding=\"UTF-8\"?\u003e\u003cResponse\u003e\u003cGather numDigits=\"1\" timeout=\"5\" finishOnKey=\"#\" input=\"dtmf\" action=\"https://runtime.invalid/domain/d1/vm?seq=9\" method=\"POST\"\u003e\u003cSay\u003eGreeting saved.\u003c/Say\u003e\u003cSay\u003eTo record a greeting, press 1.\u003c/Say\u003e\u003cSay\u003eTo choose a greeting, press 2.\u003c/Say\u003e\u003cSay\u003eTo change your pin number, press 6.\u003c/Say\u003e\u003cSay\u003eFor the main menu, press 0.\u003c/Say\u003e\u003c/Gather\u003e\u003cRedirect\u003ehttps://runtime.invalid/domain/d1/vm?seq=9\u003c/Redirect\u003e\u003c/Response\u003e"
+    },
+    {
+      "endpoint": "voice",
+      "call": {
+        "call_sid": "CAadvanced2",
+        "domain_uuid": "",
+        "destination": ""
+      },
+      "expect": "\u003c?xml version=\"1.0\" encoding=\"UTF-8\"?\u003e\u003cResponse\u003e\u003cPause length=\"1\"/\u003e\u003cGather numDigits=\"20\" timeout=\"5\" finishOnKey=\"#\" input=\"dtmf\" action=\"https://runtime.invalid/domain/d1/vm?seq=1\" method=\"POST\"\u003e\u003cSay\u003ePlease enter your pin number, followed by the pound key.\u003c/Say\u003e\u003c/Gather\u003e\u003cRedirect\u003ehttps://runtime.invalid/domain/d1/vm?seq=1\u003c/Redirect\u003e\u003c/Response\u003e"
+    },
+    {
+      "endpoint": "vm",
+      "digits": "5678",
+      "call": {
+        "call_sid": "CAadvanced2",
+        "domain_uuid": "",
+        "destination": ""
+      },
+      "expect": "\u003c?xml version=\"1.0\" encoding=\"UTF-8\"?\u003e\u003cResponse\u003e\u003cSay\u003eAuthentication failed.\u003c/Say\u003e\u003cGather numDigits=\"20\" timeout=\"5\" finishOnKey=\"#\" input=\"dtmf\" action=\"https://runtime.invalid/domain/d1/vm?seq=2\" method=\"POST\"\u003e\u003cSay\u003ePlease enter your pin number, followed by the pound key.\u003c/Say\u003e\u003c/Gather\u003e\u003cRedirect\u003ehttps://runtime.invalid/domain/d1/vm?seq=2\u003c/Redirect\u003e\u003c/Response\u003e"
+    },
+    {
+      "endpoint": "vm",
+      "digits": "8642",
+      "call": {
+        "call_sid": "CAadvanced2",
+        "domain_uuid": "",
+        "destination": ""
+      },
+      "expect": "\u003c?xml version=\"1.0\" encoding=\"UTF-8\"?\u003e\u003cResponse\u003e\u003cGather numDigits=\"1\" timeout=\"3\" finishOnKey=\"#\" input=\"dtmf\" action=\"https://runtime.invalid/domain/d1/vm?seq=3\" method=\"POST\"\u003e\u003cSay\u003eYou have 0 new messages.\u003c/Say\u003e\u003cSay\u003eYou have 0 saved messages.\u003c/Say\u003e\u003cSay\u003eFor advanced options, press 5.\u003c/Say\u003e\u003cSay\u003eTo exit, press star.\u003c/Say\u003e\u003c/Gather\u003e\u003cRedirect\u003ehttps://runtime.invalid/domain/d1/vm?seq=3\u003c/Redirect\u003e\u003c/Response\u003e"
+    }
+  ]
+}
