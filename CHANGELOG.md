@@ -13,6 +13,9 @@ attached by the Release workflow.
 
 ### Fixed
 
+- Forward on busy and on no answer: after several bridges, or one with `|`, a
+  first busy phone counts, as in `failure_handler.lua`. The call follows the
+  forward on busy even when a later phone did not answer.
 - A `read` in a dialplan now reports `read_result` as `success`, `timeout` or
   `failure` like FreeSWITCH, and carries out `=`, `+` and `x` terminators
   (ending at the terminator, keeping or requiring it as the prefix says):
