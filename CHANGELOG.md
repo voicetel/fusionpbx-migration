@@ -26,6 +26,9 @@ attached by the Release workflow.
   also be a number that has its code, and are still taken as one.
 - Ring group members in do not disturb no longer count for the group's ring
   times: when one other member is left, it rings for its own timeout.
+- The report's country warning also sees inbound numbers entered in full
+  (`+44…`) or with a foreign area code and no country code, and no longer counts
+  outbound destinations.
 
 ## v0.3.0 — 2026-12-26
 
