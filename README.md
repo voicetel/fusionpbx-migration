@@ -146,7 +146,8 @@ See `docs/mapping-matrix.md` for the full matrix. Headlines:
   through a FusionPBX gateway to its own carrier over a VoiceML BYOC trunk;
   any other gateway's calls go over VoiceML's carrier. The carrier has to
   admit VoiceML's addresses, since VoiceML neither registers nor answers a
-  password challenge. Outbound only. See the cutover runbook, step 3.
+  password challenge. Outbound only, and not over TLS. See the cutover runbook,
+  step 3.
 
 ## Reference install
 
