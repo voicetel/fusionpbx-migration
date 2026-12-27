@@ -387,7 +387,10 @@ func (e *exec) legsFor(target string) []leg {
 // addressLegs resolves "<user>@<host>": a migrated domain's user becomes a
 // VoiceML SIP leg; a foreign host is dialed as a SIP URI.
 func (e *exec) addressLegs(addr string) []leg {
-	addr = strings.TrimPrefix(strings.TrimPrefix(addr, "sip:"), "SIP:")
+	secure := false
+	if scheme, rest, ok := strings.Cut(addr, ":"); ok && (strings.EqualFold(scheme, "sip") || strings.EqualFold(scheme, "sips")) {
+		addr, secure = rest, strings.EqualFold(scheme, "sips")
+	}
 	user, host, found := strings.Cut(addr, "@")
 	if !found {
 		if x := e.findExtension(e.call.DomainUUID, user); x != nil {
@@ -395,8 +398,17 @@ func (e *exec) addressLegs(addr string) []leg {
 		}
 		return e.numberLeg(user)
 	}
+	host, params, _ := strings.Cut(host, ";")
 	if hostOnly, _, _ := strings.Cut(host, ":"); e.sn.domainsByName[strings.ToLower(hostOnly)] != nil {
 		return e.userLegs(user + "@" + hostOnly)
+	}
+	params = strings.ToLower(params)
+	if secure && !strings.Contains(params, "transport=") {
+		addr += ";transport=tls"
+		params = "transport=tls"
+	}
+	if slices.Contains(strings.Split(params, ";"), "transport=tls") {
+		e.note("%q is a SIP address over TLS, which VoiceML cannot dial yet; the call to it fails", addr)
 	}
 	return []leg{{Kind: "sip", Target: "sip:" + addr}}
 }
