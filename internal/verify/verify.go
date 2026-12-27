@@ -70,6 +70,8 @@ type Step struct {
 	Query map[string]string `json:"query,omitempty"`
 	// Digits is the posted Digits form value (Gather callbacks).
 	Digits string `json:"digits,omitempty"`
+	// FinishedOnKey is the posted FinishedOnKey form value (Gather DTMF callbacks).
+	FinishedOnKey string `json:"finished_on_key,omitempty"`
 	// DialCallStatus is the posted DialCallStatus (dial callbacks).
 	DialCallStatus string `json:"dial_call_status,omitempty"`
 	// DialBridged is the posted DialBridged.
@@ -334,7 +336,7 @@ func request(in *runtime.Interpreter, cfg *model.Config, spec CallSpec, st *Step
 	form := url.Values{}
 	for k, v := range map[string]string{
 		"CallSid": spec.CallSid, "From": from, "To": to, "CallerName": spec.CallerIDName,
-		"Digits": st.Digits, "DialCallStatus": st.DialCallStatus,
+		"Digits": st.Digits, "FinishedOnKey": st.FinishedOnKey, "DialCallStatus": st.DialCallStatus,
 		"DialBridged": st.DialBridged, "DialSipResponseCode": st.DialSipResponseCode,
 		"ParentCallSid": st.ParentCallSid,
 		"RecordingSid":  st.RecordingSid, "RecordingUrl": st.RecordingURL, "RecordingDuration": st.RecordingDuration,

@@ -1,5 +1,5 @@
 {
-  "description": "read with a plain terminator: '#' is the gather's finish key — the platform strips it from Digits, so the variable holds the digits without it; read_result is success (min digits met).",
+  "description": "read with a plain terminator: '#' is the gather's finish key — the platform strips it from Digits and sends FinishedOnKey='#', so the variable holds the digits without it and read_result is success (min digits met).",
   "call": {
     "domain_uuid": "d1",
     "destination": "8610",
@@ -13,6 +13,7 @@
     {
       "endpoint": "read",
       "digits": "123",
+      "finished_on_key": "#",
       "expect": "\u003c?xml version=\"1.0\" encoding=\"UTF-8\"?\u003e\u003cResponse\u003e\u003cPlay\u003ehttp://cdn/success-123.wav\u003c/Play\u003e\u003cHangup/\u003e\u003c/Response\u003e"
     }
   ]
