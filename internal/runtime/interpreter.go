@@ -686,9 +686,6 @@ func (in *Interpreter) buildVars(sn *snapshot, c *Call, sess *Session, fresh boo
 	fromUser, fromHost, isSIP := splitSIPURI(c.From)
 	if !isSIP {
 		fromUser = c.CallerIDNumber // PSTN: a user of no domain of ours
-		if _, ok := cutClient(c.From); ok && c.Caller != nil {
-			fromHost = c.DomainName
-		}
 	}
 	for _, d := range [][2]string{
 		{"sip_from_user", fromUser},
