@@ -3,6 +3,7 @@ package runtime
 import (
 	"fmt"
 	"net/url"
+	"strconv"
 	"strings"
 )
 
@@ -18,6 +19,8 @@ const (
 	// recordedVar + a file name is the variable with the URL of what the
 	// record application recorded as that file.
 	recordedVar = "recorded:"
+
+	confirmTries = 3 // confirm.lua's max_tries
 
 	pressOne = "To accept, press %s."
 	askFirst = "To accept, press %s. To reject, press 2."
@@ -73,9 +76,8 @@ func (e *exec) confirmURL(l leg) string {
 // confirm is the document for the called party. It needs no session: its
 // CallSid is the called party's leg, and the question is in the URL.
 //
-// confirm.lua asks three times. VoiceML gives the document 30 seconds and
-// connects the call when they are over, so this asks twice, the second time
-// in short, and hangs up in time.
+// It asks three times, as confirm.lua does, the second and third time in
+// short, and hangs up.
 //
 // Where the question offers 2 to reject, the callbacks name the caller's call,
 // for the dial to end as rejected rather than unanswered.
@@ -95,13 +97,21 @@ func (in *Interpreter) confirm(sn *snapshot, c *Call, q url.Values, digits, pare
 		return Gather().NumDigits(1).Timeout(5).FinishOnKey("").Input("dtmf").Action(action(try)).Method("POST").Add(prompt...).Verb()
 	}
 	again := Say(fmt.Sprintf(pressOne, key), "", "")
+	// from is the question number n with this prompt, and those after it.
+	from := func(n int, prompt ...*Verb) []byte {
+		doc := []*Verb{gather(strconv.Itoa(n), prompt...)}
+		for n++; n <= confirmTries; n++ {
+			doc = append(doc, gather(strconv.Itoa(n), again))
+		}
+		return Render(Response(append(doc, Hangup())...))
+	}
 
 	switch try := q.Get("try"); {
 	case try != "" && digits == key:
 		logf("%s: the called party accepts the call", c.CallSid)
 		return Render(Response())
-	case try == "1" && digits != "" && digits != "2":
-		return Render(Response(gather("2", Say(phraseText["ivr-that_was_an_invalid_entry"], "", ""), again), Hangup()))
+	case try != "" && digits != "" && digits != "2" && atoiOr(try, confirmTries) < confirmTries:
+		return from(atoiOr(try, 0)+1, Say(phraseText["ivr-that_was_an_invalid_entry"], "", ""), again)
 	case try != "":
 		logf("%s: the called party does not accept the call", c.CallSid)
 		if digits == "2" && caller != "" {
@@ -113,8 +123,8 @@ func (in *Interpreter) confirm(sn *snapshot, c *Call, q url.Values, digits, pare
 	var prompt []*Verb
 	switch {
 	case q.Has("from"):
-		if from := q.Get("from"); from != "" {
-			prompt = append(prompt, Say("You have a call from", "", ""), Play(from))
+		if name := q.Get("from"); name != "" {
+			prompt = append(prompt, Say("You have a call from", "", ""), Play(name))
 		}
 		prompt = append(prompt, again, Say("To reject, hang up.", "", ""))
 	case q.Get("sound") != "":
@@ -128,7 +138,7 @@ func (in *Interpreter) confirm(sn *snapshot, c *Call, q url.Values, digits, pare
 	default:
 		prompt = append(prompt, Say(fmt.Sprintf(askFirst, key), "", ""))
 	}
-	return Render(Response(gather("1", prompt...), gather("2", again), Hangup()))
+	return from(1, prompt...)
 }
 
 // rejected notes on the caller's call that the called party rejected it.
