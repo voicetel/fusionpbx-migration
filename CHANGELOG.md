@@ -15,6 +15,9 @@ attached by the Release workflow.
 
 ### Fixed
 
+- Dialplan XML with an `<expression>` outside a condition or regex test (or
+  inside an action) no longer crashes `model` or silently rewrites the
+  condition's pattern: it is reported and the editor's rows are used.
 - A caller who says nothing, or hangs up at the beep, no longer leaves an empty
   voicemail message with the message lamp on. As in FusionPBX, a recording no
   longer than `voicemail/message_silence_seconds` (3 by default) is asked for
