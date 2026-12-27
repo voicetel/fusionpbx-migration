@@ -38,6 +38,11 @@ func (e *exec) stepCallerID(job *dialJob, st dialStep) string {
 	if st.CallerID != "" {
 		callerID = st.CallerID
 	}
+	if callerID != "" && !strings.ContainsAny(callerID, "0123456789") && !strings.EqualFold(callerID, "anonymous") {
+		// FreeSWITCH presents a text such as _undef_ or Unknown; VoiceML refuses the call.
+		e.note("caller ID %q is not a number: not presented", callerID)
+		callerID = ""
+	}
 	if strings.HasPrefix(callerID, "+") {
 		return callerID
 	}
