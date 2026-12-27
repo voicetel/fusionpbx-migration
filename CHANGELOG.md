@@ -5,6 +5,16 @@ tagged `vMAJOR.MINOR.PATCH` (currently `v0.1.0`, `v0.2.0`, `v0.2.1`,
 `v0.3.0`, `v0.3.1`); binaries for linux/amd64 and linux/arm64 plus `SHA256SUMS` are
 attached by the Release workflow.
 
+## Unreleased
+
+### Fixed
+
+- `fusion-runtime` refuses a `--state-file` that is the ledger of
+  `fusion-migrate`, and `fusion-migrate` a `--state` file that is the runtime's.
+  Each used to accept the other's file and write over it. With the ledger, the
+  generated passwords and the record of what to tear down were lost. The README's
+  quick start named the same file for both.
+
 ## v0.3.2 — 2026-12-27
 
 ### Added

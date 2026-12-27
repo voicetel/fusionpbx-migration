@@ -353,11 +353,19 @@ func (t *toggleState) load(path string) error {
 	case err != nil:
 		return fmt.Errorf("runtime: read state %s: %w", path, err)
 	default:
-		var disk toggleState
+		var disk struct {
+			toggleState
+			Created json.RawMessage `json:"created"` // only a migration ledger has it
+		}
 		if err := json.Unmarshal(raw, &disk); err != nil {
 			return fmt.Errorf("runtime: parse state %s: %w", path, err)
 		}
-		t.adoptLocked(&disk)
+		if disk.Created != nil {
+			// Writing to it would lose what the migration created and the
+			// passwords it generated.
+			return fmt.Errorf("runtime: %s is the state ledger of fusion-migrate; give the runtime a state file of its own", path)
+		}
+		t.adoptLocked(&disk.toggleState)
 	}
 	t.path = path
 	return nil
