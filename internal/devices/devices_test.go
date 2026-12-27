@@ -838,3 +838,18 @@ func TestTranslateAlternateDevice(t *testing.T) {
 		})
 	}
 }
+
+func TestTranslateRefusesUnknownModelOverride(t *testing.T) {
+	d := baseDevice("001565aabb01", "yealink/t54w")
+	for name, source := range map[string]string{
+		"unknown":    "acme/nope",
+		"wrong case": "Yealink/T54W",
+	} {
+		t.Run(name, func(t *testing.T) {
+			_, err := Translate(singleIR(d), Options{Substitutions: map[string]string{source: "yealink/t43u"}})
+			if err == nil || !strings.Contains(err.Error(), source) {
+				t.Fatalf("Translate with unknown model override %q: err = %v", source, err)
+			}
+		})
+	}
+}

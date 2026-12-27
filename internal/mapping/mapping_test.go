@@ -563,3 +563,11 @@ func TestStateRoundTrip(t *testing.T) {
 		t.Errorf("absent = %+v, %v", empty, err)
 	}
 }
+
+func TestPlanRefusesUnknownDomainLabel(t *testing.T) {
+	o := opts()
+	o.DomainLabels = map[string]string{"PBX.example.com": "voicetel"}
+	if _, err := Plan(testConfig(), o); err == nil || !strings.Contains(err.Error(), `no domain "PBX.example.com"`) {
+		t.Fatalf("Plan with unknown domain label: err = %v", err)
+	}
+}
