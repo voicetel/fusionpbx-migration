@@ -79,7 +79,7 @@ func (e *Executor) find(op Op, path string, form url.Values) (string, error) {
 	}
 	for key, c := range e.State.Created {
 		if c.Sid == sids[0] && key != op.Key && (e.planned == nil || e.planned[key]) {
-			return "", fmt.Errorf("the matching %s %s already belongs to %q in the ledger; two parts of the plan use the same name",
+			return "", fmt.Errorf("the matching %s %s already belongs to %q in the ledger; two parts of the plan use the same name (if extensions exchanged their numbers in FusionPBX, run map again)",
 				op.Kind, sids[0], key)
 		}
 	}
