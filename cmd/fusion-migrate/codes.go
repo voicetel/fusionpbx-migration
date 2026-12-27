@@ -22,7 +22,7 @@ func cmdCodes(args []string) error {
 	extensions := fs.String("extension", "", "comma-separated extensions (default: all)")
 	renew := fs.Bool("renew", false, "revoke codes that are still valid and create new ones")
 	tenant := addTenantFlags(fs, "actually create the codes (default: dry run)")
-	if err := fs.Parse(args); err != nil {
+	if err := parseArgs(fs, args); err != nil {
 		return err
 	}
 	if *ir == "" {

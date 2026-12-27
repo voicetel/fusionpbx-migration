@@ -145,6 +145,18 @@ func main() {
 	}
 }
 
+// parseArgs parses a command's flags and refuses other arguments. Parsing stops
+// at the first of those, and the flags after it would be lost without a word.
+func parseArgs(fs *flag.FlagSet, args []string) error {
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	if fs.NArg() > 0 {
+		return fmt.Errorf("%s: unexpected argument %q (write --flag=false to turn a flag off, and lists without spaces)", fs.Name(), fs.Arg(0))
+	}
+	return nil
+}
+
 func fatal(err error) {
 	fmt.Fprintf(os.Stderr, "fusion-migrate: %v\n", err)
 	os.Exit(1)
@@ -156,7 +168,7 @@ func cmdIngest(args []string) error {
 	out := fs.String("out", "snapshot", "output directory for table JSON + meta.json (created 0700)")
 	include := fs.String("include-table", "", "comma-separated tables to capture despite the default exclusions (e.g. v_xml_cdr)")
 	exclude := fs.String("exclude-table", "", "comma-separated extra tables (or prefix*) to count but not capture")
-	if err := fs.Parse(args); err != nil {
+	if err := parseArgs(fs, args); err != nil {
 		return err
 	}
 	if *source == "" {
@@ -210,7 +222,7 @@ func cmdModel(args []string) error {
 	snapshot := fs.String("snapshot", "", "snapshot directory written by ingest")
 	out := fs.String("out", "ir.json", "output IR JSON path")
 	only := fs.String("domain", "", "comma-separated FusionPBX domains to keep (default: all); one IR per VoiceML account")
-	if err := fs.Parse(args); err != nil {
+	if err := parseArgs(fs, args); err != nil {
 		return err
 	}
 	if *snapshot == "" {
@@ -270,7 +282,7 @@ func cmdMedia(args []string) error {
 	bucket := fs.String("bucket", "", "S3 bucket to upload the audio into")
 	region := fs.String("region", "", "S3 region of the bucket")
 	prefix := fs.String("prefix", "", "optional key prefix inside the bucket")
-	if err := fs.Parse(args); err != nil {
+	if err := parseArgs(fs, args); err != nil {
 		return err
 	}
 	if *bucket == "" || *region == "" || *snapshot == "" && *recordings == "" && *voicemail == "" {
@@ -340,7 +352,7 @@ func cmdMap(args []string) error {
 	genPasswords := fs.String("generate-passwords", "none", "choose a new SIP password for extensions: missing (none in the source), weak (missing or refused by VoiceML), all, or none; kept in the --state ledger and reused by later runs")
 	checkTenant := fs.Bool("check-tenant", false, "dry run only: look up (read-only) which planned resources already exist on the tenant and would be adopted")
 	showForm := fs.Bool("show-form", false, "print plan form values (Password redacted)")
-	if err := fs.Parse(args); err != nil {
+	if err := parseArgs(fs, args); err != nil {
 		return err
 	}
 	if *ir == "" {
@@ -515,7 +527,7 @@ func cmdReport(args []string) error {
 	ir := fs.String("ir", "", "IR JSON path (the map phase's enriched output)")
 	out := fs.String("out", "", "optional path for the machine-readable JSON report")
 	statePath := fs.String("state", "", "the map phase's state ledger: also report the extensions whose password was generated")
-	if err := fs.Parse(args); err != nil {
+	if err := parseArgs(fs, args); err != nil {
 		return err
 	}
 	if *ir == "" {
@@ -553,7 +565,7 @@ func cmdVerify(args []string) error {
 	suite := fs.String("suite", "", "scenario suite directory (ir.json + cases/*.json)")
 	update := fs.Bool("update", false, "rewrite each case's expect from the observed TwiML")
 	out := fs.String("json", "", "optional path for the machine-readable result JSON")
-	if err := fs.Parse(args); err != nil {
+	if err := parseArgs(fs, args); err != nil {
 		return err
 	}
 	if *suite == "" {

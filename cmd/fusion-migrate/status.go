@@ -21,7 +21,7 @@ func cmdStatus(args []string) error {
 	watch := fs.Duration("watch", 0, "repeat at this interval until nothing is missing, e.g. 30s")
 	out := fs.String("json", "", "optional path for the machine-readable result")
 	tenant := addTenantFlags(fs, "")
-	if err := fs.Parse(args); err != nil {
+	if err := parseArgs(fs, args); err != nil {
 		return err
 	}
 	if *ir == "" {
