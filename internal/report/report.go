@@ -1036,17 +1036,18 @@ var gapDescriptions = map[string]string{
 	"v_meetings":                   "video meetings (5.x): no VoiceML counterpart",
 	"v_presentity":                 "presence/BLF: no VoiceML counterpart",
 	"v_watchers":                   "presence/BLF: no VoiceML counterpart",
-	"v_contacts":                   "server-side contacts: apps keep device contacts; optional import only",
-	"v_contact_users":              "server-side contacts: apps keep device contacts; optional import only",
-	"v_contact_groups":             "server-side contacts: apps keep device contacts; optional import only",
+	"v_contacts":                   "contacts: not imported, the VoiceML apps use those of the device; keep an export if they are needed",
+	"v_contact_users":              "contacts: not imported, the VoiceML apps use those of the device; keep an export if they are needed",
+	"v_contact_groups":             "contacts: not imported, the VoiceML apps use those of the device; keep an export if they are needed",
 	"v_email_logs":                 "email logs/queue: no VoiceML counterpart",
 	"v_emails":                     "email logs/queue: no VoiceML counterpart",
 	"v_emergency_logs":             "emergency/911 logs (5.6+): no VoiceML counterpart",
 	"v_sip_profiles":               "SIP profile tuning is platform-managed on VoiceML (OpenSIPS + FreeSWITCH); customer-tunable subset lives on the SIP Domain",
 	"v_sip_profile_settings":       "SIP profile tuning is platform-managed on VoiceML",
 	"v_sip_profile_domains":        "SIP profile tuning is platform-managed on VoiceML",
-	"v_xml_cdr":                    "CDR history: optional archive import; VoiceML keeps its own Calls/Usage/Alerts",
-	"v_xml_cdr_json":               "CDR history (5.6): optional archive import",
+	"v_streams":                    "internet radio offered as hold music and ringback: fusion-runtime does not play it",
+	"v_xml_cdr":                    "call history: not imported, VoiceML starts its own; keep an export if it is needed",
+	"v_xml_cdr_json":               "call history: not imported, VoiceML starts its own; keep an export if it is needed",
 	"v_notifications":              "legacy notifications: VoiceML /v1/Alerts covers new notifications only",
 	"v_call_broadcasts":            "call broadcast campaigns: not migrated; re-create them with POST /Calls + <Play>/<Say>",
 	"v_registrations":              "live registration state, not configuration; devices re-REGISTER against their VoiceML credentials",
@@ -1087,7 +1088,7 @@ func (b *builder) unmapped() {
 		if desc, ok := gapDescriptions[table]; ok {
 			reason = desc + " — " + reason
 			// Approximated/partial tables are follow-ups, not dead ends.
-			if strings.Contains(desc, "approximated") || strings.Contains(desc, "optional") ||
+			if strings.Contains(desc, "approximated") || strings.Contains(desc, "keep an export") ||
 				strings.Contains(desc, "re-create") || strings.Contains(desc, "re-express") ||
 				strings.Contains(desc, "media follow-up") || strings.Contains(desc, "re-REGISTER") {
 				status = StatusManualFollowUp
