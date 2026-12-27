@@ -136,7 +136,20 @@ target. Before the cutover:
   not over the customer's carrier.
 
 Trunks carry outbound calls only. Port the numbers, or have the carrier send
-their calls to the SIP domain and admit its addresses with `--map-acl`.
+their calls to the SIP domain and admit its addresses with `--map-acl`. For
+numbers that stay with the carrier:
+
+- The carrier calls `sip:<number>@<SIP domain>`. The number goes through the
+  inbound routes as it did on FusionPBX.
+- Verify each number with VoiceML as an outgoing caller ID. When a call is
+  forwarded to an outside number, the runtime presents the number that was
+  called, and VoiceML refuses a number that is neither yours nor verified
+  (`13214`).
+- Admit only addresses you trust. VoiceML asks them for no password, so a call
+  from there that names an extension as its caller is that extension's call,
+  with its voicemail, feature codes and outside calls.
+- Make a test call. This path was checked in the source and with generated
+  webhooks, not yet with a live call.
 
 `--execute` writes the enriched IR with provisioned SIDs folded in and the
 passwords removed to `--runtime-out` (default `runtime.json`; it must
