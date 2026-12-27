@@ -47,6 +47,9 @@ attached by the Release workflow.
 - `map --check-tenant` also lists the credentials, IP addresses and connection
   policy targets that exist on the tenant. It skipped them before, though
   `--execute` adopts them.
+- `*97` now accepts a one-digit voicemail PIN in the advanced menu when
+  password complexity is off (the FusionPBX default), as FusionPBX's
+  `change_password.lua` does. It refused one before.
 - `map`: a resource whose update fails on a re-run stays in `runtime.json`. It
   was left out before, which moved a trunk's calls to VoiceML's carrier or
   turned the message lamps off.
