@@ -339,15 +339,53 @@ func (b *builder) siteCountry() {
 	}
 	foreign := map[string]bool{}
 	for _, d := range b.cfg.Destinations {
-		if p := strings.TrimPrefix(strings.TrimSpace(d.Prefix), "+"); d.Enabled && runtime.CountryCode(p) != "1" {
-			foreign[p] = true
+		if !d.Enabled || (d.Type != "" && !strings.EqualFold(d.Type, "inbound")) {
+			continue
+		}
+		if where := foreignNumber(d); where != "" {
+			foreign[where] = true
 		}
 	}
 	if len(foreign) > 0 {
 		b.add("dialplans", "", StatusManualFollowUp,
-			fmt.Sprintf("the site has inbound numbers of country %s, but its switch variable %s is 1 or missing, so fusion-runtime takes ten dialed digits for a North American number; if users dial national numbers of another country, set the variable to its country code and run ingest, model and map again",
+			fmt.Sprintf("the site has inbound numbers %s, but its switch variable %s is 1 or missing, so fusion-runtime takes ten dialed digits for a North American number; if users dial national numbers of another country, set the variable to its country code and run ingest, model, media and map again",
 				strings.Join(slices.Sorted(maps.Keys(foreign)), ", "), runtime.CountryCodeVar))
 	}
+}
+
+// foreignNumber says where an inbound number is from, "" for North America and
+// where that does not show.
+func foreignNumber(d model.Destination) string {
+	number, _ := d.ResolveE164()
+	number = strings.TrimPrefix(number, "+")
+	prefix, area := strings.TrimPrefix(strings.TrimSpace(d.Prefix), "+"), strings.TrimSpace(d.AreaCode)
+	switch {
+	case strings.HasPrefix(number, "1"):
+		return ""
+	case number != "":
+		return "of country " + number[:callingCodeLen(number)]
+	case runtime.CountryCode(prefix) != "1": // a pattern
+		return "of country " + prefix
+	case prefix == "" && area != "" && !strings.HasPrefix(strings.TrimSpace(d.Number), "+") && !model.IsNANPArea(area):
+		return "with the area code " + area + " and no country code"
+	}
+	return ""
+}
+
+// callingCodeLen is how many digits of an international number are its country
+// code (ITU-T E.164).
+func callingCodeLen(number string) int {
+	switch number[0] {
+	case '1', '7':
+		return 1
+	}
+	switch number[:2] {
+	case "20", "27", "30", "31", "32", "33", "34", "36", "39", "40", "41", "43", "44", "45", "46", "47", "48", "49",
+		"51", "52", "53", "54", "55", "56", "57", "58", "60", "61", "62", "63", "64", "65", "66",
+		"81", "82", "84", "86", "90", "91", "92", "93", "94", "95", "98":
+		return 2
+	}
+	return 3
 }
 
 func (b *builder) dialplans() {
