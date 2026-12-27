@@ -18,6 +18,9 @@ attached by the Release workflow.
   silently with its own. A device whose MAC is all zeros is no longer imported.
 - `devices`: phones keep the keys and settings of a disabled device profile, as
   in FusionPBX.
+- `devices`: a lent phone (`device_uuid_alternate`) takes the alternate's model
+  template when both have the same vendor and the alternate is enabled, as in
+  FusionPBX; a disabled phone no longer borrows an alternate's lines.
 - The report no longer calls FIFO queues covered by the call-center queues: the
   runtime does not carry them out.
 - Dialplan XML typed by hand: a pattern in an `<expression>` element is read. It
