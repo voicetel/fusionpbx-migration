@@ -4,7 +4,22 @@ All notable changes to `fusionpbx-migration` are documented here. Releases are
 tagged `vMAJOR.MINOR.PATCH`; binaries for linux/amd64 and linux/arm64 plus `SHA256SUMS` are
 attached by the Release workflow.
 
-## Unreleased
+## v0.3.3 — 2026-12-27
+
+**Upgrading from v0.3.2:** install both binaries and restart `fusion-runtime`.
+
+- If the site has dialplans whose conditions use `regex="any"`, `"all"` or
+  `"xor"`, run `model`, `media` and `map` again with the same `state.json` and
+  flags, on the snapshot you have, before the restart. A new IR has no audio
+  URLs, so without `media` greetings and messages stop playing.
+- Check the start commands and service files. Both programs now stop at an
+  argument that is no flag, and `--state-file` of `fusion-runtime` must not name
+  the `--state` file of `fusion-migrate`.
+- On an IVR run by `ivr_menu.lua`, `menu-sub` no longer opens the sub-menu, as
+  in FusionPBX. The `ivr` application, the default, still does.
+
+This release was tested with the scenario suite and generated webhooks, not with
+live calls.
 
 ### Added
 
