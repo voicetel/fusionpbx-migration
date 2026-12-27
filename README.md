@@ -91,22 +91,24 @@ recreates the same features and functionality on the VoiceML platform
 fusion-migrate ingest --source postgres://… --out snapshot/
 fusion-migrate model  --snapshot snapshot/ --out ir.json
 
-# 2. preview, then provision the VoiceML resources
-fusion-migrate map --ir ir.json --state state.json \
-    --base-url https://api host --account-sid AC… --api-key-file key \
-    --check-tenant
-fusion-migrate map --ir ir.json --state state.json … --execute
-
-# 3. sign-in codes, desk phones, media
-fusion-migrate codes  --ir ir.json --state state.json --out codes.csv
-fusion-migrate devices --ir ir.json --state state.json --apps-url https://apps…
+# 2. upload the audio that the database holds
 fusion-migrate media  --ir ir.json --snapshot snapshot/ \
-    --bucket bucket --region us-east-1
+    --bucket <bucket> --region <region>
 
-# 4. serve the migrated calls
+# 3. preview, then provision the VoiceML resources
+fusion-migrate map --ir ir.json --state state.json
+fusion-migrate map --ir ir.json --state state.json --execute \
+    --base-url https://<tenant-host> --account-sid AC… --api-key-file key.txt \
+    --runtime-base-url https://<runtime-host> --runtime-out runtime.json
+
+# 4. serve the migrated calls; the runtime's state file is not the ledger above
 fusion-runtime --config runtime.json \
-    --base-url https://your-host --auth-token-file tenant-key \
-    --state-file state.json
+    --base-url https://<runtime-host> --auth-token-file key.txt \
+    --state-file runtime-state.json
+
+# 5. sign-in codes and desk phones (dry runs; --execute carries them out)
+fusion-migrate codes   --ir ir.json --state state.json
+fusion-migrate devices --ir ir.json --state state.json
 ```
 
 The full per-site procedure, including number routing and the cutover
@@ -167,8 +169,8 @@ Headlines:
   into a mailbox index and `*97` lists and plays it from its platform URL.
   The runtime reports each mailbox's new and saved messages to VoiceML,
   which lights the message-waiting lamp of subscribing phones. There is no
-  native mailbox system or server-side email delivery; deleting from `*97`
-  hides a message and keeps the platform recording. Email delivery remains
+  native mailbox system or server-side email delivery; deleting a message in
+  `*97` keeps the platform recording. Email delivery remains
   the customer's own recording-callback wiring.
 - **Hardware desk phones** are supported: VoiceML Apps serves desk phones
   from a FusionPBX-compatible template corpus (388 catalogue model IDs) with

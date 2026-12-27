@@ -77,14 +77,20 @@ func LoadState(path string) (*State, error) {
 	if err != nil {
 		return nil, fmt.Errorf("mapping: reading state %s: %w", path, err)
 	}
-	var s State
+	var s struct {
+		State
+		CallFlow json.RawMessage `json:"call_flow_status"` // only fusion-runtime's state has it
+	}
 	if err := json.Unmarshal(raw, &s); err != nil {
 		return nil, fmt.Errorf("mapping: parsing state %s: %w", path, err)
+	}
+	if s.CallFlow != nil {
+		return nil, fmt.Errorf("mapping: %s is the state file of fusion-runtime, not a migration ledger", path)
 	}
 	if s.Created == nil {
 		s.Created = map[string]Created{}
 	}
-	return &s, nil
+	return &s.State, nil
 }
 
 // Save writes the ledger atomically (temp file + fsync + rename), 0600.
