@@ -160,21 +160,24 @@ func (x *Extension) OfflineForward() string {
 // settings are attached from their child tables; ProfileUUID refers to a
 // DeviceProfile when the installation uses profiles.
 type Device struct {
-	UUID        string          `json:"uuid"`
-	MAC         string          `json:"mac"`
-	Template    string          `json:"template,omitempty"`
-	Vendor      string          `json:"vendor,omitempty"`
-	Label       string          `json:"label,omitempty"`
-	Description string          `json:"description,omitempty"`
-	Enabled     bool            `json:"enabled"`
-	ProfileUUID string          `json:"profile_uuid,omitempty"`
-	DomainUUID  string          `json:"domain_uuid"`
-	UserUUID    string          `json:"user_uuid,omitempty"`
-	Username    string          `json:"username,omitempty"`
-	Password    string          `json:"password,omitempty"` // stripped from runtime documents
-	Lines       []DeviceLine    `json:"lines,omitempty"`
-	Keys        []DeviceKey     `json:"keys,omitempty"`
-	Settings    []DeviceSetting `json:"settings,omitempty"`
+	UUID        string `json:"uuid"`
+	MAC         string `json:"mac"`
+	Template    string `json:"template,omitempty"`
+	Vendor      string `json:"vendor,omitempty"`
+	Label       string `json:"label,omitempty"`
+	Description string `json:"description,omitempty"`
+	Enabled     bool   `json:"enabled"`
+	ProfileUUID string `json:"profile_uuid,omitempty"`
+	// AlternateUUID is the device whose lines, keys and settings this phone
+	// gets instead of its own (device_uuid_alternate: hot desking).
+	AlternateUUID string          `json:"alternate_uuid,omitempty"`
+	DomainUUID    string          `json:"domain_uuid"`
+	UserUUID      string          `json:"user_uuid,omitempty"`
+	Username      string          `json:"username,omitempty"`
+	Password      string          `json:"password,omitempty"` // stripped from runtime documents
+	Lines         []DeviceLine    `json:"lines,omitempty"`
+	Keys          []DeviceKey     `json:"keys,omitempty"`
+	Settings      []DeviceSetting `json:"settings,omitempty"`
 }
 
 // DeviceLine is one line on a provisioning device (v_device_lines).

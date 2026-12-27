@@ -86,18 +86,19 @@ func (b *builder) deviceInventory() {
 		}
 		devices[uuid] = len(b.cfg.Devices)
 		b.cfg.Devices = append(b.cfg.Devices, Device{
-			UUID:        uuid,
-			MAC:         firstValue(row, "device_address", "device_mac_address"),
-			Template:    firstValue(row, "device_template", "phone_template"),
-			Vendor:      firstValue(row, "device_vendor", "phone_vendor"),
-			Label:       firstValue(row, "device_label", "phone_label"),
-			Description: firstValue(row, "device_description", "phone_description"),
-			Enabled:     deviceBool(row, true, "device_enabled", "device_provision_enable"),
-			ProfileUUID: s(row, "device_profile_uuid"),
-			DomainUUID:  s(row, "domain_uuid"),
-			UserUUID:    firstValue(row, "device_user_uuid", "user_uuid"),
-			Username:    s(row, "device_username"),
-			Password:    s(row, "device_password"),
+			UUID:          uuid,
+			MAC:           firstValue(row, "device_address", "device_mac_address"),
+			Template:      firstValue(row, "device_template", "phone_template"),
+			Vendor:        firstValue(row, "device_vendor", "phone_vendor"),
+			Label:         firstValue(row, "device_label", "phone_label"),
+			Description:   firstValue(row, "device_description", "phone_description"),
+			Enabled:       deviceBool(row, true, "device_enabled", "device_provision_enable"),
+			ProfileUUID:   s(row, "device_profile_uuid"),
+			AlternateUUID: s(row, "device_uuid_alternate"),
+			DomainUUID:    s(row, "domain_uuid"),
+			UserUUID:      firstValue(row, "device_user_uuid", "user_uuid"),
+			Username:      s(row, "device_username"),
+			Password:      s(row, "device_password"),
 		})
 	}
 

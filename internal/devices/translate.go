@@ -188,6 +188,7 @@ func Translate(cfg *model.Config, opts Options) (Document, error) {
 	}
 	t := &translator{
 		cat:       cat,
+		devices:   make(map[string]model.Device, len(cfg.Devices)),
 		profiles:  make(map[string]model.DeviceProfile, len(cfg.DeviceProfiles)),
 		exts:      make(map[string]model.Extension, len(cfg.Extensions)),
 		inherited: inheritedSettings(cfg),
@@ -203,6 +204,9 @@ func Translate(cfg *model.Config, opts Options) (Document, error) {
 		t.extNums[e.DomainUUID+"\x00"+e.Extension] = e.UUID
 	}
 
+	for _, d := range cfg.Devices {
+		t.devices[d.UUID] = d
+	}
 	for _, d := range cfg.Devices {
 		if rec := t.translateDevice(d); rec != nil {
 			t.records = append(t.records, *rec)
@@ -240,6 +244,7 @@ func Translate(cfg *model.Config, opts Options) (Document, error) {
 
 type translator struct {
 	cat       *targetCatalogue
+	devices   map[string]model.Device
 	profiles  map[string]model.DeviceProfile
 	exts      map[string]model.Extension
 	inherited map[string]map[string]string // domain uuid → provisioning settings
@@ -278,11 +283,16 @@ func (t *translator) translateDevice(d model.Device) *DeviceRecord {
 		t.note(d, d.MAC, "device", "invalid_mac", "mac", LevelError, fmt.Sprintf("MAC %q is not 12 hexadecimal digits; device omitted from import", d.MAC))
 		return nil
 	}
+	if mac == "000000000000" { // provision.php serves no such phone
+		t.note(d, mac, "device", "placeholder_mac", mac, LevelWarning, "the MAC of zeros is that of no phone, only of a device others borrow; device omitted from import")
+		return nil
+	}
 	if firstUUID, dup := t.seenMAC[mac]; dup {
 		t.note(d, mac, "device", "duplicate_mac", mac, LevelError, fmt.Sprintf("canonical MAC is already used by device %s; this device omitted from import", firstUUID))
 		return nil
 	}
 
+	d = t.borrowed(d, mac)
 	templateID, ok := t.resolveTemplate(d, mac)
 	if !ok {
 		return nil
@@ -313,6 +323,33 @@ func (t *translator) translateDevice(d model.Device) *DeviceRecord {
 		Keys:            keys,
 		Settings:        settings,
 	}
+}
+
+// borrowed returns the phone as provision.php serves it while a user of
+// another device is logged in on it: with that device's lines, keys and
+// settings and, if it is enabled, its label and profile. The phone keeps its
+// own template, which is for its hardware.
+func (t *translator) borrowed(d model.Device, mac string) model.Device {
+	if d.AlternateUUID == "" || d.AlternateUUID == d.UUID {
+		return d
+	}
+	alt, ok := t.devices[d.AlternateUUID]
+	if !ok {
+		t.note(d, mac, "device", "alternate_missing", d.AlternateUUID, LevelWarning,
+			fmt.Sprintf("the phone uses the lines and keys of alternate device %s, which was not found in IR; imported with its own", d.AlternateUUID))
+		return d
+	}
+	out := alt
+	out.UUID, out.MAC, out.Vendor, out.Enabled, out.DomainUUID = d.UUID, d.MAC, d.Vendor, d.Enabled, d.DomainUUID
+	if d.Template != "" {
+		out.Template = d.Template
+	}
+	if !alt.Enabled {
+		out.Label, out.Description, out.ProfileUUID = d.Label, d.Description, d.ProfileUUID
+	}
+	t.note(d, mac, "device", "alternate_applied", alt.UUID, LevelWarning,
+		fmt.Sprintf("the phone (%q) is lent to the user of device %q and is imported with that device's lines, keys and settings; VoiceML has no hot desking, so give it back in FusionPBX before the export if it should have its own", d.Label, alt.Label))
+	return out
 }
 
 func (t *translator) resolveTemplate(d model.Device, mac string) (string, bool) {
@@ -378,9 +415,8 @@ func (t *translator) profile(d model.Device, mac string) (model.DeviceProfile, b
 		return model.DeviceProfile{}, false
 	}
 	if !prof.Enabled {
-		t.note(d, mac, "profile", "profile_disabled", d.ProfileUUID, LevelWarning,
-			fmt.Sprintf("profile %s is disabled; its keys and settings were not flattened", d.ProfileUUID))
-		return model.DeviceProfile{}, false
+		t.note(d, mac, "profile", "profile_disabled", d.ProfileUUID, LevelInfo,
+			fmt.Sprintf("profile %s is disabled; its keys and settings are applied all the same, as in FusionPBX", d.ProfileUUID))
 	}
 	if prof.DomainUUID != "" && d.DomainUUID != "" && prof.DomainUUID != d.DomainUUID {
 		t.note(d, mac, "profile", "profile_domain_mismatch", d.ProfileUUID, LevelWarning,
