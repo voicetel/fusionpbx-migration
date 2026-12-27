@@ -6,6 +6,15 @@ attached by the Release workflow.
 
 ## Unreleased
 
+### Security
+
+- DISA is hardened (#232): the PIN is compared in constant time; the
+  authenticated caller presents the DISA caller ID — the dialplan's
+  `outbound_caller_id_*`, else the caller ID of the extension behind the DISA
+  number — on inside and outside destinations alike (before, their own caller
+  ID presented); an outside call with no caller ID to carry is hung up on
+  instead of going out as the caller's own number.
+
 ### Fixed
 
 - `map` prints a note when an extension gets a new login. A desk phone already
