@@ -542,6 +542,7 @@ func (b *builder) dialplans() {
 			}
 			return numLess(ds[i].Order, ds[j].Order)
 		})
+		normalizeEditorRegexRows(ds)
 	}
 
 	for _, row := range b.rows("v_dialplans") {
@@ -1460,6 +1461,42 @@ func (b *builder) unmappedTables() {
 			continue
 		}
 		b.unmapped(t, "", fmt.Sprintf("not snapshotted by the ingest capture policy (%d rows; history/media/credentials)", counts[t]), nil)
+	}
+}
+
+// normalizeEditorRegexRows rewrites v_dialplan_details rows for
+// <condition regex="all|any|xor"> into the same DialplanDetail shape that
+// ParseDialplanXML produces. FusionPBX's editor stores the <condition
+// regex=...> element as tag="condition", type="regex", data="<mode>" and each
+// <regex field=... expression=.../> test as tag="regex" (FusionPBX
+// dialplan.php xml(), lines 903-906); without this groupDetails treats the
+// marker row as a field named "regex" and ignores every tag="regex" test.
+func normalizeEditorRegexRows(ds []DialplanDetail) {
+	modes := map[string]string{}
+	for _, d := range ds {
+		if d.Tag == "condition" && d.Type == "regex" {
+			modes[d.Group] = strings.ToLower(strings.TrimSpace(d.Data))
+		}
+	}
+	for i := range ds {
+		d := &ds[i]
+		switch {
+		case d.Tag == "condition" && d.Type == "regex":
+			d.Regex = strings.ToLower(strings.TrimSpace(d.Data))
+			d.Type = ""
+			d.Data = ""
+		case d.Tag == "regex":
+			mode := modes[d.Group]
+			if mode == "" {
+				continue // <regex> outside a <condition regex=...> group
+			}
+			if strings.TrimSpace(d.Type) == "" {
+				d.Type = blankField
+			}
+			d.Tag = "condition"
+			d.Regex = mode
+			d.BreakOn = ""
+		}
 	}
 }
 
