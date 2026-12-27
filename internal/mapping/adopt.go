@@ -78,7 +78,7 @@ func (e *Executor) find(op Op, path string, form url.Values) (string, error) {
 			len(sids), op.Kind, strings.Join(sids, ", "))
 	}
 	for key, c := range e.State.Created {
-		if c.Sid == sids[0] && key != op.Key {
+		if c.Sid == sids[0] && key != op.Key && (e.planned == nil || e.planned[key]) {
 			return "", fmt.Errorf("the matching %s %s already belongs to %q in the ledger; two parts of the plan use the same name",
 				op.Kind, sids[0], key)
 		}
@@ -155,11 +155,34 @@ func (e *Executor) create(op Op, path string, form url.Values) OpResult {
 func (e *Executor) adopt(op Op, path string, form url.Values, sid string, existed bool) OpResult {
 	entry := created(op, path, sid)
 	entry.Adopted = existed
+	e.takeOver(op.Key, &entry)
 	e.State.Created[op.Key] = entry
 	if _, err := e.Client.Update(path+"/"+sid, updateForm(op.Kind, form)); err != nil {
 		return OpResult{Op: op, Status: "failed", Sid: sid, Error: err.Error()}
 	}
 	return OpResult{Op: op, Status: "adopted", Sid: sid}
+}
+
+// takeOver removes the entry that the ledger has for the same resource under a
+// key the plan no longer has: an extension deleted in FusionPBX and made again
+// has a new uuid. The migration made the resource then, not the tenant.
+func (e *Executor) takeOver(key string, entry *Created) {
+	for old, c := range e.State.Created {
+		if c.Sid != entry.Sid || old == key {
+			continue
+		}
+		entry.Adopted = c.Adopted
+		delete(e.State.Created, old)
+		was, isCredential := strings.CutPrefix(old, "credential:")
+		if !isCredential {
+			continue
+		}
+		delete(e.State.Passwords, was)
+		if code, ok := e.State.Codes[was]; ok {
+			delete(e.State.Codes, was)
+			e.State.Codes[strings.TrimPrefix(key, "credential:")] = code
+		}
+	}
 }
 
 // idempotencyKey identifies one op of one run. It must not repeat across
@@ -191,7 +214,7 @@ func (e *Executor) CheckTenant(plan *PlanResult) ([]Existing, error) {
 	var out []Existing
 	// The sids found stand in for the ledger's, to look below them. Many
 	// credentials share a list, which is read once.
-	look := &Executor{Client: e.Client, State: &State{Created: maps.Clone(e.State.Created)}, lists: map[string][]map[string]any{}}
+	look := &Executor{Client: e.Client, State: &State{Created: maps.Clone(e.State.Created)}, lists: map[string][]map[string]any{}, planned: plan.keys()}
 	if look.State.Created == nil {
 		look.State.Created = map[string]Created{}
 	}
