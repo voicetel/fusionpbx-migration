@@ -132,6 +132,7 @@ apps.voiceml.org `fc7635dc`:
 For a typical small/medium FusionPBX install (extensions, inbound routes, IVR,
 ring groups, time conditions, queues, conferencing, recording, follow-me):
 ~80% FULL/RUNTIME/PARTIAL by feature count, with the residual concentrated in
-voicemail post-cutover retrieval/UX, presence/BLF and fax, inbound calls from
-a customer's own carrier, and the not-yet-imported desk-phone inventory — all report-visible so
-nothing is silently dropped.
+voicemail post-cutover retrieval/UX, presence/BLF and fax, and inbound calls
+from a customer's own carrier — all report-visible so nothing is silently
+dropped. Desk phones are imported by `fusion-migrate devices` (see
+`docs/devices.md`).
