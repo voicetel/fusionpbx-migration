@@ -933,7 +933,7 @@ func (b *builder) accessControls() {
 		sid := b.cfg.Provisioned.ACLs[acl.UUID]
 		if sid != "" {
 			b.add("access_controls", acl.Name, StatusMigrated,
-				"mapped by operator choice (map --map-acl) to SIP-domain IP authentication as "+sid+"; listed addresses place calls without credentials")
+				"mapped by operator choice (map --map-acl) to SIP-domain IP authentication as "+sid+"; listed addresses place calls without credentials, and as any extension they name as the caller")
 			continue
 		}
 		b.add("access_controls", acl.Name, StatusManualFollowUp,
