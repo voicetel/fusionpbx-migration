@@ -58,7 +58,7 @@ const blankField = "${_blank}"
 // (keep evaluating further dialplans after a match).
 func ParseDialplanXML(raw string) (details []DialplanDetail, continueFlag bool, err error) {
 	dec := xml.NewDecoder(strings.NewReader(raw))
-	p := &dialplanParser{}
+	p := &dialplanParser{test: -1}
 	for {
 		tok, err := dec.Token()
 		if err == io.EOF {
@@ -97,11 +97,15 @@ type dialplanParser struct {
 	groups  int
 	open    []*openCondition
 	// text is what was read of the innermost element so far, test the row
-	// that an <expression> belongs to (-1: none), loop how often the action
-	// being read is added.
-	text strings.Builder
-	test int
-	loop int
+	// that an <expression> belongs to (-1: none), testDepth the element depth
+	// of the <condition> or <regex> owning that row (an <expression> must be
+	// its direct child, as switch_xml_child reads), depth the current element
+	// nesting depth and loop how often the action being read is added.
+	text      strings.Builder
+	test      int
+	testDepth int
+	depth     int
+	loop      int
 }
 
 // emit adds a row to the condition being read.
@@ -114,6 +118,7 @@ func (p *dialplanParser) emit(d DialplanDetail) {
 
 func (p *dialplanParser) start(se xml.StartElement) error {
 	p.text.Reset()
+	p.depth++
 	attrs := map[string]string{}
 	for _, a := range se.Attr {
 		attrs[a.Name.Local] = a.Value
@@ -128,10 +133,18 @@ func (p *dialplanParser) start(se xml.StartElement) error {
 			return fmt.Errorf("<regex> outside of a <condition regex=…>")
 		}
 		return p.regex(se.Attr, attrs)
+	case "expression":
+		// switch_xml_child reads only a direct child of the <condition> or
+		// <regex> that holds the test. Anything else is rejected rather than
+		// crashing or overwriting another row.
+		if p.test < 0 || p.test >= len(p.details) || p.testDepth != p.depth-1 {
+			return fmt.Errorf("<expression> must be a single direct child of a <condition field=…> or <regex field=…>")
+		}
 	case "action", "anti-action":
 		if len(p.open) == 0 {
 			return fmt.Errorf("<%s> outside of any <condition>", name)
 		}
+		p.test = -1
 		if name == "anti-action" && len(p.open) > 1 {
 			return errNested
 		}
@@ -147,6 +160,7 @@ func (p *dialplanParser) start(se xml.StartElement) error {
 
 // regex adds a <regex> test: a field, or else a datetime attribute.
 func (p *dialplanParser) regex(list []xml.Attr, attrs map[string]string) error {
+	p.test = -1
 	d := DialplanDetail{Tag: "condition", Regex: p.open[len(p.open)-1].regexMode}
 	if field, ok := attrs["field"]; ok {
 		if d.Type, d.Data = field, attrs["expression"]; strings.TrimSpace(field) == "" {
@@ -154,6 +168,7 @@ func (p *dialplanParser) regex(list []xml.Attr, attrs map[string]string) error {
 		}
 		p.emit(d)
 		p.test = len(p.details) - 1
+		p.testDepth = p.depth
 		return nil
 	}
 	for _, a := range list {
@@ -206,6 +221,7 @@ func (p *dialplanParser) condition(list []xml.Attr, attrs map[string]string) err
 		}
 		p.emit(DialplanDetail{Tag: "condition", Type: field, Data: attrs["expression"], BreakOn: brk})
 		p.test = len(p.details) - 1
+		p.testDepth = p.depth
 		brk = ""
 	case attrs["expression"] != "" || len(times) == 0:
 		p.emit(DialplanDetail{Tag: "condition", BreakOn: brk})
@@ -224,6 +240,7 @@ const maxLoop = 100
 func (p *dialplanParser) end(name string) {
 	text := p.text.String()
 	p.text.Reset()
+	p.depth--
 	switch name {
 	case "condition":
 		p.open = p.open[:len(p.open)-1]
@@ -231,10 +248,14 @@ func (p *dialplanParser) end(name string) {
 	case "regex":
 		p.test = -1
 	case "expression":
-		if p.test >= 0 {
+		if p.test >= 0 && p.test < len(p.details) {
 			p.details[p.test].Data = text
 		}
+		p.test = -1
 	case "action", "anti-action":
+		if len(p.details) == 0 {
+			return
+		}
 		last := p.details[len(p.details)-1]
 		if text != "" {
 			last.Data = text
