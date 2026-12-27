@@ -118,8 +118,8 @@ func TestDISACallerID(t *testing.T) {
 	// used: *3472 belongs to extension 3472.
 	cfg := disaConfig("pin_number=4711")
 	cfg.Extensions = append(cfg.Extensions, model.Extension{UUID: "x3472", DomainUUID: "d1", Extension: "3472", Enabled: true,
-		Vars: map[string]string{"outbound_caller_id_number": "+18025497700"}})
-	if got = dial(cfg, "12165550101"); !strings.Contains(got, `callerId="+18025497700"`) || strings.Contains(got, `callerId="+18025550102"`) {
+		Vars: map[string]string{"outbound_caller_id_number": "+12085550103"}})
+	if got = dial(cfg, "12165550101"); !strings.Contains(got, `callerId="+12085550103"`) || strings.Contains(got, `callerId="+18025550102"`) {
 		t.Errorf("outside bridge does not present the DISA extension's caller ID: %s", got)
 	}
 	// No caller ID anywhere: an outside call is refused, never presented as
@@ -289,7 +289,7 @@ func TestDISAExtensionOriginWithoutCallerIDMatchesPlainBridge(t *testing.T) {
 func TestDISAExtensionE164EffectiveCallerID(t *testing.T) {
 	cfg := disaConfig("pin_number=4711", "digit_min_length=4")
 	cfg.Extensions = append(cfg.Extensions, model.Extension{
-		UUID: "x3472", DomainUUID: "d1", Extension: "3472", EffectiveCIDNum: "+18025497700", Enabled: true,
+		UUID: "x3472", DomainUUID: "d1", Extension: "3472", EffectiveCIDNum: "+12085550103", Enabled: true,
 	})
 	c := pstnCall("*3472")
 	c.To = "sip:*3472@pbx.example.com"
@@ -298,7 +298,7 @@ func TestDISAExtensionE164EffectiveCallerID(t *testing.T) {
 	cb(in, EndpointRead, c, "seq=1", "4711")
 	cb(in, EndpointRead, c, "seq=2", "12165550101")
 	got := body(cb(in, EndpointVoice, c, "context=pbx.example.com&transfer_to=12165550101", ""))
-	if !strings.Contains(got, `<Number>+12165550101</Number>`) || !strings.Contains(got, `callerId="+18025497700"`) {
+	if !strings.Contains(got, `<Number>+12165550101</Number>`) || !strings.Contains(got, `callerId="+12085550103"`) {
 		t.Errorf("E.164 effective_caller_id_number not presented on outside DISA call: %s", got)
 	}
 }
