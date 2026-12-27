@@ -95,32 +95,37 @@ func groupDetails(details []model.DialplanDetail) []condGroup {
 }
 
 // matches evaluates a condition group and returns the regex captures the
-// group's actions may reference as $0…$9. In the plain form every row must
-// match (AND) and the captures are those of the last row that ran a regex —
-// FreeSWITCH substitutes an action's $N from the <condition> element the
-// action sits in, which in FusionPBX's row model is the group's last
-// condition. regex="any" needs one row, "xor" exactly one, "all" every row.
+// group's actions may reference as $0…$9 (nil when no captures may be
+// substituted). FreeSWITCH substitutes $N in a <condition>'s <action> data
+// only when that condition had a field and its regex expression contained
+// '('; in FusionPBX's row model the group's actions sit on its last regex
+// condition row (time rows carry no captures and do not clear them). For
+// regex="any"/"xor" the deciding row's captures are used when it is a '('
+// regex. regex="any" needs one row, "xor" exactly one, "all"/"" every row.
 func (cg condGroup) matches(c *Call, v *Vars, loc *time.Location) (bool, []string) {
 	if len(cg.conditions) == 0 {
 		return true, nil
 	}
 	var caps []string
 	switch cg.regexMode {
-	case "any", "xor":
+	case "any":
+		for _, cond := range cg.conditions {
+			ok, cc := matchCondition(cond.Type, cond.Data, c, v, loc)
+			if ok {
+				return true, substitutableCaps(cond, cc, v)
+			}
+		}
+		return false, nil
+	case "xor":
 		hits := 0
 		for _, cond := range cg.conditions {
 			ok, cc := matchCondition(cond.Type, cond.Data, c, v, loc)
 			if ok {
 				hits++
-				if caps == nil {
-					caps = cc
-				}
-				if cg.regexMode == "any" {
-					return true, caps
-				}
+				caps = substitutableCaps(cond, cc, v)
 			}
 		}
-		if cg.regexMode == "xor" && hits == 1 {
+		if hits == 1 {
 			return true, caps
 		}
 		return false, nil
@@ -131,11 +136,30 @@ func (cg condGroup) matches(c *Call, v *Vars, loc *time.Location) (bool, []strin
 				return false, nil
 			}
 			if cc != nil {
-				caps = cc
+				caps = substitutableCaps(cond, cc, v)
 			}
 		}
 		return true, caps
 	}
+}
+
+// substitutableCaps returns cc when a matched condition row substitutes $N in
+// its actions' data, and nil when FreeSWITCH would not run
+// switch_perform_substitution: mod_dialplan_xml requires a field and '(' in
+// the (expanded) expression (mod_dialplan_xml.c:544 on v1.11.4). Bare
+// conditions and datetime attributes (cc == nil) never contribute captures.
+func substitutableCaps(cond model.DialplanDetail, cc []string, v *Vars) []string {
+	if cc == nil || cond.Type == "" {
+		return nil
+	}
+	expr := cond.Data
+	if strings.Contains(expr, "${") {
+		expr = v.Expand(expr)
+	}
+	if !strings.Contains(expr, "(") {
+		return nil
+	}
+	return cc
 }
 
 // regexCache memoizes compiled dialplan expressions (they are evaluated on

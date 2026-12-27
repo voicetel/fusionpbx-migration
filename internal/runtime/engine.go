@@ -221,13 +221,17 @@ func (e *exec) huntOne(dp model.Dialplan, plan *[]planItem) (matched bool) {
 		list := g.antiActions
 		if ok {
 			list = g.actions
-		} else {
-			caps = nil
 		}
 		matched = ok || len(list) > 0
 		for _, a := range list {
 			app := strings.ToLower(strings.TrimSpace(a.Type))
-			data := substituteCaptures(a.Data, caps)
+			data := a.Data
+			// FreeSWITCH runs switch_perform_substitution only on <action> data
+			// (never <anti-action>), and only when the condition matched a
+			// regex containing '(' (caps != nil). Without it $N stays literal.
+			if ok && caps != nil {
+				data = substituteCaptures(a.Data, caps)
+			}
 			if a.Inline && inlineApps[app] {
 				e.runApp(app, data)
 				continue
