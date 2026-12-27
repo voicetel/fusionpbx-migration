@@ -69,7 +69,8 @@ writes 1. `fusion-runtime` adds this code to dialed numbers and caller IDs that
 have none, so with the 1 left in place ten-digit national numbers are dialed as
 North American ones. Set it to the site's country code, `default_exitcode` to
 what users dial before an international number, and run `ingest` and `model`
-again. The report warns when the variable does not fit the inbound numbers.
+again, and `media` and `map` if they were already run. The report warns when the
+variable does not fit the inbound numbers.
 
 ## 3. Map (dry run first, always)
 
