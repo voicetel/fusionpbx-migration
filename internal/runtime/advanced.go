@@ -251,8 +251,8 @@ func (e *exec) vmAskPassword(before ...*Verb) {
 	e.vmGather(append(before, Say("Please enter your new pin number, followed by the pound key.", "", ""))...)
 }
 
-// vmNewPassword stores the new PIN. FusionPBX also takes none and one of a
-// single digit, with which its user cannot get in again.
+// vmNewPassword stores the new PIN. With password_complexity off FusionPBX's
+// change_password.lua takes a PIN of one digit (playAndGetDigits(1, 20)).
 func (e *exec) vmNewPassword(box *model.Voicemail, digits string) {
 	p := e.sess.Pending
 	if problem := e.vmPasswordProblem(digits); problem != "" {
@@ -270,10 +270,14 @@ func (e *exec) vmNewPassword(box *model.Voicemail, digits string) {
 }
 
 // vmPasswordProblem says what is wrong with a new PIN, "" when it is good.
-// voicemail/password_complexity asks for a least length and refuses runs of
-// the same digit and ascending ones, those that change_password.lua looks for.
+// voicemail/password_complexity checks a least length and runs of three equal
+// or ascending digits, as change_password.lua's Lua loops test them (its
+// sequential table loop stops at i = 8, so ascending only). With complexity
+// off change_password.lua takes any 1..20 digits from playAndGetDigits; empty
+// digits (a gather timeout) are still refused here so a timeout cannot wipe
+// the PIN to "".
 func (e *exec) vmPasswordProblem(digits string) string {
-	least, complexity := 2, isTrue(e.setting("voicemail/password_complexity/boolean"))
+	least, complexity := 1, isTrue(e.setting("voicemail/password_complexity/boolean"))
 	if complexity {
 		least = max(least, atoiOr(e.setting("voicemail/password_min_length/numeric"), least))
 	}
