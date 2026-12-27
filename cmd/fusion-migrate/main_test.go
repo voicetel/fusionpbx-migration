@@ -152,3 +152,30 @@ func TestMissingLedgerIsRefused(t *testing.T) {
 		t.Errorf("the list was overwritten: %q", raw)
 	}
 }
+
+func TestMapRefusesAnotherAccountsLedgerBeforeSavingPasswords(t *testing.T) {
+	dir := t.TempDir()
+	ir := filepath.Join(dir, "ir.json")
+	if err := os.WriteFile(ir, []byte(`{"domains":[{"uuid":"d1","name":"pbx.example.com"}],"extensions":[{"uuid":"e1","domain_uuid":"d1","extension":"1000","enabled":true}]}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	state := filepath.Join(dir, "state.json")
+	before := []byte(`{"account_sid":"ACother","created":{}}`)
+	if err := os.WriteFile(state, before, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("VOICEML_API_KEY", "key")
+	err := cmdMap([]string{"--ir", ir, "--state", state, "--execute",
+		"--base-url", "https://api.invalid", "--account-sid", "ACtest",
+		"--runtime-base-url", "https://rt.invalid", "--generate-passwords", "all"})
+	if err == nil || !strings.Contains(err.Error(), "belongs to account ACother") {
+		t.Fatalf("err = %v", err)
+	}
+	after, err := os.ReadFile(state)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(after) != string(before) {
+		t.Fatalf("another account's ledger was modified:\n got %s\nwant %s", after, before)
+	}
+}
