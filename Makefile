@@ -1,6 +1,6 @@
 # fusionpbx-migration — build, test and verification targets.
 #
-# `make check` is the gate: vet, lint and the race-enabled test suite. `make
+# `make check` is the gate: gofmt, vet, lint and the race-enabled test suite. `make
 # verify` replays the shipped reference scenario suite against the runtime;
 # `make verify-update` deliberately rewrites the goldens (review the diff
 # before committing). `make security` runs the same scanners CI runs.
@@ -12,6 +12,10 @@ BIN_DIR := bin
 build:
 	$(GO) build -o $(BIN_DIR)/fusion-migrate ./cmd/fusion-migrate
 	$(GO) build -o $(BIN_DIR)/fusion-runtime ./cmd/fusion-runtime
+
+.PHONY: fmt-check
+fmt-check:
+	@files=$$(gofmt -l .) && [ -z "$$files" ] || { echo "not formatted, run gofmt -w: $$files" >&2; exit 1; }
 
 .PHONY: vet
 vet:
@@ -42,7 +46,7 @@ verify-update:
 	$(GO) run ./cmd/fusion-migrate verify --suite scenarios/reference --update
 
 .PHONY: check
-check: vet lint test-race
+check: fmt-check vet lint test-race
 
 .PHONY: security
 security: gosec govulncheck deadcode
