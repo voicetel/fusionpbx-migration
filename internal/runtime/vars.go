@@ -13,6 +13,10 @@ type Vars struct {
 	channel map[string]string // per-call, writable
 	domain  map[string]string // v_domain_settings (read-only)
 	global  map[string]string // v_default_settings and v_vars (read-only)
+	// coreGet reads the switch's live process-wide core variables (set_global,
+	// seeded with v_vars/global settings); when non-nil it replaces the static
+	// global lookup. nil in a standalone NewVars table.
+	coreGet func(string) (string, bool)
 
 	// directory resolves "<user>@<domain>" to a migrated extension for the
 	// ${user_exists(…)} and ${user_data(…)} API expansions. nil disables
@@ -50,6 +54,9 @@ func (v *Vars) Get(name string) (string, bool) {
 	}
 	if val, ok := v.domain[name]; ok {
 		return val, true
+	}
+	if v.coreGet != nil {
+		return v.coreGet(name)
 	}
 	if val, ok := v.global[name]; ok {
 		return val, true

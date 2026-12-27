@@ -30,6 +30,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -101,6 +102,14 @@ type Interpreter struct {
 	cur      atomic.Pointer[snapshot]
 	sessions *sessionStore
 	toggles  *toggleState
+
+	// coreVars is FreeSWITCH's process-wide core variable table (set_global /
+	// switch_core_set_variable) for this Interpreter, seeded from the initial
+	// global settings in New and kept across Reload. Access is guarded by
+	// coreMu. It is process-local: instances sharing a --store=postgres Store
+	// do not share it with each other.
+	coreMu   sync.RWMutex
+	coreVars map[string]string
 }
 
 // snapshot is one loaded configuration plus its lookup indexes. Reload swaps
@@ -194,13 +203,41 @@ func (sn *snapshot) trunkFor(domainUUID, name string) string {
 
 // New builds an interpreter over a loaded IR document.
 func New(cfg *model.Config) *Interpreter {
+	sn := buildSnapshot(cfg)
 	in := &Interpreter{
 		Now:      time.Now,
 		sessions: newSessionStore(DefaultMaxSessions),
 		toggles:  newToggleState(),
+		coreVars: maps.Clone(sn.global),
 	}
-	in.cur.Store(buildSnapshot(cfg))
+	in.cur.Store(sn)
 	return in
+}
+
+// getCoreVar reads a process-wide core variable (set_global).
+func (in *Interpreter) getCoreVar(name string) (string, bool) {
+	in.coreMu.RLock()
+	v, ok := in.coreVars[name]
+	in.coreMu.RUnlock()
+	return v, ok
+}
+
+// setCoreVar sets a process-wide core variable (set_global name=value).
+func (in *Interpreter) setCoreVar(name, value string) {
+	in.coreMu.Lock()
+	if in.coreVars == nil {
+		in.coreVars = map[string]string{}
+	}
+	in.coreVars[name] = value
+	in.coreMu.Unlock()
+}
+
+// delCoreVar deletes a process-wide core variable (set_global name= or name
+// without "="; switch_core_set_variable with NULL value removes it).
+func (in *Interpreter) delCoreVar(name string) {
+	in.coreMu.Lock()
+	delete(in.coreVars, name)
+	in.coreMu.Unlock()
 }
 
 // Reload atomically replaces the configuration. In-flight requests finish on
@@ -720,6 +757,7 @@ func (in *Interpreter) buildVars(sn *snapshot, c *Call, sess *Session, fresh boo
 		domainSettings = d.Settings
 	}
 	v := NewVars(channel, domainSettings, sn.global)
+	v.coreGet = in.getCoreVar
 	v.translations = sn.translations
 	v.directory = func(user, domain string) *model.Extension {
 		d := sn.domainsByName[strings.ToLower(domain)]
