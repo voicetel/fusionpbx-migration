@@ -109,6 +109,9 @@ func parseFlags(args []string) (*options, error) {
 	if err := fs.Parse(args); err != nil {
 		return nil, err
 	}
+	if fs.NArg() > 0 { // parsing stopped there: the flags after it would be lost
+		return nil, fmt.Errorf("unexpected argument %q (write --flag=false to turn a flag off)", fs.Arg(0))
+	}
 	switch {
 	case len(o.configs) == 0:
 		return nil, errors.New("--config is required")
