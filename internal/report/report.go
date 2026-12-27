@@ -329,44 +329,59 @@ func (b *builder) destinations() {
 }
 
 // siteCountry says how fusion-runtime reads outside numbers without a country
-// code where that is not plainly North America.
+// code where that is not plainly North America, and warns when the configured
+// country does not match the site's inbound numbers.
 func (b *builder) siteCountry() {
 	country := runtime.CountryCode(b.cfg.Variables[runtime.CountryCodeVar])
 	if country != "1" {
 		b.add("dialplans", "", StatusApproximated,
 			fmt.Sprintf("fusion-runtime reads numbers without a country code as numbers of country %s (%s in the switch variables), for dialing and for caller IDs; check a national and an international call before cutover", country, runtime.CountryCodeVar))
-		return
 	}
 	foreign := map[string]bool{}
 	for _, d := range b.cfg.Destinations {
 		if !d.Enabled || (d.Type != "" && !strings.EqualFold(d.Type, "inbound")) {
 			continue
 		}
-		if where := foreignNumber(d); where != "" {
+		if where := foreignNumber(d, country); where != "" {
 			foreign[where] = true
 		}
 	}
-	if len(foreign) > 0 {
+	if len(foreign) == 0 {
+		return
+	}
+	places := strings.Join(slices.Sorted(maps.Keys(foreign)), ", ")
+	if country == "1" {
 		b.add("dialplans", "", StatusManualFollowUp,
 			fmt.Sprintf("the site has inbound numbers %s, but its switch variable %s is 1 or missing, so fusion-runtime takes ten dialed digits for a North American number; if users dial national numbers of another country, set the variable to its country code and run ingest, model, media and map again",
-				strings.Join(slices.Sorted(maps.Keys(foreign)), ", "), runtime.CountryCodeVar))
+				places, runtime.CountryCodeVar))
+		return
 	}
+	b.add("dialplans", "", StatusManualFollowUp,
+		fmt.Sprintf("the site has inbound numbers %s, but its switch variable %s is %s, so fusion-runtime reads numbers without a country code as numbers of country %s; if users dial numbers of another country, set the variable to that country's code and run ingest, model, media and map again",
+			places, runtime.CountryCodeVar, country, country))
 }
 
-// foreignNumber says where an inbound number is from, "" for North America and
-// where that does not show.
-func foreignNumber(d model.Destination) string {
+// foreignNumber says where an inbound number is from when it does not match
+// the site's configured country code, "" when it matches or where that does
+// not show.
+func foreignNumber(d model.Destination, country string) string {
 	number, _ := d.ResolveE164()
 	number = strings.TrimPrefix(number, "+")
 	prefix, area := strings.TrimPrefix(strings.TrimSpace(d.Prefix), "+"), strings.TrimSpace(d.AreaCode)
 	switch {
-	case strings.HasPrefix(number, "1"):
-		return ""
 	case number != "":
-		return "of country " + number[:callingCodeLen(number)]
-	case runtime.CountryCode(prefix) != "1": // a pattern
+		code := number[:callingCodeLen(number)]
+		if code == country {
+			return ""
+		}
+		return "of country " + code
+	case prefix != "": // a pattern
+		code := runtime.CountryCode(prefix)
+		if code == country {
+			return ""
+		}
 		return "of country " + prefix
-	case prefix == "" && area != "" && !strings.HasPrefix(strings.TrimSpace(d.Number), "+") && !model.IsNANPArea(area):
+	case area != "" && !strings.HasPrefix(strings.TrimSpace(d.Number), "+") && !model.IsNANPArea(area):
 		return "with the area code " + area + " and no country code"
 	}
 	return ""

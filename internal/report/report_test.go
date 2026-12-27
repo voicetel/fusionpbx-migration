@@ -572,6 +572,60 @@ func TestSiteCountry(t *testing.T) {
 	}
 }
 
+func TestSiteCountryMismatchForOtherCountries(t *testing.T) {
+	for _, tc := range []struct {
+		name, country, number string
+		warn                   string
+	}{
+		{"foreign inbound", "44", "+33123456789", "inbound numbers of country 33, but its switch variable default_countrycode is 44"},
+		{"North American inbound", "44", "+12165285911", "inbound numbers of country 1, but its switch variable default_countrycode is 44"},
+		{"matching inbound", "44", "+442079460000", ""},
+		{"matching NANP inbound", "1", "+12165285911", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cfg := &model.Config{
+				Variables:    map[string]string{"default_countrycode": tc.country},
+				Destinations: []model.Destination{{Number: tc.number, Enabled: true}},
+			}
+			var approximated, followUp []Entry
+			for _, e := range Build(cfg, nil, now).Entries {
+				if !strings.Contains(e.Detail, "default_countrycode") {
+					continue
+				}
+				switch e.Status {
+				case StatusApproximated:
+					approximated = append(approximated, e)
+				case StatusManualFollowUp:
+					followUp = append(followUp, e)
+				}
+			}
+			if tc.country != "1" && (len(approximated) != 1 || !strings.Contains(approximated[0].Detail, "numbers of country "+tc.country)) {
+				t.Errorf("approximated = %+v", approximated)
+			}
+			if tc.warn == "" {
+				if len(followUp) != 0 {
+					t.Errorf("unexpected follow-up = %+v", followUp)
+				}
+			} else if len(followUp) != 1 || !strings.Contains(followUp[0].Detail, tc.warn) {
+				t.Errorf("follow-up = %+v, want %q", followUp, tc.warn)
+			}
+		})
+	}
+}
+
+func TestSiteCountryWarnsAboutAreaCodeWithoutCountry(t *testing.T) {
+	cfg := &model.Config{
+		Variables: map[string]string{"default_countrycode": "44"},
+		Destinations: []model.Destination{
+			{Number: "79460000", AreaCode: "20", TrunkPrefix: "0", Type: "inbound", Enabled: true},
+		},
+	}
+	got := find(t, Build(cfg, nil, now), "dialplans", StatusManualFollowUp)
+	if len(got) != 1 || !strings.Contains(got[0].Detail, "inbound numbers with the area code 20 and no country code, but its switch variable default_countrycode is 44") {
+		t.Errorf("entries = %+v", got)
+	}
+}
+
 func TestForeignInboundNumbers(t *testing.T) {
 	for _, tc := range []struct {
 		d    model.Destination
