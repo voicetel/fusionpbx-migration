@@ -1,6 +1,8 @@
 package runtime
 
 import (
+	"log"
+	"os"
 	"strings"
 	"testing"
 
@@ -13,14 +15,17 @@ import (
 func TestFollowMeOnlyThroughTheDialplan(t *testing.T) {
 	const phone, followed = "<Sip>sip:1001@pbx.example.com</Sip>", "<Number>+12165285911</Number>"
 	for target, tc := range map[string]struct{ want, forward, destination string }{
-		"user/1001@pbx.example.com":           {want: phone},
-		"sofia/internal/1001@pbx.example.com": {want: phone},
-		"1001":                                {want: phone},
-		"group/sales@pbx.example.com":         {want: phone},
-		"loopback/1001":                       {want: followed},
-		"loopback/1001/pbx.example.com":       {want: followed},
-		"loopback/1001/XML":                   {want: "<Number>+18029886911</Number>", forward: "18029886911"},
-		"LOOPBACK/1001":                       {want: phone, destination: "loopback/1001"}, // does not go round
+		"user/1001@pbx.example.com":                              {want: phone},
+		"sofia/internal/1001@pbx.example.com":                    {want: phone},
+		"sofia/internal/1001@pbx.example.com;transport=tcp":      {want: phone},
+		"sofia/internal/1001@pbx.example.com:5060;transport=tcp": {want: phone},
+		"sips:1001@pbx.example.com":                              {want: phone},
+		"1001":                                                   {want: phone},
+		"group/sales@pbx.example.com":                            {want: phone},
+		"loopback/1001":                                          {want: followed},
+		"loopback/1001/pbx.example.com":                          {want: followed},
+		"loopback/1001/XML":                                      {want: "<Number>+18029886911</Number>", forward: "18029886911"},
+		"LOOPBACK/1001":                                          {want: phone, destination: "loopback/1001"}, // does not go round
 	} {
 		for _, app := range []string{"bridge", "callcenter"} {
 			data := target
@@ -74,6 +79,28 @@ func TestFollowMeEnabledInTheDirectory(t *testing.T) {
 			Destinations: []model.FollowMeDestination{{DestNumber: "12165285911"}}}}
 		if got := body(rinterp(cfg).RunVoice(pstnCall("1001"), "")); !strings.Contains(got, tc.want) {
 			t.Errorf("%s: got %s, want %s", name, got, tc.want)
+		}
+	}
+}
+
+// A foreign address keeps its parameters. sips: is dialled as sip: over TLS,
+// which VoiceML cannot do yet: the log says so.
+func TestForeignSIPAddress(t *testing.T) {
+	for target, want := range map[string]string{
+		"sofia/external/bob@sip.example.net;transport=tcp": "<Sip>sip:bob@sip.example.net;transport=tcp</Sip>",
+		"SIP:bob@sip.example.net":                          "<Sip>sip:bob@sip.example.net</Sip>",
+		"sips:bob@sip.example.net":                         "<Sip>sip:bob@sip.example.net;transport=tls</Sip>",
+	} {
+		var logged strings.Builder
+		log.SetOutput(&logged)
+		cfg := rcfg(dp("in", "public", "10", detail("0", "condition", "destination_number", "^500$", ""), detail("0", "action", "bridge", target, "")))
+		got := body(rinterp(cfg).RunVoice(destCall("500"), ""))
+		log.SetOutput(os.Stderr)
+		if !strings.Contains(got, want) {
+			t.Errorf("%s: got %s, want %s", target, got, want)
+		}
+		if tls := strings.Contains(want, "tls"); strings.Contains(logged.String(), "cannot dial yet") != tls {
+			t.Errorf("%s: logged %q", target, logged.String())
 		}
 	}
 }

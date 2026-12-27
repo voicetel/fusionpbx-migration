@@ -70,12 +70,13 @@ func TestGatewayTarget(t *testing.T) {
 	}{
 		{model.Gateway{Proxy: "sip.acme.example"}, "sip:sip.acme.example"},
 		{model.Gateway{Proxy: "SIP:sip.acme.example:5080", Transport: "udp"}, "sip:sip.acme.example:5080"},
-		{model.Gateway{Proxy: "sip.acme.example", Transport: "tls"}, "sip:sip.acme.example;transport=tls"},
+		{model.Gateway{Proxy: "sip.acme.example", Transport: "tls"}, ""}, // VoiceML has no TLS towards a carrier (callBroadcast #844)
+		{model.Gateway{Proxy: "sip.acme.example;transport=TLS"}, ""},
 		{model.Gateway{Proxy: "sip.acme.example;transport=tcp", Transport: "udp"}, "sip:sip.acme.example;transport=tcp"},
-		{model.Gateway{Proxy: "sips:sip.acme.example:5061"}, "sip:sip.acme.example:5061;transport=tls"},
+		{model.Gateway{Proxy: "sips:sip.acme.example:5061"}, ""},
 		{model.Gateway{Proxy: "SIPS:sip.acme.example", Transport: "tcp"}, "sip:sip.acme.example;transport=tcp"},
 		{model.Gateway{Proxy: "sips:sip.acme.example;transport=udp"}, "sip:sip.acme.example"},
-		{model.Gateway{OutboundProxy: "sips:edge.acme.example"}, "sip:edge.acme.example;transport=tls"},
+		{model.Gateway{OutboundProxy: "sips:edge.acme.example"}, ""},
 		{model.Gateway{Realm: "realm.example"}, "sip:realm.example"},
 		{model.Gateway{Proxy: "sip.acme.example", OutboundProxy: "edge.acme.example"}, "sip:edge.acme.example"},
 		{model.Gateway{Proxy: "[2001:db8::1]:5060"}, "sip:[2001:db8::1]:5060"},
