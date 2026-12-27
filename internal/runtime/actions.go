@@ -88,7 +88,9 @@ func (e *exec) actSet(data string) {
 
 const (
 	originationNumber = "origination_caller_id_number"
-	// exportedNumber is the variable with an exported originationNumber.
+	// exportedNumber marks an exported originationNumber. FreeSWITCH records
+	// the variable's name in its export list and reads the current value when
+	// the leg is dialed, so later set/unset actions take effect too.
 	exportedNumber = "exported:" + originationNumber
 )
 
@@ -100,10 +102,11 @@ func (e *exec) actExport(data string) {
 	if strings.TrimPrefix(strings.TrimSpace(name), "nolocal:") != originationNumber {
 		return
 	}
-	if value == "_undef_" {
-		value = ""
+	if value == "" || value == "_undef_" {
+		e.vars.Unset(exportedNumber)
+		return
 	}
-	e.vars.Set(exportedNumber, value)
+	e.vars.Set(exportedNumber, originationNumber)
 }
 
 // eachVariable splits the data of multiset and multiunset, which is separated
@@ -491,8 +494,10 @@ func clampTimeout(n int) int {
 // outbound_caller_id_number). VoiceML only presents owned or verified
 // numbers; anything else is the platform's call to refuse.
 func (e *exec) dialCallerID() string {
-	if n, _ := e.vars.Get(exportedNumber); strings.TrimSpace(n) != "" {
-		return e.vars.normalizeNumber(n)
+	if marker, ok := e.vars.Get(exportedNumber); ok && marker != "" {
+		if n, _ := e.vars.Get(originationNumber); strings.TrimSpace(n) != "" {
+			return e.vars.normalizeNumber(n)
+		}
 	}
 	if cid, ok := e.vars.Get("effective_caller_id_number"); ok && strings.TrimSpace(cid) != "" {
 		return e.vars.normalizeNumber(cid)
