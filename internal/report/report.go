@@ -774,6 +774,9 @@ func (b *builder) offlineMembers() {
 		case "sequence", "random", "rollover":
 			continue
 		}
+		if g.ForwardEnabled && strings.TrimSpace(g.ForwardDest) != "" {
+			continue // whole group forwards (actRingGroup); its members never ring
+		}
 		dests := b.ringGroupMembersReport(g)
 		limit := ringGroupLimit(g, dests)
 		legs := 0
