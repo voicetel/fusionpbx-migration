@@ -109,9 +109,13 @@ func gatewayTarget(g *model.Gateway) (string, error) {
 			transport = strings.ToLower(strings.TrimSpace(v))
 		}
 	}
+	if transport == "tls" {
+		// callBroadcast #844: a trunk with such a target would never carry a call.
+		return "", fmt.Errorf("it uses TLS, over which VoiceML cannot place calls yet; if the carrier also takes UDP or TCP, set that transport on the gateway in FusionPBX and export again")
+	}
 	target := "sip:" + hostPort
-	if transport == "tcp" || transport == "tls" {
-		target += ";transport=" + transport
+	if transport == "tcp" {
+		target += ";transport=tcp"
 	}
 	return target, nil
 }
