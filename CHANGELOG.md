@@ -13,6 +13,10 @@ attached by the Release workflow.
 
 ### Fixed
 
+- A `read` in a dialplan now reports `read_result` as `success`, `timeout` or
+  `failure` like FreeSWITCH, and carries out `=`, `+` and `x` terminators
+  (ending at the terminator, keeping or requiring it as the prefix says):
+  the platform's `<Gather>` callback already sends `FinishedOnKey`.
 - `*21` (toggling follow-me by phone) now also turns off do-not-disturb and
   forward-all on the extension, as `follow_me.lua` does: an extension in
   do-not-disturb or forwarding all calls follows its rule again after `*21`.
