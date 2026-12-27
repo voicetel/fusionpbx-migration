@@ -6,6 +6,11 @@ attached by the Release workflow.
 
 ## Unreleased
 
+### Added
+
+- `fusion-migrate version` and `fusion-runtime --version` print the version, and
+  the runtime logs it when it starts.
+
 ### Fixed
 
 - Both programs refuse an argument that is no flag. They used to ignore it and
