@@ -6,6 +6,12 @@ attached by the Release workflow.
 
 ## Unreleased
 
+### Changed
+
+- The state keeps the entry of a voicemail message deleted by phone for 30 days,
+  with the time of deletion, before removing it. It used to go at once. The
+  caller cannot reach the message in either case.
+
 ### Fixed
 
 - Released binaries print the plain version. Of v0.3.3, all but

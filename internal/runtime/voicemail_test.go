@@ -194,16 +194,73 @@ func TestVoicemailDeletePrunesEarlierDeletedIndexEntries(t *testing.T) {
 
 	in.toggles.mu.Lock()
 	defer in.toggles.mu.Unlock()
-	for _, key := range []string{"REold", "REnew"} {
-		if _, ok := in.toggles.VoicemailIndex[key]; ok {
-			t.Errorf("index entry %s was not pruned", key)
-		}
-		if _, ok := in.toggles.Voicemail[key]; ok {
-			t.Errorf("status override %s was not pruned", key)
-		}
+	if in.toggles.VoicemailIndex["REold"] != nil || in.toggles.Voicemail["REold"] != "" {
+		t.Error("REold, deleted at an unknown time, was not pruned")
+	}
+	if e := in.toggles.VoicemailIndex["REnew"]; e == nil || !e.Deleted.Equal(in.Now()) || in.toggles.Voicemail["REnew"] != "deleted" {
+		t.Errorf("REnew must stay for the grace period: %+v", e)
 	}
 	if in.toggles.Voicemail["m1"] != "deleted" {
 		t.Errorf("migrated message status was removed: %v", in.toggles.Voicemail)
+	}
+}
+
+// The entry of a deleted message goes 30 days later, at the next message.
+func TestVoicemailDeletedEntryIsKept30Days(t *testing.T) {
+	in := vmInterp(t, vmDepositConfig(nil))
+	start := in.Now()
+	vmDeposit(t, in, RecordResult{SID: "RE1", URL: "https://api.example.com/Recordings/RE1"})
+	press, _ := checkMail(in)
+	press("7")
+	for _, step := range []struct {
+		after time.Duration
+		next  string
+		kept  bool
+	}{{vmDeletedKept - time.Second, "RE2", true}, {vmDeletedKept, "RE3", false}} {
+		in.Now = func() time.Time { return start.Add(step.after) }
+		vmDeposit(t, in, RecordResult{SID: step.next, URL: "https://api.example.com/Recordings/" + step.next})
+		_, entry := in.toggles.VoicemailIndex["RE1"]
+		_, status := in.toggles.Voicemail["RE1"]
+		if entry != step.kept || status != step.kept {
+			t.Errorf("after %s: entry %v, status %v, want %v", step.after, entry, status, step.kept)
+		}
+		if _, got := checkMail(in); strings.Contains(got, "RE1") {
+			t.Errorf("after %s the deleted message plays: %s", step.after, got)
+		}
+	}
+}
+
+// A key pressed in a call that listed the message earlier does not bring it
+// back, and a second deletion does not start the 30 days again.
+func TestVoicemailDeletedStaysDeleted(t *testing.T) {
+	in := vmInterp(t, vmDepositConfig(nil))
+	vmDeposit(t, in, RecordResult{SID: "RE1", URL: "https://api.example.com/Recordings/RE1"})
+	deleted := in.Now()
+	e := &exec{in: in, call: vmDepositCall()}
+	e.vmDelete("RE1")
+	in.Now = func() time.Time { return deleted.Add(time.Hour) }
+	e.vmSave("RE1")
+	e.vmDelete("RE1")
+	if s, entry := in.toggles.Voicemail["RE1"], in.toggles.VoicemailIndex["RE1"]; s != "deleted" || entry == nil || !entry.Deleted.Equal(deleted) {
+		t.Errorf("status %q, entry %+v", s, entry)
+	}
+}
+
+func TestVoicemailStateFileKeepsRecentlyDeleted(t *testing.T) {
+	state := filepath.Join(t.TempDir(), "state.json")
+	ago := func(d time.Duration) string { return time.Now().Add(-d).Format(time.RFC3339) }
+	raw := `{"voicemail_messages": {"REa": "deleted", "REb": "deleted"}, "voicemail_index": {
+    "REa": {"sid": "REa", "box_uuid": "v1", "domain_uuid": "d1", "deleted": "` + ago(24*time.Hour) + `"},
+    "REb": {"sid": "REb", "box_uuid": "v1", "domain_uuid": "d1", "deleted": "` + ago(vmDeletedKept+time.Hour) + `"}}}`
+	if err := os.WriteFile(state, []byte(raw), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	in := vmInterp(t, vmDepositConfig(nil))
+	if err := in.UseStateFile(state); err != nil {
+		t.Fatal(err)
+	}
+	if in.toggles.VoicemailIndex["REa"] == nil || in.toggles.VoicemailIndex["REb"] != nil {
+		t.Errorf("index = %v", in.toggles.VoicemailIndex)
 	}
 }
 
@@ -413,8 +470,7 @@ func TestVoicemailNewMessage_SaveAndDelete(t *testing.T) {
 		t.Fatalf("saving moves the message to the saved list:\n%s", got)
 	}
 
-	// Delete from the saved list hides it (the platform recording stays;
-	// deletion hides until the owner decides otherwise).
+	// Delete from the saved list hides it (the platform recording stays).
 	in.RunVoicemailDigits(vmCallerCall("*97", "1000"), "2")
 	got = string(in.RunVoicemailDigits(vmCallerCall("*97", "1000"), "7"))
 	if !strings.Contains(got, "You have 0 saved messages") {
@@ -422,10 +478,10 @@ func TestVoicemailNewMessage_SaveAndDelete(t *testing.T) {
 	}
 	in.toggles.mu.Lock()
 	_, kept := in.toggles.VoicemailIndex["REsave0001"]
-	_, statusKept := in.toggles.Voicemail["REsave0001"]
+	status := in.toggles.Voicemail["REsave0001"]
 	in.toggles.mu.Unlock()
-	if kept || statusKept {
-		t.Fatalf("deleting a post-cutover message must remove its index entry and status (index=%v status=%v)", kept, statusKept)
+	if !kept || status != "deleted" {
+		t.Fatalf("a deleted message keeps its entry for the grace period (index=%v status=%q)", kept, status)
 	}
 }
 
