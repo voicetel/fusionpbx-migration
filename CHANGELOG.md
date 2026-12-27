@@ -21,6 +21,9 @@ attached by the Release workflow.
 
 ### Fixed
 
+- `map` replaces the login of an extension whose number changed in FusionPBX.
+  It kept the old number as the username, so the phone could not register under
+  the new one.
 - `map` works again for an extension, ACL or domain that was deleted in
   FusionPBX and made again under the same name. Its new entry takes over the
   resource of the old one; each run used to fail with "already belongs to".

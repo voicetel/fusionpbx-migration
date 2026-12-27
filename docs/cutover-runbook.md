@@ -105,6 +105,11 @@ still register, an address removed from an ACL can still call without a
 password, and without its `--map-gateway` a gateway's calls go over VoiceML's
 carrier again.
 
+An extension whose number changed in FusionPBX gets a new credential in place
+of the old one: configure its phone with the new number, and run `codes` again
+for its app. When two extensions exchanged their numbers, the first run fails
+for one of them; run `map` again.
+
 `--prune` deletes what is left over. Try it without `--execute` first and read
 the list: a flag you forgot makes a trunk or ACL in use look left over. With
 `--execute`, `map` prunes last, after it wrote `runtime.json`, and only if

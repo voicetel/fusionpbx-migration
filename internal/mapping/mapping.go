@@ -248,8 +248,13 @@ func (e *Executor) execute(op Op) OpResult {
 	if prev := e.State.Created[op.Key]; prev.Sid != "" {
 		// The updated resource is the one addressed: its sid does not
 		// change, whatever the response body carries.
-		_, err := e.Client.Update(path+"/"+prev.Sid, updateForm(op.Kind, form))
+		resp, err := e.Client.Update(path+"/"+prev.Sid, updateForm(op.Kind, form))
 		switch {
+		case err == nil && renumbered(op, resp):
+			if err := e.dropRenumbered(op.Key, prev, path); err != nil {
+				return OpResult{Op: op, Status: "failed", Sid: prev.Sid, Error: err.Error()}
+			}
+			return e.create(op, path, form)
 		case err == nil:
 			next := created(op, path, prev.Sid)
 			next.Adopted = prev.Adopted
@@ -262,6 +267,27 @@ func (e *Executor) execute(op Op) OpResult {
 		delete(e.State.Created, op.Key)
 	}
 	return e.create(op, path, form)
+}
+
+// renumbered reports whether a credential's username is no longer the
+// extension's number: FusionPBX changed it since. A username cannot be updated.
+func renumbered(op Op, resp map[string]any) bool {
+	username, _ := resp["username"].(string)
+	return op.Kind == "credential" && username != "" && !strings.EqualFold(username, op.Form.Get("Username"))
+}
+
+// dropRenumbered removes the credential of an extension's former number, with
+// its code, to make way for the new one. One that was on the tenant before the
+// migration only leaves the ledger.
+func (e *Executor) dropRenumbered(key string, old Created, path string) error {
+	if !old.Adopted {
+		if err := e.Client.Delete(path + "/" + old.Sid); err != nil && !isNotFound(err) {
+			return fmt.Errorf("the extension's number changed, and the login of the old one could not be deleted: %w", err)
+		}
+	}
+	delete(e.State.Created, key)
+	delete(e.State.Codes, strings.TrimPrefix(key, "credential:"))
+	return nil
 }
 
 // created is the ledger entry of an op's resource.
