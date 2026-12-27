@@ -14,7 +14,7 @@ func cmdTeardown(args []string) error {
 	includeAdopted := fs.Bool("include-adopted", false, "also delete resources that were on the tenant before the migration")
 	appsURL := fs.String("apps-url", "", "base URL of VoiceML Apps; needed when desk phones were imported")
 	tenant := addTenantFlags(fs, "actually delete (default: dry run)")
-	if err := fs.Parse(args); err != nil {
+	if err := parseArgs(fs, args); err != nil {
 		return err
 	}
 	if *statePath == "" {
