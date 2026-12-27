@@ -431,11 +431,28 @@ func (e *exec) vmSave(key string) {
 	e.add(Say("Message saved.", "", ""))
 }
 
-// vmDelete hides the message from *97. The platform Recording is left in
-// place: destroying a customer recording is an owner decision (default hide),
-// and migrated messages' IR audio is not the runtime's to delete either.
+// vmDelete removes the message from *97. For a post-cutover message the
+// index entry and its status override are dropped (the caller cannot bring
+// it back, and the toggles document would otherwise grow with every message
+// ever deleted); a migrated message stays in runtime.json, so its "deleted"
+// status override is kept to hide it. Earlier deleted index entries are
+// pruned too. The platform Recording is left in place: destroying a customer
+// recording is an owner decision (default hide), and migrated messages' IR
+// audio is not the runtime's to delete either.
 func (e *exec) vmDelete(key string) {
-	e.vmSetStatus(key, "deleted")
+	err := e.in.toggles.change(func(t *toggleState) {
+		if _, ok := t.VoicemailIndex[key]; ok {
+			delete(t.VoicemailIndex, key)
+			delete(t.Voicemail, key)
+		} else {
+			t.Voicemail[key] = "deleted"
+		}
+		t.pruneDeletedIndex()
+	})
+	if err != nil {
+		e.note("voicemail: persist deleted message: %v", err)
+	}
+	e.in.messagesChanged()
 	e.add(Say("Message deleted.", "", ""))
 }
 

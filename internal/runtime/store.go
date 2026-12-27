@@ -391,6 +391,21 @@ func (t *toggleState) adoptLocked(from *toggleState) {
 	if from.Mailboxes != nil {
 		t.Mailboxes = from.Mailboxes
 	}
+	t.pruneDeletedIndex()
+}
+
+// pruneDeletedIndex drops post-cutover voicemail index entries that were
+// deleted by phone, together with their status overrides. Older runs kept
+// the index entry (caller, URL, transcription) with status "deleted" for
+// ever; deleted messages cannot be restored by phone. A migrated message has
+// no index entry — it lives in runtime.json — so its "deleted" status stays.
+func (t *toggleState) pruneDeletedIndex() {
+	for key := range t.VoicemailIndex {
+		if t.Voicemail[key] == "deleted" {
+			delete(t.VoicemailIndex, key)
+			delete(t.Voicemail, key)
+		}
+	}
 }
 
 // useStore loads the persisted state from s and keeps later changes there
