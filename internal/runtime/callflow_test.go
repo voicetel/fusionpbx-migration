@@ -147,7 +147,7 @@ func TestRunVoice_CallFlow_PIN(t *testing.T) {
 	in.BaseURL = "https://rt.example.com"
 
 	got := string(in.RunVoice(destCall("*7000"), ""))
-	want := xmlHeader + `<Response><Gather numDigits="4" timeout="5" finishOnKey="#" input="dtmf" ` +
+	want := xmlHeader + `<Response><Gather numDigits="5" timeout="5" finishOnKey="#" input="dtmf" ` +
 		`action="https://rt.example.com/domain/d1/pin?call_flow_pin=cf1&amp;seq=1" method="POST">` +
 		`<Say>Please enter your pin number, followed by the pound key.</Say></Gather>` +
 		`<Redirect>https://rt.example.com/domain/d1/pin?call_flow_pin=cf1&amp;seq=1</Redirect></Response>`
@@ -231,6 +231,8 @@ func TestCallFlowPINWithoutFeatureCode(t *testing.T) {
 		"right":                 {[]string{"1234"}, joined},
 		"right the third time":  {[]string{"1111", "2222", "1234"}, joined},
 		"three wrong":           {[]string{"1111", "2222", "3333"}, failed},
+		"a digit too many":      {[]string{"12345", "1234"}, joined},
+		"three digits too many": {[]string{"12345", "12345", "12345"}, failed},
 		"silence is no try":     {[]string{"", "12", "1111", "2222", ""}, again},
 		"nine times too little": {[]string{"", "", "", "", "1", "", "", "", ""}, failed},
 	} {
