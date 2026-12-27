@@ -32,6 +32,12 @@ attached by the Release workflow.
 - `fusion-runtime` refuses two `--config` files with the same domain, at startup
   and on `SIGHUP`. It used to start, and every webhook of the second account got
   a 403.
+- `map`: a resource whose update fails on a re-run stays in `runtime.json`. It
+  was left out before, which moved a trunk's calls to VoiceML's carrier or
+  turned the message lamps off.
+- `map` lists what earlier runs created and the plan no longer has, such as the
+  credential of an extension disabled since. It stays active until it is
+  deleted on VoiceML.
 
 ## v0.3.1 — 2026-12-26
 
