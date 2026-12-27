@@ -432,6 +432,14 @@ func (e *exec) addressLegs(addr string) []leg {
 		addr, secure = rest, strings.EqualFold(scheme, "sips")
 	}
 	user, host, found := strings.Cut(addr, "@")
+	if registered, domain, ok := strings.Cut(addr, "%"); ok && !found { // the user's registered phone
+		x := e.vars.directory(registered, domain)
+		if x == nil {
+			e.note("bridge target %q: no such extension; skipped", addr)
+			return nil
+		}
+		return []leg{{Kind: "sip", Target: e.sipTarget(x.Extension + "@" + domain)}}
+	}
 	if !found {
 		if x := e.findExtension(e.call.DomainUUID, user); x != nil {
 			return e.userLegs(user + "@" + e.call.DomainName)
@@ -508,18 +516,34 @@ func (e *exec) gatewayLegs(rest string) []leg {
 		e.note("gateway %q is not mapped to a BYOC trunk; dialing %s over VoiceML's carrier", gw, number)
 		return e.numberLeg(number)
 	}
-	if number = e.vars.normalizeNumber(number); number == "" {
+	if number = e.dialNumber(number); number == "" {
 		return nil
 	}
 	return []leg{{Kind: "number", Target: number, Byoc: trunk}}
 }
 
 func (e *exec) numberLeg(n string) []leg {
-	n = e.vars.normalizeNumber(n)
+	n = e.dialNumber(n)
 	if n == "" {
 		return nil
 	}
 	return []leg{{Kind: "number", Target: carrierServiceNumber(n)}}
+}
+
+// dialNumber is the telephone number to dial for a target, "" when it is none:
+// the digits in a feature code or a dial string of some other kind are not the
+// number of anybody who is to be called.
+func (e *exec) dialNumber(target string) string {
+	number, _, _ := strings.Cut(strings.TrimSpace(target), ";") // ";npdi=yes"
+	if number == "" {
+		return ""
+	}
+	other := strings.Trim(strings.TrimPrefix(number, "+"), "0123456789 ().-")
+	if other != "" || !strings.ContainsAny(number, "0123456789") {
+		e.note("target %q is no telephone number; not dialed", target)
+		return ""
+	}
+	return e.vars.normalizeNumber(number)
 }
 
 // sipTarget converts "user@fusiondomain" to "sip:user@voicemldomain", applying

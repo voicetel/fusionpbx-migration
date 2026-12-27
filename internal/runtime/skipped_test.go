@@ -59,6 +59,7 @@ func TestUnresolvedCalls(t *testing.T) {
 		detail("0", "condition", "${user_exists id 1 d}", "${group_call(x@y)}", ""),
 		detail("0", "action", "set", "x=${regex(${db(select/r/k)}|a|b)} ${strftime(%H)} ${caller_id_number:-10}", ""),
 		detail("0", "action", "set", "y=${unclosed(", ""),
+		detail("0", "action", "bridge", "${sofia_contact(1000@${domain_name})}", ""),
 		detail("0", "action", "fifo", "${fifo_member(x)}", ""))
 	off := dp("off", "public", "20", detail("0", "action", "set", "x=${curl(x)}", ""))
 	off.Enabled = false
