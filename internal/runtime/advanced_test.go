@@ -50,7 +50,9 @@ func TestAdvancedMenuPIN(t *testing.T) {
 	in := start()
 	press, _ := advancedMenu(t, in)
 	hears(t, press("6"), "enter your new pin number")
-	hears(t, press("7"), "at least 2 digits")
+	hears(t, press(""), "at least 1 digit") // timeout does not clear the PIN
+	hears(t, press("7"), "changed to 7.")   // 1 digit is accepted with complexity off, as change_password.lua
+	hears(t, press("6"), "enter your new pin number")
 	hears(t, press("8642"), "changed to 8 6 4 2.")
 	hears(t, press("0"), "You have 0 new messages.")
 
