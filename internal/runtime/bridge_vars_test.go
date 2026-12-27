@@ -2,6 +2,7 @@ package runtime
 
 import (
 	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -16,7 +17,7 @@ func TestBridgeVariables(t *testing.T) {
 		return ""
 	}
 	const user = "user/1001@pbx.example.com"
-	for _, tc := range []struct{ name, bridge, timeout, callerID string }{
+	for _, tc := range []struct{ name, bridge, ring, callerID string }{
 		{"none", user, "30", "+12165285911"},
 		{"shorter leg", "[leg_timeout=10]" + user, "10", "+12165285911"},
 		{"longer leg", "[leg_timeout=50]" + user, "30", "+12165285911"},
@@ -37,8 +38,8 @@ func TestBridgeVariables(t *testing.T) {
 			detail("0", "action", "set", "effective_caller_id_number=2165285911", ""),
 			detail("0", "action", "bridge", tc.bridge, ""))))
 		got := body(in.RunVoice(destCall("600"), ""))
-		if attr(got, "timeout") != tc.timeout || attr(got, "callerId") != tc.callerID {
-			t.Errorf("%s: %s, want timeout %s, caller ID %s", tc.name, got, tc.timeout, tc.callerID)
+		if want := strconv.Itoa(clampTimeout(atoiOr(tc.ring, 0))); attr(got, "timeout") != want || attr(got, "callerId") != tc.callerID {
+			t.Errorf("%s: %s, want timeout %s, caller ID %s", tc.name, got, want, tc.callerID)
 		}
 		if tc.name == "never" && strings.Contains(got, "sip:1000@") {
 			t.Errorf("rings a target whose delay outlasts the bridge: %s", got)
@@ -126,7 +127,7 @@ func TestBridgeVariablesDoNotStay(t *testing.T) {
 		} else {
 			got = body(in.RunDialResult(destCall("600"), "no-answer"))
 		}
-		for _, s := range []string{"confirm?key=3", "+12165280911", `timeout="9"`} {
+		for _, s := range []string{"confirm?key=3", "+12165280911", `timeout="4"`} {
 			if strings.Contains(got, s) != want {
 				t.Errorf("bridge %d: %s in %s, want %v", i, s, got, want)
 			}

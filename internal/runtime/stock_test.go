@@ -97,7 +97,7 @@ func TestStockLocalExtension(t *testing.T) {
 	cfg := stockConfig(t)
 	for name, c := range map[string]*Call{"device": deviceCall(cfg, "1000"), "PSTN": pstnCall("1000")} {
 		got := body(rinterp(cfg).RunVoice(c, ""))
-		if !strings.Contains(got, "<Sip>sip:1000@pbx.example.com</Sip>") || !strings.Contains(got, `timeout="25"`) {
+		if !strings.Contains(got, "<Sip>sip:1000@pbx.example.com</Sip>") || !strings.Contains(got, `timeout="20"`) {
 			t.Errorf("%s: extension not rung with its call_timeout: %s", name, got)
 		}
 	}
