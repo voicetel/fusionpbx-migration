@@ -48,12 +48,56 @@ func (e *exec) actRead(data string) {
 	name := arg(3)
 	timeout := (max(atoiOr(arg(4), 1000), 1000) + 999) / 1000
 
-	// "=#" asks for the terminator, "+#" keeps it; <Gather> has one key.
+	// FreeSWITCH terminator spec: "=term" requires the terminator (a read that
+	// ends without it is a failure), "+term" keeps the terminator in the
+	// digits, "xterm" keeps it and reports failure, "none" collects digits
+	// only, and a bare list of terminators ends the read with the digits kept
+	// without them. The platform's <Gather> cannot tell a finish key from a
+	// timeout — its callback carries only the digits — so:
+	//   - a bare terminator list stays exact (the finish key ends the gather
+	//     and is not stored, as on the switch);
+	//   - "+term"/"xterm" get no finish key, so the terminator lands in the
+	//     digits; the read then ends at max digits or the gather timeout
+	//     instead of at the terminator (approximation, noted);
+	//   - "=term" is not enforceable: a caller who stops without pressing it
+	//     is indistinguishable from one who pressed it early — read_result
+	//     stays success/failure by digit count (documented in
+	//     docs/mapping-matrix.md).
 	finish := "#"
-	if terminators := strings.Trim(arg(5), "=+x"); terminators != "" {
-		finish = terminators[:1]
-		if strings.EqualFold(terminators, "none") {
-			finish = ""
+	keepTerm, termFails := false, false
+	if spec := strings.TrimSpace(arg(5)); strings.EqualFold(spec, "none") {
+		// FreeSWITCH collects digits only, ending at max digits or the timeout.
+		finish = ""
+	} else if spec != "" {
+		switch spec[0] {
+		case '=', '+', 'x', 'X':
+			if spec[0] == '+' {
+				keepTerm = true
+			}
+			if spec[0] == 'x' || spec[0] == 'X' {
+				keepTerm, termFails = true, true
+			}
+			body := strings.TrimLeft(spec[1:], "=+xX")
+			if t := strings.TrimRight(body, "="); t != "" {
+				// The first terminator ends the gather; the rest are
+				// approximated (only one finish key exists).
+				finish = t[:1]
+			} else {
+				finish = ""
+			}
+			if keepTerm {
+				// The terminator must stay in the digits: no finish key.
+				finish = ""
+			}
+			if termRequired := spec[0] == '='; termRequired {
+				e.note("read %q: the required terminator is not enforceable through <Gather>; a caller who stops without it reads as success", data)
+			}
+			if keepTerm {
+				e.note("read %q: the read ends at max digits or the timeout instead of at the terminator", data)
+			}
+		default:
+			// The first terminator ends the gather; the rest are approximated.
+			finish = spec[:1]
 		}
 	}
 
@@ -70,7 +114,7 @@ func (e *exec) actRead(data string) {
 	}
 	e.add(g.Verb())
 	e.add(Redirect(action))
-	e.sess.Pending = &pending{Kind: "read", Ref: name, Min: low, Seq: seq}
+	e.sess.Pending = &pending{Kind: "read", Ref: name, Min: low, Seq: seq, TermFails: termFails}
 	e.block = true
 }
 
@@ -122,7 +166,11 @@ func (e *exec) resumeRead(seq, digits string) {
 		e.vars.Set(p.Ref, digits)
 	}
 	result := "success"
-	if len(digits) < p.Min {
+	if p.TermFails {
+		// FreeSWITCH's "xterm": the terminator is kept in the digits and the
+		// switch reports failure whatever was entered.
+		result = "failure"
+	} else if len(digits) < p.Min {
 		result = "failure"
 	}
 	e.vars.Set("read_result", result)
