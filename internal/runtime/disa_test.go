@@ -20,7 +20,7 @@ func disaConfig(options ...string) *model.Config {
 }
 
 func TestDISA(t *testing.T) {
-	in := rinterp(disaConfig("pin_number=4711", "digit_timeout=3000"))
+	in := rinterp(disaConfig("pin_number=4711", "digit_timeout=3000", "outbound_caller_id_number=+18025550106"))
 	c := pstnCall("*3472")
 	got := body(in.RunVoice(c, ""))
 	if !strings.Contains(got, `numDigits="5" timeout="3" finishOnKey="#"`) || !strings.Contains(got, "enter your pin") {
@@ -37,8 +37,8 @@ func TestDISA(t *testing.T) {
 		t.Fatalf("number: %s", got)
 	}
 	got = body(cb(in, EndpointVoice, c, "context=pbx.example.com&transfer_to=12165550101", ""))
-	if !strings.Contains(got, "<Number>+12165550101</Number>") || !strings.Contains(got, `callerId="+18025550102"`) {
-		t.Errorf("not dialed as the caller: %s", got)
+	if !strings.Contains(got, "<Number>+12165550101</Number>") || !strings.Contains(got, `callerId="+18025550106"`) || strings.Contains(got, `callerId="+18025550102"`) {
+		t.Errorf("not dialed as the DISA caller ID (the caller's own number must not present): %s", got)
 	}
 }
 
@@ -84,6 +84,67 @@ func TestDISADestinations(t *testing.T) {
 		cb(in, EndpointRead, c, "seq=1", "4711")
 		if got := body(cb(in, EndpointRead, c, "seq=2", "12")); !strings.Contains(got, want) {
 			t.Errorf("%s: %s, want %s", option, got, want)
+		}
+	}
+}
+
+// TestDISACallerID pins the caller-ID contract: the authenticated caller
+// presents the DISA caller ID — the dialplan's outbound_caller_id_number,
+// else the extension behind the DISA number — on inside and outside
+// destinations alike, and an outside call with none to carry is refused
+// rather than going out as the caller's own number.
+func TestDISACallerID(t *testing.T) {
+	c := pstnCall("*3472")
+	local := dp("local", "pbx.example.com", "1000",
+		detail("0", "condition", "destination_number", `^100\d$`, ""),
+		detail("0", "action", "bridge", "user/$1@pbx.example.com", ""))
+	dial := func(cfg *model.Config, dest string) string {
+		cfg.Dialplans = append(cfg.Dialplans, local)
+		in := rinterp(cfg)
+		in.RunVoice(c, "")
+		cb(in, EndpointRead, c, "seq=1", "4711")
+		got := body(cb(in, EndpointRead, c, "seq=2", dest))
+		if strings.Contains(got, "<Hangup") { // the call is over
+			return got
+		}
+		return body(cb(in, EndpointVoice, c, "context=pbx.example.com&transfer_to="+dest, ""))
+	}
+	// The dialplan's caller ID rides an inside bridge to extension 1001.
+	got := dial(disaConfig("pin_number=4711", "digit_min_length=4", "outbound_caller_id_number=+18025550106"), "1001")
+	if !strings.Contains(got, `callerId="+18025550106"`) || strings.Contains(got, `callerId="+18025550102"`) {
+		t.Errorf("inside bridge does not present the DISA caller ID: %s", got)
+	}
+	// With nothing in the dialplan, the extension behind the feature code is
+	// used: *3472 belongs to extension 3472.
+	cfg := disaConfig("pin_number=4711")
+	cfg.Extensions = append(cfg.Extensions, model.Extension{UUID: "x3472", DomainUUID: "d1", Extension: "3472", Enabled: true,
+		Vars: map[string]string{"outbound_caller_id_number": "+18025497700"}})
+	if got = dial(cfg, "12165550101"); !strings.Contains(got, `callerId="+18025497700"`) || strings.Contains(got, `callerId="+18025550102"`) {
+		t.Errorf("outside bridge does not present the DISA extension's caller ID: %s", got)
+	}
+	// No caller ID anywhere: an outside call is refused, never presented as
+	// the caller's own number.
+	if got = dial(disaConfig("pin_number=4711"), "12165550101"); strings.Contains(got, "<Number") || strings.Contains(got, "callerId") || !strings.Contains(got, "<Hangup") {
+		t.Errorf("outside call without a caller ID to carry: %s", got)
+	}
+}
+
+// TestDISAPINCompare pins the constant-time PIN comparison: equal only when
+// the digits equal the PIN, whatever the lengths.
+func TestDISAPINCompare(t *testing.T) {
+	for _, tc := range []struct {
+		digits, pin string
+		want        bool
+	}{
+		{"4711", "4711", true},
+		{"4712", "4711", false},
+		{"471", "4711", false},
+		{"47110", "4711", false},
+		{"", "4711", false},
+		{"", "", true},
+	} {
+		if got := disaPinMatches(tc.digits, tc.pin); got != tc.want {
+			t.Errorf("pinMatches(%q, %q) = %v, want %v", tc.digits, tc.pin, got, tc.want)
 		}
 	}
 }
