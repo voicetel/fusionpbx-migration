@@ -125,6 +125,9 @@ func Plan(cfg *model.Config, opts Options) (*PlanResult, error) {
 	if err := checkListCallerIDs(opts.ListCallerIDs, domainByName); err != nil {
 		return nil, err
 	}
+	if err := checkDomainLabels(cfg, opts.DomainLabels); err != nil {
+		return nil, err
+	}
 	domains, err := clientDomainFirst(cfg.Domains, opts.ClientDomain)
 	if err != nil {
 		return nil, err
@@ -315,6 +318,30 @@ func clientDomainFirst(domains []model.Domain, name string) ([]model.Domain, err
 }
 
 var e164 = regexp.MustCompile(`^\+[1-9][0-9]{7,14}$`)
+
+// checkDomainLabels refuses a label override whose domain name is not in the
+// IR (a typo or a different case would otherwise be ignored silently and the
+// domain would get its derived label).
+func checkDomainLabels(cfg *model.Config, overrides map[string]string) error {
+	names := make([]string, 0, len(overrides))
+	for name := range overrides {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	for _, name := range names {
+		found := false
+		for i := range cfg.Domains {
+			if cfg.Domains[i].Name == name {
+				found = true
+				break
+			}
+		}
+		if !found {
+			return fmt.Errorf("mapping: --domain-label: no domain %q in the IR", name)
+		}
+	}
+	return nil
+}
 
 func checkListCallerIDs(ids map[string]string, domains map[string]*model.Domain) error {
 	owner := map[string]string{}

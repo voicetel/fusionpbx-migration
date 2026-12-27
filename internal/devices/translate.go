@@ -182,6 +182,22 @@ func Translate(cfg *model.Config, opts Options) (Document, error) {
 	if cfg == nil {
 		return Document{}, fmt.Errorf("devices: nil IR config")
 	}
+	if len(opts.Substitutions) > 0 {
+		used := map[string]bool{}
+		for _, d := range cfg.Devices {
+			used[strings.TrimSpace(d.Template)] = true
+		}
+		sources := make([]string, 0, len(opts.Substitutions))
+		for source := range opts.Substitutions {
+			sources = append(sources, source)
+		}
+		sort.Strings(sources)
+		for _, source := range sources {
+			if !used[source] {
+				return Document{}, fmt.Errorf("devices: --model-override: no device uses device_template %q", source)
+			}
+		}
+	}
 	cat, err := loadCatalogue()
 	if err != nil {
 		return Document{}, err
