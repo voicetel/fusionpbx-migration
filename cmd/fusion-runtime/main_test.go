@@ -4,6 +4,7 @@ import (
 	"crypto/hmac"
 	"crypto/sha1" // #nosec G505 -- Twilio's webhook signature is HMAC-SHA1
 	"encoding/base64"
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -318,5 +319,47 @@ func TestReloadReadsTheKeyAgain(t *testing.T) {
 	}
 	if reload(o, s.tenants); !accepted("rotated") {
 		t.Error("a missing file replaced the key")
+	}
+}
+
+// A domain in two documents would leave the second tenant without webhooks.
+func TestTenantsShareNoDomain(t *testing.T) {
+	dir := t.TempDir()
+	write := func(name string, domains ...string) string {
+		cfg := &model.Config{}
+		for _, d := range domains {
+			cfg.Domains = append(cfg.Domains, model.Domain{UUID: d, Name: d + ".example.com"})
+		}
+		raw, err := json.Marshal(cfg)
+		if err != nil {
+			t.Fatal(err)
+		}
+		path := filepath.Join(dir, name)
+		if err := os.WriteFile(path, raw, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		return path
+	}
+	o := &options{baseURL: testBase, insecureSkipSignature: true,
+		configs: configList{write("a.json", "d1", "d2"), write("b.json", "d2")}}
+	if _, _, err := buildTenants(o, []string{"", ""}, ""); err == nil || !strings.Contains(err.Error(), "a.json") || !strings.Contains(err.Error(), "d2.example.com") {
+		t.Fatalf("err = %v, want one that names the domain and the other file", err)
+	}
+
+	write("b.json", "d3")
+	tenants, _, err := buildTenants(o, []string{"", ""}, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	write("a.json", "d1")
+	write("b.json", "d1", "d3")
+	reload(o, tenants)
+	if tenants[0].in.HasDomain("d2") || tenants[1].in.HasDomain("d1") || !tenants[1].in.HasDomain("d3") {
+		t.Error("want a.json reloaded and b.json, which takes d1, refused")
+	}
+	// A domain can move to another tenant.
+	write("a.json", "d2")
+	if reload(o, tenants); !tenants[1].in.HasDomain("d1") {
+		t.Error("d1 did not move to the second tenant")
 	}
 }
