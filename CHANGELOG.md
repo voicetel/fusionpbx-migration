@@ -13,6 +13,11 @@ attached by the Release workflow.
   voicemail message with the message lamp on. As in FusionPBX, a recording no
   longer than `voicemail/message_silence_seconds` (3 by default) is asked for
   again, up to three times, and one of a second or less is never filed.
+- `devices`: a phone lent to another user (hot desking, `device_uuid_alternate`)
+  is imported with the lines and keys it has now, and reported, instead of
+  silently with its own. A device whose MAC is all zeros is no longer imported.
+- `devices`: phones keep the keys and settings of a disabled device profile, as
+  in FusionPBX.
 
 ## v0.3.1 — 2026-12-26
 
