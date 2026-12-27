@@ -98,7 +98,9 @@ const callFlowPINTries = 3
 // gatherCallFlowPIN emits the PIN prompt. call_flow.lua uses
 // playAndGetDigits(len, len+1, tries, digit_timeout, "#",
 // "phrase:voicemail_enter_pass:#", …); the TwiML counterpart is a <Gather>
-// whose action re-enters the runtime's pin route.
+// whose action re-enters the runtime's pin route. The digit beyond the PIN is
+// how a longer number shows as a wrong one; a caller ends the PIN with # or by
+// waiting.
 func (e *exec) gatherCallFlowPIN(f *model.CallFlow) {
 	pinLen := 0
 	for _, p := range strings.Split(f.PinNumbers, ",") {
@@ -115,7 +117,7 @@ func (e *exec) gatherCallFlowPIN(f *model.CallFlow) {
 		e.hangup()
 		return
 	}
-	g := Gather().NumDigits(pinLen).Timeout(5).FinishOnKey("#").Input("dtmf").Action(action).Method("POST")
+	g := Gather().NumDigits(pinLen + 1).Timeout(5).FinishOnKey("#").Input("dtmf").Action(action).Method("POST")
 	e.playMedia(&g.verb.Children, "phrase:voicemail_enter_pass")
 	e.add(g.Verb())
 	e.add(Redirect(action)) // timeout → empty PIN
