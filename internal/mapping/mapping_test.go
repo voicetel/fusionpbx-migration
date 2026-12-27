@@ -191,7 +191,7 @@ func TestSanitizeLabel(t *testing.T) {
 func TestSplitCIDR(t *testing.T) {
 	for _, tc := range []struct {
 		in, ip, prefix string
-		wantErr          bool
+		wantErr        bool
 	}{
 		{"203.0.113.5", "203.0.113.5", "32", false},
 		{"10.0.0.0/8", "10.0.0.0", "8", false},
