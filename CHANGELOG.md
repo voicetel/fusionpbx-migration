@@ -48,6 +48,11 @@ attached by the Release workflow.
 - A caller ID that is no number, such as `_undef_` or `Unknown`, is left out of
   the `<Dial>`; VoiceML refused the call. `anonymous` is still sent. A phone's
   call to an outside number then presents the extension's own number.
+- `set` splits at the first `=` or, without one, at the first comma; `export`
+  splits at `=` only. A name alone removes the variable, as in FreeSWITCH.
+- `export` with a `nolocal:` or `_nolocal_` prefix leaves the caller's own
+  variable alone. An exported `origination_caller_id_number` still reaches the
+  called phone.
 
 ## v0.3.2 — 2026-12-27
 
