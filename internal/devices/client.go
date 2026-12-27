@@ -135,17 +135,18 @@ type importResult struct {
 	Warnings []string `json:"warnings"`
 }
 
-func (c *Client) importDevices(devices []ImportDevice) ([]importResult, error) {
+func (c *Client) importDevices(devices []ImportDevice) ([]importResult, string, error) {
 	var out struct {
 		Results []importResult `json:"results"`
+		Warning string         `json:"warning"`
 	}
 	if err := c.do("POST", "desk-phones/import", ImportPayload{Devices: devices}, &out); err != nil {
-		return nil, err
+		return nil, "", err
 	}
 	if len(out.Results) != len(devices) {
-		return nil, fmt.Errorf("import of %d phones answered %d results", len(devices), len(out.Results))
+		return nil, "", fmt.Errorf("import of %d phones answered %d results", len(devices), len(out.Results))
 	}
-	return out.Results, nil
+	return out.Results, out.Warning, nil
 }
 
 func (c *Client) remove(mac string) error {
@@ -156,20 +157,23 @@ func (c *Client) remove(mac string) error {
 }
 
 // setAccess sets a domain's provisioning credential; an empty password lets
-// the server choose one. It returns the password in force.
-func (c *Client) setAccess(domainSID, username, password string) (string, error) {
+// the server choose one. It returns the password in force and the safe
+// zero-touch warning the answer may carry (the credential change succeeded;
+// only the rescheduling of the account's zero-touch phones failed).
+func (c *Client) setAccess(domainSID, username, password string) (string, string, error) {
 	in := map[string]string{"username": username}
 	if password != "" {
 		in["password"] = password
 	}
 	var out struct {
 		Password string `json:"password"`
+		Warning  string `json:"warning"`
 	}
 	if err := c.do("PUT", "access/"+url.PathEscape(domainSID), in, &out); err != nil {
-		return "", err
+		return "", "", err
 	}
 	if out.Password == "" {
-		return "", errors.New("the response carried no password")
+		return "", "", errors.New("the response carried no password")
 	}
-	return out.Password, nil
+	return out.Password, out.Warning, nil
 }
