@@ -250,6 +250,24 @@ func newTenant(label string, in *runtime.Interpreter, token string) *tenant {
 	return t
 }
 
+// domainTaken reports a domain of cfg that another tenant serves already.
+// Webhooks are routed by domain, so that only one tenant would get them. self
+// is the tenant that cfg is for, -1 for a new one; paths are the tenants'
+// config files.
+func domainTaken(cfg *model.Config, tenants []*tenant, self int, paths []string) error {
+	for i, tn := range tenants {
+		if i == self {
+			continue
+		}
+		for _, d := range cfg.Domains {
+			if tn.in.HasDomain(d.UUID) {
+				return fmt.Errorf("domain %s (%s) is also in %s: a domain can be served for one tenant only; build one document for each with fusion-migrate model --domain", d.Name, d.UUID, paths[i])
+			}
+		}
+	}
+	return nil
+}
+
 // reload reads every config and signature key again. What cannot be read
 // stays as it is; live calls keep their state.
 func reload(o *options, tenants []*tenant) {
@@ -262,8 +280,11 @@ func reload(o *options, tenants []*tenant) {
 			}
 		}
 		next, err := loadConfig(path, o.allowCredentials)
+		if err == nil {
+			err = domainTaken(next, tenants, i, o.configs)
+		}
 		if err != nil {
-			log.Printf("fusion-runtime: reload refused for %s, keeping the current config: %v", logSafe(path), err) // #nosec G706 -- flag-derived path, CR/LF-escaped via logSafe
+			log.Printf("fusion-runtime: reload refused for %s, keeping the current config: %v", logSafe(path), logSafe(err.Error())) // #nosec G706 -- flag-derived path, CR/LF-escaped via logSafe
 			continue
 		}
 		tenants[i].in.Reload(next)
@@ -284,6 +305,9 @@ func buildTenants(o *options, tokens []string, storeDSN string) (tenants []*tena
 		cfg, err := loadConfig(path, o.allowCredentials)
 		if err != nil {
 			return nil, nil, err
+		}
+		if err := domainTaken(cfg, tenants, -1, o.configs); err != nil {
+			return nil, nil, fmt.Errorf("--config %s: %w", path, err)
 		}
 		in := runtime.New(cfg)
 		in.BaseURL = o.baseURL
