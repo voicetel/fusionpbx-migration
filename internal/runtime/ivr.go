@@ -198,12 +198,6 @@ type ivrMatch struct {
 func (e *exec) ivrOptions(menu *model.IVRMenu, digits string) {
 	var matches []ivrMatch
 	for _, opt := range menu.Options {
-		// ivr_menu.lua only executes menu-exec-app and phrase option rows;
-		// a direct menu-exit row is not an action it knows ("invalid action
-		// in ivr") and is skipped, never hanging up or ending the call here.
-		if strings.EqualFold(strings.TrimSpace(opt.Action), "menu-exit") {
-			continue
-		}
 		pattern := opt.Digits
 		if isDigitString(pattern) {
 			pattern = "^" + pattern + "$"
@@ -214,6 +208,14 @@ func (e *exec) ivrOptions(menu *model.IVRMenu, digits string) {
 		}
 		m := re.FindStringSubmatch(digits)
 		if m == nil {
+			continue
+		}
+		// ivr_menu.lua carries out menu-exec-app and phrase option rows
+		// only; every other menu-* row is an unknown action ("invalid
+		// action in ivr") and counts as no match, so direct dial or the
+		// invalid sound follows instead of ending or re-entering the menu.
+		if action := strings.ToLower(strings.TrimSpace(opt.Action)); strings.HasPrefix(action, "menu-") && action != "menu-exec-app" {
+			e.note("ivr %q option %q: ivr_menu.lua does not carry out action %q; skipped", menu.Name, opt.Digits, opt.Action)
 			continue
 		}
 		app, data := resolveIVROption(opt)
