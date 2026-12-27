@@ -706,3 +706,16 @@ func TestVirtualExtensionsAreCountedNotFollowedUp(t *testing.T) {
 		}
 	}
 }
+
+// Nothing imports call history or contacts, so the report must not offer it:
+// whoever needs them has to keep an export of the old system.
+func TestHistoryAndContactsPromiseNoImport(t *testing.T) {
+	for _, table := range []string{"v_xml_cdr", "v_xml_cdr_json", "v_contacts", "v_contact_users", "v_contact_groups"} {
+		cfg := testConfig()
+		cfg.Unmapped = []model.UnmappedRow{{Table: table, Reason: "not snapshotted (2 rows)"}}
+		rows := find(t, Build(cfg, nil, now), table, StatusManualFollowUp)
+		if len(rows) != 1 || !strings.Contains(rows[0].Detail, "not imported") {
+			t.Errorf("%s: got %+v", table, rows)
+		}
+	}
+}

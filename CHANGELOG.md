@@ -81,6 +81,11 @@ attached by the Release workflow.
 - Voicemail retrieval (`*97`) hangs up without playing a message when an
   external caller enters an unknown or disabled mailbox id, as
   `check_password.lua` does; it used to say the extension was not valid first.
+- The mapping matrix and the report no longer promise what the tool does not do:
+  importing call history or contacts, running call broadcasts, and changing call
+  forwarding through an API. FusionPBX's audio streams are named as a gap.
+- `devices` prints VoiceML Apps' warning when the phones were imported but their
+  zero-touch registrations could not be scheduled for an update.
 
 ## v0.3.1 — 2026-12-26
 
