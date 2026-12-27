@@ -52,7 +52,7 @@ func (e *exec) actRingGroup(key string) {
 		e.note("ring group %q caller-ID number prefix %q cannot be presented (VoiceML presents owned/verified numbers only)", rg.Name, rg.CIDNumberPrefix)
 	}
 
-	job := &dialJob{Kind: "ringgroup", Ref: rg.UUID}
+	job := &dialJob{Kind: "ringgroup", Ref: rg.UUID, CallerID: e.dialCallerID()}
 	if rg.CallerIDNumber != "" {
 		job.CallerID = e.vars.normalizeNumber(rg.CallerIDNumber)
 	}

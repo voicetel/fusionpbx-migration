@@ -35,6 +35,9 @@ attached by the Release workflow.
   the account (21210), also for a phone. Only an outside number is presented
   now. Without one, VoiceML passes the caller's own identity to a phone, and a
   call to an outside number shows the extension's outbound number (#239).
+- A ring group without a caller ID number of its own presents the one that the
+  dialplan set, as a bridge does. Its members saw the caller's own number, and
+  a DISA call did not ring the group's outside numbers (#240).
 - DISA no longer invents `callerId` from an extension's bare internal number
   when neither the dialplan nor the extension sets an outside caller ID. VoiceML
   refuses an unowned explicit `callerId` with 21210 on `<Sip>` as well as

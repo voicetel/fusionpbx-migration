@@ -100,3 +100,47 @@ func TestExtensionNumberIsNotACallerID(t *testing.T) {
 		}
 	}
 }
+
+// index.lua bridges on the caller's channel: a group without a number of its
+// own presents the caller ID that the dialplan has set.
+func TestRingGroupPresentsTheDialplansCallerID(t *testing.T) {
+	const site, own = "+12085550103", "+12165550105"
+	group := func(set ...model.DialplanDetail) model.Dialplan {
+		return dp("rg", "pbx.example.com", "700", append(append([]model.DialplanDetail{
+			detail("0", "condition", "destination_number", "^(7000)$", "")}, set...),
+			detail("0", "action", "ring_group", "rg1", ""))...)
+	}
+	with := func(cfg *model.Config, number string) *model.Config {
+		cfg.RingGroups = []model.RingGroup{{UUID: "rg1", DomainUUID: "d1", Enabled: true, Strategy: "simultaneous", CallerIDNumber: number,
+			Destinations: []model.RingGroupDestination{{Number: "1001"}, {Number: "2165550101"}}}}
+		return cfg
+	}
+	set := detail("0", "action", "set", "effective_caller_id_number="+site, "")
+	for _, tc := range []struct {
+		name, want string
+		cfg        *model.Config
+	}{
+		{"set by the dialplan", site, with(rcfg(group(set)), "")},
+		{"the group's own number", own, with(rcfg(group(set)), own)},
+		{"nothing set", "", with(rcfg(group()), "")},
+	} {
+		c := pstnCall("7000")
+		c.Context = "pbx.example.com"
+		got := body(rinterp(tc.cfg).RunVoice(c, ""))
+		if !strings.Contains(got, "<Number>+12165550101</Number>") || strings.Contains(got, "callerId=") != (tc.want != "") ||
+			!strings.Contains(got, tc.want) {
+			t.Errorf("%s: %s, want caller ID %q", tc.name, got, tc.want)
+		}
+	}
+
+	cfg := with(disaConfig("pin_number=4711", "digit_min_length=4", "outbound_caller_id_number="+site), "")
+	cfg.Dialplans = append(cfg.Dialplans, group())
+	c, in := pstnCall("*3472"), rinterp(cfg)
+	in.RunVoice(c, "")
+	cb(in, EndpointRead, c, "seq=1", "4711")
+	cb(in, EndpointRead, c, "seq=2", "7000")
+	got := body(cb(in, EndpointVoice, c, "context=pbx.example.com&transfer_to=7000", ""))
+	if !strings.Contains(got, "<Number>+12165550101</Number>") || !strings.Contains(got, `callerId="`+site+`"`) {
+		t.Errorf("by DISA: %s, want the outside member with caller ID %s", got, site)
+	}
+}
