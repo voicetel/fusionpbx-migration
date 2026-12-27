@@ -95,6 +95,9 @@ attached by the Release workflow.
 - A dial string such as `sofia/internal/1001@pbx.example.com;transport=tcp`
   rings the migrated extension. With URI parameters or as `sips:` it was sent to
   the old PBX's name.
+- A mailbox's DTMF options (`v_voicemail_options`) keep their
+  `voicemail_option_order`, as `record_message.lua` reads them, instead of the
+  order the rows happened to be in the snapshot.
 
 ## v0.3.1 — 2026-12-26
 
