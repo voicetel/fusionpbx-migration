@@ -741,6 +741,22 @@ func TestStreamedRecordingsAreReported(t *testing.T) {
 	}
 }
 
+func TestExtensionLanguageIsReported(t *testing.T) {
+	cfg := testConfig()
+	cfg.Extensions[0].Language, cfg.Extensions[0].Dialect, cfg.Extensions[0].Voice = "en", "us", "callie"
+	cfg.Extensions[1].Language, cfg.Extensions[1].Dialect, cfg.Extensions[1].Voice = "fr", "fr", "amelie"
+	r := Build(cfg, nil, now)
+	var got []Entry
+	for _, e := range find(t, r, "extensions", StatusManualFollowUp) {
+		if strings.Contains(e.Detail, "extension_language") {
+			got = append(got, e)
+		}
+	}
+	if len(got) != 1 || got[0].ObjectID != "1001" || !strings.Contains(got[0].Detail, "fr/fr amelie") {
+		t.Errorf("language follow-ups = %+v", got)
+	}
+}
+
 func TestVirtualExtensionsAreCountedNotFollowedUp(t *testing.T) {
 	cfg := &model.Config{Extensions: []model.Extension{{UUID: "v", Extension: "700", Virtual: true, Enabled: true}}}
 	r := Build(cfg, nil, now)
