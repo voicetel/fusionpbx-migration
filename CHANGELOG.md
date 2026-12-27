@@ -66,6 +66,9 @@ attached by the Release workflow.
   inbound routes. The runtime took the whole `sip:` address for the dialed number
   and hung up. Forwarded to an outside number, such a call now presents the number
   that was called; VoiceML refused it without one.
+- `status` and `codes` refuse a `--state` file that does not exist. `status`
+  reported nothing missing, and `codes --execute` replaced the list to hand out
+  with an empty one.
 
 ## v0.3.1 — 2026-12-26
 
