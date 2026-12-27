@@ -317,6 +317,9 @@ type toggleState struct {
 	// "deleted" stay (hidden from *97): deletion hides the recording, it
 	// does not remove it from the platform (owner decision pending).
 	VoicemailIndex map[string]*VMIndexEntry `json:"voicemail_index,omitempty"`
+	// Mailboxes is mailbox uuid → what its user changed by phone, the PIN
+	// among it.
+	Mailboxes map[string]MailboxSettings `json:"mailboxes,omitempty"`
 }
 
 // VMIndexEntry is one post-migration voicemail message: the platform
@@ -335,7 +338,7 @@ type VMIndexEntry struct {
 }
 
 func newToggleState() *toggleState {
-	return &toggleState{Agents: map[string]string{}, CallFlow: map[string]string{}, FollowMe: map[string]bool{}, Hash: map[string]string{}, Extensions: map[string]map[string]string{}, Voicemail: map[string]string{}, VoicemailIndex: map[string]*VMIndexEntry{}}
+	return &toggleState{Agents: map[string]string{}, CallFlow: map[string]string{}, FollowMe: map[string]bool{}, Hash: map[string]string{}, Extensions: map[string]map[string]string{}, Voicemail: map[string]string{}, VoicemailIndex: map[string]*VMIndexEntry{}, Mailboxes: map[string]MailboxSettings{}}
 }
 
 // load reads path (a missing file is an empty state) and enables
@@ -382,6 +385,9 @@ func (t *toggleState) adoptLocked(from *toggleState) {
 	}
 	if from.VoicemailIndex != nil {
 		t.VoicemailIndex = from.VoicemailIndex
+	}
+	if from.Mailboxes != nil {
+		t.Mailboxes = from.Mailboxes
 	}
 }
 
