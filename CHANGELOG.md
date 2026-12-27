@@ -6,6 +6,13 @@ attached by the Release workflow.
 
 ## Unreleased
 
+### Added
+
+- `map --prune` deletes what earlier runs created and the plan no longer has,
+  such as the login of an extension that was deleted in FusionPBX. A dry run
+  shows it first. Phone numbers, and resources that were on the account before
+  the migration, are never pruned.
+
 ### Changed
 
 - The state keeps the entry of a voicemail message deleted by phone for 30 days,
@@ -14,6 +21,9 @@ attached by the Release workflow.
 
 ### Fixed
 
+- `map` works again for an extension, ACL or domain that was deleted in
+  FusionPBX and made again under the same name. Its new entry takes over the
+  resource of the old one; each run used to fail with "already belongs to".
 - Released binaries print the plain version. Of v0.3.3, all but
   `fusion-migrate` for amd64 print `v0.3.3+dirty`; their code is that of the tag.
 
