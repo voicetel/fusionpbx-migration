@@ -13,6 +13,9 @@ attached by the Release workflow.
 
 ### Fixed
 
+- On an IVR run by `ivr_menu.lua`, pressing a `menu-exit` option no longer
+  hangs up the caller: the option is skipped as it is by the script, and the
+  menu treats the digits as unmatched input instead.
 - Both programs refuse an argument that is no flag. They used to ignore it and
   every flag after it, so `--insecure-skip-signature false` accepted unsigned
   webhooks; a flag is turned off with `=false`.
