@@ -15,6 +15,9 @@ attached by the Release workflow.
 
 ### Fixed
 
+- `map --execute --generate-passwords` checks that the ledger belongs to the account
+  before it writes the passwords it generated into it. It used to change the
+  ledger of another account and only then refuse.
 - A control character or a byte that is not UTF-8, in a caller's name for
   example, no longer makes the TwiML invalid XML, which lost the call: the
   former is left out, the latter replaced.
