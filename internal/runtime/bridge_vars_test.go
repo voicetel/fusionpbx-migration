@@ -82,6 +82,37 @@ func TestExportedCallerIDFollowsLaterChanges(t *testing.T) {
 	}
 }
 
+// A "nolocal:" or "_nolocal_" export reaches the called leg only, without the
+// prefix. A later export replaces an earlier one.
+func TestExportedCallerIDNolocal(t *testing.T) {
+	const first, second = "2165550105", "2085550103"
+	for _, tc := range []struct {
+		name    string
+		exports []string
+		want    string
+	}{
+		{"nolocal:", []string{"nolocal:origination_caller_id_number=" + first}, "+1" + first},
+		{"_nolocal_", []string{"_nolocal_origination_caller_id_number=" + first}, "+1" + first},
+		{"any case", []string{"NoLocal:origination_caller_id_number=" + first}, "+1" + first},
+		{"nolocal: last", []string{"origination_caller_id_number=" + first, "nolocal:origination_caller_id_number=" + second}, "+1" + second},
+		{"nolocal: first", []string{"nolocal:origination_caller_id_number=" + first, "origination_caller_id_number=" + second}, "+1" + second},
+		{"other variable", []string{"nolocal:foo=" + first}, "+12165550101"},
+	} {
+		details := []model.DialplanDetail{
+			detail("0", "condition", "destination_number", "^600$", ""),
+			detail("0", "action", "set", "effective_caller_id_number=2165550101", ""),
+		}
+		for _, e := range tc.exports {
+			details = append(details, detail("0", "action", "export", e, ""))
+		}
+		details = append(details, detail("0", "action", "bridge", "user/1001@pbx.example.com", ""))
+		in := rinterp(rcfg(dp("b", "public", "1", details...)))
+		if got := body(in.RunVoice(destCall("600"), "")); !strings.Contains(got, `callerId="`+tc.want+`"`) {
+			t.Errorf("%s: %s", tc.name, got)
+		}
+	}
+}
+
 // What a bridge has in braces is over with it.
 func TestBridgeVariablesDoNotStay(t *testing.T) {
 	in := rinterp(rcfg(dp("b", "public", "1", detail("0", "condition", "destination_number", "^600$", ""),
