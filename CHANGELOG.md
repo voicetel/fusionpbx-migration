@@ -20,6 +20,10 @@ attached by the Release workflow.
 - A call flow's PIN with a digit too many is wrong. It was accepted, because the
   prompt ended at the length of the PIN. As on FusionPBX, callers now end the PIN
   with `#` or wait five seconds.
+- Outside North America, a national number dialed without its 0 that begins with
+  the digits of the country's own code (`331234567` in France) gets the code.
+  This now works in 13 more countries. In Germany and Austria such digits can
+  also be a number that has its code, and are still taken as one.
 
 ## v0.3.0 — 2026-12-26
 

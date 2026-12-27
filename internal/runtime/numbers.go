@@ -47,10 +47,18 @@ func (v *Vars) normalizeNumber(n string) string {
 	return digits
 }
 
-// nationalDigits is how long the national numbers of a country get that can
-// begin with the country's own code. Elsewhere a number that begins with the
-// code has it.
-var nationalDigits = map[string]int{"7": 10, "52": 10, "55": 11, "86": 11, "91": 10}
+// nationalDigits is how long the national numbers get that begin with the
+// digits of the country's own code: 331234567 of France has nine digits, so it is
+// not a number that has the code already. Elsewhere there are none, or, in
+// Austria and Germany, both readings are numbers in use (4921123456 is in Emden
+// without the code and in Düsseldorf with it): there the digits have the code,
+// as carriers send them, because users dial a 0 before a national number.
+// Checked against libphonenumber's metadata.
+var nationalDigits = map[string]int{
+	"7": 10, "20": 9, "27": 9, "31": 9, "33": 9, "41": 9, "46": 9, "48": 9,
+	"52": 10, "55": 11, "62": 9, "63": 9, "66": 9, "84": 9, "86": 11, "90": 10,
+	"91": 10, "92": 10, "383": 10,
+}
 
 // internationalNumber reads the digits dialed at a site outside North America:
 // after the exit code, with the country code, or a national number with or
