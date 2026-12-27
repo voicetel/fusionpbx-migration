@@ -101,6 +101,9 @@ attached by the Release workflow.
 - A mailbox's DTMF options (`v_voicemail_options`) keep their
   `voicemail_option_order`, as `record_message.lua` reads them, instead of the
   order the rows happened to be in the snapshot.
+- A called party who has to accept the call is asked three times, as FusionPBX's
+  `confirm.lua` does. It was two, for a limit of 30 seconds that VoiceML no longer
+  has.
 
 ## v0.3.1 — 2026-12-26
 
