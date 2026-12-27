@@ -765,3 +765,38 @@ func TestDialplansForEveryDomain(t *testing.T) {
 		}
 	}
 }
+
+func TestIVRMenuCIDPrefix(t *testing.T) {
+	cfg := ivrCfg()
+	cfg.IVRMenus[0].CIDPrefix = "9"
+
+	named := destCall("8200")
+	in := rinterp(cfg)
+	in.RunVoice(named, "")
+	sess := in.sessions.sessions[named.CallSid]
+	if sess == nil {
+		t.Fatal("no session for the IVR call")
+	}
+	if got := sess.Vars["caller_id_name"]; got != "9#Alice" {
+		t.Errorf("caller_id_name = %q, want 9#Alice", got)
+	}
+	if got := sess.Vars["effective_caller_id_name"]; got != "9#Alice" {
+		t.Errorf("effective_caller_id_name = %q, want 9#Alice", got)
+	}
+
+	// An unnamed caller is left alone, as ivr_menu.lua's #caller_id_name > 0 check does.
+	unnamed := destCall("8200")
+	unnamed.CallerIDName = ""
+	in = rinterp(cfg)
+	in.RunVoice(unnamed, "")
+	sess = in.sessions.sessions[unnamed.CallSid]
+	if sess == nil {
+		t.Fatal("no session for the unnamed IVR call")
+	}
+	if got := sess.Vars["caller_id_name"]; got != "" {
+		t.Errorf("caller_id_name = %q, want empty", got)
+	}
+	if got := sess.Vars["effective_caller_id_name"]; got != "" {
+		t.Errorf("effective_caller_id_name = %q, want empty", got)
+	}
+}
