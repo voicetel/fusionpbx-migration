@@ -549,17 +549,26 @@ func (e *exec) callTimeout() int {
 	return 60
 }
 
-// clampTimeout bounds a <Dial timeout> to Twilio's 5..600 seconds.
+// clampTimeout converts a FusionPBX ring timeout N (the seconds a caller
+// should ring) into the <Dial timeout> attribute VoiceML needs: VoiceML adds
+// Twilio's five-second grace to the attribute (dial_executor.go:
+// ringFor = timeout + 5, live-checked against Twilio in VoiceML),
+// so the attribute is max(1, N-5), capped at XML 600 (605 s of ringing).
+// N <= 0 is the switch's unset default: 60 s of ringing (XML 55). Ring times
+// below 6 s cannot be reproduced exactly: XML 1 is the platform's floor and
+// rings 6 s.
 func clampTimeout(n int) int {
-	switch {
-	case n <= 0:
-		return 60
-	case n < 5:
-		return 5
-	case n > 600:
-		return 600
+	if n <= 0 {
+		n = 60
 	}
-	return n
+	t := n - 5
+	if t < 1 {
+		t = 1
+	}
+	if t > 600 {
+		t = 600
+	}
+	return t
 }
 
 // dialCallerID is the caller ID presented on outbound legs: an exported
