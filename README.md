@@ -89,8 +89,10 @@ recreates the same features and functionality on the VoiceML platform
    numbers: it resolves the inbound destination, walks the migrated dialplan,
    and returns TwiML that VoiceML's interpreter executes. It verifies
    `X-Twilio-Signature` with the tenant API key (`--auth-token-file` or
-   `$FUSION_RUNTIME_AUTH_TOKEN`), and persists call-flow/follow-me toggles and
-   the voicemail message index in `--state-file`. One process can serve several
+   `$FUSION_RUNTIME_AUTH_TOKEN`), and persists what users change by
+   phone (call flows, follow-me, forwarding, do not disturb, agent logins,
+   voicemail PINs and greetings) and the voicemail message index in
+   `--state-file`. One process can serve several
    tenants (repeat `--config`, routed by domain UUID), and `--store=postgres`
    keeps sessions and toggles in PostgreSQL so a restart, deploy or second
    instance keeps calls alive — see `docs/runtime-deployment.md`.
