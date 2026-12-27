@@ -176,9 +176,12 @@ migrated Application/number's voice webhook at
 `https://<runtime-host>/domain/{uuid}/voice`. Every webhook must carry a valid
 `X-Twilio-Signature`; `--auth-token-file` (or `$FUSION_RUNTIME_AUTH_TOKEN`)
 supplies the tenant API key used to verify it. `--insecure-skip-signature` is
-lab-only. `--state-file` persists call-flow/follow-me toggles, voicemail
-message status and the post-cutover voicemail message index across restarts,
-`0600`; back it up. Per-call state (variable
+lab-only. `--state-file` persists across restarts what users change by phone
+(call-flow and follow-me toggles, call forwarding, do not disturb, agents
+logged in and out, voicemail PINs and greetings), the numbers redial (`*870`)
+and call return (`*69`) dial, voicemail message status and the post-cutover
+voicemail message index. It holds PINs: it is written `0600`; keep it and its
+backups private. `docs/runtime-deployment.md` has the details. Per-call state (variable
 table, IVR retry counters, pending actions) is in memory: run one instance per
 tenant and expect a restart to drop calls in progress, or use
 `--store=postgres` ([runtime-deployment.md](runtime-deployment.md)). After `map` writes a new `runtime.json`, reload the config
