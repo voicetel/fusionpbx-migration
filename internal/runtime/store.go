@@ -315,9 +315,8 @@ type toggleState struct {
 	// "@" and that mailbox's uuid after it. A message left through the mailbox <Record>
 	// lands in the platform's Recording resource; the runtime stores only
 	// this pointer (sid, media URL, mailbox, status flags) — never the
-	// audio or a metadata copy. Entries whose status override says
-	// "deleted" stay (hidden from *97): deletion hides the recording, it
-	// does not remove it from the platform (owner decision pending).
+	// audio or a metadata copy. Deleting a message in *97 removes its entry;
+	// the recording stays on the platform.
 	VoicemailIndex map[string]*VMIndexEntry `json:"voicemail_index,omitempty"`
 	// Mailboxes is mailbox uuid → what its user changed by phone, the PIN
 	// among it.
