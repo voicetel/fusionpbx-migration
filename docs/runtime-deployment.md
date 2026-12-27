@@ -13,7 +13,7 @@ fusion-runtime \
   --config /srv/fusion/runtime.json \
   --base-url https://fusion-rt.example.com \
   --auth-token-file /srv/fusion/secrets/api-key \
-  --state-file /srv/fusion/state.json
+  --state-file /srv/fusion/runtime-state.json
 ```
 
 - `--config` is the `runtime.json` written by `fusion-migrate map --execute`.
