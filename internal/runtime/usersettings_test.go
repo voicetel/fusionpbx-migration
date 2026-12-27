@@ -184,10 +184,10 @@ func TestMigratedDoNotDisturb(t *testing.T) {
 	queue := action("callcenter", "q@pbx.example.com")
 	queue.Queues = []model.Queue{{UUID: "q", DomainUUID: "d1", Name: "q", Strategy: "ring-all", Agents: []model.QueueAgent{
 		{Contact: "user/1000@pbx.example.com", Status: "Available"}, {Contact: "user/1001@pbx.example.com", Status: "Available"}}}}
-	follow := action("bridge", "user/1001@pbx.example.com")
+	follow := action("bridge", "loopback/1001")
 	follow.FollowMes = []model.FollowMe{{UUID: "f", DomainUUID: "d1", Extension: "1001", Enabled: true,
 		Destinations: []model.FollowMeDestination{{DestNumber: "1000"}, {DestNumber: "1001"}}}}
-	own := action("bridge", "user/1000@pbx.example.com")
+	own := action("bridge", "loopback/1000")
 	own.FollowMes = []model.FollowMe{{UUID: "f", DomainUUID: "d1", Extension: "1000", Enabled: true,
 		Destinations: []model.FollowMeDestination{{DestNumber: "1001"}}}}
 
@@ -217,6 +217,7 @@ func TestMigratedDoNotDisturb(t *testing.T) {
 
 func TestForwardAllTurnsFollowMeOff(t *testing.T) {
 	cfg := settingsConfig(t)
+	cfg.Dialplans = slices.Insert(cfg.Dialplans, 4, stock(t, "520", stockFollowMe))
 	cfg.FollowMes = []model.FollowMe{{UUID: "f", DomainUUID: "d1", Extension: "1000", Enabled: true,
 		Destinations: []model.FollowMeDestination{{DestNumber: "1001"}}}}
 	in := rinterp(cfg)
