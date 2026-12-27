@@ -763,3 +763,65 @@ func TestBuildImportPayloadEdgeCases(t *testing.T) {
 		t.Fatalf("empty doc payload = %+v findings %+v", emptyPayload, emptyFindings)
 	}
 }
+
+func TestTranslateAlternateDevice(t *testing.T) {
+	line := func(extension string) []model.DeviceLine {
+		return []model.DeviceLine{{LineNumber: "1", UserID: extension, Enabled: true}}
+	}
+	phone := model.Device{UUID: "phone", MAC: "001565aabb01", Template: "yealink/t54w", Vendor: "yealink", Label: "Desk", Enabled: true,
+		DomainUUID: "dom-1", ProfileUUID: "own", AlternateUUID: "lent", Lines: line("1001"),
+		Keys: []model.DeviceKey{{ID: "1", Category: "line", Value: "1001"}}}
+	lent := model.Device{UUID: "lent", MAC: "000000000000", Template: "yealink/t46s", Vendor: "yealink", Label: "Guest", Enabled: true,
+		DomainUUID: "dom-1", ProfileUUID: "theirs", Lines: line("1002"),
+		Keys: []model.DeviceKey{{ID: "1", Category: "line", Value: "1002"}}}
+	profile := func(uuid, location string, enabled bool) model.DeviceProfile {
+		return model.DeviceProfile{UUID: uuid, DomainUUID: "dom-1", Enabled: enabled,
+			Settings: []model.DeviceSetting{{Name: "location", Value: location, Enabled: true}}}
+	}
+	for name, tc := range map[string]struct {
+		change                              func(phone, lent *model.Device)
+		extension, label, location, finding string
+	}{
+		"enabled":  {nil, "ext-1002", "Guest", "theirs", "alternate_applied"},
+		"disabled": {func(_, l *model.Device) { l.Enabled = false }, "ext-1002", "Desk", "own", "alternate_applied"},
+		"missing":  {func(p, _ *model.Device) { p.AlternateUUID = "gone" }, "ext-1001", "Desk", "own", "alternate_missing"},
+		"none":     {func(p, _ *model.Device) { p.AlternateUUID = "" }, "ext-1001", "Desk", "own", ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			p, l := phone, lent
+			if tc.change != nil {
+				tc.change(&p, &l)
+			}
+			doc, err := Translate(&model.Config{
+				Domains: []model.Domain{{UUID: "dom-1", Name: "one.example"}},
+				Extensions: []model.Extension{{UUID: "ext-1001", DomainUUID: "dom-1", Extension: "1001"},
+					{UUID: "ext-1002", DomainUUID: "dom-1", Extension: "1002"}},
+				DeviceProfiles: []model.DeviceProfile{profile("own", "own", true), profile("theirs", "theirs", false)},
+				Devices:        []model.Device{p, l},
+			}, Options{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(doc.Devices) != 1 { // the device with the MAC of zeros is no phone
+				t.Fatalf("devices: %+v", doc.Devices)
+			}
+			got := doc.Devices[0]
+			if got.DeviceUUID != "phone" || got.MAC != "001565aabb01" || got.TemplateID != "yealink/t54w" || !got.Enabled {
+				t.Errorf("not the phone itself: %+v", got)
+			}
+			if got.ExtensionUUID != tc.extension || "ext-"+got.Keys["line"][0].Value != tc.extension ||
+				got.Settings["device_label"] != tc.label || got.Settings["location"] != tc.location {
+				t.Errorf("got %+v", got)
+			}
+			for _, kind := range []string{"alternate_applied", "alternate_missing"} {
+				found := false
+				for _, f := range doc.Findings {
+					found = found || f.Kind == kind && f.Level == LevelWarning
+				}
+				if found != (kind == tc.finding) {
+					t.Errorf("finding %s: %v", kind, found)
+				}
+			}
+		})
+	}
+}
