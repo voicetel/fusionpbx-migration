@@ -390,6 +390,7 @@ type RecordResult struct {
 	URL           string
 	Duration      string
 	Transcription string // TranscriptionText when the request carries a completed one
+	HungUp        bool   // the caller ended the recording by hanging up
 }
 
 // chunkSteps splits any step with more legs than one <Dial> may carry
