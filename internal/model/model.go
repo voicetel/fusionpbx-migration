@@ -121,6 +121,12 @@ type Extension struct {
 	ForwardDest      string `json:"forward_destination,omitempty"`
 	Enabled          bool   `json:"enabled"`
 	DirectoryVisible bool   `json:"directory_visible,omitempty"`
+	// Language, Dialect and Voice are the per-extension prompt language and
+	// voice (v_extensions.extension_language/dialect/voice); directory.lua
+	// exposes them as default_language, default_dialect and default_voice.
+	Language string `json:"language,omitempty"`
+	Dialect  string `json:"dialect,omitempty"`
+	Voice    string `json:"voice,omitempty"`
 	// Virtual extensions (extension_type) exist in the dialplan and have a
 	// mailbox, but no device may register as them.
 	Virtual       bool   `json:"virtual,omitempty"`

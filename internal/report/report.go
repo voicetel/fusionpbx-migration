@@ -204,6 +204,10 @@ func (b *builder) extensions() {
 	b.add("extensions", "", StatusApproximated,
 		"the calling user's directory variables (outbound_caller_id_*, toll_allow, call_timeout, enabled v_extension_settings variable rows, …) are applied by fusion-runtime for calls from authenticated VoiceML SIP devices; VoiceML presents only owned or verified caller IDs")
 	for _, e := range b.cfg.Extensions {
+		if speech := extensionSpeech(e); speech != "" {
+			b.add("extensions", e.Extension, StatusManualFollowUp,
+				"uses the extension language/voice "+speech+" (extension_language/dialect/voice); fusion-runtime speaks its Say prompts in English and plays the stock prompt files, so review what callers hear")
+		}
 		if len(e.ParamNames) > 0 {
 			b.add("extensions", e.Extension, StatusManualFollowUp,
 				"per-extension param setting(s) from v_extension_settings are not applied by fusion-runtime (review SIP registration / voicemail parameters on the endpoint or platform): "+
@@ -223,6 +227,22 @@ func (b *builder) extensions() {
 					"one configured by hand (an ATA, a third-party softphone) stops registering until it is entered there")
 		}
 	}
+}
+
+// extensionSpeech is the effective language/dialect voice an extension asks
+// for when it differs from the defaults (en/us callie); "" when it does not.
+func extensionSpeech(e model.Extension) string {
+	or := func(v, def string) string {
+		if v == "" {
+			return def
+		}
+		return v
+	}
+	language, dialect, voice := or(e.Language, "en"), or(e.Dialect, "us"), or(e.Voice, "callie")
+	if language == "en" && dialect == "us" && voice == "callie" {
+		return ""
+	}
+	return language + "/" + dialect + " " + voice
 }
 
 // codes summarizes the app provision codes; the codes themselves are only in
