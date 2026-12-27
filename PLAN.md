@@ -36,7 +36,8 @@ Reader core that produces JSON snapshots of every `v_*` table.
 Deliverable: `fusion-migrate ingest --source <dsn|file> --out <dir>`; run
 against a dump of the reference install (www.pbx.voicetel.com, `ce872e84`).
 **Status: shipped** (live PostgreSQL, SQLite file and plain `pg_dump`
-readers, version fingerprinting, policy exclusions, base64 audio extraction).
+readers, `v_software` version detection, policy exclusions, base64 audio
+extraction).
 The run against the reference dump is still pending access (task #19).
 
 ## Phase 2 — Model (IR)
