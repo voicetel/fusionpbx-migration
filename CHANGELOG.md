@@ -5,7 +5,7 @@ tagged `vMAJOR.MINOR.PATCH` (currently `v0.1.0`, `v0.2.0`, `v0.2.1`,
 `v0.3.0`, `v0.3.1`); binaries for linux/amd64 and linux/arm64 plus `SHA256SUMS` are
 attached by the Release workflow.
 
-## Unreleased
+## v0.3.2 — 2026-12-27
 
 ### Added
 
