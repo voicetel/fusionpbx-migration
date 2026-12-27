@@ -453,16 +453,77 @@ func (b *builder) callRecording() {
 	b.add("call_recording", "", StatusApproximated, detail)
 }
 
+// ringGroupForwardHops is how many call forwards the runtime follows for a
+// ring-group member (runtime ringGroupForwards).
+const ringGroupForwardHops = 3
+
+// extensionByKey resolves a ring-group member the way runtime.findExtension
+// does: an extension number, then a number alias, then an enabled extension
+// uuid.
+func (b *builder) extensionByKey(domainUUID, key string) *model.Extension {
+	if key == "" {
+		return nil
+	}
+	for i := range b.cfg.Extensions {
+		x := &b.cfg.Extensions[i]
+		if x.DomainUUID == domainUUID && x.Extension == key {
+			return x
+		}
+	}
+	for i := range b.cfg.Extensions {
+		x := &b.cfg.Extensions[i]
+		if x.DomainUUID == domainUUID && x.NumberAlias == key {
+			return x
+		}
+	}
+	for i := range b.cfg.Extensions {
+		x := &b.cfg.Extensions[i]
+		if x.DomainUUID == domainUUID && x.UUID == key && x.Enabled {
+			return x
+		}
+	}
+	return nil
+}
+
+// followMemberForwards follows a member's call-forward-all chain the way the
+// runtime's followAllForward does for groups that follow member forwarding.
+func (b *builder) followMemberForwards(domainUUID, number string) string {
+	for range ringGroupForwardHops {
+		x := b.extensionByKey(domainUUID, number)
+		if x == nil || !x.ForwardEnabled || strings.TrimSpace(x.ForwardDest) == "" {
+			return number
+		}
+		number = strings.TrimSpace(x.ForwardDest)
+	}
+	return number
+}
+
+// ringGroupOfflineForward is where the runtime sends a ring-group member
+// whose phone is not registered, or "" when the member has no such
+// destination. It resolves number aliases and follows forwarding when the
+// group is set to, as ringGroupMembers and offlineLegs do.
+func (b *builder) ringGroupOfflineForward(g model.RingGroup, member string) string {
+	member = strings.TrimSpace(member)
+	if g.FollowForwards {
+		member = b.followMemberForwards(g.DomainUUID, member)
+	}
+	x := b.extensionByKey(g.DomainUUID, member)
+	if x == nil {
+		return ""
+	}
+	to := x.OfflineForward()
+	if to == "" {
+		return ""
+	}
+	if g.FollowForwards {
+		to = b.followMemberForwards(g.DomainUUID, to)
+	}
+	return to
+}
+
 // offlineMembers names the members of groups that ring together whose calls
 // FusionPBX sends elsewhere while their phone is not registered.
 func (b *builder) offlineMembers() {
-	forwards := map[string]string{}
-	for i := range b.cfg.Extensions {
-		x := &b.cfg.Extensions[i]
-		if to := x.OfflineForward(); to != "" {
-			forwards[x.DomainUUID+"|"+x.Extension] = to
-		}
-	}
 	for _, g := range b.cfg.RingGroups {
 		switch strings.ToLower(strings.TrimSpace(g.Strategy)) {
 		case "sequence", "random", "rollover":
@@ -470,7 +531,7 @@ func (b *builder) offlineMembers() {
 		}
 		var members []string
 		for _, d := range g.Destinations {
-			if to := forwards[g.DomainUUID+"|"+strings.TrimSpace(d.Number)]; to != "" {
+			if to := b.ringGroupOfflineForward(g, d.Number); to != "" {
 				members = append(members, strings.TrimSpace(d.Number)+" → "+to)
 			}
 		}
