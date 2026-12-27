@@ -86,6 +86,9 @@ attached by the Release workflow.
   forwarding through an API. FusionPBX's audio streams are named as a gap.
 - `devices` prints VoiceML Apps' warning when the phones were imported but their
   zero-touch registrations could not be scheduled for an update.
+- An IVR menu's caller-ID prefix now sets both `caller_id_name` and
+  `effective_caller_id_name` as `ivr_menu.lua` does, and is not applied to an
+  unnamed caller.
 
 ## v0.3.1 — 2026-12-26
 
