@@ -131,7 +131,8 @@ type Executor struct {
 	// duplicated on the next run). A persist failure aborts the run.
 	Persist func(*State) error
 
-	runID string // see idempotencyKey
+	runID   string          // see idempotencyKey
+	planned map[string]bool // the ledger keys of the plan being run
 	// lists keeps the lists read so far, by path; nil reads them again.
 	lists map[string][]map[string]any
 }
@@ -150,6 +151,7 @@ func (e *Executor) Run(plan *PlanResult, cfg *model.Config, opts Options) (*RunR
 		return nil, err
 	}
 
+	e.planned = plan.keys()
 	for _, op := range plan.Ops {
 		if !op.Executable() {
 			out.Results = append(out.Results, OpResult{Op: op, Status: "skipped"})
@@ -451,22 +453,18 @@ func fillProvisioned(cfg *model.Config, plan *PlanResult, state *State, t Target
 
 // Leftover is a resource from an earlier run that the plan no longer has.
 type Leftover struct {
+	Key  string // in the ledger
 	Kind string
 	Name string // what it stands for in FusionPBX, as far as that is known
 	Path string
 }
 
 // Leftovers lists what the ledger records and the plan does not contain. map
-// does not delete it, so that a disabled extension can still register, and an
+// deletes it only when asked to (Prune), so that a disabled extension can still register, and an
 // address removed from an ACL can still call. Phone numbers are not listed:
 // they keep their routing in a run without the flag that assigns them.
 func (s *State) Leftovers(plan *PlanResult, cfg *model.Config) []Leftover {
-	planned := map[string]bool{}
-	for _, op := range plan.Ops {
-		if op.Executable() {
-			planned[op.Key] = true
-		}
-	}
+	planned := plan.keys()
 	names := map[string]string{}
 	for _, x := range cfg.Extensions {
 		names[x.UUID] = "extension " + x.Extension
@@ -496,7 +494,7 @@ func (s *State) Leftovers(plan *PlanResult, cfg *model.Config) []Leftover {
 		if path == "" {
 			path = c.Sid
 		}
-		out = append(out, Leftover{Kind: c.Kind, Name: strings.TrimSpace(name + " " + address), Path: path})
+		out = append(out, Leftover{Key: key, Kind: c.Kind, Name: strings.TrimSpace(name + " " + address), Path: path})
 	}
 	return out
 }
