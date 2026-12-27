@@ -104,6 +104,9 @@ attached by the Release workflow.
 - A called party who has to accept the call is asked three times, as FusionPBX's
   `confirm.lua` does. It was two, for a limit of 30 seconds that VoiceML no longer
   has.
+- Deleting a voicemail message left after the cutover removes its index entry
+  and status from the runtime's state instead of keeping them for ever; deleted
+  entries already in a state file or store are dropped when the state is loaded.
 
 ## v0.3.1 — 2026-12-26
 
