@@ -19,12 +19,12 @@ Reader core that produces JSON snapshots of every `v_*` table.
 - Sources: live PostgreSQL (`pgx`), live SQLite (`modernc.org/sqlite` or
   `mattn/go-sqlite3`), restored `pg_dump` (restore to ephemeral PG or parse
   plain-format dumps), copied `.db` sqlite file.
-- Version detection: `v_default_settings` (`software_version`) with fallback
-  fingerprinting (table/column presence, e.g. `v_xml_cdr_json` ⇒ ≥5.6,
-  `v_providers` ⇒ ≥5.4-era, `v_email_logs` ⇒ ≤ baseline-era). The reference
-  install predates tagged 5.x (commit `ce872e84`, 2020-02-10), so detection
-  must handle untagged development-line versions: record the raw
-  `software_version` plus a fingerprint verdict, never assume a tag.
+- Version detection: `v_software.software_version`, recorded as-is and left
+  empty when the table or row is absent. There is no schema-fingerprinting
+  fallback (`BaselineOK` compares the recorded version string with the
+  `ce872e84` floor; an empty version reports out of range). The reference
+  install predates tagged 5.x (commit `ce872e84`, 2020-02-10), so the raw
+  `software_version` is kept rather than assuming a tag.
 - Schema is read from the database itself (`information_schema` /
   `sqlite_master`) — never hardcoded per version; drift across 5.0→5.6 is
   additive, verified by table-list diff.
@@ -75,9 +75,10 @@ installs split with `model --domain <name>` (one IR per VoiceML account, #18).
    extension (username/password/outbound caller-ID strategy per the platform
    identity model — credential-list `friendly_name` E.164 = trunk identity;
    per-extension CID stays runtime-side).
-2. Phone numbers: create IncomingPhoneNumbers for migrated DIDs (operator
-   ports the numbers/carrier separately — the tool points VoiceUrl at
-   fusion-runtime).
+2. Phone numbers: look up each migrated DID already owned by the tenant by
+   `PhoneNumber` and point its VoiceUrl at fusion-runtime. The tool never
+   creates or claims numbers: a DID not on the tenant is skipped until it is
+   ported or claimed (operator action, separate from the tool).
 3. Applications: one per migrated domain (VoiceUrl → fusion-runtime
    `/domain/<uuid>/voice`).
 4. Queues/Conferences: created lazily by runtime on first use (VoiceML
