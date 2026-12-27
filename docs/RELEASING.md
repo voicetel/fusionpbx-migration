@@ -13,7 +13,7 @@ and attaches them to a GitHub release with a `SHA256SUMS` file.
    the minor; fixes only → bump the patch.
 2. **Gate.** On the release commit, run:
    ```sh
-   make check      # build, vet, race-enabled tests, golangci-lint
+   make check      # gofmt, vet, race-enabled tests, golangci-lint
    make security   # gosec, govulncheck, deadcode
    make verify     # the reference scenario suite
    ```
