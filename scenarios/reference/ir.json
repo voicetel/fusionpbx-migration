@@ -1,2666 +1,2666 @@
 {
- "meta": {
-  "fusion_version": "4.4.0",
-  "baseline_ok": true,
-  "source": "synthetic reference suite (scenarios/reference)",
-  "secrets_stripped": true
- },
- "domains": [
-  {
-   "uuid": "d1",
-   "name": "pbx.example.com",
-   "settings": {
-    "global.default_areacode": "216"
-   }
-  }
- ],
- "extensions": [
-  {
-   "uuid": "ext-1000",
-   "domain_uuid": "d1",
-   "extension": "1000",
-   "enabled": true,
-   "has_voicemail": true,
-   "user_context": "pbx.example.com"
+  "meta": {
+    "fusion_version": "4.4.0",
+    "baseline_ok": true,
+    "source": "synthetic reference suite (scenarios/reference)",
+    "secrets_stripped": true
   },
-  {
-   "uuid": "ext-1001",
-   "domain_uuid": "d1",
-   "extension": "1001",
-   "enabled": true,
-   "user_context": "pbx.example.com"
+  "domains": [
+    {
+      "uuid": "d1",
+      "name": "pbx.example.com",
+      "settings": {
+        "global.default_areacode": "216"
+      }
+    }
+  ],
+  "extensions": [
+    {
+      "uuid": "ext-1000",
+      "domain_uuid": "d1",
+      "extension": "1000",
+      "enabled": true,
+      "has_voicemail": true,
+      "user_context": "pbx.example.com"
+    },
+    {
+      "uuid": "ext-1001",
+      "domain_uuid": "d1",
+      "extension": "1001",
+      "enabled": true,
+      "user_context": "pbx.example.com"
+    },
+    {
+      "uuid": "ext-1002",
+      "domain_uuid": "d1",
+      "extension": "1002",
+      "enabled": true,
+      "user_context": "pbx.example.com",
+      "vars": {
+        "user_record": "all"
+      }
+    },
+    {
+      "uuid": "ext-1003",
+      "domain_uuid": "d1",
+      "extension": "1003",
+      "enabled": true,
+      "user_context": "pbx.example.com",
+      "vars": {
+        "forward_busy_enabled": "true",
+        "forward_busy_destination": "1001"
+      }
+    },
+    {
+      "uuid": "ext-1004",
+      "domain_uuid": "d1",
+      "extension": "1004",
+      "enabled": true,
+      "user_context": "pbx.example.com",
+      "vars": {
+        "follow_me_enabled": "true"
+      }
+    }
+  ],
+  "destinations": [
+    {
+      "uuid": "dest-1",
+      "domain_uuid": "d1",
+      "number": "8025550102",
+      "prefix": "1",
+      "context": "public",
+      "type": "inbound",
+      "dialplan_uuid": "dp-did",
+      "enabled": true
+    }
+  ],
+  "dialplans": [
+    {
+      "uuid": "dp-did",
+      "domain_uuid": "d1",
+      "name": "inbound route 8025550102",
+      "context": "public",
+      "order": "100",
+      "enabled": true,
+      "details": [
+        {
+          "uuid": "dp-did-c1",
+          "group": "0",
+          "order": "10",
+          "tag": "condition",
+          "type": "destination_number",
+          "data": "^\\+?1?(8025550102)$",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-did-direction",
+          "group": "0",
+          "order": "20",
+          "tag": "action",
+          "type": "export",
+          "data": "call_direction=inbound",
+          "inline": true,
+          "enabled": true
+        },
+        {
+          "uuid": "dp-did-a1",
+          "group": "0",
+          "order": "20",
+          "tag": "action",
+          "type": "transfer",
+          "data": "1000 XML pbx.example.com",
+          "enabled": true
+        }
+      ]
+    },
+    {
+      "uuid": "dp-tc",
+      "domain_uuid": "d1",
+      "name": "time condition business hours",
+      "context": "public",
+      "order": "110",
+      "enabled": true,
+      "details": [
+        {
+          "uuid": "dp-tc-c1",
+          "group": "0",
+          "order": "10",
+          "tag": "condition",
+          "type": "destination_number",
+          "data": "^8100$",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-tc-c2",
+          "group": "0",
+          "order": "20",
+          "tag": "condition",
+          "type": "minute-of-day",
+          "data": "541-1021",
+          "enabled": true,
+          "break_on": "never"
+        },
+        {
+          "uuid": "dp-tc-c3",
+          "group": "0",
+          "order": "30",
+          "tag": "condition",
+          "type": "wday",
+          "data": "2-6",
+          "enabled": true,
+          "break_on": "never"
+        },
+        {
+          "uuid": "dp-tc-direction",
+          "group": "0",
+          "order": "40",
+          "tag": "action",
+          "type": "export",
+          "data": "call_direction=inbound",
+          "inline": true,
+          "enabled": true
+        },
+        {
+          "uuid": "dp-tc-a1",
+          "group": "0",
+          "order": "40",
+          "tag": "action",
+          "type": "transfer",
+          "data": "1000 XML pbx.example.com",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-tc-c999",
+          "group": "999",
+          "order": "10",
+          "tag": "condition",
+          "type": "destination_number",
+          "data": "^8100$",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-tc-direction999",
+          "group": "999",
+          "order": "20",
+          "tag": "action",
+          "type": "export",
+          "data": "call_direction=inbound",
+          "inline": true,
+          "enabled": true
+        },
+        {
+          "uuid": "dp-tc-a999",
+          "group": "999",
+          "order": "20",
+          "tag": "action",
+          "type": "transfer",
+          "data": "8500 XML pbx.example.com",
+          "enabled": true
+        }
+      ]
+    },
+    {
+      "uuid": "dp-ivr",
+      "domain_uuid": "d1",
+      "name": "ivr menu 8200",
+      "context": "public",
+      "order": "120",
+      "enabled": true,
+      "details": [
+        {
+          "uuid": "dp-ivr-c1",
+          "group": "0",
+          "order": "10",
+          "tag": "condition",
+          "type": "destination_number",
+          "data": "^8200$",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-ivr-direction",
+          "group": "0",
+          "order": "20",
+          "tag": "action",
+          "type": "export",
+          "data": "call_direction=inbound",
+          "inline": true,
+          "enabled": true
+        },
+        {
+          "uuid": "dp-ivr-a1",
+          "group": "0",
+          "order": "20",
+          "tag": "action",
+          "type": "answer",
+          "data": "",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-ivr-a2",
+          "group": "0",
+          "order": "30",
+          "tag": "action",
+          "type": "set",
+          "data": "hangup_after_bridge=true",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-ivr-a3",
+          "group": "0",
+          "order": "40",
+          "tag": "action",
+          "type": "set",
+          "data": "ivr_menu_uuid=ivr1",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-ivr-a4",
+          "group": "0",
+          "order": "50",
+          "tag": "action",
+          "type": "lua",
+          "data": "ivr_menu.lua",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-ivr-a5",
+          "group": "0",
+          "order": "60",
+          "tag": "action",
+          "type": "transfer",
+          "data": "8500 XML pbx.example.com",
+          "enabled": true
+        }
+      ]
+    },
+    {
+      "uuid": "dp-rg",
+      "domain_uuid": "d1",
+      "name": "ring group 8300",
+      "context": "public",
+      "order": "130",
+      "enabled": true,
+      "details": [
+        {
+          "uuid": "dp-rg-c1",
+          "group": "0",
+          "order": "10",
+          "tag": "condition",
+          "type": "destination_number",
+          "data": "^8300$",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-rg-direction",
+          "group": "0",
+          "order": "20",
+          "tag": "action",
+          "type": "export",
+          "data": "call_direction=inbound",
+          "inline": true,
+          "enabled": true
+        },
+        {
+          "uuid": "dp-rg-a1",
+          "group": "0",
+          "order": "20",
+          "tag": "action",
+          "type": "set",
+          "data": "ring_group_uuid=rg1",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-rg-a2",
+          "group": "0",
+          "order": "30",
+          "tag": "action",
+          "type": "lua",
+          "data": "app.lua ring_groups",
+          "enabled": true
+        }
+      ]
+    },
+    {
+      "uuid": "dp-queue",
+      "domain_uuid": "d1",
+      "name": "queue support",
+      "context": "public",
+      "order": "140",
+      "enabled": true,
+      "details": [
+        {
+          "uuid": "dp-queue-c1",
+          "group": "0",
+          "order": "10",
+          "tag": "condition",
+          "type": "destination_number",
+          "data": "^8400$",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-queue-direction",
+          "group": "0",
+          "order": "20",
+          "tag": "action",
+          "type": "export",
+          "data": "call_direction=inbound",
+          "inline": true,
+          "enabled": true
+        },
+        {
+          "uuid": "dp-queue-a1",
+          "group": "0",
+          "order": "20",
+          "tag": "action",
+          "type": "answer",
+          "data": "",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-queue-a2",
+          "group": "0",
+          "order": "30",
+          "tag": "action",
+          "type": "set",
+          "data": "hangup_after_bridge=true",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-queue-a3",
+          "group": "0",
+          "order": "40",
+          "tag": "action",
+          "type": "callcenter",
+          "data": "q1",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-queue-a4",
+          "group": "0",
+          "order": "50",
+          "tag": "action",
+          "type": "transfer",
+          "data": "8500 XML pbx.example.com",
+          "enabled": true
+        }
+      ]
+    },
+    {
+      "uuid": "dp-conf",
+      "domain_uuid": "d1",
+      "name": "conference center 3000",
+      "context": "public",
+      "order": "150",
+      "enabled": true,
+      "details": [
+        {
+          "uuid": "dp-conf-c1",
+          "group": "0",
+          "order": "10",
+          "tag": "condition",
+          "type": "destination_number",
+          "data": "^(3000)(\\d{0,20})$",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-conf-direction",
+          "group": "0",
+          "order": "20",
+          "tag": "action",
+          "type": "export",
+          "data": "call_direction=inbound",
+          "inline": true,
+          "enabled": true
+        },
+        {
+          "uuid": "dp-conf-a1",
+          "group": "0",
+          "order": "20",
+          "tag": "action",
+          "type": "answer",
+          "data": "",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-conf-a2",
+          "group": "0",
+          "order": "30",
+          "tag": "action",
+          "type": "set",
+          "data": "destination_number=$1",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-conf-a3",
+          "group": "0",
+          "order": "40",
+          "tag": "action",
+          "type": "set",
+          "data": "pin_number=$2",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-conf-a4",
+          "group": "0",
+          "order": "50",
+          "tag": "action",
+          "type": "lua",
+          "data": "app.lua conference_center",
+          "enabled": true
+        }
+      ]
+    },
+    {
+      "uuid": "dp-vm",
+      "domain_uuid": "d1",
+      "name": "voicemail 8500",
+      "context": "public",
+      "order": "160",
+      "enabled": true,
+      "details": [
+        {
+          "uuid": "dp-vm-c1",
+          "group": "0",
+          "order": "10",
+          "tag": "condition",
+          "type": "destination_number",
+          "data": "^8500$",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-vm-direction",
+          "group": "0",
+          "order": "20",
+          "tag": "action",
+          "type": "export",
+          "data": "call_direction=inbound",
+          "inline": true,
+          "enabled": true
+        },
+        {
+          "uuid": "dp-vm-a1",
+          "group": "0",
+          "order": "20",
+          "tag": "action",
+          "type": "voicemail",
+          "data": "default ${domain_name} 1000",
+          "enabled": true
+        }
+      ]
+    },
+    {
+      "uuid": "dp-local",
+      "domain_uuid": "d1",
+      "name": "local_extension",
+      "context": "pbx.example.com",
+      "order": "890",
+      "enabled": true,
+      "details": [
+        {
+          "uuid": "dp-local-c1",
+          "group": "0",
+          "order": "10",
+          "tag": "condition",
+          "type": "destination_number",
+          "data": "^(10[01][0-9])$",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-local-a1",
+          "group": "0",
+          "order": "20",
+          "tag": "action",
+          "type": "export",
+          "data": "dialed_extension=$1",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-local-a2",
+          "group": "0",
+          "order": "30",
+          "tag": "action",
+          "type": "set",
+          "data": "call_timeout=30",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-local-a3",
+          "group": "0",
+          "order": "40",
+          "tag": "action",
+          "type": "set",
+          "data": "hangup_after_bridge=true",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-local-a4",
+          "group": "0",
+          "order": "50",
+          "tag": "action",
+          "type": "set",
+          "data": "continue_on_fail=true",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-local-h1",
+          "group": "0",
+          "order": "55",
+          "tag": "action",
+          "type": "hash",
+          "data": "insert/${domain_name}-call_return/${dialed_extension}/${caller_id_number}",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-local-h2",
+          "group": "0",
+          "order": "56",
+          "tag": "action",
+          "type": "hash",
+          "data": "insert/${domain_name}-last_dial_ext/${dialed_extension}/${uuid}",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-local-h3",
+          "group": "0",
+          "order": "57",
+          "tag": "action",
+          "type": "set",
+          "data": "called_party_call_group=${user_data(${dialed_extension}@${domain_name} var call_group)}",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-local-h4",
+          "group": "0",
+          "order": "58",
+          "tag": "action",
+          "type": "hash",
+          "data": "insert/${domain_name}-last_dial/${called_party_call_group}/${uuid}",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-local-a5",
+          "group": "0",
+          "order": "60",
+          "tag": "action",
+          "type": "bridge",
+          "data": "user/${destination_number}@${domain_name}",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-local-a6",
+          "group": "0",
+          "order": "70",
+          "tag": "action",
+          "type": "lua",
+          "data": "app.lua failure_handler",
+          "enabled": true
+        }
+      ],
+      "continue": true
+    },
+    {
+      "uuid": "dp-vm-dom",
+      "domain_uuid": "d1",
+      "name": "voicemail 8500 (domain)",
+      "context": "pbx.example.com",
+      "order": "900",
+      "enabled": true,
+      "details": [
+        {
+          "uuid": "dp-vm-dom-c1",
+          "group": "0",
+          "order": "10",
+          "tag": "condition",
+          "type": "destination_number",
+          "data": "^8500$",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-vm-dom-a1",
+          "group": "0",
+          "order": "20",
+          "tag": "action",
+          "type": "voicemail",
+          "data": "default ${domain_name} 1000",
+          "enabled": true
+        }
+      ]
+    },
+    {
+      "uuid": "dp-fm",
+      "domain_uuid": "d1",
+      "name": "follow me toggle",
+      "context": "pbx.example.com",
+      "order": "50",
+      "enabled": true,
+      "details": [
+        {
+          "uuid": "dp-fm-c1",
+          "group": "0",
+          "order": "10",
+          "tag": "condition",
+          "type": "destination_number",
+          "data": "^\\*21$",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-fm-a1",
+          "group": "0",
+          "order": "20",
+          "tag": "action",
+          "type": "answer",
+          "data": "",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-fm-a2",
+          "group": "0",
+          "order": "30",
+          "tag": "action",
+          "type": "lua",
+          "data": "follow_me.lua",
+          "enabled": true
+        }
+      ]
+    },
+    {
+      "uuid": "dp-vmret",
+      "domain_uuid": "d1",
+      "name": "voicemail retrieval",
+      "context": "pbx.example.com",
+      "order": "60",
+      "enabled": true,
+      "details": [
+        {
+          "uuid": "dp-vmret-1",
+          "group": "0",
+          "order": "10",
+          "tag": "condition",
+          "type": "destination_number",
+          "data": "^\\*97$",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-vmret-2",
+          "group": "0",
+          "order": "20",
+          "tag": "action",
+          "type": "answer",
+          "data": "",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-vmret-3",
+          "group": "0",
+          "order": "30",
+          "tag": "action",
+          "type": "sleep",
+          "data": "1000",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-vmret-4",
+          "group": "0",
+          "order": "40",
+          "tag": "action",
+          "type": "set",
+          "data": "record_append=false",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-vmret-5",
+          "group": "0",
+          "order": "50",
+          "tag": "action",
+          "type": "set",
+          "data": "voicemail_action=check",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-vmret-6",
+          "group": "0",
+          "order": "60",
+          "tag": "action",
+          "type": "set",
+          "data": "voicemail_id=${user_name}",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-vmret-7",
+          "group": "0",
+          "order": "70",
+          "tag": "action",
+          "type": "set",
+          "data": "voicemail_profile=default",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-vmret-8",
+          "group": "0",
+          "order": "80",
+          "tag": "action",
+          "type": "lua",
+          "data": "app.lua voicemail",
+          "enabled": true
+        }
+      ]
+    },
+    {
+      "uuid": "dp-userexists",
+      "domain_uuid": "d1",
+      "name": "user_exists",
+      "context": "pbx.example.com",
+      "order": "10",
+      "continue": true,
+      "enabled": true,
+      "details": [
+        {
+          "uuid": "dp-userexists-1",
+          "group": "0",
+          "order": "10",
+          "tag": "condition",
+          "type": "",
+          "data": "",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-userexists-2",
+          "group": "0",
+          "order": "20",
+          "tag": "action",
+          "type": "set",
+          "data": "user_exists=${user_exists id ${destination_number} ${domain_name}}",
+          "inline": true,
+          "enabled": true
+        },
+        {
+          "uuid": "dp-userexists-from",
+          "group": "0",
+          "order": "30",
+          "tag": "action",
+          "type": "set",
+          "data": "from_user_exists=${user_exists id ${sip_from_user} ${sip_from_host}}",
+          "inline": true,
+          "enabled": true
+        },
+        {
+          "uuid": "dp-userexists-c2",
+          "group": "1",
+          "order": "10",
+          "tag": "condition",
+          "type": "${user_exists}",
+          "data": "^true$",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-userexists-record",
+          "group": "1",
+          "order": "20",
+          "tag": "action",
+          "type": "set",
+          "data": "user_record=${user_data ${destination_number}@${domain_name} var user_record}",
+          "inline": true,
+          "enabled": true
+        }
+      ]
+    },
+    {
+      "uuid": "dp-voicemail",
+      "domain_uuid": "d1",
+      "name": "voicemail",
+      "context": "pbx.example.com",
+      "order": "900",
+      "enabled": true,
+      "details": [
+        {
+          "uuid": "dp-voicemail-1",
+          "group": "0",
+          "order": "10",
+          "tag": "condition",
+          "type": "${user_exists}",
+          "data": "true",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-voicemail-2",
+          "group": "0",
+          "order": "20",
+          "tag": "action",
+          "type": "set",
+          "data": "record_append=false",
+          "inline": true,
+          "enabled": true
+        },
+        {
+          "uuid": "dp-voicemail-3",
+          "group": "0",
+          "order": "30",
+          "tag": "action",
+          "type": "set",
+          "data": "voicemail_action=save",
+          "inline": true,
+          "enabled": true
+        },
+        {
+          "uuid": "dp-voicemail-4",
+          "group": "0",
+          "order": "40",
+          "tag": "action",
+          "type": "set",
+          "data": "voicemail_id=${destination_number}",
+          "inline": true,
+          "enabled": true
+        },
+        {
+          "uuid": "dp-voicemail-5",
+          "group": "0",
+          "order": "50",
+          "tag": "action",
+          "type": "set",
+          "data": "voicemail_profile=default",
+          "inline": true,
+          "enabled": true
+        },
+        {
+          "uuid": "dp-voicemail-6",
+          "group": "0",
+          "order": "60",
+          "tag": "action",
+          "type": "lua",
+          "data": "app.lua voicemail",
+          "enabled": true
+        }
+      ]
+    },
+    {
+      "uuid": "dp-direction",
+      "domain_uuid": "d1",
+      "name": "call-direction",
+      "context": "pbx.example.com",
+      "order": "35",
+      "continue": true,
+      "enabled": true,
+      "details": [
+        {
+          "uuid": "dp-direction-1",
+          "group": "0",
+          "order": "10",
+          "tag": "condition",
+          "type": "${call_direction}",
+          "data": "^$",
+          "break_on": "never",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-direction-2",
+          "group": "0",
+          "order": "20",
+          "tag": "action",
+          "type": "export",
+          "data": "call_direction=local",
+          "inline": true,
+          "enabled": true
+        }
+      ]
+    },
+    {
+      "uuid": "dp-userrecord",
+      "name": "user_record",
+      "context": "pbx.example.com",
+      "order": "50",
+      "continue": true,
+      "enabled": true,
+      "details": [
+        {
+          "uuid": "dp-userrecord-1",
+          "group": "0",
+          "order": "10",
+          "tag": "condition",
+          "type": "${user_exists}",
+          "data": "^true$",
+          "break_on": "never",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-userrecord-2",
+          "group": "1",
+          "order": "10",
+          "tag": "condition",
+          "type": "${user_record}",
+          "data": "^all$",
+          "break_on": "never",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-userrecord-3",
+          "group": "1",
+          "order": "20",
+          "tag": "action",
+          "type": "set",
+          "data": "record_session=true",
+          "inline": true,
+          "enabled": true
+        },
+        {
+          "uuid": "dp-userrecord-4",
+          "group": "2",
+          "order": "10",
+          "tag": "condition",
+          "type": "${user_exists}",
+          "data": "^true$",
+          "break_on": "never",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-userrecord-5",
+          "group": "3",
+          "order": "10",
+          "tag": "condition",
+          "type": "${call_direction}",
+          "data": "^inbound$",
+          "break_on": "never",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-userrecord-6",
+          "group": "4",
+          "order": "10",
+          "tag": "condition",
+          "type": "${user_record}",
+          "data": "^inbound$",
+          "break_on": "never",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-userrecord-7",
+          "group": "4",
+          "order": "20",
+          "tag": "action",
+          "type": "set",
+          "data": "record_session=true",
+          "inline": true,
+          "enabled": true
+        },
+        {
+          "uuid": "dp-userrecord-8",
+          "group": "5",
+          "order": "10",
+          "tag": "condition",
+          "type": "${user_exists}",
+          "data": "^true$",
+          "break_on": "never",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-userrecord-9",
+          "group": "6",
+          "order": "10",
+          "tag": "condition",
+          "type": "${call_direction}",
+          "data": "^outbound$",
+          "break_on": "never",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-userrecord-10",
+          "group": "7",
+          "order": "10",
+          "tag": "condition",
+          "type": "${user_record}",
+          "data": "^outbound$",
+          "break_on": "never",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-userrecord-11",
+          "group": "7",
+          "order": "20",
+          "tag": "action",
+          "type": "set",
+          "data": "record_session=true",
+          "inline": true,
+          "enabled": true
+        },
+        {
+          "uuid": "dp-userrecord-12",
+          "group": "8",
+          "order": "10",
+          "tag": "condition",
+          "type": "${user_exists}",
+          "data": "^true$",
+          "break_on": "never",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-userrecord-13",
+          "group": "9",
+          "order": "10",
+          "tag": "condition",
+          "type": "${call_direction}",
+          "data": "^local$",
+          "break_on": "never",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-userrecord-14",
+          "group": "10",
+          "order": "10",
+          "tag": "condition",
+          "type": "${user_record}",
+          "data": "^local$",
+          "break_on": "never",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-userrecord-15",
+          "group": "10",
+          "order": "20",
+          "tag": "action",
+          "type": "set",
+          "data": "record_session=true",
+          "inline": true,
+          "enabled": true
+        },
+        {
+          "uuid": "dp-userrecord-16",
+          "group": "11",
+          "order": "10",
+          "tag": "condition",
+          "type": "${from_user_exists}",
+          "data": "^true$",
+          "break_on": "never",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-userrecord-17",
+          "group": "11",
+          "order": "20",
+          "tag": "action",
+          "type": "set",
+          "data": "from_user_record=${user_data ${sip_from_user}@${sip_from_host} var user_record}",
+          "inline": true,
+          "enabled": true
+        },
+        {
+          "uuid": "dp-userrecord-18",
+          "group": "12",
+          "order": "10",
+          "tag": "condition",
+          "type": "${from_user_exists}",
+          "data": "^true$",
+          "break_on": "never",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-userrecord-19",
+          "group": "13",
+          "order": "10",
+          "tag": "condition",
+          "type": "${from_user_record}",
+          "data": "^all$",
+          "break_on": "never",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-userrecord-20",
+          "group": "13",
+          "order": "20",
+          "tag": "action",
+          "type": "set",
+          "data": "record_session=true",
+          "inline": true,
+          "enabled": true
+        },
+        {
+          "uuid": "dp-userrecord-21",
+          "group": "14",
+          "order": "10",
+          "tag": "condition",
+          "type": "${from_user_exists}",
+          "data": "^true$",
+          "break_on": "never",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-userrecord-22",
+          "group": "15",
+          "order": "10",
+          "tag": "condition",
+          "type": "${call_direction}",
+          "data": "^inbound$",
+          "break_on": "never",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-userrecord-23",
+          "group": "16",
+          "order": "10",
+          "tag": "condition",
+          "type": "${from_user_record}",
+          "data": "^inbound$",
+          "break_on": "never",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-userrecord-24",
+          "group": "16",
+          "order": "20",
+          "tag": "action",
+          "type": "set",
+          "data": "record_session=true",
+          "inline": true,
+          "enabled": true
+        },
+        {
+          "uuid": "dp-userrecord-25",
+          "group": "17",
+          "order": "10",
+          "tag": "condition",
+          "type": "${from_user_exists}",
+          "data": "^true$",
+          "break_on": "never",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-userrecord-26",
+          "group": "18",
+          "order": "10",
+          "tag": "condition",
+          "type": "${call_direction}",
+          "data": "^outbound$",
+          "break_on": "never",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-userrecord-27",
+          "group": "19",
+          "order": "10",
+          "tag": "condition",
+          "type": "${from_user_record}",
+          "data": "^outbound$",
+          "break_on": "never",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-userrecord-28",
+          "group": "19",
+          "order": "20",
+          "tag": "action",
+          "type": "set",
+          "data": "record_session=true",
+          "inline": true,
+          "enabled": true
+        },
+        {
+          "uuid": "dp-userrecord-29",
+          "group": "20",
+          "order": "10",
+          "tag": "condition",
+          "type": "${from_user_exists}",
+          "data": "^true$",
+          "break_on": "never",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-userrecord-30",
+          "group": "21",
+          "order": "10",
+          "tag": "condition",
+          "type": "${call_direction}",
+          "data": "^local$",
+          "break_on": "never",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-userrecord-31",
+          "group": "22",
+          "order": "10",
+          "tag": "condition",
+          "type": "${from_user_record}",
+          "data": "^local$",
+          "break_on": "never",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-userrecord-32",
+          "group": "22",
+          "order": "20",
+          "tag": "action",
+          "type": "set",
+          "data": "record_session=true",
+          "inline": true,
+          "enabled": true
+        },
+        {
+          "uuid": "dp-userrecord-33",
+          "group": "23",
+          "order": "10",
+          "tag": "condition",
+          "type": "${record_session}",
+          "data": "^true$",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-userrecord-34",
+          "group": "24",
+          "order": "10",
+          "tag": "condition",
+          "type": "${call_direction}",
+          "data": "^inbound",
+          "break_on": "never",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-userrecord-35",
+          "group": "24",
+          "order": "20",
+          "tag": "action",
+          "type": "set",
+          "data": "record_stereo=true",
+          "inline": true,
+          "enabled": true
+        },
+        {
+          "uuid": "dp-userrecord-36",
+          "group": "25",
+          "order": "10",
+          "tag": "condition",
+          "type": "${record_session}",
+          "data": "^true$",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-userrecord-37",
+          "group": "26",
+          "order": "10",
+          "tag": "condition",
+          "type": "${call_direction}",
+          "data": "^outbound$",
+          "break_on": "never",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-userrecord-38",
+          "group": "26",
+          "order": "20",
+          "tag": "action",
+          "type": "set",
+          "data": "record_stereo_swap=true",
+          "inline": true,
+          "enabled": true
+        },
+        {
+          "uuid": "dp-userrecord-39",
+          "group": "27",
+          "order": "10",
+          "tag": "condition",
+          "type": "${record_session}",
+          "data": "^true$",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-userrecord-40",
+          "group": "28",
+          "order": "10",
+          "tag": "condition",
+          "type": "${call_direction}",
+          "data": "^local$",
+          "break_on": "never",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-userrecord-41",
+          "group": "28",
+          "order": "20",
+          "tag": "action",
+          "type": "set",
+          "data": "record_stereo=true",
+          "inline": true,
+          "enabled": true
+        },
+        {
+          "uuid": "dp-userrecord-42",
+          "group": "29",
+          "order": "10",
+          "tag": "condition",
+          "type": "${record_path}",
+          "data": "^$",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-userrecord-43",
+          "group": "30",
+          "order": "10",
+          "tag": "condition",
+          "type": "${record_session}",
+          "data": "^true$",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-userrecord-44",
+          "group": "30",
+          "order": "20",
+          "tag": "action",
+          "type": "set",
+          "data": "record_path=${recordings_dir}/${domain_name}/archive/${strftime(%Y)}/${strftime(%b)}/${strftime(%d)}",
+          "inline": true,
+          "enabled": true
+        },
+        {
+          "uuid": "dp-userrecord-45",
+          "group": "30",
+          "order": "30",
+          "tag": "action",
+          "type": "set",
+          "data": "record_name=${uuid}.${record_ext}",
+          "inline": true,
+          "enabled": true
+        },
+        {
+          "uuid": "dp-userrecord-46",
+          "group": "30",
+          "order": "40",
+          "tag": "action",
+          "type": "mkdir",
+          "data": "${record_path}",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-userrecord-47",
+          "group": "30",
+          "order": "50",
+          "tag": "action",
+          "type": "bind_digit_action",
+          "data": "local,*5,api:uuid_record,${uuid} mask ${recordings_dir}/${domain_name}/archive/${strftime(%Y)}/${strftime(%b)}/${strftime(%d)}/${uuid}.${record_ext},both,self",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-userrecord-48",
+          "group": "30",
+          "order": "60",
+          "tag": "action",
+          "type": "bind_digit_action",
+          "data": "local,*6,api:uuid_record,${uuid} unmask ${recordings_dir}/${domain_name}/archive/${strftime(%Y)}/${strftime(%b)}/${strftime(%d)}/${uuid}.${record_ext},both,self",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-userrecord-49",
+          "group": "30",
+          "order": "70",
+          "tag": "action",
+          "type": "set",
+          "data": "record_append=true",
+          "inline": true,
+          "enabled": true
+        },
+        {
+          "uuid": "dp-userrecord-50",
+          "group": "30",
+          "order": "80",
+          "tag": "action",
+          "type": "set",
+          "data": "record_in_progress=true",
+          "inline": true,
+          "enabled": true
+        },
+        {
+          "uuid": "dp-userrecord-51",
+          "group": "30",
+          "order": "90",
+          "tag": "action",
+          "type": "set",
+          "data": "recording_follow_transfer=true",
+          "inline": true,
+          "enabled": true
+        },
+        {
+          "uuid": "dp-userrecord-52",
+          "group": "30",
+          "order": "100",
+          "tag": "action",
+          "type": "set",
+          "data": "uuid_record_result=${uuid_record ${uuid} start ${record_path}/${record_name}}",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-userrecord-53",
+          "group": "30",
+          "order": "110",
+          "tag": "action",
+          "type": "set",
+          "data": "record_answer_req=true",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-userrecord-54",
+          "group": "30",
+          "order": "120",
+          "tag": "action",
+          "type": "record_session",
+          "data": "${record_path}/${record_name}",
+          "enabled": true
+        }
+      ],
+      "domain_uuid": "d1"
+    },
+    {
+      "uuid": "dp-out-acme",
+      "domain_uuid": "d1",
+      "name": "outbound 7 gw-acme",
+      "context": "pbx.example.com",
+      "order": "100",
+      "enabled": true,
+      "details": [
+        {
+          "uuid": "dp-out-acme-c1",
+          "group": "0",
+          "order": "10",
+          "tag": "condition",
+          "type": "destination_number",
+          "data": "^7(\\d{10})$",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-out-acme-a1",
+          "group": "0",
+          "order": "20",
+          "tag": "action",
+          "type": "bridge",
+          "data": "sofia/gateway/gw-acme/$1",
+          "enabled": true
+        }
+      ]
+    },
+    {
+      "uuid": "dp-out-other",
+      "domain_uuid": "d1",
+      "name": "outbound 6 gw-other",
+      "context": "pbx.example.com",
+      "order": "110",
+      "enabled": true,
+      "details": [
+        {
+          "uuid": "dp-out-other-c1",
+          "group": "0",
+          "order": "10",
+          "tag": "condition",
+          "type": "destination_number",
+          "data": "^6(\\d{10})$",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-out-other-a1",
+          "group": "0",
+          "order": "20",
+          "tag": "action",
+          "type": "bridge",
+          "data": "sofia/gateway/gw-other/$1",
+          "enabled": true
+        }
+      ]
+    },
+    {
+      "uuid": "dp-out-7d",
+      "domain_uuid": "d1",
+      "name": "outbound 7 digits",
+      "context": "pbx.example.com",
+      "order": "120",
+      "enabled": true,
+      "details": [
+        {
+          "uuid": "dp-out-7d-c1",
+          "group": "0",
+          "order": "10",
+          "tag": "condition",
+          "type": "destination_number",
+          "data": "^(\\d{7})$",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-out-7d-a1",
+          "group": "0",
+          "order": "20",
+          "tag": "action",
+          "type": "translate",
+          "data": "$1 local",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-out-7d-a2",
+          "group": "0",
+          "order": "30",
+          "tag": "action",
+          "type": "bridge",
+          "data": "sofia/gateway/gw-other/${translated}",
+          "enabled": true
+        }
+      ]
+    },
+    {
+      "uuid": "dp-out-10d",
+      "domain_uuid": "d1",
+      "name": "outbound 10 digits",
+      "context": "pbx.example.com",
+      "order": "130",
+      "enabled": true,
+      "details": [
+        {
+          "uuid": "dp-out-10d-c1",
+          "group": "0",
+          "order": "10",
+          "tag": "condition",
+          "type": "destination_number",
+          "data": "^5(\\d{10})$",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-out-10d-a1",
+          "group": "0",
+          "order": "20",
+          "tag": "action",
+          "type": "bridge",
+          "data": "sofia/gateway/gw-other/${translate($1 local)}",
+          "enabled": true
+        }
+      ]
+    },
+    {
+      "uuid": "dp-clock",
+      "domain_uuid": "d1",
+      "name": "talking clock date and time",
+      "context": "pbx.example.com",
+      "order": "530",
+      "enabled": true,
+      "details": [
+        {
+          "uuid": "dp-clock-01",
+          "group": "0",
+          "order": "10",
+          "tag": "condition",
+          "type": "destination_number",
+          "data": "^\\*9172$",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-clock-02",
+          "group": "0",
+          "order": "20",
+          "tag": "action",
+          "type": "answer",
+          "data": "",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-clock-03",
+          "group": "0",
+          "order": "30",
+          "tag": "action",
+          "type": "sleep",
+          "data": "1000",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-clock-04",
+          "group": "0",
+          "order": "40",
+          "tag": "action",
+          "type": "say",
+          "data": "${default_language} CURRENT_DATE_TIME pronounced ${strepoch()}",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-clock-05",
+          "group": "0",
+          "order": "50",
+          "tag": "action",
+          "type": "hangup",
+          "data": "",
+          "enabled": true
+        }
+      ]
+    },
+    {
+      "uuid": "dp-ask",
+      "domain_uuid": "d1",
+      "name": "ask for an extension",
+      "context": "pbx.example.com",
+      "order": "540",
+      "enabled": true,
+      "details": [
+        {
+          "uuid": "dp-ask-01",
+          "group": "0",
+          "order": "10",
+          "tag": "condition",
+          "type": "destination_number",
+          "data": "^8700$",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-ask-02",
+          "group": "0",
+          "order": "20",
+          "tag": "action",
+          "type": "read",
+          "data": "3 4 'tone_stream://%(10000,0,350,440)' target_num 10000 #",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-ask-03",
+          "group": "0",
+          "order": "30",
+          "tag": "action",
+          "type": "execute_extension",
+          "data": "dial_${target_num} XML ${context}",
+          "enabled": true
+        }
+      ]
+    },
+    {
+      "uuid": "dp-ask-dial",
+      "domain_uuid": "d1",
+      "name": "ask for an extension: dial",
+      "context": "pbx.example.com",
+      "order": "541",
+      "enabled": true,
+      "details": [
+        {
+          "uuid": "dp-ask-dial-01",
+          "group": "0",
+          "order": "10",
+          "tag": "condition",
+          "type": "destination_number",
+          "data": "^dial_(\\d+)$",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-ask-dial-02",
+          "group": "0",
+          "order": "20",
+          "tag": "action",
+          "type": "transfer",
+          "data": "$1 XML ${context}",
+          "enabled": true
+        }
+      ]
+    },
+    {
+      "uuid": "dp-ask-none",
+      "domain_uuid": "d1",
+      "name": "ask for an extension: nothing entered",
+      "context": "pbx.example.com",
+      "order": "542",
+      "enabled": true,
+      "details": [
+        {
+          "uuid": "dp-ask-none-01",
+          "group": "0",
+          "order": "10",
+          "tag": "condition",
+          "type": "destination_number",
+          "data": "^dial_$",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-ask-none-02",
+          "group": "0",
+          "order": "20",
+          "tag": "action",
+          "type": "execute_extension",
+          "data": "8700 XML ${context}",
+          "enabled": true
+        }
+      ]
+    },
+    {
+      "uuid": "dp-forward",
+      "domain_uuid": "d1",
+      "name": "forwarding variables",
+      "context": "pbx.example.com",
+      "order": "15",
+      "enabled": true,
+      "details": [
+        {
+          "uuid": "dp-forward-01",
+          "group": "0",
+          "order": "10",
+          "tag": "condition",
+          "type": "${user_exists}",
+          "data": "^true$",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-forward-02",
+          "group": "0",
+          "order": "20",
+          "tag": "action",
+          "type": "set",
+          "data": "forward_busy_enabled=${user_data ${destination_number}@${domain_name} var forward_busy_enabled}",
+          "inline": true,
+          "enabled": true
+        },
+        {
+          "uuid": "dp-forward-03",
+          "group": "0",
+          "order": "30",
+          "tag": "action",
+          "type": "set",
+          "data": "forward_busy_destination=${user_data ${destination_number}@${domain_name} var forward_busy_destination}",
+          "inline": true,
+          "enabled": true
+        }
+      ],
+      "continue": true
+    },
+    {
+      "uuid": "dp-dnd",
+      "domain_uuid": "d1",
+      "name": "do-not-disturb",
+      "context": "pbx.example.com",
+      "order": "490",
+      "enabled": true,
+      "details": [
+        {
+          "uuid": "dp-dnd-01",
+          "group": "0",
+          "order": "10",
+          "tag": "condition",
+          "type": "destination_number",
+          "data": "^\\*78$",
+          "enabled": true,
+          "break_on": "on-true"
+        },
+        {
+          "uuid": "dp-dnd-02",
+          "group": "0",
+          "order": "20",
+          "tag": "action",
+          "type": "set",
+          "data": "enabled=true",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-dnd-03",
+          "group": "0",
+          "order": "30",
+          "tag": "action",
+          "type": "lua",
+          "data": "do_not_disturb.lua",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-dnd-14",
+          "group": "1",
+          "order": "40",
+          "tag": "condition",
+          "type": "destination_number",
+          "data": "^\\*79$",
+          "enabled": true,
+          "break_on": "on-true"
+        },
+        {
+          "uuid": "dp-dnd-15",
+          "group": "1",
+          "order": "50",
+          "tag": "action",
+          "type": "set",
+          "data": "enabled=false",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-dnd-16",
+          "group": "1",
+          "order": "60",
+          "tag": "action",
+          "type": "lua",
+          "data": "do_not_disturb.lua",
+          "enabled": true
+        }
+      ]
+    },
+    {
+      "uuid": "dp-cf",
+      "domain_uuid": "d1",
+      "name": "call-forward",
+      "context": "pbx.example.com",
+      "order": "500",
+      "enabled": true,
+      "details": [
+        {
+          "uuid": "dp-cf-01",
+          "group": "0",
+          "order": "10",
+          "tag": "condition",
+          "type": "destination_number",
+          "data": "^\\*72(\\d{2,20})$",
+          "enabled": true,
+          "break_on": "on-true"
+        },
+        {
+          "uuid": "dp-cf-02",
+          "group": "0",
+          "order": "20",
+          "tag": "action",
+          "type": "set",
+          "data": "enabled=true",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-cf-03",
+          "group": "0",
+          "order": "30",
+          "tag": "action",
+          "type": "lua",
+          "data": "call_forward.lua $1",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-cf-14",
+          "group": "1",
+          "order": "40",
+          "tag": "condition",
+          "type": "destination_number",
+          "data": "^\\*73$",
+          "enabled": true,
+          "break_on": "on-true"
+        },
+        {
+          "uuid": "dp-cf-15",
+          "group": "1",
+          "order": "50",
+          "tag": "action",
+          "type": "set",
+          "data": "enabled=false",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-cf-16",
+          "group": "1",
+          "order": "60",
+          "tag": "action",
+          "type": "lua",
+          "data": "call_forward.lua",
+          "enabled": true
+        }
+      ]
+    },
+    {
+      "uuid": "dp-cfa",
+      "domain_uuid": "d1",
+      "name": "call-forward-all",
+      "context": "pbx.example.com",
+      "order": "515",
+      "enabled": true,
+      "details": [
+        {
+          "uuid": "dp-cfa-01",
+          "group": "0",
+          "order": "10",
+          "tag": "condition",
+          "type": "${user_data ${destination_number}@${domain_name} var forward_all_enabled}",
+          "data": "^true$",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-cfa-02",
+          "group": "0",
+          "order": "20",
+          "tag": "action",
+          "type": "transfer",
+          "data": "${user_data ${destination_number}@${domain_name} var forward_all_destination} XML ${domain_name}",
+          "enabled": true
+        }
+      ]
+    },
+    {
+      "uuid": "dp-agent",
+      "domain_uuid": "d1",
+      "name": "agent_status",
+      "context": "pbx.example.com",
+      "order": "200",
+      "enabled": true,
+      "details": [
+        {
+          "uuid": "dp-agent-1",
+          "group": "0",
+          "order": "10",
+          "tag": "condition",
+          "type": "destination_number",
+          "data": "^\\*22$",
+          "enabled": true,
+          "break_on": "on-true"
+        },
+        {
+          "uuid": "dp-agent-2",
+          "group": "0",
+          "order": "20",
+          "tag": "action",
+          "type": "set",
+          "data": "agent_id=${sip_from_user}",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-agent-3",
+          "group": "0",
+          "order": "30",
+          "tag": "action",
+          "type": "lua",
+          "data": "app.lua agent_status",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-agent-5",
+          "group": "1",
+          "order": "40",
+          "tag": "condition",
+          "type": "destination_number",
+          "data": "^\\*23$",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-agent-6",
+          "group": "1",
+          "order": "50",
+          "tag": "action",
+          "type": "set",
+          "data": "agent_id=",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-agent-7",
+          "group": "1",
+          "order": "60",
+          "tag": "action",
+          "type": "lua",
+          "data": "app.lua agent_status",
+          "enabled": true
+        }
+      ]
+    },
+    {
+      "uuid": "dp-disa",
+      "domain_uuid": "d1",
+      "name": "disa",
+      "context": "pbx.example.com",
+      "order": "420",
+      "enabled": true,
+      "details": [
+        {
+          "uuid": "dp-disa-1",
+          "group": "0",
+          "order": "10",
+          "tag": "condition",
+          "type": "destination_number",
+          "data": "^\\*(3472)$",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-disa-2",
+          "group": "0",
+          "order": "20",
+          "tag": "action",
+          "type": "answer",
+          "data": "",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-disa-3",
+          "group": "0",
+          "order": "30",
+          "tag": "action",
+          "type": "set",
+          "data": "pin_number=4711",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-disa-4",
+          "group": "0",
+          "order": "40",
+          "tag": "action",
+          "type": "set",
+          "data": "digit_min_length=4",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-disa-5",
+          "group": "0",
+          "order": "50",
+          "tag": "action",
+          "type": "lua",
+          "data": "disa.lua",
+          "enabled": true
+        }
+      ]
+    },
+    {
+      "uuid": "dp-follow",
+      "domain_uuid": "d1",
+      "name": "follow-me destinations",
+      "context": "pbx.example.com",
+      "order": "520",
+      "enabled": true,
+      "details": [
+        {
+          "uuid": "dp-follow-1",
+          "group": "0",
+          "order": "10",
+          "tag": "condition",
+          "type": "destination_number",
+          "data": "^1004$",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-follow-2",
+          "group": "0",
+          "order": "20",
+          "tag": "action",
+          "type": "lua",
+          "data": "app.lua follow_me",
+          "enabled": true
+        }
+      ]
+    },
+    {
+      "uuid": "dp-redial",
+      "domain_uuid": "d1",
+      "name": "redial",
+      "context": "pbx.example.com",
+      "order": "61",
+      "enabled": true,
+      "continue": true,
+      "details": [
+        {
+          "uuid": "dp-redial-1",
+          "group": "0",
+          "order": "10",
+          "tag": "condition",
+          "type": "destination_number",
+          "data": "^(redial|\\*870)$",
+          "enabled": true,
+          "break_on": "on-true"
+        },
+        {
+          "uuid": "dp-redial-2",
+          "group": "0",
+          "order": "20",
+          "tag": "action",
+          "type": "transfer",
+          "data": "${hash(select/${domain_name}-last_dial/${caller_id_number})}",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-redial-3",
+          "group": "1",
+          "order": "30",
+          "tag": "condition",
+          "type": "",
+          "data": "",
+          "enabled": true,
+          "break_on": "never"
+        },
+        {
+          "uuid": "dp-redial-4",
+          "group": "1",
+          "order": "40",
+          "tag": "action",
+          "type": "hash",
+          "data": "insert/${domain_name}-last_dial/${caller_id_number}/${destination_number}",
+          "enabled": true
+        }
+      ]
+    },
+    {
+      "uuid": "dp-call-return",
+      "domain_uuid": "d1",
+      "name": "call_return",
+      "context": "pbx.example.com",
+      "order": "281",
+      "enabled": true,
+      "details": [
+        {
+          "uuid": "dp-call-return-1",
+          "group": "0",
+          "order": "10",
+          "tag": "condition",
+          "type": "destination_number",
+          "data": "^\\*69$",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-call-return-2",
+          "group": "0",
+          "order": "20",
+          "tag": "action",
+          "type": "transfer",
+          "data": "${hash(select/${domain_name}-call_return/${caller_id_number})}",
+          "enabled": true
+        }
+      ]
+    },
+    {
+      "uuid": "dp-pin",
+      "domain_uuid": "d1",
+      "name": "pin_number database",
+      "context": "public",
+      "order": "170",
+      "enabled": true,
+      "details": [
+        {
+          "uuid": "dp-pin-1",
+          "group": "0",
+          "order": "10",
+          "tag": "condition",
+          "type": "destination_number",
+          "data": "^8901$",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-pin-2",
+          "group": "0",
+          "order": "20",
+          "tag": "action",
+          "type": "set",
+          "data": "pin_number=database",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-pin-3",
+          "group": "0",
+          "order": "30",
+          "tag": "action",
+          "type": "lua",
+          "data": "pin_number.lua",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-pin-4",
+          "group": "0",
+          "order": "40",
+          "tag": "action",
+          "type": "playback",
+          "data": "http://cdn.example.com/pin-accepted.wav",
+          "enabled": true
+        }
+      ]
+    },
+    {
+      "uuid": "dp-pin-vm",
+      "domain_uuid": "d1",
+      "name": "pin_number voicemail",
+      "context": "public",
+      "order": "171",
+      "enabled": true,
+      "details": [
+        {
+          "uuid": "dp-pin-vm-1",
+          "group": "0",
+          "order": "10",
+          "tag": "condition",
+          "type": "destination_number",
+          "data": "^8902$",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-pin-vm-2",
+          "group": "0",
+          "order": "20",
+          "tag": "action",
+          "type": "set",
+          "data": "pin_number=voicemail",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-pin-vm-3",
+          "group": "0",
+          "order": "30",
+          "tag": "action",
+          "type": "lua",
+          "data": "pin_number.lua",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-pin-vm-4",
+          "group": "0",
+          "order": "40",
+          "tag": "action",
+          "type": "playback",
+          "data": "http://cdn.example.com/voicemail-pin-accepted.wav",
+          "enabled": true
+        }
+      ]
+    },
+    {
+      "uuid": "dp-streamfile",
+      "domain_uuid": "d1",
+      "name": "streamfile recording",
+      "context": "public",
+      "order": "180",
+      "enabled": true,
+      "details": [
+        {
+          "uuid": "dp-streamfile-1",
+          "group": "0",
+          "order": "10",
+          "tag": "condition",
+          "type": "destination_number",
+          "data": "^8600$",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-streamfile-2",
+          "group": "0",
+          "order": "20",
+          "tag": "action",
+          "type": "lua",
+          "data": "streamfile.lua welcome.wav",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-streamfile-3",
+          "group": "0",
+          "order": "30",
+          "tag": "action",
+          "type": "hangup",
+          "data": "",
+          "enabled": true
+        }
+      ]
+    },
+    {
+      "uuid": "dp-read-plain",
+      "domain_uuid": "d1",
+      "name": "read #",
+      "context": "public",
+      "order": "900",
+      "enabled": true,
+      "details": [
+        {
+          "uuid": "dp-read-plain-c",
+          "group": "0",
+          "order": "10",
+          "tag": "condition",
+          "type": "destination_number",
+          "data": "^(8610)$",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-read-plain-a",
+          "group": "0",
+          "order": "20",
+          "tag": "action",
+          "type": "answer",
+          "data": "",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-read-plain-b",
+          "group": "0",
+          "order": "30",
+          "tag": "action",
+          "type": "read",
+          "data": "3 4 'tone_stream://%(10000,0,350,440)' target_num 10000 #",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-read-plain-d",
+          "group": "0",
+          "order": "40",
+          "tag": "action",
+          "type": "playback",
+          "data": "http://cdn/${read_result}-${target_num}.wav",
+          "enabled": true
+        }
+      ]
+    },
+    {
+      "uuid": "dp-read-keep",
+      "domain_uuid": "d1",
+      "name": "read +#",
+      "context": "public",
+      "order": "910",
+      "enabled": true,
+      "details": [
+        {
+          "uuid": "dp-read-keep-c",
+          "group": "0",
+          "order": "10",
+          "tag": "condition",
+          "type": "destination_number",
+          "data": "^(8611)$",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-read-keep-a",
+          "group": "0",
+          "order": "20",
+          "tag": "action",
+          "type": "answer",
+          "data": "",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-read-keep-b",
+          "group": "0",
+          "order": "30",
+          "tag": "action",
+          "type": "read",
+          "data": "3 4 'tone_stream://%(10000,0,350,440)' target_num 10000 +#",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-read-keep-d",
+          "group": "0",
+          "order": "40",
+          "tag": "action",
+          "type": "playback",
+          "data": "http://cdn/${read_result}-${target_num}.wav",
+          "enabled": true
+        }
+      ]
+    },
+    {
+      "uuid": "dp-read-req",
+      "domain_uuid": "d1",
+      "name": "read =#",
+      "context": "public",
+      "order": "920",
+      "enabled": true,
+      "details": [
+        {
+          "uuid": "dp-read-req-c",
+          "group": "0",
+          "order": "10",
+          "tag": "condition",
+          "type": "destination_number",
+          "data": "^(8612)$",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-read-req-a",
+          "group": "0",
+          "order": "20",
+          "tag": "action",
+          "type": "answer",
+          "data": "",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-read-req-b",
+          "group": "0",
+          "order": "30",
+          "tag": "action",
+          "type": "read",
+          "data": "3 4 'tone_stream://%(10000,0,350,440)' target_num 10000 =#",
+          "enabled": true
+        },
+        {
+          "uuid": "dp-read-req-d",
+          "group": "0",
+          "order": "40",
+          "tag": "action",
+          "type": "playback",
+          "data": "http://cdn/${read_result}-${target_num}.wav",
+          "enabled": true
+        }
+      ]
+    }
+  ],
+  "ivr_menus": [
+    {
+      "uuid": "ivr1",
+      "domain_uuid": "d1",
+      "name": "main-menu",
+      "extension": "8200",
+      "greet_sound": "http://cdn.example.com/greeting.wav",
+      "greet_short_sound": "http://cdn.example.com/greeting-short.wav",
+      "invalid_sound": "http://cdn.example.com/invalid.wav",
+      "exit_sound": "http://cdn.example.com/exit.wav",
+      "confirm_key": "#",
+      "max_retries": "3",
+      "max_timeouts": "2",
+      "timeout_ms": "5000",
+      "digit_len": "4",
+      "direct_dial": "true",
+      "exit_app": "transfer",
+      "exit_data": "8500 XML pbx.example.com",
+      "options": [
+        {
+          "digits": "1",
+          "action": "menu-exec-app",
+          "param": "transfer 1000 XML pbx.example.com",
+          "description": "sales extension"
+        },
+        {
+          "digits": "2",
+          "action": "menu-exec-app",
+          "param": "hangup",
+          "description": "goodbye"
+        }
+      ]
+    }
+  ],
+  "ring_groups": [
+    {
+      "uuid": "rg1",
+      "domain_uuid": "d1",
+      "name": "support-ring",
+      "extension": "8300",
+      "strategy": "simultaneous",
+      "destinations": [
+        {
+          "number": "1001",
+          "delay_seconds": "0",
+          "timeout_seconds": "25"
+        },
+        {
+          "number": "12165550101",
+          "delay_seconds": "0",
+          "timeout_seconds": "20"
+        }
+      ],
+      "timeout_seconds": "30",
+      "timeout_app": "transfer",
+      "timeout_data": "8500 XML pbx.example.com",
+      "enabled": true
+    }
+  ],
+  "call_flows": [],
+  "time_conditions": [
+    {
+      "uuid": "dp-tc",
+      "domain_uuid": "d1",
+      "name": "time condition business hours",
+      "true_destination_app": "transfer",
+      "true_destination_data": "1000 XML pbx.example.com",
+      "false_destination_app": "transfer",
+      "false_destination_data": "8500 XML pbx.example.com",
+      "enabled": true
+    }
+  ],
+  "queues": [
+    {
+      "uuid": "q1",
+      "domain_uuid": "d1",
+      "name": "support",
+      "extension": "8400",
+      "strategy": "top-down",
+      "max_wait_seconds": "60",
+      "no_agent_wait_seconds": "90",
+      "no_agent_grace_seconds": "30",
+      "timeout_action": "transfer:8500 XML pbx.example.com",
+      "agents": [
+        {
+          "uuid": "ag1",
+          "name": "alice",
+          "agent_id": "1000",
+          "pin": "2580",
+          "type": "callback",
+          "contact": "user/1000@pbx.example.com",
+          "status": "Available",
+          "call_timeout_seconds": "15"
+        },
+        {
+          "uuid": "ag2",
+          "name": "bob",
+          "agent_id": "1001",
+          "pin": "1470",
+          "type": "callback",
+          "contact": "user/1001@pbx.example.com",
+          "status": "Available",
+          "call_timeout_seconds": "15"
+        }
+      ]
+    }
+  ],
+  "conferences": [
+    {
+      "uuid": "conf1",
+      "domain_uuid": "d1",
+      "name": "main",
+      "extension": "3000",
+      "enabled": true,
+      "rooms": [
+        {
+          "uuid": "room1",
+          "name": "standup",
+          "meeting_uuid": "meet1",
+          "moderator_pin": "4321",
+          "participant_pin": "1234",
+          "wait_mod": true,
+          "mute": true,
+          "max_members": "10",
+          "enabled": true
+        }
+      ]
+    }
+  ],
+  "gateways": [
+    {
+      "uuid": "gw-acme",
+      "domain_uuid": "d1",
+      "gateway": "acme",
+      "proxy": "sip.acme.example",
+      "enabled": true
+    },
+    {
+      "uuid": "gw-other",
+      "domain_uuid": "d1",
+      "gateway": "other",
+      "proxy": "sip.other.example",
+      "enabled": true
+    }
+  ],
+  "voicemails": [
+    {
+      "uuid": "vm-1000",
+      "domain_uuid": "d1",
+      "extension": "1000",
+      "password": "1234",
+      "enabled": true,
+      "messages": [
+        {
+          "uuid": "vm-msg-1",
+          "created_epoch": "1733750000",
+          "caller_id_number": "+12165550101",
+          "message_status": "",
+          "media_file": "media/v_voicemail_messages/vm-msg-1.wav"
+        }
+      ],
+      "transcription_enabled": true,
+      "options": [
+        {
+          "digits": "0",
+          "action": "menu-exec-app",
+          "param": "transfer 1001 XML pbx.example.com",
+          "order": "0"
+        }
+      ],
+      "copies": [
+        "vm-1001"
+      ]
+    },
+    {
+      "uuid": "vm-1001",
+      "domain_uuid": "d1",
+      "extension": "1001",
+      "password": "5678",
+      "enabled": true
+    }
+  ],
+  "recordings": [
+    {
+      "uuid": "rec-welcome",
+      "domain_uuid": "d1",
+      "name": "Welcome recording",
+      "filename": "welcome.wav",
+      "media_file": "media/v_recordings/welcome.wav",
+      "migrated_url": "https://cdn.example.com/recordings/welcome.wav"
+    }
+  ],
+  "follow_me": [
+    {
+      "uuid": "fm-1001",
+      "domain_uuid": "d1",
+      "extension": "1001",
+      "enabled": false,
+      "destinations": [
+        {
+          "destination_number": "1000",
+          "timeout_seconds": "20"
+        },
+        {
+          "destination_number": "12165550101",
+          "delay_seconds": "5",
+          "timeout_seconds": "25"
+        }
+      ]
+    },
+    {
+      "uuid": "fm-1004",
+      "domain_uuid": "d1",
+      "extension": "1004",
+      "enabled": true,
+      "destinations": [
+        {
+          "destination_number": "12165550101",
+          "timeout_seconds": "25",
+          "prompt": true
+        }
+      ]
+    }
+  ],
+  "call_blocks": [],
+  "music_on_hold": [],
+  "pin_numbers": [
+    {
+      "uuid": "pin-acct7",
+      "domain_uuid": "d1",
+      "pin_number": "2468",
+      "account_code": "acct7",
+      "enabled": true
+    }
+  ],
+  "access_controls": [],
+  "provisioned": {
+    "byoc_trunks": {
+      "gw-acme": "BY00000000000000000000000000000001"
+    }
   },
-  {
-   "uuid": "ext-1002",
-   "domain_uuid": "d1",
-   "extension": "1002",
-   "enabled": true,
-   "user_context": "pbx.example.com",
-   "vars": {
-    "user_record": "all"
-   }
-  },
-  {
-   "uuid": "ext-1003",
-   "domain_uuid": "d1",
-   "extension": "1003",
-   "enabled": true,
-   "user_context": "pbx.example.com",
-   "vars": {
-    "forward_busy_enabled": "true",
-    "forward_busy_destination": "1001"
-   }
-  },
-  {
-   "uuid": "ext-1004",
-   "domain_uuid": "d1",
-   "extension": "1004",
-   "enabled": true,
-   "user_context": "pbx.example.com",
-   "vars": {
-    "follow_me_enabled": "true"
-   }
-  }
- ],
- "destinations": [
-  {
-   "uuid": "dest-1",
-   "domain_uuid": "d1",
-   "number": "8025550102",
-   "prefix": "1",
-   "context": "public",
-   "type": "inbound",
-   "dialplan_uuid": "dp-did",
-   "enabled": true
-  }
- ],
- "dialplans": [
-  {
-   "uuid": "dp-did",
-   "domain_uuid": "d1",
-   "name": "inbound route 8025550102",
-   "context": "public",
-   "order": "100",
-   "enabled": true,
-   "details": [
+  "number_translations": [
     {
-     "uuid": "dp-did-c1",
-     "group": "0",
-     "order": "10",
-     "tag": "condition",
-     "type": "destination_number",
-     "data": "^\\+?1?(8025550102)$",
-     "enabled": true
-    },
-    {
-     "uuid": "dp-did-direction",
-     "group": "0",
-     "order": "20",
-     "tag": "action",
-     "type": "export",
-     "data": "call_direction=inbound",
-     "inline": true,
-     "enabled": true
-    },
-    {
-     "uuid": "dp-did-a1",
-     "group": "0",
-     "order": "20",
-     "tag": "action",
-     "type": "transfer",
-     "data": "1000 XML pbx.example.com",
-     "enabled": true
+      "uuid": "nt-local",
+      "name": "local",
+      "enabled": true,
+      "rules": [
+        {
+          "regex": "^(\\d{7})$",
+          "replace": "1${default_areacode}$1"
+        },
+        {
+          "regex": "^(\\d{10})$",
+          "replace": "1$1"
+        }
+      ]
     }
-   ]
-  },
-  {
-   "uuid": "dp-tc",
-   "domain_uuid": "d1",
-   "name": "time condition business hours",
-   "context": "public",
-   "order": "110",
-   "enabled": true,
-   "details": [
-    {
-     "uuid": "dp-tc-c1",
-     "group": "0",
-     "order": "10",
-     "tag": "condition",
-     "type": "destination_number",
-     "data": "^8100$",
-     "enabled": true
-    },
-    {
-     "uuid": "dp-tc-c2",
-     "group": "0",
-     "order": "20",
-     "tag": "condition",
-     "type": "minute-of-day",
-     "data": "541-1021",
-     "enabled": true,
-     "break_on": "never"
-    },
-    {
-     "uuid": "dp-tc-c3",
-     "group": "0",
-     "order": "30",
-     "tag": "condition",
-     "type": "wday",
-     "data": "2-6",
-     "enabled": true,
-     "break_on": "never"
-    },
-    {
-     "uuid": "dp-tc-direction",
-     "group": "0",
-     "order": "40",
-     "tag": "action",
-     "type": "export",
-     "data": "call_direction=inbound",
-     "inline": true,
-     "enabled": true
-    },
-    {
-     "uuid": "dp-tc-a1",
-     "group": "0",
-     "order": "40",
-     "tag": "action",
-     "type": "transfer",
-     "data": "1000 XML pbx.example.com",
-     "enabled": true
-    },
-    {
-     "uuid": "dp-tc-c999",
-     "group": "999",
-     "order": "10",
-     "tag": "condition",
-     "type": "destination_number",
-     "data": "^8100$",
-     "enabled": true
-    },
-    {
-     "uuid": "dp-tc-direction999",
-     "group": "999",
-     "order": "20",
-     "tag": "action",
-     "type": "export",
-     "data": "call_direction=inbound",
-     "inline": true,
-     "enabled": true
-    },
-    {
-     "uuid": "dp-tc-a999",
-     "group": "999",
-     "order": "20",
-     "tag": "action",
-     "type": "transfer",
-     "data": "8500 XML pbx.example.com",
-     "enabled": true
-    }
-   ]
-  },
-  {
-   "uuid": "dp-ivr",
-   "domain_uuid": "d1",
-   "name": "ivr menu 8200",
-   "context": "public",
-   "order": "120",
-   "enabled": true,
-   "details": [
-    {
-     "uuid": "dp-ivr-c1",
-     "group": "0",
-     "order": "10",
-     "tag": "condition",
-     "type": "destination_number",
-     "data": "^8200$",
-     "enabled": true
-    },
-    {
-     "uuid": "dp-ivr-direction",
-     "group": "0",
-     "order": "20",
-     "tag": "action",
-     "type": "export",
-     "data": "call_direction=inbound",
-     "inline": true,
-     "enabled": true
-    },
-    {
-     "uuid": "dp-ivr-a1",
-     "group": "0",
-     "order": "20",
-     "tag": "action",
-     "type": "answer",
-     "data": "",
-     "enabled": true
-    },
-    {
-     "uuid": "dp-ivr-a2",
-     "group": "0",
-     "order": "30",
-     "tag": "action",
-     "type": "set",
-     "data": "hangup_after_bridge=true",
-     "enabled": true
-    },
-    {
-     "uuid": "dp-ivr-a3",
-     "group": "0",
-     "order": "40",
-     "tag": "action",
-     "type": "set",
-     "data": "ivr_menu_uuid=ivr1",
-     "enabled": true
-    },
-    {
-     "uuid": "dp-ivr-a4",
-     "group": "0",
-     "order": "50",
-     "tag": "action",
-     "type": "lua",
-     "data": "ivr_menu.lua",
-     "enabled": true
-    },
-    {
-     "uuid": "dp-ivr-a5",
-     "group": "0",
-     "order": "60",
-     "tag": "action",
-     "type": "transfer",
-     "data": "8500 XML pbx.example.com",
-     "enabled": true
-    }
-   ]
-  },
-  {
-   "uuid": "dp-rg",
-   "domain_uuid": "d1",
-   "name": "ring group 8300",
-   "context": "public",
-   "order": "130",
-   "enabled": true,
-   "details": [
-    {
-     "uuid": "dp-rg-c1",
-     "group": "0",
-     "order": "10",
-     "tag": "condition",
-     "type": "destination_number",
-     "data": "^8300$",
-     "enabled": true
-    },
-    {
-     "uuid": "dp-rg-direction",
-     "group": "0",
-     "order": "20",
-     "tag": "action",
-     "type": "export",
-     "data": "call_direction=inbound",
-     "inline": true,
-     "enabled": true
-    },
-    {
-     "uuid": "dp-rg-a1",
-     "group": "0",
-     "order": "20",
-     "tag": "action",
-     "type": "set",
-     "data": "ring_group_uuid=rg1",
-     "enabled": true
-    },
-    {
-     "uuid": "dp-rg-a2",
-     "group": "0",
-     "order": "30",
-     "tag": "action",
-     "type": "lua",
-     "data": "app.lua ring_groups",
-     "enabled": true
-    }
-   ]
-  },
-  {
-   "uuid": "dp-queue",
-   "domain_uuid": "d1",
-   "name": "queue support",
-   "context": "public",
-   "order": "140",
-   "enabled": true,
-   "details": [
-    {
-     "uuid": "dp-queue-c1",
-     "group": "0",
-     "order": "10",
-     "tag": "condition",
-     "type": "destination_number",
-     "data": "^8400$",
-     "enabled": true
-    },
-    {
-     "uuid": "dp-queue-direction",
-     "group": "0",
-     "order": "20",
-     "tag": "action",
-     "type": "export",
-     "data": "call_direction=inbound",
-     "inline": true,
-     "enabled": true
-    },
-    {
-     "uuid": "dp-queue-a1",
-     "group": "0",
-     "order": "20",
-     "tag": "action",
-     "type": "answer",
-     "data": "",
-     "enabled": true
-    },
-    {
-     "uuid": "dp-queue-a2",
-     "group": "0",
-     "order": "30",
-     "tag": "action",
-     "type": "set",
-     "data": "hangup_after_bridge=true",
-     "enabled": true
-    },
-    {
-     "uuid": "dp-queue-a3",
-     "group": "0",
-     "order": "40",
-     "tag": "action",
-     "type": "callcenter",
-     "data": "q1",
-     "enabled": true
-    },
-    {
-     "uuid": "dp-queue-a4",
-     "group": "0",
-     "order": "50",
-     "tag": "action",
-     "type": "transfer",
-     "data": "8500 XML pbx.example.com",
-     "enabled": true
-    }
-   ]
-  },
-  {
-   "uuid": "dp-conf",
-   "domain_uuid": "d1",
-   "name": "conference center 3000",
-   "context": "public",
-   "order": "150",
-   "enabled": true,
-   "details": [
-    {
-     "uuid": "dp-conf-c1",
-     "group": "0",
-     "order": "10",
-     "tag": "condition",
-     "type": "destination_number",
-     "data": "^(3000)(\\d{0,20})$",
-     "enabled": true
-    },
-    {
-     "uuid": "dp-conf-direction",
-     "group": "0",
-     "order": "20",
-     "tag": "action",
-     "type": "export",
-     "data": "call_direction=inbound",
-     "inline": true,
-     "enabled": true
-    },
-    {
-     "uuid": "dp-conf-a1",
-     "group": "0",
-     "order": "20",
-     "tag": "action",
-     "type": "answer",
-     "data": "",
-     "enabled": true
-    },
-    {
-     "uuid": "dp-conf-a2",
-     "group": "0",
-     "order": "30",
-     "tag": "action",
-     "type": "set",
-     "data": "destination_number=$1",
-     "enabled": true
-    },
-    {
-     "uuid": "dp-conf-a3",
-     "group": "0",
-     "order": "40",
-     "tag": "action",
-     "type": "set",
-     "data": "pin_number=$2",
-     "enabled": true
-    },
-    {
-     "uuid": "dp-conf-a4",
-     "group": "0",
-     "order": "50",
-     "tag": "action",
-     "type": "lua",
-     "data": "app.lua conference_center",
-     "enabled": true
-    }
-   ]
-  },
-  {
-   "uuid": "dp-vm",
-   "domain_uuid": "d1",
-   "name": "voicemail 8500",
-   "context": "public",
-   "order": "160",
-   "enabled": true,
-   "details": [
-    {
-     "uuid": "dp-vm-c1",
-     "group": "0",
-     "order": "10",
-     "tag": "condition",
-     "type": "destination_number",
-     "data": "^8500$",
-     "enabled": true
-    },
-    {
-     "uuid": "dp-vm-direction",
-     "group": "0",
-     "order": "20",
-     "tag": "action",
-     "type": "export",
-     "data": "call_direction=inbound",
-     "inline": true,
-     "enabled": true
-    },
-    {
-     "uuid": "dp-vm-a1",
-     "group": "0",
-     "order": "20",
-     "tag": "action",
-     "type": "voicemail",
-     "data": "default ${domain_name} 1000",
-     "enabled": true
-    }
-   ]
-  },
-  {
-   "uuid": "dp-local",
-   "domain_uuid": "d1",
-   "name": "local_extension",
-   "context": "pbx.example.com",
-   "order": "890",
-   "enabled": true,
-   "details": [
-    {
-     "uuid": "dp-local-c1",
-     "group": "0",
-     "order": "10",
-     "tag": "condition",
-     "type": "destination_number",
-     "data": "^(10[01][0-9])$",
-     "enabled": true
-    },
-    {
-     "uuid": "dp-local-a1",
-     "group": "0",
-     "order": "20",
-     "tag": "action",
-     "type": "export",
-     "data": "dialed_extension=$1",
-     "enabled": true
-    },
-    {
-     "uuid": "dp-local-a2",
-     "group": "0",
-     "order": "30",
-     "tag": "action",
-     "type": "set",
-     "data": "call_timeout=30",
-     "enabled": true
-    },
-    {
-     "uuid": "dp-local-a3",
-     "group": "0",
-     "order": "40",
-     "tag": "action",
-     "type": "set",
-     "data": "hangup_after_bridge=true",
-     "enabled": true
-    },
-    {
-     "uuid": "dp-local-a4",
-     "group": "0",
-     "order": "50",
-     "tag": "action",
-     "type": "set",
-     "data": "continue_on_fail=true",
-     "enabled": true
-    },
-    {
-     "uuid": "dp-local-h1",
-     "group": "0",
-     "order": "55",
-     "tag": "action",
-     "type": "hash",
-     "data": "insert/${domain_name}-call_return/${dialed_extension}/${caller_id_number}",
-     "enabled": true
-    },
-    {
-     "uuid": "dp-local-h2",
-     "group": "0",
-     "order": "56",
-     "tag": "action",
-     "type": "hash",
-     "data": "insert/${domain_name}-last_dial_ext/${dialed_extension}/${uuid}",
-     "enabled": true
-    },
-    {
-     "uuid": "dp-local-h3",
-     "group": "0",
-     "order": "57",
-     "tag": "action",
-     "type": "set",
-     "data": "called_party_call_group=${user_data(${dialed_extension}@${domain_name} var call_group)}",
-     "enabled": true
-    },
-    {
-     "uuid": "dp-local-h4",
-     "group": "0",
-     "order": "58",
-     "tag": "action",
-     "type": "hash",
-     "data": "insert/${domain_name}-last_dial/${called_party_call_group}/${uuid}",
-     "enabled": true
-    },
-    {
-     "uuid": "dp-local-a5",
-     "group": "0",
-     "order": "60",
-     "tag": "action",
-     "type": "bridge",
-     "data": "user/${destination_number}@${domain_name}",
-     "enabled": true
-    },
-    {
-     "uuid": "dp-local-a6",
-     "group": "0",
-     "order": "70",
-     "tag": "action",
-     "type": "lua",
-     "data": "app.lua failure_handler",
-     "enabled": true
-    }
-   ],
-   "continue": true
-  },
-  {
-   "uuid": "dp-vm-dom",
-   "domain_uuid": "d1",
-   "name": "voicemail 8500 (domain)",
-   "context": "pbx.example.com",
-   "order": "900",
-   "enabled": true,
-   "details": [
-    {
-     "uuid": "dp-vm-dom-c1",
-     "group": "0",
-     "order": "10",
-     "tag": "condition",
-     "type": "destination_number",
-     "data": "^8500$",
-     "enabled": true
-    },
-    {
-     "uuid": "dp-vm-dom-a1",
-     "group": "0",
-     "order": "20",
-     "tag": "action",
-     "type": "voicemail",
-     "data": "default ${domain_name} 1000",
-     "enabled": true
-    }
-   ]
-  },
-  {
-   "uuid": "dp-fm",
-   "domain_uuid": "d1",
-   "name": "follow me toggle",
-   "context": "pbx.example.com",
-   "order": "50",
-   "enabled": true,
-   "details": [
-    {
-     "uuid": "dp-fm-c1",
-     "group": "0",
-     "order": "10",
-     "tag": "condition",
-     "type": "destination_number",
-     "data": "^\\*21$",
-     "enabled": true
-    },
-    {
-     "uuid": "dp-fm-a1",
-     "group": "0",
-     "order": "20",
-     "tag": "action",
-     "type": "answer",
-     "data": "",
-     "enabled": true
-    },
-    {
-     "uuid": "dp-fm-a2",
-     "group": "0",
-     "order": "30",
-     "tag": "action",
-     "type": "lua",
-     "data": "follow_me.lua",
-     "enabled": true
-    }
-   ]
-  },
-  {
-   "uuid": "dp-vmret",
-   "domain_uuid": "d1",
-   "name": "voicemail retrieval",
-   "context": "pbx.example.com",
-   "order": "60",
-   "enabled": true,
-   "details": [
-    {
-     "uuid": "dp-vmret-1",
-     "group": "0",
-     "order": "10",
-     "tag": "condition",
-     "type": "destination_number",
-     "data": "^\\*97$",
-     "enabled": true
-    },
-    {
-     "uuid": "dp-vmret-2",
-     "group": "0",
-     "order": "20",
-     "tag": "action",
-     "type": "answer",
-     "data": "",
-     "enabled": true
-    },
-    {
-     "uuid": "dp-vmret-3",
-     "group": "0",
-     "order": "30",
-     "tag": "action",
-     "type": "sleep",
-     "data": "1000",
-     "enabled": true
-    },
-    {
-     "uuid": "dp-vmret-4",
-     "group": "0",
-     "order": "40",
-     "tag": "action",
-     "type": "set",
-     "data": "record_append=false",
-     "enabled": true
-    },
-    {
-     "uuid": "dp-vmret-5",
-     "group": "0",
-     "order": "50",
-     "tag": "action",
-     "type": "set",
-     "data": "voicemail_action=check",
-     "enabled": true
-    },
-    {
-     "uuid": "dp-vmret-6",
-     "group": "0",
-     "order": "60",
-     "tag": "action",
-     "type": "set",
-     "data": "voicemail_id=${user_name}",
-     "enabled": true
-    },
-    {
-     "uuid": "dp-vmret-7",
-     "group": "0",
-     "order": "70",
-     "tag": "action",
-     "type": "set",
-     "data": "voicemail_profile=default",
-     "enabled": true
-    },
-    {
-     "uuid": "dp-vmret-8",
-     "group": "0",
-     "order": "80",
-     "tag": "action",
-     "type": "lua",
-     "data": "app.lua voicemail",
-     "enabled": true
-    }
-   ]
-  },
-  {
-   "uuid": "dp-userexists",
-   "domain_uuid": "d1",
-   "name": "user_exists",
-   "context": "pbx.example.com",
-   "order": "10",
-   "continue": true,
-   "enabled": true,
-   "details": [
-    {
-     "uuid": "dp-userexists-1",
-     "group": "0",
-     "order": "10",
-     "tag": "condition",
-     "type": "",
-     "data": "",
-     "enabled": true
-    },
-    {
-     "uuid": "dp-userexists-2",
-     "group": "0",
-     "order": "20",
-     "tag": "action",
-     "type": "set",
-     "data": "user_exists=${user_exists id ${destination_number} ${domain_name}}",
-     "inline": true,
-     "enabled": true
-    },
-    {
-     "uuid": "dp-userexists-from",
-     "group": "0",
-     "order": "30",
-     "tag": "action",
-     "type": "set",
-     "data": "from_user_exists=${user_exists id ${sip_from_user} ${sip_from_host}}",
-     "inline": true,
-     "enabled": true
-    },
-    {
-     "uuid": "dp-userexists-c2",
-     "group": "1",
-     "order": "10",
-     "tag": "condition",
-     "type": "${user_exists}",
-     "data": "^true$",
-     "enabled": true
-    },
-    {
-     "uuid": "dp-userexists-record",
-     "group": "1",
-     "order": "20",
-     "tag": "action",
-     "type": "set",
-     "data": "user_record=${user_data ${destination_number}@${domain_name} var user_record}",
-     "inline": true,
-     "enabled": true
-    }
-   ]
-  },
-  {
-   "uuid": "dp-voicemail",
-   "domain_uuid": "d1",
-   "name": "voicemail",
-   "context": "pbx.example.com",
-   "order": "900",
-   "enabled": true,
-   "details": [
-    {
-     "uuid": "dp-voicemail-1",
-     "group": "0",
-     "order": "10",
-     "tag": "condition",
-     "type": "${user_exists}",
-     "data": "true",
-     "enabled": true
-    },
-    {
-     "uuid": "dp-voicemail-2",
-     "group": "0",
-     "order": "20",
-     "tag": "action",
-     "type": "set",
-     "data": "record_append=false",
-     "inline": true,
-     "enabled": true
-    },
-    {
-     "uuid": "dp-voicemail-3",
-     "group": "0",
-     "order": "30",
-     "tag": "action",
-     "type": "set",
-     "data": "voicemail_action=save",
-     "inline": true,
-     "enabled": true
-    },
-    {
-     "uuid": "dp-voicemail-4",
-     "group": "0",
-     "order": "40",
-     "tag": "action",
-     "type": "set",
-     "data": "voicemail_id=${destination_number}",
-     "inline": true,
-     "enabled": true
-    },
-    {
-     "uuid": "dp-voicemail-5",
-     "group": "0",
-     "order": "50",
-     "tag": "action",
-     "type": "set",
-     "data": "voicemail_profile=default",
-     "inline": true,
-     "enabled": true
-    },
-    {
-     "uuid": "dp-voicemail-6",
-     "group": "0",
-     "order": "60",
-     "tag": "action",
-     "type": "lua",
-     "data": "app.lua voicemail",
-     "enabled": true
-    }
-   ]
-  },
-  {
-   "uuid": "dp-direction",
-   "domain_uuid": "d1",
-   "name": "call-direction",
-   "context": "pbx.example.com",
-   "order": "35",
-   "continue": true,
-   "enabled": true,
-   "details": [
-    {
-     "uuid": "dp-direction-1",
-     "group": "0",
-     "order": "10",
-     "tag": "condition",
-     "type": "${call_direction}",
-     "data": "^$",
-     "break_on": "never",
-     "enabled": true
-    },
-    {
-     "uuid": "dp-direction-2",
-     "group": "0",
-     "order": "20",
-     "tag": "action",
-     "type": "export",
-     "data": "call_direction=local",
-     "inline": true,
-     "enabled": true
-    }
-   ]
-  },
-  {
-   "uuid": "dp-userrecord",
-   "name": "user_record",
-   "context": "pbx.example.com",
-   "order": "50",
-   "continue": true,
-   "enabled": true,
-   "details": [
-    {
-     "uuid": "dp-userrecord-1",
-     "group": "0",
-     "order": "10",
-     "tag": "condition",
-     "type": "${user_exists}",
-     "data": "^true$",
-     "break_on": "never",
-     "enabled": true
-    },
-    {
-     "uuid": "dp-userrecord-2",
-     "group": "1",
-     "order": "10",
-     "tag": "condition",
-     "type": "${user_record}",
-     "data": "^all$",
-     "break_on": "never",
-     "enabled": true
-    },
-    {
-     "uuid": "dp-userrecord-3",
-     "group": "1",
-     "order": "20",
-     "tag": "action",
-     "type": "set",
-     "data": "record_session=true",
-     "inline": true,
-     "enabled": true
-    },
-    {
-     "uuid": "dp-userrecord-4",
-     "group": "2",
-     "order": "10",
-     "tag": "condition",
-     "type": "${user_exists}",
-     "data": "^true$",
-     "break_on": "never",
-     "enabled": true
-    },
-    {
-     "uuid": "dp-userrecord-5",
-     "group": "3",
-     "order": "10",
-     "tag": "condition",
-     "type": "${call_direction}",
-     "data": "^inbound$",
-     "break_on": "never",
-     "enabled": true
-    },
-    {
-     "uuid": "dp-userrecord-6",
-     "group": "4",
-     "order": "10",
-     "tag": "condition",
-     "type": "${user_record}",
-     "data": "^inbound$",
-     "break_on": "never",
-     "enabled": true
-    },
-    {
-     "uuid": "dp-userrecord-7",
-     "group": "4",
-     "order": "20",
-     "tag": "action",
-     "type": "set",
-     "data": "record_session=true",
-     "inline": true,
-     "enabled": true
-    },
-    {
-     "uuid": "dp-userrecord-8",
-     "group": "5",
-     "order": "10",
-     "tag": "condition",
-     "type": "${user_exists}",
-     "data": "^true$",
-     "break_on": "never",
-     "enabled": true
-    },
-    {
-     "uuid": "dp-userrecord-9",
-     "group": "6",
-     "order": "10",
-     "tag": "condition",
-     "type": "${call_direction}",
-     "data": "^outbound$",
-     "break_on": "never",
-     "enabled": true
-    },
-    {
-     "uuid": "dp-userrecord-10",
-     "group": "7",
-     "order": "10",
-     "tag": "condition",
-     "type": "${user_record}",
-     "data": "^outbound$",
-     "break_on": "never",
-     "enabled": true
-    },
-    {
-     "uuid": "dp-userrecord-11",
-     "group": "7",
-     "order": "20",
-     "tag": "action",
-     "type": "set",
-     "data": "record_session=true",
-     "inline": true,
-     "enabled": true
-    },
-    {
-     "uuid": "dp-userrecord-12",
-     "group": "8",
-     "order": "10",
-     "tag": "condition",
-     "type": "${user_exists}",
-     "data": "^true$",
-     "break_on": "never",
-     "enabled": true
-    },
-    {
-     "uuid": "dp-userrecord-13",
-     "group": "9",
-     "order": "10",
-     "tag": "condition",
-     "type": "${call_direction}",
-     "data": "^local$",
-     "break_on": "never",
-     "enabled": true
-    },
-    {
-     "uuid": "dp-userrecord-14",
-     "group": "10",
-     "order": "10",
-     "tag": "condition",
-     "type": "${user_record}",
-     "data": "^local$",
-     "break_on": "never",
-     "enabled": true
-    },
-    {
-     "uuid": "dp-userrecord-15",
-     "group": "10",
-     "order": "20",
-     "tag": "action",
-     "type": "set",
-     "data": "record_session=true",
-     "inline": true,
-     "enabled": true
-    },
-    {
-     "uuid": "dp-userrecord-16",
-     "group": "11",
-     "order": "10",
-     "tag": "condition",
-     "type": "${from_user_exists}",
-     "data": "^true$",
-     "break_on": "never",
-     "enabled": true
-    },
-    {
-     "uuid": "dp-userrecord-17",
-     "group": "11",
-     "order": "20",
-     "tag": "action",
-     "type": "set",
-     "data": "from_user_record=${user_data ${sip_from_user}@${sip_from_host} var user_record}",
-     "inline": true,
-     "enabled": true
-    },
-    {
-     "uuid": "dp-userrecord-18",
-     "group": "12",
-     "order": "10",
-     "tag": "condition",
-     "type": "${from_user_exists}",
-     "data": "^true$",
-     "break_on": "never",
-     "enabled": true
-    },
-    {
-     "uuid": "dp-userrecord-19",
-     "group": "13",
-     "order": "10",
-     "tag": "condition",
-     "type": "${from_user_record}",
-     "data": "^all$",
-     "break_on": "never",
-     "enabled": true
-    },
-    {
-     "uuid": "dp-userrecord-20",
-     "group": "13",
-     "order": "20",
-     "tag": "action",
-     "type": "set",
-     "data": "record_session=true",
-     "inline": true,
-     "enabled": true
-    },
-    {
-     "uuid": "dp-userrecord-21",
-     "group": "14",
-     "order": "10",
-     "tag": "condition",
-     "type": "${from_user_exists}",
-     "data": "^true$",
-     "break_on": "never",
-     "enabled": true
-    },
-    {
-     "uuid": "dp-userrecord-22",
-     "group": "15",
-     "order": "10",
-     "tag": "condition",
-     "type": "${call_direction}",
-     "data": "^inbound$",
-     "break_on": "never",
-     "enabled": true
-    },
-    {
-     "uuid": "dp-userrecord-23",
-     "group": "16",
-     "order": "10",
-     "tag": "condition",
-     "type": "${from_user_record}",
-     "data": "^inbound$",
-     "break_on": "never",
-     "enabled": true
-    },
-    {
-     "uuid": "dp-userrecord-24",
-     "group": "16",
-     "order": "20",
-     "tag": "action",
-     "type": "set",
-     "data": "record_session=true",
-     "inline": true,
-     "enabled": true
-    },
-    {
-     "uuid": "dp-userrecord-25",
-     "group": "17",
-     "order": "10",
-     "tag": "condition",
-     "type": "${from_user_exists}",
-     "data": "^true$",
-     "break_on": "never",
-     "enabled": true
-    },
-    {
-     "uuid": "dp-userrecord-26",
-     "group": "18",
-     "order": "10",
-     "tag": "condition",
-     "type": "${call_direction}",
-     "data": "^outbound$",
-     "break_on": "never",
-     "enabled": true
-    },
-    {
-     "uuid": "dp-userrecord-27",
-     "group": "19",
-     "order": "10",
-     "tag": "condition",
-     "type": "${from_user_record}",
-     "data": "^outbound$",
-     "break_on": "never",
-     "enabled": true
-    },
-    {
-     "uuid": "dp-userrecord-28",
-     "group": "19",
-     "order": "20",
-     "tag": "action",
-     "type": "set",
-     "data": "record_session=true",
-     "inline": true,
-     "enabled": true
-    },
-    {
-     "uuid": "dp-userrecord-29",
-     "group": "20",
-     "order": "10",
-     "tag": "condition",
-     "type": "${from_user_exists}",
-     "data": "^true$",
-     "break_on": "never",
-     "enabled": true
-    },
-    {
-     "uuid": "dp-userrecord-30",
-     "group": "21",
-     "order": "10",
-     "tag": "condition",
-     "type": "${call_direction}",
-     "data": "^local$",
-     "break_on": "never",
-     "enabled": true
-    },
-    {
-     "uuid": "dp-userrecord-31",
-     "group": "22",
-     "order": "10",
-     "tag": "condition",
-     "type": "${from_user_record}",
-     "data": "^local$",
-     "break_on": "never",
-     "enabled": true
-    },
-    {
-     "uuid": "dp-userrecord-32",
-     "group": "22",
-     "order": "20",
-     "tag": "action",
-     "type": "set",
-     "data": "record_session=true",
-     "inline": true,
-     "enabled": true
-    },
-    {
-     "uuid": "dp-userrecord-33",
-     "group": "23",
-     "order": "10",
-     "tag": "condition",
-     "type": "${record_session}",
-     "data": "^true$",
-     "enabled": true
-    },
-    {
-     "uuid": "dp-userrecord-34",
-     "group": "24",
-     "order": "10",
-     "tag": "condition",
-     "type": "${call_direction}",
-     "data": "^inbound",
-     "break_on": "never",
-     "enabled": true
-    },
-    {
-     "uuid": "dp-userrecord-35",
-     "group": "24",
-     "order": "20",
-     "tag": "action",
-     "type": "set",
-     "data": "record_stereo=true",
-     "inline": true,
-     "enabled": true
-    },
-    {
-     "uuid": "dp-userrecord-36",
-     "group": "25",
-     "order": "10",
-     "tag": "condition",
-     "type": "${record_session}",
-     "data": "^true$",
-     "enabled": true
-    },
-    {
-     "uuid": "dp-userrecord-37",
-     "group": "26",
-     "order": "10",
-     "tag": "condition",
-     "type": "${call_direction}",
-     "data": "^outbound$",
-     "break_on": "never",
-     "enabled": true
-    },
-    {
-     "uuid": "dp-userrecord-38",
-     "group": "26",
-     "order": "20",
-     "tag": "action",
-     "type": "set",
-     "data": "record_stereo_swap=true",
-     "inline": true,
-     "enabled": true
-    },
-    {
-     "uuid": "dp-userrecord-39",
-     "group": "27",
-     "order": "10",
-     "tag": "condition",
-     "type": "${record_session}",
-     "data": "^true$",
-     "enabled": true
-    },
-    {
-     "uuid": "dp-userrecord-40",
-     "group": "28",
-     "order": "10",
-     "tag": "condition",
-     "type": "${call_direction}",
-     "data": "^local$",
-     "break_on": "never",
-     "enabled": true
-    },
-    {
-     "uuid": "dp-userrecord-41",
-     "group": "28",
-     "order": "20",
-     "tag": "action",
-     "type": "set",
-     "data": "record_stereo=true",
-     "inline": true,
-     "enabled": true
-    },
-    {
-     "uuid": "dp-userrecord-42",
-     "group": "29",
-     "order": "10",
-     "tag": "condition",
-     "type": "${record_path}",
-     "data": "^$",
-     "enabled": true
-    },
-    {
-     "uuid": "dp-userrecord-43",
-     "group": "30",
-     "order": "10",
-     "tag": "condition",
-     "type": "${record_session}",
-     "data": "^true$",
-     "enabled": true
-    },
-    {
-     "uuid": "dp-userrecord-44",
-     "group": "30",
-     "order": "20",
-     "tag": "action",
-     "type": "set",
-     "data": "record_path=${recordings_dir}/${domain_name}/archive/${strftime(%Y)}/${strftime(%b)}/${strftime(%d)}",
-     "inline": true,
-     "enabled": true
-    },
-    {
-     "uuid": "dp-userrecord-45",
-     "group": "30",
-     "order": "30",
-     "tag": "action",
-     "type": "set",
-     "data": "record_name=${uuid}.${record_ext}",
-     "inline": true,
-     "enabled": true
-    },
-    {
-     "uuid": "dp-userrecord-46",
-     "group": "30",
-     "order": "40",
-     "tag": "action",
-     "type": "mkdir",
-     "data": "${record_path}",
-     "enabled": true
-    },
-    {
-     "uuid": "dp-userrecord-47",
-     "group": "30",
-     "order": "50",
-     "tag": "action",
-     "type": "bind_digit_action",
-     "data": "local,*5,api:uuid_record,${uuid} mask ${recordings_dir}/${domain_name}/archive/${strftime(%Y)}/${strftime(%b)}/${strftime(%d)}/${uuid}.${record_ext},both,self",
-     "enabled": true
-    },
-    {
-     "uuid": "dp-userrecord-48",
-     "group": "30",
-     "order": "60",
-     "tag": "action",
-     "type": "bind_digit_action",
-     "data": "local,*6,api:uuid_record,${uuid} unmask ${recordings_dir}/${domain_name}/archive/${strftime(%Y)}/${strftime(%b)}/${strftime(%d)}/${uuid}.${record_ext},both,self",
-     "enabled": true
-    },
-    {
-     "uuid": "dp-userrecord-49",
-     "group": "30",
-     "order": "70",
-     "tag": "action",
-     "type": "set",
-     "data": "record_append=true",
-     "inline": true,
-     "enabled": true
-    },
-    {
-     "uuid": "dp-userrecord-50",
-     "group": "30",
-     "order": "80",
-     "tag": "action",
-     "type": "set",
-     "data": "record_in_progress=true",
-     "inline": true,
-     "enabled": true
-    },
-    {
-     "uuid": "dp-userrecord-51",
-     "group": "30",
-     "order": "90",
-     "tag": "action",
-     "type": "set",
-     "data": "recording_follow_transfer=true",
-     "inline": true,
-     "enabled": true
-    },
-    {
-     "uuid": "dp-userrecord-52",
-     "group": "30",
-     "order": "100",
-     "tag": "action",
-     "type": "set",
-     "data": "uuid_record_result=${uuid_record ${uuid} start ${record_path}/${record_name}}",
-     "enabled": true
-    },
-    {
-     "uuid": "dp-userrecord-53",
-     "group": "30",
-     "order": "110",
-     "tag": "action",
-     "type": "set",
-     "data": "record_answer_req=true",
-     "enabled": true
-    },
-    {
-     "uuid": "dp-userrecord-54",
-     "group": "30",
-     "order": "120",
-     "tag": "action",
-     "type": "record_session",
-     "data": "${record_path}/${record_name}",
-     "enabled": true
-    }
-   ],
-   "domain_uuid": "d1"
-  },
-  {
-   "uuid": "dp-out-acme",
-   "domain_uuid": "d1",
-   "name": "outbound 7 gw-acme",
-   "context": "pbx.example.com",
-   "order": "100",
-   "enabled": true,
-   "details": [
-    {
-     "uuid": "dp-out-acme-c1",
-     "group": "0",
-     "order": "10",
-     "tag": "condition",
-     "type": "destination_number",
-     "data": "^7(\\d{10})$",
-     "enabled": true
-    },
-    {
-     "uuid": "dp-out-acme-a1",
-     "group": "0",
-     "order": "20",
-     "tag": "action",
-     "type": "bridge",
-     "data": "sofia/gateway/gw-acme/$1",
-     "enabled": true
-    }
-   ]
-  },
-  {
-   "uuid": "dp-out-other",
-   "domain_uuid": "d1",
-   "name": "outbound 6 gw-other",
-   "context": "pbx.example.com",
-   "order": "110",
-   "enabled": true,
-   "details": [
-    {
-     "uuid": "dp-out-other-c1",
-     "group": "0",
-     "order": "10",
-     "tag": "condition",
-     "type": "destination_number",
-     "data": "^6(\\d{10})$",
-     "enabled": true
-    },
-    {
-     "uuid": "dp-out-other-a1",
-     "group": "0",
-     "order": "20",
-     "tag": "action",
-     "type": "bridge",
-     "data": "sofia/gateway/gw-other/$1",
-     "enabled": true
-    }
-   ]
-  },
-  {
-   "uuid": "dp-out-7d",
-   "domain_uuid": "d1",
-   "name": "outbound 7 digits",
-   "context": "pbx.example.com",
-   "order": "120",
-   "enabled": true,
-   "details": [
-    {
-     "uuid": "dp-out-7d-c1",
-     "group": "0",
-     "order": "10",
-     "tag": "condition",
-     "type": "destination_number",
-     "data": "^(\\d{7})$",
-     "enabled": true
-    },
-    {
-     "uuid": "dp-out-7d-a1",
-     "group": "0",
-     "order": "20",
-     "tag": "action",
-     "type": "translate",
-     "data": "$1 local",
-     "enabled": true
-    },
-    {
-     "uuid": "dp-out-7d-a2",
-     "group": "0",
-     "order": "30",
-     "tag": "action",
-     "type": "bridge",
-     "data": "sofia/gateway/gw-other/${translated}",
-     "enabled": true
-    }
-   ]
-  },
-  {
-   "uuid": "dp-out-10d",
-   "domain_uuid": "d1",
-   "name": "outbound 10 digits",
-   "context": "pbx.example.com",
-   "order": "130",
-   "enabled": true,
-   "details": [
-    {
-     "uuid": "dp-out-10d-c1",
-     "group": "0",
-     "order": "10",
-     "tag": "condition",
-     "type": "destination_number",
-     "data": "^5(\\d{10})$",
-     "enabled": true
-    },
-    {
-     "uuid": "dp-out-10d-a1",
-     "group": "0",
-     "order": "20",
-     "tag": "action",
-     "type": "bridge",
-     "data": "sofia/gateway/gw-other/${translate($1 local)}",
-     "enabled": true
-    }
-   ]
-  },
-  {
-   "uuid": "dp-clock",
-   "domain_uuid": "d1",
-   "name": "talking clock date and time",
-   "context": "pbx.example.com",
-   "order": "530",
-   "enabled": true,
-   "details": [
-    {
-     "uuid": "dp-clock-01",
-     "group": "0",
-     "order": "10",
-     "tag": "condition",
-     "type": "destination_number",
-     "data": "^\\*9172$",
-     "enabled": true
-    },
-    {
-     "uuid": "dp-clock-02",
-     "group": "0",
-     "order": "20",
-     "tag": "action",
-     "type": "answer",
-     "data": "",
-     "enabled": true
-    },
-    {
-     "uuid": "dp-clock-03",
-     "group": "0",
-     "order": "30",
-     "tag": "action",
-     "type": "sleep",
-     "data": "1000",
-     "enabled": true
-    },
-    {
-     "uuid": "dp-clock-04",
-     "group": "0",
-     "order": "40",
-     "tag": "action",
-     "type": "say",
-     "data": "${default_language} CURRENT_DATE_TIME pronounced ${strepoch()}",
-     "enabled": true
-    },
-    {
-     "uuid": "dp-clock-05",
-     "group": "0",
-     "order": "50",
-     "tag": "action",
-     "type": "hangup",
-     "data": "",
-     "enabled": true
-    }
-   ]
-  },
-  {
-   "uuid": "dp-ask",
-   "domain_uuid": "d1",
-   "name": "ask for an extension",
-   "context": "pbx.example.com",
-   "order": "540",
-   "enabled": true,
-   "details": [
-    {
-     "uuid": "dp-ask-01",
-     "group": "0",
-     "order": "10",
-     "tag": "condition",
-     "type": "destination_number",
-     "data": "^8700$",
-     "enabled": true
-    },
-    {
-     "uuid": "dp-ask-02",
-     "group": "0",
-     "order": "20",
-     "tag": "action",
-     "type": "read",
-     "data": "3 4 'tone_stream://%(10000,0,350,440)' target_num 10000 #",
-     "enabled": true
-    },
-    {
-     "uuid": "dp-ask-03",
-     "group": "0",
-     "order": "30",
-     "tag": "action",
-     "type": "execute_extension",
-     "data": "dial_${target_num} XML ${context}",
-     "enabled": true
-    }
-   ]
-  },
-  {
-   "uuid": "dp-ask-dial",
-   "domain_uuid": "d1",
-   "name": "ask for an extension: dial",
-   "context": "pbx.example.com",
-   "order": "541",
-   "enabled": true,
-   "details": [
-    {
-     "uuid": "dp-ask-dial-01",
-     "group": "0",
-     "order": "10",
-     "tag": "condition",
-     "type": "destination_number",
-     "data": "^dial_(\\d+)$",
-     "enabled": true
-    },
-    {
-     "uuid": "dp-ask-dial-02",
-     "group": "0",
-     "order": "20",
-     "tag": "action",
-     "type": "transfer",
-     "data": "$1 XML ${context}",
-     "enabled": true
-    }
-   ]
-  },
-  {
-   "uuid": "dp-ask-none",
-   "domain_uuid": "d1",
-   "name": "ask for an extension: nothing entered",
-   "context": "pbx.example.com",
-   "order": "542",
-   "enabled": true,
-   "details": [
-    {
-     "uuid": "dp-ask-none-01",
-     "group": "0",
-     "order": "10",
-     "tag": "condition",
-     "type": "destination_number",
-     "data": "^dial_$",
-     "enabled": true
-    },
-    {
-     "uuid": "dp-ask-none-02",
-     "group": "0",
-     "order": "20",
-     "tag": "action",
-     "type": "execute_extension",
-     "data": "8700 XML ${context}",
-     "enabled": true
-    }
-   ]
-  },
-  {
-   "uuid": "dp-forward",
-   "domain_uuid": "d1",
-   "name": "forwarding variables",
-   "context": "pbx.example.com",
-   "order": "15",
-   "enabled": true,
-   "details": [
-    {
-     "uuid": "dp-forward-01",
-     "group": "0",
-     "order": "10",
-     "tag": "condition",
-     "type": "${user_exists}",
-     "data": "^true$",
-     "enabled": true
-    },
-    {
-     "uuid": "dp-forward-02",
-     "group": "0",
-     "order": "20",
-     "tag": "action",
-     "type": "set",
-     "data": "forward_busy_enabled=${user_data ${destination_number}@${domain_name} var forward_busy_enabled}",
-     "inline": true,
-     "enabled": true
-    },
-    {
-     "uuid": "dp-forward-03",
-     "group": "0",
-     "order": "30",
-     "tag": "action",
-     "type": "set",
-     "data": "forward_busy_destination=${user_data ${destination_number}@${domain_name} var forward_busy_destination}",
-     "inline": true,
-     "enabled": true
-    }
-   ],
-   "continue": true
-  },
-  {
-   "uuid": "dp-dnd",
-   "domain_uuid": "d1",
-   "name": "do-not-disturb",
-   "context": "pbx.example.com",
-   "order": "490",
-   "enabled": true,
-   "details": [
-    {
-     "uuid": "dp-dnd-01",
-     "group": "0",
-     "order": "10",
-     "tag": "condition",
-     "type": "destination_number",
-     "data": "^\\*78$",
-     "enabled": true,
-     "break_on": "on-true"
-    },
-    {
-     "uuid": "dp-dnd-02",
-     "group": "0",
-     "order": "20",
-     "tag": "action",
-     "type": "set",
-     "data": "enabled=true",
-     "enabled": true
-    },
-    {
-     "uuid": "dp-dnd-03",
-     "group": "0",
-     "order": "30",
-     "tag": "action",
-     "type": "lua",
-     "data": "do_not_disturb.lua",
-     "enabled": true
-    },
-    {
-     "uuid": "dp-dnd-14",
-     "group": "1",
-     "order": "40",
-     "tag": "condition",
-     "type": "destination_number",
-     "data": "^\\*79$",
-     "enabled": true,
-     "break_on": "on-true"
-    },
-    {
-     "uuid": "dp-dnd-15",
-     "group": "1",
-     "order": "50",
-     "tag": "action",
-     "type": "set",
-     "data": "enabled=false",
-     "enabled": true
-    },
-    {
-     "uuid": "dp-dnd-16",
-     "group": "1",
-     "order": "60",
-     "tag": "action",
-     "type": "lua",
-     "data": "do_not_disturb.lua",
-     "enabled": true
-    }
-   ]
-  },
-  {
-   "uuid": "dp-cf",
-   "domain_uuid": "d1",
-   "name": "call-forward",
-   "context": "pbx.example.com",
-   "order": "500",
-   "enabled": true,
-   "details": [
-    {
-     "uuid": "dp-cf-01",
-     "group": "0",
-     "order": "10",
-     "tag": "condition",
-     "type": "destination_number",
-     "data": "^\\*72(\\d{2,20})$",
-     "enabled": true,
-     "break_on": "on-true"
-    },
-    {
-     "uuid": "dp-cf-02",
-     "group": "0",
-     "order": "20",
-     "tag": "action",
-     "type": "set",
-     "data": "enabled=true",
-     "enabled": true
-    },
-    {
-     "uuid": "dp-cf-03",
-     "group": "0",
-     "order": "30",
-     "tag": "action",
-     "type": "lua",
-     "data": "call_forward.lua $1",
-     "enabled": true
-    },
-    {
-     "uuid": "dp-cf-14",
-     "group": "1",
-     "order": "40",
-     "tag": "condition",
-     "type": "destination_number",
-     "data": "^\\*73$",
-     "enabled": true,
-     "break_on": "on-true"
-    },
-    {
-     "uuid": "dp-cf-15",
-     "group": "1",
-     "order": "50",
-     "tag": "action",
-     "type": "set",
-     "data": "enabled=false",
-     "enabled": true
-    },
-    {
-     "uuid": "dp-cf-16",
-     "group": "1",
-     "order": "60",
-     "tag": "action",
-     "type": "lua",
-     "data": "call_forward.lua",
-     "enabled": true
-    }
-   ]
-  },
-  {
-   "uuid": "dp-cfa",
-   "domain_uuid": "d1",
-   "name": "call-forward-all",
-   "context": "pbx.example.com",
-   "order": "515",
-   "enabled": true,
-   "details": [
-    {
-     "uuid": "dp-cfa-01",
-     "group": "0",
-     "order": "10",
-     "tag": "condition",
-     "type": "${user_data ${destination_number}@${domain_name} var forward_all_enabled}",
-     "data": "^true$",
-     "enabled": true
-    },
-    {
-     "uuid": "dp-cfa-02",
-     "group": "0",
-     "order": "20",
-     "tag": "action",
-     "type": "transfer",
-     "data": "${user_data ${destination_number}@${domain_name} var forward_all_destination} XML ${domain_name}",
-     "enabled": true
-    }
-   ]
-  },
-  {
-   "uuid": "dp-agent",
-   "domain_uuid": "d1",
-   "name": "agent_status",
-   "context": "pbx.example.com",
-   "order": "200",
-   "enabled": true,
-   "details": [
-    {
-     "uuid": "dp-agent-1",
-     "group": "0",
-     "order": "10",
-     "tag": "condition",
-     "type": "destination_number",
-     "data": "^\\*22$",
-     "enabled": true,
-     "break_on": "on-true"
-    },
-    {
-     "uuid": "dp-agent-2",
-     "group": "0",
-     "order": "20",
-     "tag": "action",
-     "type": "set",
-     "data": "agent_id=${sip_from_user}",
-     "enabled": true
-    },
-    {
-     "uuid": "dp-agent-3",
-     "group": "0",
-     "order": "30",
-     "tag": "action",
-     "type": "lua",
-     "data": "app.lua agent_status",
-     "enabled": true
-    },
-    {
-     "uuid": "dp-agent-5",
-     "group": "1",
-     "order": "40",
-     "tag": "condition",
-     "type": "destination_number",
-     "data": "^\\*23$",
-     "enabled": true
-    },
-    {
-     "uuid": "dp-agent-6",
-     "group": "1",
-     "order": "50",
-     "tag": "action",
-     "type": "set",
-     "data": "agent_id=",
-     "enabled": true
-    },
-    {
-     "uuid": "dp-agent-7",
-     "group": "1",
-     "order": "60",
-     "tag": "action",
-     "type": "lua",
-     "data": "app.lua agent_status",
-     "enabled": true
-    }
-   ]
-  },
-  {
-   "uuid": "dp-disa",
-   "domain_uuid": "d1",
-   "name": "disa",
-   "context": "pbx.example.com",
-   "order": "420",
-   "enabled": true,
-   "details": [
-    {
-     "uuid": "dp-disa-1",
-     "group": "0",
-     "order": "10",
-     "tag": "condition",
-     "type": "destination_number",
-     "data": "^\\*(3472)$",
-     "enabled": true
-    },
-    {
-     "uuid": "dp-disa-2",
-     "group": "0",
-     "order": "20",
-     "tag": "action",
-     "type": "answer",
-     "data": "",
-     "enabled": true
-    },
-    {
-     "uuid": "dp-disa-3",
-     "group": "0",
-     "order": "30",
-     "tag": "action",
-     "type": "set",
-     "data": "pin_number=4711",
-     "enabled": true
-    },
-    {
-     "uuid": "dp-disa-4",
-     "group": "0",
-     "order": "40",
-     "tag": "action",
-     "type": "set",
-     "data": "digit_min_length=4",
-     "enabled": true
-    },
-    {
-     "uuid": "dp-disa-5",
-     "group": "0",
-     "order": "50",
-     "tag": "action",
-     "type": "lua",
-     "data": "disa.lua",
-     "enabled": true
-    }
-   ]
-  },
-  {
-   "uuid": "dp-follow",
-   "domain_uuid": "d1",
-   "name": "follow-me destinations",
-   "context": "pbx.example.com",
-   "order": "520",
-   "enabled": true,
-   "details": [
-    {
-     "uuid": "dp-follow-1",
-     "group": "0",
-     "order": "10",
-     "tag": "condition",
-     "type": "destination_number",
-     "data": "^1004$",
-     "enabled": true
-    },
-    {
-     "uuid": "dp-follow-2",
-     "group": "0",
-     "order": "20",
-     "tag": "action",
-     "type": "lua",
-     "data": "app.lua follow_me",
-     "enabled": true
-    }
-   ]
-  },
-  {
-   "uuid": "dp-redial",
-   "domain_uuid": "d1",
-   "name": "redial",
-   "context": "pbx.example.com",
-   "order": "61",
-   "enabled": true,
-   "continue": true,
-   "details": [
-    {
-     "uuid": "dp-redial-1",
-     "group": "0",
-     "order": "10",
-     "tag": "condition",
-     "type": "destination_number",
-     "data": "^(redial|\\*870)$",
-     "enabled": true,
-     "break_on": "on-true"
-    },
-    {
-     "uuid": "dp-redial-2",
-     "group": "0",
-     "order": "20",
-     "tag": "action",
-     "type": "transfer",
-     "data": "${hash(select/${domain_name}-last_dial/${caller_id_number})}",
-     "enabled": true
-    },
-    {
-     "uuid": "dp-redial-3",
-     "group": "1",
-     "order": "30",
-     "tag": "condition",
-     "type": "",
-     "data": "",
-     "enabled": true,
-     "break_on": "never"
-    },
-    {
-     "uuid": "dp-redial-4",
-     "group": "1",
-     "order": "40",
-     "tag": "action",
-     "type": "hash",
-     "data": "insert/${domain_name}-last_dial/${caller_id_number}/${destination_number}",
-     "enabled": true
-    }
-   ]
-  },
-  {
-   "uuid": "dp-call-return",
-   "domain_uuid": "d1",
-   "name": "call_return",
-   "context": "pbx.example.com",
-   "order": "281",
-   "enabled": true,
-   "details": [
-    {
-     "uuid": "dp-call-return-1",
-     "group": "0",
-     "order": "10",
-     "tag": "condition",
-     "type": "destination_number",
-     "data": "^\\*69$",
-     "enabled": true
-    },
-    {
-     "uuid": "dp-call-return-2",
-     "group": "0",
-     "order": "20",
-     "tag": "action",
-     "type": "transfer",
-     "data": "${hash(select/${domain_name}-call_return/${caller_id_number})}",
-     "enabled": true
-    }
-   ]
-  },
-  {
-   "uuid": "dp-pin",
-   "domain_uuid": "d1",
-   "name": "pin_number database",
-   "context": "public",
-   "order": "170",
-   "enabled": true,
-   "details": [
-    {
-     "uuid": "dp-pin-1",
-     "group": "0",
-     "order": "10",
-     "tag": "condition",
-     "type": "destination_number",
-     "data": "^8901$",
-     "enabled": true
-    },
-    {
-     "uuid": "dp-pin-2",
-     "group": "0",
-     "order": "20",
-     "tag": "action",
-     "type": "set",
-     "data": "pin_number=database",
-     "enabled": true
-    },
-    {
-     "uuid": "dp-pin-3",
-     "group": "0",
-     "order": "30",
-     "tag": "action",
-     "type": "lua",
-     "data": "pin_number.lua",
-     "enabled": true
-    },
-    {
-     "uuid": "dp-pin-4",
-     "group": "0",
-     "order": "40",
-     "tag": "action",
-     "type": "playback",
-     "data": "http://cdn.example.com/pin-accepted.wav",
-     "enabled": true
-    }
-   ]
-  },
-  {
-   "uuid": "dp-pin-vm",
-   "domain_uuid": "d1",
-   "name": "pin_number voicemail",
-   "context": "public",
-   "order": "171",
-   "enabled": true,
-   "details": [
-    {
-     "uuid": "dp-pin-vm-1",
-     "group": "0",
-     "order": "10",
-     "tag": "condition",
-     "type": "destination_number",
-     "data": "^8902$",
-     "enabled": true
-    },
-    {
-     "uuid": "dp-pin-vm-2",
-     "group": "0",
-     "order": "20",
-     "tag": "action",
-     "type": "set",
-     "data": "pin_number=voicemail",
-     "enabled": true
-    },
-    {
-     "uuid": "dp-pin-vm-3",
-     "group": "0",
-     "order": "30",
-     "tag": "action",
-     "type": "lua",
-     "data": "pin_number.lua",
-     "enabled": true
-    },
-    {
-     "uuid": "dp-pin-vm-4",
-     "group": "0",
-     "order": "40",
-     "tag": "action",
-     "type": "playback",
-     "data": "http://cdn.example.com/voicemail-pin-accepted.wav",
-     "enabled": true
-    }
-   ]
-  },
-  {
-   "uuid": "dp-streamfile",
-   "domain_uuid": "d1",
-   "name": "streamfile recording",
-   "context": "public",
-   "order": "180",
-   "enabled": true,
-   "details": [
-    {
-     "uuid": "dp-streamfile-1",
-     "group": "0",
-     "order": "10",
-     "tag": "condition",
-     "type": "destination_number",
-     "data": "^8600$",
-     "enabled": true
-    },
-    {
-     "uuid": "dp-streamfile-2",
-     "group": "0",
-     "order": "20",
-     "tag": "action",
-     "type": "lua",
-     "data": "streamfile.lua welcome.wav",
-     "enabled": true
-    },
-    {
-     "uuid": "dp-streamfile-3",
-     "group": "0",
-     "order": "30",
-     "tag": "action",
-     "type": "hangup",
-     "data": "",
-     "enabled": true
-    }
-   ]
-  },
-  {
-   "uuid": "dp-read-plain",
-   "domain_uuid": "d1",
-   "name": "read #",
-   "context": "public",
-   "order": "900",
-   "enabled": true,
-   "details": [
-    {
-     "dialplan_detail_uuid": "dp-read-plain-c",
-     "group": "0",
-     "order": "10",
-     "tag": "condition",
-     "type": "destination_number",
-     "data": "^(8610)$",
-     "enabled": true
-    },
-    {
-     "dialplan_detail_uuid": "dp-read-plain-a",
-     "group": "0",
-     "order": "20",
-     "tag": "action",
-     "type": "answer",
-     "data": "",
-     "enabled": true
-    },
-    {
-     "dialplan_detail_uuid": "dp-read-plain-b",
-     "group": "0",
-     "order": "30",
-     "tag": "action",
-     "type": "read",
-     "data": "3 4 'tone_stream://%(10000,0,350,440)' target_num 10000 #",
-     "enabled": true
-    },
-    {
-     "dialplan_detail_uuid": "dp-read-plain-d",
-     "group": "0",
-     "order": "40",
-     "tag": "action",
-     "type": "playback",
-     "data": "http://cdn/${read_result}-${target_num}.wav",
-     "enabled": true
-    }
-   ]
-  },
-  {
-   "uuid": "dp-read-keep",
-   "domain_uuid": "d1",
-   "name": "read +#",
-   "context": "public",
-   "order": "910",
-   "enabled": true,
-   "details": [
-    {
-     "dialplan_detail_uuid": "dp-read-keep-c",
-     "group": "0",
-     "order": "10",
-     "tag": "condition",
-     "type": "destination_number",
-     "data": "^(8611)$",
-     "enabled": true
-    },
-    {
-     "dialplan_detail_uuid": "dp-read-keep-a",
-     "group": "0",
-     "order": "20",
-     "tag": "action",
-     "type": "answer",
-     "data": "",
-     "enabled": true
-    },
-    {
-     "dialplan_detail_uuid": "dp-read-keep-b",
-     "group": "0",
-     "order": "30",
-     "tag": "action",
-     "type": "read",
-     "data": "3 4 'tone_stream://%(10000,0,350,440)' target_num 10000 +#",
-     "enabled": true
-    },
-    {
-     "dialplan_detail_uuid": "dp-read-keep-d",
-     "group": "0",
-     "order": "40",
-     "tag": "action",
-     "type": "playback",
-     "data": "http://cdn/${read_result}-${target_num}.wav",
-     "enabled": true
-    }
-   ]
-  },
-  {
-   "uuid": "dp-read-req",
-   "domain_uuid": "d1",
-   "name": "read =#",
-   "context": "public",
-   "order": "920",
-   "enabled": true,
-   "details": [
-    {
-     "dialplan_detail_uuid": "dp-read-req-c",
-     "group": "0",
-     "order": "10",
-     "tag": "condition",
-     "type": "destination_number",
-     "data": "^(8612)$",
-     "enabled": true
-    },
-    {
-     "dialplan_detail_uuid": "dp-read-req-a",
-     "group": "0",
-     "order": "20",
-     "tag": "action",
-     "type": "answer",
-     "data": "",
-     "enabled": true
-    },
-    {
-     "dialplan_detail_uuid": "dp-read-req-b",
-     "group": "0",
-     "order": "30",
-     "tag": "action",
-     "type": "read",
-     "data": "3 4 'tone_stream://%(10000,0,350,440)' target_num 10000 =#",
-     "enabled": true
-    },
-    {
-     "dialplan_detail_uuid": "dp-read-req-d",
-     "group": "0",
-     "order": "40",
-     "tag": "action",
-     "type": "playback",
-     "data": "http://cdn/${read_result}-${target_num}.wav",
-     "enabled": true
-    }
-   ]
-  }
- ],
- "ivr_menus": [
-  {
-   "uuid": "ivr1",
-   "domain_uuid": "d1",
-   "name": "main-menu",
-   "extension": "8200",
-   "greet_sound": "http://cdn.example.com/greeting.wav",
-   "greet_short_sound": "http://cdn.example.com/greeting-short.wav",
-   "invalid_sound": "http://cdn.example.com/invalid.wav",
-   "exit_sound": "http://cdn.example.com/exit.wav",
-   "confirm_key": "#",
-   "max_retries": "3",
-   "max_timeouts": "2",
-   "timeout_ms": "5000",
-   "digit_len": "4",
-   "direct_dial": "true",
-   "exit_app": "transfer",
-   "exit_data": "8500 XML pbx.example.com",
-   "options": [
-    {
-     "digits": "1",
-     "action": "menu-exec-app",
-     "param": "transfer 1000 XML pbx.example.com",
-     "description": "sales extension"
-    },
-    {
-     "digits": "2",
-     "action": "menu-exec-app",
-     "param": "hangup",
-     "description": "goodbye"
-    }
-   ]
-  }
- ],
- "ring_groups": [
-  {
-   "uuid": "rg1",
-   "domain_uuid": "d1",
-   "name": "support-ring",
-   "extension": "8300",
-   "strategy": "simultaneous",
-   "destinations": [
-    {
-     "number": "1001",
-     "delay_seconds": "0",
-     "timeout_seconds": "25"
-    },
-    {
-     "number": "12165550101",
-     "delay_seconds": "0",
-     "timeout_seconds": "20"
-    }
-   ],
-   "timeout_seconds": "30",
-   "timeout_app": "transfer",
-   "timeout_data": "8500 XML pbx.example.com",
-   "enabled": true
-  }
- ],
- "call_flows": [],
- "time_conditions": [
-  {
-   "uuid": "dp-tc",
-   "domain_uuid": "d1",
-   "name": "time condition business hours",
-   "true_destination_app": "transfer",
-   "true_destination_data": "1000 XML pbx.example.com",
-   "false_destination_app": "transfer",
-   "false_destination_data": "8500 XML pbx.example.com",
-   "enabled": true
-  }
- ],
- "queues": [
-  {
-   "uuid": "q1",
-   "domain_uuid": "d1",
-   "name": "support",
-   "extension": "8400",
-   "strategy": "top-down",
-   "max_wait_seconds": "60",
-   "no_agent_wait_seconds": "90",
-   "no_agent_grace_seconds": "30",
-   "timeout_action": "transfer:8500 XML pbx.example.com",
-   "agents": [
-    {
-     "uuid": "ag1",
-     "name": "alice",
-     "agent_id": "1000",
-     "pin": "2580",
-     "type": "callback",
-     "contact": "user/1000@pbx.example.com",
-     "status": "Available",
-     "call_timeout_seconds": "15"
-    },
-    {
-     "uuid": "ag2",
-     "name": "bob",
-     "agent_id": "1001",
-     "pin": "1470",
-     "type": "callback",
-     "contact": "user/1001@pbx.example.com",
-     "status": "Available",
-     "call_timeout_seconds": "15"
-    }
-   ]
-  }
- ],
- "conferences": [
-  {
-   "uuid": "conf1",
-   "domain_uuid": "d1",
-   "name": "main",
-   "extension": "3000",
-   "enabled": true,
-   "rooms": [
-    {
-     "uuid": "room1",
-     "name": "standup",
-     "meeting_uuid": "meet1",
-     "moderator_pin": "4321",
-     "participant_pin": "1234",
-     "wait_mod": true,
-     "mute": true,
-     "max_members": "10",
-     "enabled": true
-    }
-   ]
-  }
- ],
- "gateways": [
-  {
-   "uuid": "gw-acme",
-   "domain_uuid": "d1",
-   "gateway": "acme",
-   "proxy": "sip.acme.example",
-   "enabled": true
-  },
-  {
-   "uuid": "gw-other",
-   "domain_uuid": "d1",
-   "gateway": "other",
-   "proxy": "sip.other.example",
-   "enabled": true
-  }
- ],
- "voicemails": [
-  {
-   "uuid": "vm-1000",
-   "domain_uuid": "d1",
-   "extension": "1000",
-   "password": "1234",
-   "enabled": true,
-   "messages": [
-    {
-     "uuid": "vm-msg-1",
-     "created_epoch": "1733750000",
-     "caller_id_number": "+12165550101",
-     "message_status": "",
-     "media_file": "media/v_voicemail_messages/vm-msg-1.wav"
-    }
-   ],
-   "transcription_enabled": true,
-   "options": [
-    {
-     "digits": "0",
-     "action": "menu-exec-app",
-     "param": "transfer 1001 XML pbx.example.com",
-     "order": "0"
-    }
-   ],
-   "copies": [
-    "vm-1001"
-   ]
-  },
-  {
-   "uuid": "vm-1001",
-   "domain_uuid": "d1",
-   "extension": "1001",
-   "password": "5678",
-   "enabled": true
-  }
- ],
- "recordings": [
-  {
-   "uuid": "rec-welcome",
-   "domain_uuid": "d1",
-   "name": "Welcome recording",
-   "filename": "welcome.wav",
-   "media_file": "media/v_recordings/welcome.wav",
-   "migrated_url": "https://cdn.example.com/recordings/welcome.wav"
-  }
- ],
- "follow_me": [
-  {
-   "uuid": "fm-1001",
-   "domain_uuid": "d1",
-   "extension": "1001",
-   "enabled": false,
-   "destinations": [
-    {
-     "destination_number": "1000",
-     "timeout_seconds": "20"
-    },
-    {
-     "destination_number": "12165550101",
-     "delay_seconds": "5",
-     "timeout_seconds": "25"
-    }
-   ]
-  },
-  {
-   "uuid": "fm-1004",
-   "domain_uuid": "d1",
-   "extension": "1004",
-   "enabled": true,
-   "destinations": [
-    {
-     "destination_number": "12165550101",
-     "timeout_seconds": "25",
-     "prompt": true
-    }
-   ]
-  }
- ],
- "call_blocks": [],
- "music_on_hold": [],
- "pin_numbers": [
-  {
-   "uuid": "pin-acct7",
-   "domain_uuid": "d1",
-   "pin_number": "2468",
-   "account_code": "acct7",
-   "enabled": true
-  }
- ],
- "access_controls": [],
- "provisioned": {
-  "byoc_trunks": {
-   "gw-acme": "BY00000000000000000000000000000001"
-  }
- },
- "number_translations": [
-  {
-   "uuid": "nt-local",
-   "name": "local",
-   "enabled": true,
-   "rules": [
-    {
-     "regex": "^(\\d{7})$",
-     "replace": "1${default_areacode}$1"
-    },
-    {
-     "regex": "^(\\d{10})$",
-     "replace": "1$1"
-    }
-   ]
-  }
- ]
+  ]
 }
