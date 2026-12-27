@@ -5,6 +5,15 @@ tagged `vMAJOR.MINOR.PATCH` (currently `v0.1.0`, `v0.2.0`, `v0.2.1`,
 `v0.3.0`, `v0.3.1`); binaries for linux/amd64 and linux/arm64 plus `SHA256SUMS` are
 attached by the Release workflow.
 
+## Unreleased
+
+### Fixed
+
+- A caller who says nothing, or hangs up at the beep, no longer leaves an empty
+  voicemail message with the message lamp on. As in FusionPBX, a recording no
+  longer than `voicemail/message_silence_seconds` (3 by default) is asked for
+  again, up to three times, and one of a second or less is never filed.
+
 ## v0.3.1 — 2026-12-26
 
 **Upgrading from v0.3.0:** install both binaries and restart `fusion-runtime`.
