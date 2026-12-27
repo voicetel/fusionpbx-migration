@@ -2,6 +2,7 @@ package runtime
 
 import (
 	"hash/fnv"
+	"maps"
 	"math/rand/v2"
 	"strconv"
 	"strings"
@@ -357,8 +358,18 @@ func (in *Interpreter) followMeEnabled(domainUUID, ext string, fm *model.FollowM
 	return fm.Enabled
 }
 
-func (in *Interpreter) setFollowMeEnabled(domainUUID, ext string, on bool) error {
-	return in.toggles.change(func(t *toggleState) { t.FollowMe[domainUUID+"|"+ext] = on })
+func (in *Interpreter) setFollowMeToggle(domainUUID, ext, extUUID string, on bool, forwardDest string) error {
+	return in.toggles.change(func(t *toggleState) {
+		t.FollowMe[domainUUID+"|"+ext] = on
+		set := maps.Clone(t.Extensions[extUUID])
+		if set == nil {
+			set = map[string]string{}
+		}
+		set["do_not_disturb"] = "false"
+		set["forward_all_enabled"] = "false"
+		set["forward_all_destination"] = forwardDest
+		t.Extensions[extUUID] = set
+	})
 }
 
 // followMeFor resolves a "user@domain" target to an ACTIVE follow-me rule.
@@ -509,8 +520,9 @@ func (e *exec) followAllForward(domainUUID, num string, hops int) string {
 }
 
 // actFollowMeToggle implements follow_me.lua (*21): toggle follow_me_enabled
-// for the CALLING user's extension, play the confirmation, hang up. The
-// script keys off the authenticated caller's extension_uuid; the runtime
+// for the CALLING user's extension, clear its do-not-disturb and forward-all,
+// play the confirmation, hang up. The script keys off the authenticated
+// caller's extension_uuid; the runtime
 // only honors the toggle for a call that arrived from one of the domain's
 // authenticated VoiceML SIP devices — never from a caller-ID number, which
 // any PSTN caller can forge.
@@ -528,7 +540,8 @@ func (e *exec) actFollowMeToggle() {
 		return
 	}
 	next := !e.in.followMeEnabled(e.call.DomainUUID, fm.Extension, fm)
-	if err := e.in.setFollowMeEnabled(e.call.DomainUUID, fm.Extension, next); err != nil {
+	forwardDest := e.in.directoryEntry(e.call.Caller).ForwardDest
+	if err := e.in.setFollowMeToggle(e.call.DomainUUID, fm.Extension, e.call.Caller.UUID, next, forwardDest); err != nil {
 		e.note("follow-me toggle for %q could not be persisted: %v", fm.Extension, err)
 	}
 	e.note("follow-me for extension %q toggled → %v", fm.Extension, next)
