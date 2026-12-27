@@ -70,15 +70,24 @@ func init() {
 	}
 }
 
-// actSet parses "name=value" into the variable table. FreeSWITCH's
+// putSet parses set/export action data the way FreeSWITCH does: base_set
+// splits at the first "=" or, without one, the first ","; export_function
+// splits at "=" only. A missing separator or an empty value passes NULL and
+// removes the channel variable; an empty name is a no-op. FreeSWITCH's
 // "nolocal:" export prefix (export to the B leg only) has no effect here.
-func (e *exec) actSet(data string) {
-	name, value, ok := strings.Cut(data, "=")
-	if !ok {
-		e.note("set/export action %q is not name=value", data)
-		return
+func (e *exec) putSet(data string, comma bool) {
+	name, value := data, ""
+	if i := strings.IndexByte(data, '='); i >= 0 {
+		name, value = data[:i], data[i+1:]
+	} else if comma {
+		if i := strings.IndexByte(data, ','); i >= 0 {
+			name, value = data[:i], data[i+1:]
+		}
 	}
 	name = strings.TrimPrefix(strings.TrimSpace(name), "nolocal:")
+	if name == "" {
+		return
+	}
 	if value == "" {
 		// FreeSWITCH's base_set passes NULL for an empty value and removes
 		// the channel variable; "_undef_" is an ordinary value there.
@@ -87,6 +96,9 @@ func (e *exec) actSet(data string) {
 	}
 	e.vars.Set(name, value)
 }
+
+// actSet parses a set/multiset assignment ("name=value" or "name,value").
+func (e *exec) actSet(data string) { e.putSet(data, true) }
 
 // actSetGlobal is set_global: FreeSWITCH's set_global_function calls
 // switch_core_set_variable (mod_dptools.c), which writes the switch's global
@@ -117,12 +129,12 @@ const (
 	exportedNumber = "exported:" + originationNumber
 )
 
-// actExport is actSet for a variable that the called legs get too. The one
+// actExport is set for a variable that the called legs get too. The one
 // that matters there is the caller ID, which a mere set does not change.
 func (e *exec) actExport(data string) {
-	e.actSet(data)
-	name, value, _ := strings.Cut(data, "=")
-	if strings.TrimPrefix(strings.TrimSpace(name), "nolocal:") != originationNumber {
+	e.putSet(data, false)
+	name, value, ok := strings.Cut(data, "=")
+	if !ok || strings.TrimPrefix(strings.TrimSpace(name), "nolocal:") != originationNumber {
 		return
 	}
 	if value == "" || value == "_undef_" {
