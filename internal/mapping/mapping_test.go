@@ -189,22 +189,58 @@ func TestSanitizeLabel(t *testing.T) {
 }
 
 func TestSplitCIDR(t *testing.T) {
-	ip, prefix, err := splitCIDR("203.0.113.5")
-	if err != nil || ip != "203.0.113.5" || prefix != "32" {
-		t.Errorf("bare = %q,%q,%v", ip, prefix, err)
+	for _, tc := range []struct {
+		in, ip, prefix string
+		wantErr          bool
+	}{
+		{"203.0.113.5", "203.0.113.5", "32", false},
+		{"10.0.0.0/8", "10.0.0.0", "8", false},
+		{"2001:db8::1", "2001:db8::1", "128", false},
+		{"2001:db8::/64", "2001:db8::", "64", false},
+		{"10.0.0.0/", "", "", true},
+		{"10.0.0.0/x", "", "", true},
+		{"10.0.0.0/999", "", "", true},
+		{"not-an-ip", "", "", true},
+		{"", "", "", true},
+	} {
+		ip, prefix, err := splitCIDR(tc.in)
+		if (err != nil) != tc.wantErr || ip != tc.ip || prefix != tc.prefix {
+			t.Errorf("splitCIDR(%q) = %q,%q,%v; want %q,%q,err=%v", tc.in, ip, prefix, err, tc.ip, tc.prefix, tc.wantErr)
+		}
 	}
-	ip, prefix, err = splitCIDR("10.0.0.0/8")
-	if err != nil || ip != "10.0.0.0" || prefix != "8" {
-		t.Errorf("cidr = %q,%q,%v", ip, prefix, err)
+}
+
+func TestPlanACLIPv6AndInvalidNodes(t *testing.T) {
+	cfg := &model.Config{
+		Domains: []model.Domain{{UUID: "d1", Name: "pbx.example.com"}},
+		ACLs: []model.AccessControl{{
+			UUID: "a1", Name: "v6", Default: "deny",
+			Nodes: []string{"allow 2001:db8::1", "allow 2001:db8:1::/64", "allow 10.0.0.0/999", "allow not-an-ip"},
+		}},
 	}
-	if _, _, err := splitCIDR("10.0.0.0/"); err == nil {
-		t.Error("empty prefix: want error")
+	plan, err := Plan(cfg, Options{
+		RuntimeBaseURL: "https://rt.example.com",
+		ACLDomains:     map[string]string{"v6": "pbx.example.com"},
+	})
+	if err != nil {
+		t.Fatal(err)
 	}
-	if _, _, err := splitCIDR("10.0.0.0/x"); err == nil {
-		t.Error("non-numeric prefix: want error")
+	var ips, skips []string
+	for _, op := range plan.Ops {
+		if op.Kind != "ip_address" {
+			continue
+		}
+		if !op.Executable() {
+			skips = append(skips, op.SkipReason)
+			continue
+		}
+		ips = append(ips, op.Form.Get("IpAddress")+"/"+op.Form.Get("CidrPrefixLength"))
 	}
-	if _, _, err := splitCIDR(""); err == nil {
-		t.Error("empty: want error")
+	if got, want := strings.Join(ips, ","), "2001:db8::1/128,2001:db8:1::/64"; got != want {
+		t.Errorf("ip addresses = %q, want %q", got, want)
+	}
+	if len(skips) != 2 || !strings.Contains(skips[0], "10.0.0.0/999") || !strings.Contains(skips[1], "not-an-ip") {
+		t.Errorf("skips = %q", skips)
 	}
 }
 
