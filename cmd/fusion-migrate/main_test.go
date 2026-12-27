@@ -191,3 +191,29 @@ func TestStrayArgumentIsRefused(t *testing.T) {
 		}
 	}
 }
+
+// A dry run with --prune names what would go and leaves the ledger alone.
+func TestMapPruneDryRun(t *testing.T) {
+	dir := t.TempDir()
+	ir, ledger := filepath.Join(dir, "ir.json"), filepath.Join(dir, "state.json")
+	const state = `{"account_sid":"AC1","created":{
+		"sip_domain:d1":{"kind":"sip_domain","sid":"SD1","path":"/SIP/Domains/SD1"},
+		"credential:e1":{"kind":"credential","sid":"CR1","path":"/SIP/CredentialLists/CL1/Credentials/CR1"}}}`
+	write := func(path, content string) {
+		if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write(ledger, state)
+	write(ir, `{"domains":[{"uuid":"d1","name":"x"}]}`)
+	if err := cmdMap([]string{"--ir", ir, "--state", ledger, "--prune"}); err != nil {
+		t.Fatal(err)
+	}
+	write(ir, `{"domains":[{"uuid":"d2","name":"y"}]}`)
+	if err := cmdMap([]string{"--ir", ir, "--state", ledger, "--prune"}); err == nil || !strings.Contains(err.Error(), "none of the SIP domains") {
+		t.Errorf("another site: %v", err)
+	}
+	if got, err := os.ReadFile(ledger); err != nil || string(got) != state {
+		t.Errorf("the dry run changed the ledger: %s, %v", got, err)
+	}
+}
