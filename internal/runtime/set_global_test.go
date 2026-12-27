@@ -124,7 +124,7 @@ func TestSetGlobalInlineRunsDuringHunt(t *testing.T) {
 			UUID: "dp-inline-check", DomainUUID: "d1", Name: "icheck", Context: "public", Order: "5", Enabled: true,
 			Details: []model.DialplanDetail{
 				{Group: "0", Tag: "condition", Type: "destination_number", Data: "^icheck$", Enabled: true},
-				{Group: "0", Tag: "condition", Type: "inline_flag", Data: "^fast$", Enabled: true},
+				{Group: "0", Tag: "condition", Type: "${inline_flag}", Data: "^fast$", Enabled: true},
 				{Group: "0", Tag: "action", Type: "playback", Data: "https://cdn.example/icheck-pass.wav", Enabled: true},
 			},
 		})
@@ -166,7 +166,7 @@ func TestSetGlobalInlineVisibleLaterInSameHunt(t *testing.T) {
 			UUID: "dp-hunt-check", DomainUUID: "d1", Name: "hcheck", Context: "public", Order: "6", Enabled: true,
 			Details: []model.DialplanDetail{
 				{Group: "0", Tag: "condition", Type: "destination_number", Data: "^hset$", Enabled: true},
-				{Group: "0", Tag: "condition", Type: "hunt_flag", Data: "^seen$", Enabled: true},
+				{Group: "0", Tag: "condition", Type: "${hunt_flag}", Data: "^seen$", Enabled: true},
 				{Group: "0", Tag: "action", Type: "playback", Data: "https://cdn.example/hunt-saw-it.wav", Enabled: true},
 			},
 		})

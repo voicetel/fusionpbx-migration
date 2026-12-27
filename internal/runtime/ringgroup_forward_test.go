@@ -34,7 +34,7 @@ func forwardRGConfig(forwardTollAllow, rgCIDNum string) *model.Config {
 			{
 				UUID: "dp-fwd", DomainUUID: "d1", Context: "public", Enabled: true, Order: "2",
 				Details: []model.DialplanDetail{
-					{Tag: "condition", Type: "toll_allow", Data: "^toll_intl$", Group: "1", Order: "1", Enabled: true},
+					{Tag: "condition", Type: "${toll_allow}", Data: "^toll_intl$", Group: "1", Order: "1", Enabled: true},
 					{Tag: "action", Type: "bridge", Data: "1002", Group: "1", Order: "2", Enabled: true},
 					{Tag: "anti-action", Type: "playback", Data: "say:route-blocked", Group: "1", Order: "3", Enabled: true},
 				},
