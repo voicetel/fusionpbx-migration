@@ -207,34 +207,14 @@ func matchCondition(field, expression string, c *Call, v *Vars, loc *time.Locati
 	switch {
 	case field == "":
 		return true, nil // bare condition
-	case strings.Contains(field, "${"):
-		// field is itself a variable reference/expansion, e.g.
-		// ${user_exists} or ${sip_from_user}@${domain_name}.
+	case strings.Contains(field, "$"):
+		// field is expanded like switch_channel_expand_variables: ${...} and
+		// $${...} expand, while bare $name without braces stays literal.
 		subject = v.Expand(field)
 	default:
-		switch field {
-		case "destination_number":
-			subject = c.DestinationNumber
-		case "caller_id_number", "ani":
-			subject = c.CallerIDNumber
-		case "caller_id_name":
-			subject = c.CallerIDName
-		case "context":
-			subject = c.Context
-		case "domain_name":
-			subject = c.DomainName
-		case "domain_uuid":
-			subject = c.DomainUUID
-		case "uuid", "call_uuid":
-			subject = c.CallSid
-		default:
-			// Any other field is a channel/global variable name.
-			val, found := v.Get(field)
-			if !found {
-				val = ""
-			}
-			subject = val
-		}
+		// A field without '$' is a caller-profile field only (never a bare
+		// channel variable name), matched case-insensitively.
+		subject = profileFieldValue(strings.ToLower(field), c, v)
 	}
 
 	if expression == "" {
@@ -260,6 +240,34 @@ func matchCondition(field, expression string, c *Call, v *Vars, loc *time.Locati
 		return false, nil
 	}
 	return true, m
+}
+
+// profileFieldValue ports switch_caller_get_field_by_name (src/switch_caller.c
+// on v1.11.4) for the caller-profile fields this runtime models: names match
+// case-insensitively and unknown names yield "" (there is no fallback to
+// channel variables for bare field names — domain_name, domain_uuid and
+// call_uuid are channel variables in FreeSWITCH, tested via ${...}).
+func profileFieldValue(lowerName string, c *Call, v *Vars) string {
+	switch lowerName {
+	case "destination_number":
+		return c.DestinationNumber
+	case "caller_id_number", "ani":
+		return c.CallerIDNumber
+	case "caller_id_name":
+		return c.CallerIDName
+	case "context":
+		return c.Context
+	case "uuid":
+		return c.CallSid
+	case "username", "dialplan", "aniii", "network_addr", "rdnis", "source",
+		"transfer_source", "chan_name", "orig_caller_id_name", "orig_caller_id_number",
+		"callee_id_name", "callee_id_number":
+		// Mirrored in channel variables when present; unset is "" as in
+		// FreeSWITCH's NULL -> "" fallback.
+		val, _ := v.Get(lowerName)
+		return val
+	}
+	return ""
 }
 
 // captureRef is a reference to a capture, $1 or ${1}.
