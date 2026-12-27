@@ -540,6 +540,37 @@ func TestSiteCountry(t *testing.T) {
 	}
 }
 
+func TestForeignInboundNumbers(t *testing.T) {
+	for _, tc := range []struct {
+		d    model.Destination
+		want string
+	}{
+		{model.Destination{Number: "+442079460000"}, "of country 44"},
+		{model.Destination{Number: "+353201234567"}, "of country 353"},
+		{model.Destination{Number: "+74951234567"}, "of country 7"},
+		{model.Destination{Number: "2079460000", Prefix: "44", Type: "inbound"}, "of country 44"},
+		{model.Destination{Number: `^\d{8}$`, Prefix: "+45"}, "of country 45"},
+		{model.Destination{Number: "79460000", AreaCode: "20", TrunkPrefix: "0"}, "with the area code 20 and no country code"},
+		{model.Destination{Number: "2079460000", Prefix: "44", Type: "outbound"}, ""},
+		{model.Destination{Number: "+12165285911"}, ""},
+		{model.Destination{Number: "+12425285911"}, ""},
+		{model.Destination{Number: "5285911", AreaCode: "216"}, ""},
+		{model.Destination{Number: "2165285911"}, ""},
+		{model.Destination{Number: "7100"}, ""},
+	} {
+		tc.d.Enabled = true
+		got := ""
+		for _, e := range Build(&model.Config{Destinations: []model.Destination{tc.d}}, nil, now).Entries {
+			if strings.Contains(e.Detail, "default_countrycode") {
+				got = e.Detail
+			}
+		}
+		if (got != "") != (tc.want != "") || !strings.Contains(got, "inbound numbers "+tc.want) && got != "" {
+			t.Errorf("%+v: %q, want %q", tc.d, got, tc.want)
+		}
+	}
+}
+
 // FusionPBX keeps voicemail audio in files by default: the database then has
 // the rows without any audio.
 func TestVoicemailAudioInFilesIsPending(t *testing.T) {
