@@ -98,9 +98,11 @@ func (e *exec) resumeDISA(digits string) {
 }
 
 // disaCallerID resolves the caller ID the authenticated caller presents: the
-// DISA dialplan's outbound caller ID, else that of the extension that calls
-// or, for a call from outside, of the extension behind the DISA number (a *3472
-// feature code belongs to extension 3472 when one exists).
+// DISA dialplan's outbound caller ID, else an outside number of the extension
+// that calls or, for a call from outside, of the extension behind the DISA
+// number (a *3472 feature code belongs to extension 3472 when one exists).
+// An extension's short internal number is never returned: VoiceML refuses an
+// explicit callerId it neither owns nor verified with 21210 on <Sip> too.
 func (e *exec) disaCallerID() (name, number string) {
 	// Only what the dialplan or the extension sets is read: the channel's
 	// caller_id_number and caller_id_name are the caller's own identity,
@@ -120,16 +122,16 @@ func (e *exec) disaCallerID() (name, number string) {
 	if name == "" {
 		name = x.Vars["outbound_caller_id_name"]
 	}
-	if n := x.Vars["outbound_caller_id_number"]; n != "" {
+	if n := firstNumber(callerIDVars(e.sn.cfg, x), "outbound_caller_id_number", "effective_caller_id_number"); n != "" {
 		return name, n
 	}
-	if x.EffectiveCIDNum != "" {
+	if n := e.vars.normalizeNumber(x.EffectiveCIDNum); strings.HasPrefix(n, "+") {
 		if name == "" {
 			name = x.EffectiveCIDName
 		}
-		return name, x.EffectiveCIDNum
+		return name, n
 	}
-	return name, x.Extension
+	return name, ""
 }
 
 func (e *exec) disaDial(to string) {

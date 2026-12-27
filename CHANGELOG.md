@@ -18,6 +18,15 @@ attached by the Release workflow.
 
 ### Fixed
 
+- DISA no longer invents `callerId` from an extension's bare internal number
+  when neither the dialplan nor the extension sets an outside caller ID. VoiceML
+  refuses an unowned explicit `callerId` with 21210 on `<Sip>` as well as
+  `<Number>`, so that fallback broke inside extension bridges and let outside
+  legs from outside callers past the runtime's refusal (failing on the
+  platform instead of `<Hangup>`). Only an outside number (`+…` from
+  `outbound_caller_id_number` or `effective_caller_id_number`) is used; with
+  none, inside `<Dial>` omits `callerId` and a phone's outside DISA call emits
+  `<Dial>` with no `callerId`, as a non-DISA call of that phone does (#236).
 - `map` prints a note when an extension gets a new login. A desk phone already
   imported into VoiceML Apps keeps the deleted one until `devices --execute` runs
   again. The notes of v0.4.0 mention only the phone's own configuration and `codes`.
