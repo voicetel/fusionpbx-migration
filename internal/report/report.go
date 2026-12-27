@@ -928,6 +928,9 @@ func (b *builder) numberTranslations() {
 func (b *builder) gateways() {
 	unmapped := 0
 	for _, g := range b.cfg.Gateways {
+		if !g.Enabled {
+			continue // FusionPBX does not load it
+		}
 		sid := b.cfg.Provisioned.ByocTrunks[g.UUID]
 		if sid == "" {
 			unmapped++
