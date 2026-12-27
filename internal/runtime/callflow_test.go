@@ -464,13 +464,18 @@ func TestRunVoice_FollowMe_Star21Toggle(t *testing.T) {
 		t.Fatalf("*21 toggle did not activate follow-me: %s", got)
 	}
 
-	// Authenticated caller without a rule: graceful hangup.
+	// Without a rule the script changes the extension all the same.
+	x := &cfg.Extensions[1]
+	x.Vars = map[string]string{"do_not_disturb": "true"}
 	norule := destCall("*21")
-	norule.Caller = &cfg.Extensions[1]
-	got = string(in.RunVoice(norule, ""))
-	want = xmlHeader + `<Response><Hangup/></Response>`
-	if got != want {
-		t.Fatalf("*21 without rule:\n got %s\nwant %s", got, want)
+	norule.Caller = x
+	for _, sound := range []string{"has been set", "has been cancelled"} {
+		if got = string(in.RunVoice(norule, "")); !strings.Contains(got, sound) {
+			t.Fatalf("*21 without rule: got %s, want %q", got, sound)
+		}
+		if doNotDisturb(in.directoryEntry(x)) {
+			t.Error("*21 without rule left do-not-disturb on")
+		}
 	}
 }
 
