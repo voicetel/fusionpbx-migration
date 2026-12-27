@@ -77,9 +77,11 @@ func gatewayTarget(g *model.Gateway) (string, error) {
 			break
 		}
 	}
+	secureScheme := false
 	for _, scheme := range []string{"sips:", "sip:"} {
 		if len(addr) >= len(scheme) && strings.EqualFold(addr[:len(scheme)], scheme) {
 			addr = addr[len(scheme):]
+			secureScheme = strings.EqualFold(scheme, "sips:")
 			break
 		}
 	}
@@ -99,6 +101,9 @@ func gatewayTarget(g *model.Gateway) (string, error) {
 	}
 
 	transport := strings.ToLower(strings.TrimSpace(g.Transport))
+	if transport == "" && secureScheme {
+		transport = "tls" // sips: implies TLS unless the gateway names another transport
+	}
 	for _, p := range strings.Split(params, ";") {
 		if k, v, _ := strings.Cut(p, "="); strings.EqualFold(strings.TrimSpace(k), "transport") {
 			transport = strings.ToLower(strings.TrimSpace(v))
