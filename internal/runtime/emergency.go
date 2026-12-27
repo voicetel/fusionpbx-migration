@@ -1,6 +1,7 @@
 package runtime
 
 import (
+	"slices"
 	"strings"
 
 	"fusionpbx-migration/internal/model"
@@ -26,9 +27,10 @@ func carrierServiceNumber(n string) string {
 }
 
 // stepCallerID is the caller ID of a dial step. VoiceML refuses a phone's
-// call to a number without one, and FusionPBX's 911 route sets none for an
-// extension that has no emergency number: such a call presents another number
-// of the extension instead.
+// call to a number without one, and with it the phones that ring in the same
+// step. FusionPBX's 911 route sets none for an extension that has no emergency
+// number, and its ring groups and follow-me present the outbound number of an
+// extension that calls them: such a step presents a number of the extension.
 func (e *exec) stepCallerID(job *dialJob, st dialStep) string {
 	callerID := job.CallerID
 	if st.CallerID != "" {
@@ -48,7 +50,15 @@ func (e *exec) stepCallerID(job *dialJob, st dialStep) string {
 			return n
 		}
 		e.note("call to %s: the extension has no number to present; VoiceML refuses the call", l.Target)
+		return callerID
 	}
+	if e.call.Caller == nil || !slices.ContainsFunc(st.Legs, func(l leg) bool { return l.Kind == "number" }) {
+		return callerID
+	}
+	if n := firstNumber(e.vars, outboundNumberVars...); n != "" {
+		return n
+	}
+	e.note("%s calls an outside number and has none to present; VoiceML refuses the call", e.call.Caller.Extension)
 	return callerID
 }
 
@@ -61,8 +71,11 @@ func EmergencyCallerID(cfg *model.Config, x *model.Extension) string {
 // OutboundCallerID is the number an extension's other outside calls present
 // where the route takes it from the extension, as FusionPBX's routes do.
 func OutboundCallerID(cfg *model.Config, x *model.Extension) string {
-	return firstNumber(callerIDVars(cfg, x), "outbound_caller_id_number", "default_outbound_caller_id_number")
+	return firstNumber(callerIDVars(cfg, x), outboundNumberVars...)
 }
+
+// outboundNumberVars hold the number an extension presents outside.
+var outboundNumberVars = []string{"outbound_caller_id_number", "default_outbound_caller_id_number"}
 
 // callerIDVars are the variables on a call from the extension that a caller
 // ID can come from.

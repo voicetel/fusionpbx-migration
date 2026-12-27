@@ -65,9 +65,10 @@ func TestEmergencyCallOverATrunk(t *testing.T) {
 	}
 }
 
-func TestOtherCallsKeepTheirCallerID(t *testing.T) {
+// A route that leaves another outside call without a caller ID.
+func TestOtherCallsPresentTheOutboundNumber(t *testing.T) {
 	cfg := emergencyConfig(t, "sofia/gateway/g1/18025550102", map[string]string{"outbound_caller_id_number": "+12165550101"})
-	if got := body(rinterp(cfg).RunVoice(deviceCall(cfg, "911"), "")); strings.Contains(got, "callerId") {
+	if got := body(rinterp(cfg).RunVoice(deviceCall(cfg, "911"), "")); !strings.Contains(got, `callerId="+12165550101"`) {
 		t.Error(got)
 	}
 }

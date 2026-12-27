@@ -13,6 +13,10 @@ attached by the Release workflow.
   (`origination_caller_id_number`) and ring times (`originate_timeout`, a
   `leg_timeout` shorter than the call timeout), and its variables in braces no
   longer apply to the bridges after it.
+- When an extension calls a ring group, follow-me or bridge with an outside
+  number and no outside caller ID is set, the call presents the extension's
+  outbound number, or the site's default. VoiceML refused such calls, and the
+  inside phones that ring together with the outside number did not ring either.
 
 ## v0.3.0 — 2026-12-26
 
