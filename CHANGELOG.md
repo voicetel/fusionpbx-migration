@@ -18,6 +18,8 @@ attached by the Release workflow.
   silently with its own. A device whose MAC is all zeros is no longer imported.
 - `devices`: phones keep the keys and settings of a disabled device profile, as
   in FusionPBX.
+- The report no longer calls FIFO queues covered by the call-center queues: the
+  runtime does not carry them out.
 
 ## v0.3.1 — 2026-12-26
 

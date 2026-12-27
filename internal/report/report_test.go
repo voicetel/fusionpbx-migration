@@ -46,6 +46,7 @@ func testConfig() *model.Config {
 		Unmapped: []model.UnmappedRow{
 			{Table: "v_extensions", UUID: "e9", Fields: map[string]string{"extension": "broken"}, Reason: "missing extension_uuid"},
 			{Table: "v_users", Reason: "table not modeled (12 rows)"},
+			{Table: "v_fifo", Reason: "table not modeled (1 rows)"},
 			{Table: "v_mystery", Reason: "table not modeled (3 rows)"},
 		},
 	}
@@ -116,6 +117,9 @@ func TestBuildPlanned(t *testing.T) {
 	rowFU := find(t, r, "v_extensions", StatusManualFollowUp)
 	if len(rowFU) != 1 || rowFU[0].ObjectID != "e9" {
 		t.Errorf("unmapped row entry = %+v", rowFU)
+	}
+	if fifo := find(t, r, "v_fifo", StatusNotMigratable); len(fifo) != 1 || !strings.Contains(fifo[0].Detail, "not carried out") {
+		t.Errorf("v_fifo entry = %+v", fifo)
 	}
 	users := find(t, r, "v_users", StatusNotMigratable)
 	if len(users) != 1 || !strings.Contains(users[0].Detail, "per-extension user model") {
