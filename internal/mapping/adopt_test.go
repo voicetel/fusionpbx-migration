@@ -392,11 +392,47 @@ func TestCheckTenantOnlyReads(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(got) != 4 { // domain, credential list, application, IP ACL
+	if len(got) != planned {
 		t.Errorf("existing = %+v", got)
 	}
 	if len(n.posts) != 0 || len(state.Created) != 0 {
 		t.Errorf("the check wrote something: %v %v", n.posts, state.Created)
+	}
+}
+
+// What a tenant's list or ACL lacks is new, and so is all of a new one.
+func TestCheckTenantChildren(t *testing.T) {
+	kinds := func(delete string) string {
+		n, base := newTenant(t)
+		execute(t, base, emptyState())
+		for path := range n.rows {
+			if strings.HasSuffix(path, delete) {
+				n.rows[path] = nil
+			}
+		}
+		plan, err := Plan(testConfig(), opts())
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, err := executor(base, emptyState()).CheckTenant(plan)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var out []string
+		for _, x := range got {
+			out = append(out, x.Op.Kind)
+		}
+		slices.Sort(out)
+		return strings.Join(out, " ")
+	}
+	for gone, want := range map[string]string{
+		"/Credentials":     "application credential_list ip_acl ip_address ip_address sip_domain",
+		"/CredentialLists": "application ip_acl ip_address ip_address sip_domain",
+		"/IpAddresses":     "application credential credential_list ip_acl sip_domain",
+	} {
+		if got := kinds(gone); got != want {
+			t.Errorf("without %s: %s, want %s", gone, got, want)
+		}
 	}
 }
 

@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
 	"net/url"
 	"strings"
@@ -50,9 +51,15 @@ func (e *Executor) find(op Op, path string, form url.Values) (string, error) {
 	if !ok {
 		return "", nil
 	}
-	rows, err := e.Client.List(path, nk.list)
-	if err != nil {
-		return "", fmt.Errorf("looking for an existing %s: %w", op.Kind, err)
+	rows, cached := e.lists[path]
+	if !cached {
+		var err error
+		if rows, err = e.Client.List(path, nk.list); err != nil {
+			return "", fmt.Errorf("looking for an existing %s: %w", op.Kind, err)
+		}
+		if e.lists != nil {
+			e.lists[path] = rows
+		}
 	}
 	var sids []string
 	for _, row := range rows {
@@ -178,19 +185,31 @@ type Existing struct {
 // that are not in the ledger already exist on the tenant and would be
 // adopted. A SIP domain name held by another account cannot be seen this
 // way; it is refused when the domain is created, before anything else of
-// that domain.
+// that domain. What belongs to a resource that does not exist yet, such as the
+// credentials of a new list, cannot exist either.
 func (e *Executor) CheckTenant(plan *PlanResult) ([]Existing, error) {
 	var out []Existing
+	// The sids found stand in for the ledger's, to look below them. Many
+	// credentials share a list, which is read once.
+	look := &Executor{Client: e.Client, State: &State{Created: maps.Clone(e.State.Created)}, lists: map[string][]map[string]any{}}
+	if look.State.Created == nil {
+		look.State.Created = map[string]Created{}
+	}
 	for _, op := range plan.Ops {
-		if _, known := e.State.Created[op.Key]; known || !op.Executable() || op.Key == "" || strings.Contains(op.Path, "{state:") {
+		if _, known := e.State.Created[op.Key]; known || !op.Executable() || op.Key == "" {
 			continue
 		}
-		sid, err := e.find(op, op.Path, op.Form)
+		path, err := look.resolveRefs(op.Path)
+		if err != nil {
+			continue // its parent is new
+		}
+		sid, err := look.find(op, path, op.Form)
 		if err != nil {
 			return out, err
 		}
 		if sid != "" {
 			out = append(out, Existing{Op: op, Sid: sid})
+			look.State.Created[op.Key] = created(op, path, sid)
 		}
 	}
 	return out, nil
