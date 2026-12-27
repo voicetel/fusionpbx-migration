@@ -462,7 +462,7 @@ func (in *Interpreter) Handle(r Request) ([]byte, error) {
 		if r.DialBridged == "false" && status == "completed" {
 			status = "no-answer" // the called party did not accept the call
 		}
-		rec := RecordResult{SID: r.RecordingSid, URL: r.RecordingURL, Duration: r.RecordingDuration, HungUp: r.Digits == "hangup"}
+		rec := r.recorded()
 		if r.TranscriptionStatus == "completed" {
 			rec.Transcription = strings.TrimSpace(r.TranscriptionText)
 		}
@@ -481,9 +481,14 @@ func (in *Interpreter) Handle(r Request) ([]byte, error) {
 	case EndpointRefer:
 		return in.refer(sn, sess, c, r.ReferTransferTarget, q.Get("context")), nil
 	case EndpointVM:
-		return in.callback(sn, sess, c, func(e *exec) { e.resumeVoicemail(q.Get("seq"), r.Digits) }, true), nil
+		return in.callback(sn, sess, c, func(e *exec) { e.resumeVoicemail(q.Get("seq"), r.Digits, r.recorded()) }, true), nil
 	}
 	return nil, fmt.Errorf("runtime: unknown endpoint %q", r.Endpoint)
+}
+
+// recorded is what the request says about a <Record> that ended.
+func (r Request) recorded() RecordResult {
+	return RecordResult{SID: r.RecordingSid, URL: r.RecordingURL, Duration: r.RecordingDuration, HungUp: r.Digits == "hangup"}
 }
 
 // RunVoice handles the initial voice webhook (and transfer re-entries) for a

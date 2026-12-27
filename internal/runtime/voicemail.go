@@ -14,7 +14,7 @@ import (
 
 // enabledVoicemail finds a mailbox that takes calls.
 func (e *exec) enabledVoicemail(id string) *model.Voicemail {
-	if box := e.sn.findVoicemail(e.call.DomainUUID, id); box != nil && box.Enabled {
+	if box := e.findVoicemail(e.call.DomainUUID, id); box != nil && box.Enabled {
 		return box
 	}
 	return nil
@@ -103,8 +103,8 @@ func (e *exec) voicemailLogin(box *model.Voicemail, authorized bool) {
 const vmMaxTimeouts = 3
 
 // resumeVoicemail handles the voicemail <Gather> callback for the current
-// stage. An empty Digits is a timeout.
-func (e *exec) resumeVoicemail(seq, digits string) {
+// stage, or that of the <Record> of a greeting. An empty Digits is a timeout.
+func (e *exec) resumeVoicemail(seq, digits string, rec RecordResult) {
 	p := e.sess.Pending
 	digits = strings.TrimSpace(digits)
 	if p != nil && p.Kind == "resume" && p.RecordBox != "" && seqIs(seq, p.KeySeq) {
@@ -120,9 +120,12 @@ func (e *exec) resumeVoicemail(seq, digits string) {
 		e.vmResolveID(digits)
 		return
 	}
-	box := e.sn.findVoicemail(e.call.DomainUUID, p.Ref)
+	box := e.findVoicemail(e.call.DomainUUID, p.Ref)
 	if box == nil {
 		e.hangup()
+		return
+	}
+	if e.vmAdvancedStage(box, digits, rec) {
 		return
 	}
 	switch p.VMStage {
@@ -176,7 +179,7 @@ func (e *exec) vmResolveID(digits string) {
 		e.vmGather(Say("Please enter your extension number, followed by the pound key.", "", ""))
 		return
 	}
-	box := e.sn.findVoicemail(e.call.DomainUUID, digits)
+	box := e.findVoicemail(e.call.DomainUUID, digits)
 	if box == nil || !box.Enabled {
 		e.playMedia(&e.verbs, "phrase:voicemail_invalid_extension")
 		e.hangup()
@@ -204,9 +207,8 @@ func (e *exec) vmCheckPIN(box *model.Voicemail, digits string) {
 	e.vmGather(Say("Please enter your pin number, followed by the pound key.", "", ""))
 }
 
-// vmMenu is main_menu.lua: the message counts, then the choices. The
-// advanced menu (greetings, name, password) and the deletion queue are not
-// offered: the runtime has nowhere to keep what they change.
+// vmMenu is main_menu.lua: the message counts, then the choices. The deletion
+// queue is not offered.
 func (e *exec) vmMenu(box *model.Voicemail) {
 	p := e.sess.Pending
 	p.VMStage, p.VMTries = "menu", 0
@@ -218,7 +220,7 @@ func (e *exec) vmMenu(box *model.Voicemail) {
 	if saved > 0 {
 		prompts = append(prompts, Say("To listen to saved messages, press 2.", "", ""))
 	}
-	prompts = append(prompts, Say("To exit, press star.", "", ""))
+	prompts = append(prompts, Say("For advanced options, press 5.", "", ""), Say("To exit, press star.", "", ""))
 	e.vmKey("#", prompts...)
 }
 
@@ -237,6 +239,9 @@ func (e *exec) vmMenuSelect(box *model.Voicemail, digits string) {
 		e.vmList(box, "")
 	case "2":
 		e.vmList(box, "saved")
+	case "5":
+		e.sess.Pending.Timeouts = 0
+		e.vmAdvanced()
 	case "0":
 		e.vmMenu(box)
 	case "*":
