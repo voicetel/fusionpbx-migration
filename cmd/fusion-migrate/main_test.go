@@ -179,3 +179,15 @@ func TestMapRefusesAnotherAccountsLedgerBeforeSavingPasswords(t *testing.T) {
 		t.Fatalf("another account's ledger was modified:\n got %s\nwant %s", after, before)
 	}
 }
+
+// Flags after a stray argument would be ignored, so every command refuses one.
+func TestStrayArgumentIsRefused(t *testing.T) {
+	for name, cmd := range map[string]func([]string) error{
+		"ingest": cmdIngest, "model": cmdModel, "map": cmdMap, "codes": cmdCodes, "devices": cmdDevices,
+		"media": cmdMedia, "report": cmdReport, "status": cmdStatus, "teardown": cmdTeardown, "verify": cmdVerify,
+	} {
+		if err := cmd([]string{"false", "--execute"}); err == nil || !strings.Contains(err.Error(), `unexpected argument "false"`) {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+}
