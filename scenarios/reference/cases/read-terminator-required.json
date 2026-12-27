@@ -1,0 +1,19 @@
+{
+ "description": "read with '=#': the terminator is required on the switch \u2014 a read that ends without it is a failure. The Gather callback carries only the digits, so the runtime cannot tell a timeout from an early terminator: digits that stop without '#' read as success \u2014 the documented approximation.",
+ "call": {
+  "domain_uuid": "d1",
+  "destination": "8612",
+  "caller_id_number": "+12165285911"
+ },
+ "steps": [
+  {
+   "endpoint": "voice",
+   "expect": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><Response><Gather numDigits=\"4\" timeout=\"10\" finishOnKey=\"#\" input=\"dtmf\" action=\"https://runtime.invalid/domain/d1/read?seq=1\" method=\"POST\"><Play>tone_stream://%(10000,0,350,440)</Play></Gather><Redirect>https://runtime.invalid/domain/d1/read?seq=1</Redirect></Response>"
+  },
+  {
+   "endpoint": "read",
+   "digits": "123",
+   "expect": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><Response><Play>http://cdn/success-123.wav</Play><Hangup/></Response>"
+  }
+ ]
+}

@@ -50,6 +50,10 @@ type pending struct {
 	// its variable, and the file of the record application.
 	Min int
 
+	// TermFails is the read application's "xterm" rule: the terminator is kept
+	// in the digits and read_result is failure whatever was entered.
+	TermFails bool
+
 	// Dial job state.
 	Job *dialJob
 	// Rejected is set when the called party pressed the key to reject.
