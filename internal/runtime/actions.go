@@ -38,7 +38,7 @@ func init() {
 		"answer": nothing, "pre_answer": nothing, "acknowledge_call": nothing, "ring_ready": nothing,
 		"mkdir": nothing,
 
-		"set": (*exec).actSet, "export": (*exec).actExport, "set_global": (*exec).actSet,
+		"set": (*exec).actSet, "export": (*exec).actExport, "set_global": (*exec).actSetGlobal,
 		"unset":      func(e *exec, data string) { e.vars.Unset(strings.TrimSpace(data)) },
 		"multiset":   func(e *exec, data string) { eachVariable(data, e.actSet) },
 		"multiunset": func(e *exec, data string) { eachVariable(data, e.vars.Unset) },
@@ -84,6 +84,27 @@ func (e *exec) actSet(data string) {
 		return
 	}
 	e.vars.Set(name, value)
+}
+
+// actSetGlobal is set_global: FreeSWITCH's set_global_function calls
+// switch_core_set_variable (mod_dptools.c), which writes the switch's global
+// variable table rather than a channel variable. Here it writes the
+// Interpreter's process-wide core variable map, visible to every later and
+// concurrent call on this process (not shared across --store=postgres
+// instances). As in switch_core_set_variable, a missing "=" or an empty value
+// passes NULL and removes the variable from the global table (it does not
+// fall back to an earlier v_vars value).
+func (e *exec) actSetGlobal(data string) {
+	if data == "" {
+		e.note("set_global with no variable name; ignored")
+		return
+	}
+	name, value, _ := strings.Cut(data, "=")
+	if value == "" {
+		e.in.delCoreVar(name)
+		return
+	}
+	e.in.setCoreVar(name, value)
 }
 
 const (

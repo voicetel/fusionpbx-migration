@@ -38,6 +38,10 @@ attached by the Release workflow.
 - `fusion-runtime` refuses two `--config` files with the same domain, at startup
   and on `SIGHUP`. It used to start, and every webhook of the second account got
   a 403.
+- `set_global` now sets a process-wide variable shared by all calls on the same
+  `fusion-runtime` process (as FreeSWITCH's core variable), instead of a
+  per-call channel variable. `name=` or `name` without `=` removes it. It is
+  not shared across instances using `--store=postgres`.
 - `map`: a resource whose update fails on a re-run stays in `runtime.json`. It
   was left out before, which moved a trunk's calls to VoiceML's carrier or
   turned the message lamps off.
