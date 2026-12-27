@@ -94,6 +94,28 @@ func TestRolloverCountsUnanswered(t *testing.T) {
 	}
 }
 
+func TestMemberInDoNotDisturbHasNoTimes(t *testing.T) {
+	for _, tc := range []struct{ name, strategy, limit, members, want string }{
+		{"the only one left", "simultaneous", "10", "60 30", "1001/30"},
+		{"two left", "simultaneous", "10", "60 30 30", "1001,1002/10"},
+		{"rollover, the last", "rollover", "60", "60 20 30", "1001/30 1002/30"},
+		{"sequence", "sequence", "10", "60 30", "1001/30"},
+		{"nobody left", "simultaneous", "10", "60", ""},
+	} {
+		cfg := ringTimesConfig(tc.strategy, tc.limit, tc.members)
+		cfg.Extensions[0].Vars = map[string]string{"do_not_disturb": "true"}
+		if got := rings(t, cfg, "no-answer"); got != tc.want {
+			t.Errorf("%s: rings %q, want %q", tc.name, got, tc.want)
+		}
+	}
+	// The timeout of a member who is left out is not the rollover's.
+	cfg := ringTimesConfig("rollover", "60", "20 20 60")
+	cfg.Extensions[2].Vars = map[string]string{"do_not_disturb": "true"}
+	if got := rings(t, cfg, "no-answer"); got != "1000/20 1001/20" {
+		t.Errorf("rollover: rings %q", got)
+	}
+}
+
 func TestFollowMeOfMemberSetToZero(t *testing.T) {
 	cfg := ringTimesConfig("simultaneous", "30", "0 20")
 	cfg.RingGroups[0].FollowFollowMe = true
