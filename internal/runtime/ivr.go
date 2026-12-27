@@ -42,9 +42,12 @@ func (e *exec) startIVR(key string) {
 		e.note("ivr %q not found in migrated config", key)
 		return
 	}
-	if menu.CIDPrefix != "" {
-		name, _ := e.vars.Get("caller_id_name")
-		e.vars.Set("effective_caller_id_name", menu.CIDPrefix+"#"+name)
+	// ivr_menu.lua: only a named caller is prefixed, and then both
+	// caller_id_name and effective_caller_id_name carry the prefix.
+	if name, _ := e.vars.Get("caller_id_name"); menu.CIDPrefix != "" && name != "" {
+		name = menu.CIDPrefix + "#" + name
+		e.vars.Set("caller_id_name", name)
+		e.vars.Set("effective_caller_id_name", name)
 	}
 	e.sess.Pending = &pending{Kind: "ivr", Ref: menu.UUID}
 	e.ivrMenu(menu)
