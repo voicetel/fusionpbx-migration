@@ -1081,16 +1081,29 @@ func (b *builder) unmapped() {
 		b.add(u.Table, u.UUID, StatusManualFollowUp,
 			fmt.Sprintf("row not parsed: %s (preserved verbatim in the IR)", u.Reason))
 	}
+	// PARTIAL tables of docs/mapping-matrix.md are approximated, per the
+	// package status contract. They have no migrated output of their own,
+	// but VoiceML carries the same function with documented differences.
+	partialTables := map[string]bool{
+		"v_notifications":        true,
+		"v_sip_profiles":         true,
+		"v_sip_profile_settings": true,
+		"v_sip_profile_domains":  true,
+	}
 	for _, u := range tables {
 		table := u.Table
 		status := StatusNotMigratable
 		reason := u.Reason
 		if desc, ok := gapDescriptions[table]; ok {
 			reason = desc + " — " + reason
-			// Approximated/partial tables are follow-ups, not dead ends.
-			if strings.Contains(desc, "approximated") || strings.Contains(desc, "keep an export") ||
+			// Approximated/partial tables are follow-ups, not dead ends;
+			// those the matrix calls PARTIAL are approximated.
+			switch {
+			case partialTables[table]:
+				status = StatusApproximated
+			case strings.Contains(desc, "approximated") || strings.Contains(desc, "keep an export") ||
 				strings.Contains(desc, "re-create") || strings.Contains(desc, "re-express") ||
-				strings.Contains(desc, "media follow-up") || strings.Contains(desc, "re-REGISTER") {
+				strings.Contains(desc, "media follow-up") || strings.Contains(desc, "re-REGISTER"):
 				status = StatusManualFollowUp
 			}
 		}
