@@ -66,6 +66,12 @@ The candidate is then validated against the vendored catalogue:
 
 These defaults are substitution tables for operator visibility, **not** byte-equivalence claims about templates: the report/finding names both source and target model so an operator can confirm or override every mapping.
 
+## Lent phones (hot desking)
+
+A phone with `device_uuid_alternate` is translated as FusionPBX serves it: with the alternate device's lines, keys and settings and, if that device is enabled, its label and profile. It keeps its own template. VoiceML has no hot desking, so it stays that way after the import: `alternate_applied` (`warning`) names such a phone; log its guest out before the export if it should have its own lines. An alternate that is not in the IR is reported as `alternate_missing`, and the phone gets its own lines.
+
+A device with the MAC `000000000000` is no phone but only lent to others; it is omitted with `placeholder_mac` (`warning`).
+
 ## MAC, line 1 and additional lines
 
 - **MAC**: normalized like target `NormalizeMAC` (lowercase 12 hex; colons, hyphens, dots and spaces removed). Invalid MACs are omitted with `invalid_mac`. Devices sharing a canonical MAC after normalization are refused after the first emitted device with `duplicate_mac` naming the device that owns the MAC in this document.
@@ -87,9 +93,10 @@ These defaults are substitution tables for operator visibility, **not** byte-equ
 
 ## Profile flattening and keys/settings precedence
 
-Profiles do not exist on the target, so enabled same-domain profiles are flattened into each referencing device (device rows win):
+Profiles do not exist on the target, so same-domain profiles are flattened into each referencing device (device rows win):
 
-- A missing profile, disabled profile or cross-domain profile reference is reported (`profile_missing` / `profile_disabled` / `profile_domain_mismatch`) and not applied.
+- A missing or cross-domain profile is reported (`profile_missing` / `profile_domain_mismatch`) and not applied.
+- A disabled profile is applied, because FusionPBX does not look at that switch when it serves a phone; `profile_disabled` (`info`) names it.
 - **Keys**: merged by `(category, id)`, device key replacing profile key of the same category and ID. Keys are then validated and filtered:
   - Category must be one of target's 10 categories (`line`, `memory`, `programmable`, `expansion`, `expansion-1`…`expansion-6`); `id` non-empty and no control characters (`key_dropped` otherwise — never let one bad key fail the device's whole `keys` object on target).
   - **Foreign-vendor keys are filtered here** (`foreign_vendor_key` finding) using target's exact `fusionKeyAllowed` rule against the **resolved `template_id`'s vendor prefix**: vendor empty or equal-fold to device vendor (Escene also accepts `"escene programmable"`). Nothing vanishes silently.
