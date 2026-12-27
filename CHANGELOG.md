@@ -20,6 +20,11 @@ attached by the Release workflow.
   in FusionPBX.
 - The report no longer calls FIFO queues covered by the call-center queues: the
   runtime does not carry them out.
+- Dialplan XML typed by hand: a pattern in an `<expression>` element is read. It
+  was ignored before, and the dialplan took every call. The text of an action,
+  `loop` and nested conditions are read as FreeSWITCH reads them; a dialplan with
+  a nested condition that cannot be carried over is reported. Run `model` again
+  to pick this up.
 
 ## v0.3.1 — 2026-12-26
 
