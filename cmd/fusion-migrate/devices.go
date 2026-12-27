@@ -21,7 +21,7 @@ func cmdDevices(args []string) error {
 	transport := fs.String("line-transport", "", "SIP transport of lines 2 and up (default tcp)")
 	port := fs.String("line-port", "", "SIP port of lines 2 and up (default 5060)")
 	tenant := addTenantFlags(fs, "actually import the phones (default: dry run)")
-	if err := fs.Parse(args); err != nil {
+	if err := parseArgs(fs, args); err != nil {
 		return err
 	}
 	if *ir == "" {
