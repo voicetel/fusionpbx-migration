@@ -15,7 +15,7 @@ func TestOutsideLegsOfAPhonesCall(t *testing.T) {
 		{"ring group with a number", "600", "1000", "2085550103", group},
 		{"follow-me", "1001", "1000", "", own},
 		{"bridge", "602", "1000", "", own},
-		{"inside phones only", "603", "1000", "", "1000"},
+		{"inside phones only", "603", "1000", "", ""},
 		{"site number", "600", "1001", "", "+12165550105"},
 		{"outside caller", "600", "", "", ""},
 	} {
@@ -64,6 +64,39 @@ func TestOutsideLegsOfAPhonesCall(t *testing.T) {
 		}
 		if tc.want != "" && !strings.Contains(got, `callerId="`+tc.want+`"`) || strings.Contains(got, own) != (tc.want == own) {
 			t.Errorf("%s: %s, want caller ID %q", tc.name, got, tc.want)
+		}
+	}
+}
+
+// FusionPBX has an extension's own number in effective_caller_id_number for its
+// calls inside. VoiceML refuses it as a callerId, also for a phone.
+func TestExtensionNumberIsNotACallerID(t *testing.T) {
+	cfg := rcfg(
+		dp("b", "pbx.example.com", "1", detail("0", "condition", "destination_number", `^(1001)$`, ""),
+			detail("0", "action", "bridge", "user/$1@pbx.example.com", "")),
+		dp("f", "pbx.example.com", "1", detail("0", "condition", "destination_number", "^1002$", ""),
+			detail("0", "action", "lua", "app.lua follow_me", "")),
+		dp("q", "pbx.example.com", "1", detail("0", "condition", "destination_number", "^800$", ""),
+			detail("0", "action", "callcenter", "sales@pbx.example.com", "")),
+		dp("o", "pbx.example.com", "1", detail("0", "condition", "destination_number", `^(\d{10})$`, ""),
+			detail("0", "action", "bridge", "sofia/gateway/main/$1", "")))
+	caller := model.Extension{UUID: "x2000", DomainUUID: "d1", Extension: "2000", Enabled: true, Vars: map[string]string{
+		"effective_caller_id_number": "2000", "outbound_caller_id_number": "8025550102"}}
+	cfg.Extensions = []model.Extension{caller,
+		{UUID: "x1001", DomainUUID: "d1", Extension: "1001", Enabled: true},
+		{UUID: "x1002", DomainUUID: "d1", Extension: "1002", Enabled: true}}
+	cfg.FollowMes = []model.FollowMe{{UUID: "f1", DomainUUID: "d1", Extension: "1002", Enabled: true,
+		Destinations: []model.FollowMeDestination{{DestNumber: "1001"}}}}
+	cfg.Queues = []model.Queue{{UUID: "q1", DomainUUID: "d1", Name: "sales", Extension: "800",
+		Agents: []model.QueueAgent{{UUID: "a1", Contact: "user/1001@pbx.example.com", Status: "Available"}}}}
+	for dest, want := range map[string]string{"1001": "", "1002": "", "800": "", "2165550101": "+18025550102"} {
+		c := destCall(dest)
+		c.PlacedBy(&caller, dest)
+		c.Context = "pbx.example.com"
+		got := body(rinterp(cfg).RunVoice(c, ""))
+		if !strings.Contains(got, "<Dial") || want == "" && strings.Contains(got, "callerId=") ||
+			want != "" && !strings.Contains(got, `callerId="`+want+`"`) {
+			t.Errorf("2000 calls %s: %s, want caller ID %q", dest, got, want)
 		}
 	}
 }

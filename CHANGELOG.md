@@ -29,6 +29,12 @@ attached by the Release workflow.
 
 ### Fixed
 
+- **Calls between phones ring again** when `effective_caller_id_number` holds the
+  extension's own number, as it usually does in FusionPBX. The runtime sent
+  that number as `callerId`, and VoiceML refuses one that is not a number of
+  the account (21210), also for a phone. Only an outside number is presented
+  now. Without one, VoiceML passes the caller's own identity to a phone, and a
+  call to an outside number shows the extension's outbound number (#239).
 - DISA no longer invents `callerId` from an extension's bare internal number
   when neither the dialplan nor the extension sets an outside caller ID. VoiceML
   refuses an unowned explicit `callerId` with 21210 on `<Sip>` as well as

@@ -38,13 +38,18 @@ func (e *exec) stepCallerID(job *dialJob, st dialStep) string {
 	if st.CallerID != "" {
 		callerID = st.CallerID
 	}
-	if callerID != "" && !strings.ContainsAny(callerID, "0123456789") && !strings.EqualFold(callerID, "anonymous") {
-		// FreeSWITCH presents a text such as _undef_ or Unknown; VoiceML refuses the call.
-		e.note("caller ID %q is not a number: not presented", callerID)
-		callerID = ""
-	}
 	if strings.HasPrefix(callerID, "+") {
 		return callerID
+	}
+	if callerID != "" && !strings.EqualFold(callerID, "anonymous") {
+		// VoiceML refuses a caller ID that is not a number of the account, for a
+		// phone as well: a text such as _undef_ or Unknown, and an extension's
+		// number, which FusionPBX has in effective_caller_id_number. Without
+		// one a phone sees the caller's own.
+		if callerID != e.call.CallerIDNumber {
+			e.note("caller ID %q is not an outside number: not presented", callerID)
+		}
+		callerID = ""
 	}
 	for _, l := range st.Legs {
 		// A BYOC trunk's number is still as the route wrote it.
