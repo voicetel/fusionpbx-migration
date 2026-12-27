@@ -99,7 +99,12 @@ With more than one `--config`, `--state-file` is refused — use the store
 or `fusion-runtime.<config stem>` without the flag). The labels must differ:
 with the store, two files of the same name in different directories are refused
 at startup. Rename one, or run separate processes with their own
-`--store-tenant`. `SIGHUP` reloads every tenant, configs and keys.
+`--store-tenant`. A domain may be in one of the files only: the runtime refuses
+to start with two that share one, and a reload that would take another tenant's
+domain is refused and logged. Build a document for each account with
+`fusion-migrate model --domain`. To move a domain between tenants, change both
+files and send `SIGHUP`, twice if the log says the first one was refused.
+`SIGHUP` reloads every tenant, configs and keys.
 
 ## systemd unit
 
