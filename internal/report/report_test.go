@@ -532,6 +532,19 @@ func TestOfflineMembersResolveAliasesAndForwards(t *testing.T) {
 	}
 }
 
+func TestPartialTablesAreApproximated(t *testing.T) {
+	cfg := &model.Config{}
+	for _, table := range []string{"v_notifications", "v_sip_profiles", "v_sip_profile_settings", "v_sip_profile_domains"} {
+		cfg.Unmapped = []model.UnmappedRow{{Table: table, Reason: "table not modeled (1 rows)"}}
+		if got := find(t, Build(cfg, nil, now), table, StatusApproximated); len(got) != 1 {
+			t.Errorf("%s is not approximated: %+v", table, Build(cfg, nil, now).Entries)
+		}
+		if got := find(t, Build(cfg, nil, now), table, StatusNotMigratable); len(got) != 0 {
+			t.Errorf("%s is still not-migratable: %+v", table, got)
+		}
+	}
+}
+
 func TestTablesWithoutEffectOnCalls(t *testing.T) {
 	cfg := &model.Config{}
 	for table, want := range map[string]string{
