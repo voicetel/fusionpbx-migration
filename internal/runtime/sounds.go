@@ -166,18 +166,36 @@ func (e *exec) playMedia(dst *[]*Verb, f string) {
 // playbackFiles splits the playback application's data into its files.
 func playbackFiles(data string) []string {
 	data = strings.TrimSpace(data)
+	loops := ""
 	if strings.HasPrefix(data, "{") { // {loops=10}file
-		if _, file, ok := strings.Cut(data, "}"); ok {
-			data = file
+		var vars map[string]string
+		data, vars = stripVars(data, "{")
+		loops = strings.TrimSpace(vars["loops"])
+	}
+	var files []string
+	switch {
+	case strings.HasPrefix(data, "tone_stream://") || strings.HasPrefix(data, "silence_stream://"):
+		files = []string{data} // commas belong to the tone
+	case strings.HasPrefix(data, "file_string://"):
+		_, rest, _ := strings.Cut(data, "://")
+		files = strings.Split(rest, "!")
+	default:
+		files = strings.Split(data, ",")
+	}
+	if loops != "" {
+		// mod_tone_stream reads the file handle's "loops" param and repeats
+		// the tone; the other file interfaces ignore it. Its own ;loops=
+		// in the spec is overridden by the param.
+		for i, f := range files {
+			if strings.HasPrefix(f, "tone_stream://") {
+				if j := strings.Index(f, ";loops="); j >= 0 {
+					f = f[:j]
+				}
+				files[i] = f + ";loops=" + loops
+			}
 		}
 	}
-	if strings.HasPrefix(data, "tone_stream://") || strings.HasPrefix(data, "silence_stream://") {
-		return []string{data} // commas belong to the tone
-	}
-	if files, ok := strings.CutPrefix(data, "file_string://"); ok {
-		return strings.Split(files, "!")
-	}
-	return strings.Split(data, ",")
+	return files
 }
 
 // MissingSound is a sound callers will not hear.
