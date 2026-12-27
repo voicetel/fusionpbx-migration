@@ -524,10 +524,7 @@ func cmdReport(args []string) error {
 	}
 	var ledger *mapping.State
 	if *statePath != "" {
-		if _, err := os.Stat(*statePath); err != nil {
-			return fmt.Errorf("report: --state: %w", err)
-		}
-		if ledger, err = mapping.LoadState(*statePath); err != nil {
+		if ledger, err = loadLedger("report", *statePath); err != nil {
 			return err
 		}
 	}
