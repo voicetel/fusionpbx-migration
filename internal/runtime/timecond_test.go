@@ -50,10 +50,24 @@ func TestNumberCmp(t *testing.T) {
 		// Mixed list.
 		{"3,10-12", 11, true},
 		{"3,10-12", 4, false},
-		// Malformed tokens stop matching.
+		// C strtol semantics (verified against switch_number_cmp in switch_utils.c):
+		// a token with no digits is a = 0, and the loop ends only on a non-comma.
 		{"abc", 1, false},
-		{"5-", 5, false},
+		{"abc", 0, true},
+		{"5-", 5, true},  // range 5-0 (reversed, wraps): val >= 5 || val <= 0
+		{"5-", 6, true},  // same range, 6 >= 5
+		{"5-", 2, false}, // same range, 2 is outside 5..0 and 0 != 2
+		{"5-", 0, true},  // val <= b (0 <= 0)
 		{"", 5, false},
+		{"", 0, true},
+		{" ", 0, true},
+		{"1,abc", 0, true},
+		{"1,abc", 1, true},
+		{"1,abc", 2, false},
+		{"1,,2", 0, true},
+		{"1,,2", 3, false},
+		{"-5", -5, true},
+		{"-5", 5, false},
 	}
 	for _, c := range cases {
 		if got := numberCmp(c.exp, c.val); got != c.want {
@@ -104,8 +118,11 @@ func TestTimeFieldSimple(t *testing.T) {
 		{"wday", "7", false},
 		{"wday", "mon-fri", false},
 		{"wday", "fri-mon", true}, // wrap
-		// Empty attribute → pass (FS zstr check).
-		{"mon", "", true},
+		// mon="" is NOT zstr-ignored by FS (only tz-offset and dst are):
+		// switch_number_cmp("", month) tests 0 == month, which never matches.
+		{"mon", "", false},
+		{"tz-offset", "", true},
+		{"dst", "", true},
 	}
 	for _, c := range cases {
 		if got := timeFieldMatch(c.field, c.data, now); got != c.want {
