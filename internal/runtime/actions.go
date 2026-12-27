@@ -73,8 +73,8 @@ func init() {
 // putSet parses set/export action data the way FreeSWITCH does: base_set
 // splits at the first "=" or, without one, the first ","; export_function
 // splits at "=" only. A missing separator or an empty value passes NULL and
-// removes the channel variable; an empty name is a no-op. FreeSWITCH's
-// "nolocal:" export prefix (export to the B leg only) has no effect here.
+// removes the channel variable; an empty name is a no-op. The name is taken
+// literally: "nolocal:foo" is a variable of that name, and foo stays as it is.
 func (e *exec) putSet(data string, comma bool) {
 	name, value := data, ""
 	if i := strings.IndexByte(data, '='); i >= 0 {
@@ -84,7 +84,7 @@ func (e *exec) putSet(data string, comma bool) {
 			name, value = data[:i], data[i+1:]
 		}
 	}
-	name = strings.TrimPrefix(strings.TrimSpace(name), "nolocal:")
+	name = strings.TrimSpace(name)
 	if name == "" {
 		return
 	}
@@ -133,15 +133,41 @@ const (
 // that matters there is the caller ID, which a mere set does not change.
 func (e *exec) actExport(data string) {
 	e.putSet(data, false)
-	name, value, ok := strings.Cut(data, "=")
-	if !ok || strings.TrimPrefix(strings.TrimSpace(name), "nolocal:") != originationNumber {
+	name, value, _ := strings.Cut(data, "=")
+	name = strings.TrimSpace(name)
+	if value == "" || calledLegName(name) != originationNumber {
 		return
 	}
-	if value == "" || value == "_undef_" {
-		e.vars.Unset(exportedNumber)
-		return
+	list, _ := e.vars.Get(exportedNumber)
+	e.vars.Set(exportedNumber, strings.TrimPrefix(list+","+name, ","))
+}
+
+// calledLegName is the name an exported variable has on the called leg:
+// FreeSWITCH drops a "nolocal:" or "_nolocal_" prefix there, in any case.
+func calledLegName(name string) string {
+	for _, prefix := range []string{"nolocal:", "_nolocal_"} {
+		if len(name) >= len(prefix) && strings.EqualFold(name[:len(prefix)], prefix) {
+			return name[len(prefix):]
+		}
 	}
-	e.vars.Set(exportedNumber, originationNumber)
+	return name
+}
+
+// exportedCallerID is the origination_caller_id_number the called leg gets
+// from the exported variables. FreeSWITCH reads each one when it dials, and a
+// later one replaces an earlier one; one without a value is passed over.
+func (e *exec) exportedCallerID() string {
+	list, _ := e.vars.Get(exportedNumber)
+	names := strings.Split(list, ",")
+	for i := len(names) - 1; i >= 0; i-- {
+		if n, _ := e.vars.Get(names[i]); strings.TrimSpace(n) != "" {
+			if n == "_undef_" {
+				return ""
+			}
+			return n
+		}
+	}
+	return ""
 }
 
 // eachVariable splits the data of multiset and multiunset, which is separated
@@ -541,10 +567,8 @@ func clampTimeout(n int) int {
 // outbound_caller_id_number). VoiceML only presents owned or verified
 // numbers; anything else is the platform's call to refuse.
 func (e *exec) dialCallerID() string {
-	if marker, ok := e.vars.Get(exportedNumber); ok && marker != "" {
-		if n, _ := e.vars.Get(originationNumber); strings.TrimSpace(n) != "" {
-			return e.vars.normalizeNumber(n)
-		}
+	if n := e.exportedCallerID(); n != "" {
+		return e.vars.normalizeNumber(n)
 	}
 	if cid, ok := e.vars.Get("effective_caller_id_number"); ok && strings.TrimSpace(cid) != "" {
 		return e.vars.normalizeNumber(cid)
