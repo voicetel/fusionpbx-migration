@@ -41,7 +41,7 @@ func TestEmergencyCallsAreReported(t *testing.T) {
 
 	// After map the account's numbers are known.
 	cfg.Provisioned = model.Provisioned{AccountSid: "AC1", PhoneNumbers: map[string]string{"+18025550102": "PN1"}}
-	if got := details(); !strings.Contains(got, "1 extension(s) present a number") || !strings.HasSuffix(got, ": 1001") {
+	if got := details(); !strings.Contains(got, "1 extension(s) present a number") || !strings.Contains(got, "did not route") || !strings.HasSuffix(got, ": 1001") {
 		t.Errorf("number of another account:\n%s", got)
 	}
 
@@ -114,7 +114,7 @@ func TestExtensionsWithoutOutboundCallerID(t *testing.T) {
 		t.Errorf("site default: %q", got)
 	}
 	cfg.Provisioned = model.Provisioned{AccountSid: "AC1", PhoneNumbers: map[string]string{"+18025550102": "PN1"}}
-	if got := outside(); len(got) != 1 || !strings.Contains(got[0], "did not find") || !strings.HasSuffix(got[0], ": 1001") {
+	if got := outside(); len(got) != 1 || !strings.Contains(got[0], "did not route") || !strings.Contains(got[0], "--assign-phone") || !strings.HasSuffix(got[0], ": 1001") {
 		t.Errorf("foreign: %q", got)
 	}
 }
