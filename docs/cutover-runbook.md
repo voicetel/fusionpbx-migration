@@ -110,6 +110,11 @@ of the old one: configure its phone with the new number, and run `codes` again
 for its app. When two extensions exchanged their numbers, the first run fails
 for one of them; run `map` again.
 
+An ACL that `--map-acl` now gives to another domain is taken off the former one,
+so its addresses can no longer call that one without a password. If both the ACL
+and the former domain were on the account before the migration, `map` keeps the
+mapping and prints a note, once: remove it by hand if it is not wanted.
+
 `--prune` deletes what is left over. Try it without `--execute` first and read
 the list: a flag you forgot makes a trunk or ACL in use look left over. With
 `--execute`, `map` prunes last, after it wrote `runtime.json`, and only if
@@ -118,7 +123,7 @@ after. Kept are phone numbers, resources that were on the account before the
 migration, and what the plan skipped although FusionPBX still has it. An
 extension that was deleted and made again under the same number keeps its
 credential; the dry run cannot tell and lists it. Desk phones in VoiceML Apps
-are not touched. An extension enabled again later gets a new credential, and a
+are not touched. An extension enabled again later gets a new credential, and
 another password if `map` had generated the old one.
 
 Add `--check-tenant` (with the same credentials) to the dry run to list what

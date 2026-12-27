@@ -716,6 +716,9 @@ func printResults(res *mapping.RunResult) {
 		case "created", "adopted", "updated":
 			fmt.Printf("map: %s %s → %s\n", r.Status, r.Op.Kind, r.Sid)
 		}
+		if r.Note != "" {
+			fmt.Printf("map: note: %s\n", r.Note)
+		}
 	}
 }
 

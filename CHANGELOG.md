@@ -27,6 +27,11 @@ attached by the Release workflow.
 - `map` works again for an extension, ACL or domain that was deleted in
   FusionPBX and made again under the same name. Its new entry takes over the
   resource of the old one; each run used to fail with "already belongs to".
+- An ACL that `--map-acl` moves to another domain is taken off the former one. It
+  used to stay there, so its addresses could still call that domain without a
+  password. The first `map --execute` with this version also clears such
+  mappings left by earlier runs, unless both the ACL and the domain were on the
+  account before the migration.
 - Released binaries print the plain version. Of v0.3.3, all but
   `fusion-migrate` for amd64 print `v0.3.3+dirty`; their code is that of the tag.
 
