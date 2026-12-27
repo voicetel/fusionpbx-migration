@@ -288,6 +288,40 @@ func (in *Interpreter) ResolveSIPCaller(domainUUID, from, to string) (caller *mo
 	return x, tu, true
 }
 
+// resolveClientCaller is ResolveSIPCaller for a call that a Voice SDK client
+// placed through the domain's application. The identity in From is that of the
+// client's access token, which VoiceML has verified; the parameters the client
+// connects with cannot change it. To is what the client asked for: a number,
+// an extension or a client. An identity that is no extension is a caller from
+// outside.
+func (in *Interpreter) resolveClientCaller(domainUUID, from, to string) (caller *model.Extension, dialed string, ok bool) {
+	identity, ok := cutClient(from)
+	if !ok {
+		return nil, "", false
+	}
+	x := in.snap().extensions[domainUUID+"|"+identity]
+	if x == nil {
+		return nil, "", false
+	}
+	if user, _, ok := splitSIPURI(to); ok {
+		return x, user, true
+	}
+	to = strings.TrimSpace(to)
+	if user, ok := cutClient(to); ok {
+		return x, user, true
+	}
+	return x, strings.TrimPrefix(to, "+"), true
+}
+
+// cutClient is the identity of a "client:<identity>" address.
+func cutClient(s string) (string, bool) {
+	const scheme = "client:"
+	if len(s) <= len(scheme) || !strings.EqualFold(s[:len(scheme)], scheme) {
+		return "", false
+	}
+	return s[len(scheme):], true
+}
+
 // splitSIPURI parses "sip:user@host[:port][;params]" → user, host.
 func splitSIPURI(s string) (user, host string, ok bool) {
 	s = strings.TrimSpace(s)
@@ -652,6 +686,9 @@ func (in *Interpreter) buildVars(sn *snapshot, c *Call, sess *Session, fresh boo
 	fromUser, fromHost, isSIP := splitSIPURI(c.From)
 	if !isSIP {
 		fromUser = c.CallerIDNumber // PSTN: a user of no domain of ours
+		if _, ok := cutClient(c.From); ok && c.Caller != nil {
+			fromHost = c.DomainName
+		}
 	}
 	for _, d := range [][2]string{
 		{"sip_from_user", fromUser},
