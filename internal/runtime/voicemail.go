@@ -58,7 +58,6 @@ func (e *exec) actVoicemailApp(data string) {
 		box := e.enabledVoicemail(id)
 		if box == nil {
 			e.note("voicemail: %q has no enabled mailbox", id)
-			e.playMedia(&e.verbs, "phrase:voicemail_invalid_extension")
 			e.hangup()
 			return
 		}
@@ -181,7 +180,8 @@ func (e *exec) vmResolveID(digits string) {
 	}
 	box := e.findVoicemail(e.call.DomainUUID, digits)
 	if box == nil || !box.Enabled {
-		e.playMedia(&e.verbs, "phrase:voicemail_invalid_extension")
+		// check_password.lua: an invalid or disabled voicemail_uuid hangs up
+		// with no sound (return session:hangup()).
 		e.hangup()
 		return
 	}
