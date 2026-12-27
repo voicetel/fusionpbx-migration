@@ -25,6 +25,9 @@ attached by the Release workflow.
   `loop` and nested conditions are read as FreeSWITCH reads them; a dialplan with
   a nested condition that cannot be carried over is reported. Run `model` again
   to pick this up.
+- `fusion-runtime` refuses two `--config` files with the same domain, at startup
+  and on `SIGHUP`. It used to start, and every webhook of the second account got
+  a 403.
 
 ## v0.3.1 — 2026-12-26
 
