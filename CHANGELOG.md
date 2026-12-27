@@ -42,6 +42,12 @@ attached by the Release workflow.
 - `model`: a condition with `regex="any"`, `"all"` or `"xor"` is read from the
   dialplan editor's rows too, for a dialplan without usable XML. Its tests were
   ignored, so the dialplan did not match. Run `model` again to pick this up.
+- `set` with an empty value removes the variable, so the domain's or global one
+  applies again, and `_undef_` is stored as an ordinary value, both as in
+  FreeSWITCH.
+- A caller ID that is no number, such as `_undef_` or `Unknown`, is left out of
+  the `<Dial>`; VoiceML refused the call. `anonymous` is still sent. A phone's
+  call to an outside number then presents the extension's own number.
 
 ## v0.3.2 — 2026-12-27
 
