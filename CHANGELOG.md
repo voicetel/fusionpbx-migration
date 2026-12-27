@@ -4,6 +4,13 @@ All notable changes to `fusionpbx-migration` are documented here. Releases are
 tagged `vMAJOR.MINOR.PATCH`; binaries for linux/amd64 and linux/arm64 plus `SHA256SUMS` are
 attached by the Release workflow.
 
+## Unreleased
+
+### Fixed
+
+- Released binaries print the plain version. Of v0.3.3, all but
+  `fusion-migrate` for amd64 print `v0.3.3+dirty`; their code is that of the tag.
+
 ## v0.3.3 — 2026-12-27
 
 **Upgrading from v0.3.2:** install both binaries and restart `fusion-runtime`.
