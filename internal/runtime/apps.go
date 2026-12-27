@@ -304,7 +304,15 @@ func (e *exec) actFailureHandler() {
 		}
 		e.actTransfer(destination + " XML " + e.call.Context)
 	}
-	switch get("originate_disposition") {
+	disposition := get("originate_disposition")
+	if causes := get("originate_causes"); causes != "" {
+		first, _, _ := strings.Cut(causes, "|")
+		if strings.Contains(first, "USER_BUSY") || get("last_bridge_proto_specific_hangup_cause") == "sip:486" {
+			disposition = "USER_BUSY"
+			e.vars.Set("originate_disposition", disposition)
+		}
+	}
+	switch disposition {
 	case "USER_BUSY":
 		dialed := get("dialed_extension")
 		if dialed == "" || dialed == get("last_busy_dialed_extension") || get("forward_busy_enabled") != "true" {
