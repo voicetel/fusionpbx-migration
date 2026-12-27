@@ -1,8 +1,7 @@
 # Changelog
 
 All notable changes to `fusionpbx-migration` are documented here. Releases are
-tagged `vMAJOR.MINOR.PATCH` (currently `v0.1.0`, `v0.2.0`, `v0.2.1`,
-`v0.3.0`, `v0.3.1`); binaries for linux/amd64 and linux/arm64 plus `SHA256SUMS` are
+tagged `vMAJOR.MINOR.PATCH`; binaries for linux/amd64 and linux/arm64 plus `SHA256SUMS` are
 attached by the Release workflow.
 
 ## Unreleased
@@ -14,8 +13,28 @@ attached by the Release workflow.
   Each used to accept the other's file and write over it. With the ledger, the
   generated passwords and the record of what to tear down were lost. The README's
   quick start named the same file for both.
+- `model`: a condition with `regex="any"`, `"all"` or `"xor"` is read from the
+  dialplan editor's rows too, for a dialplan without usable XML. Its tests were
+  ignored, so the dialplan did not match. Run `model` again to pick this up.
 
 ## v0.3.2 — 2026-12-27
+
+**Upgrading from v0.3.1:** install both binaries and run `model`, `media` and
+`map` again with the same `state.json` and flags, on the snapshot you have. A new
+IR has no audio URLs, so without `media` greetings and messages stop playing. Then
+restart `fusion-runtime` with the new `runtime.json`, and read the new report.
+
+- The state file or store of `fusion-runtime` holds voicemail PINs from now on.
+  Keep it and its backups private.
+- `fusion-runtime` does not start with two `--config` files of the same domain.
+- Commands fail where they did nothing before: `status` and `codes` without their
+  `--state` file, `map` and `devices` on names that the IR does not have.
+- `map` lists what is left over from earlier runs, and deletes none of it.
+- A gateway mapped with TLS keeps its trunk, which cannot carry a call. Delete it,
+  or point its target at UDP or TCP.
+
+This release was tested with the scenario suite and generated webhooks, not with
+live calls.
 
 ### Added
 
@@ -25,6 +44,11 @@ attached by the Release workflow.
 
 ### Fixed
 
+- `$1` in an anti-action, or in an action whose condition has no parentheses, is
+  left as it is, as in FreeSWITCH. It was removed.
+- A condition on a field without `$` reads the call's own fields only, in upper or
+  lower case, as in FreeSWITCH; a variable has to be written `${name}`. The runtime
+  also read variables by their bare name.
 - `map --execute --generate-passwords` checks that the ledger belongs to the account
   before it writes the passwords it generated into it. It used to change the
   ledger of another account and only then refuse.
