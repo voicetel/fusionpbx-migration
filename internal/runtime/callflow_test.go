@@ -336,7 +336,13 @@ func contains(s, sub string) bool {
 // Follow-me (app/follow_me/index.lua + follow_me.lua semantics)
 // ---------------------------------------------------------------------------
 
+// followMeCfg has extension 1000 with follow-me and a dialplan that runs it or,
+// when it is off, rings the phone.
 func followMeCfg(enabled bool) *model.Config {
+	app, data := "bridge", "user/1000@pbx.example.com"
+	if enabled {
+		app, data = "lua", "app.lua follow_me"
+	}
 	return &model.Config{
 		Domains: []model.Domain{{UUID: "d1", Name: "pbx.example.com"}},
 		Extensions: []model.Extension{
@@ -354,22 +360,20 @@ func followMeCfg(enabled bool) *model.Config {
 			UUID: "dp", DomainUUID: "d1", Context: "public", Order: "10", Enabled: true,
 			Details: []model.DialplanDetail{
 				detail("0", "condition", "destination_number", "^1000$", ""),
-				detail("0", "action", "bridge", "user/1000@pbx.example.com", ""),
+				detail("0", "action", app, data, ""),
 			},
 		}},
 	}
 }
 
-// An active follow-me rule intercepts a user/ bridge leg (the static
-// 500_follow-me-destinations.xml dialplan, which never migrates as a row):
-// local extension destinations become <Sip> legs, outside numbers <Number>
-// legs, all ringing simultaneously with the largest destination timeout.
-func TestRunVoice_FollowMe_BridgeIntercept(t *testing.T) {
+// An active follow-me rule rings its destinations together with the largest
+// destination timeout: extensions as <Sip>, outside numbers as <Number> legs.
+func TestRunVoice_FollowMe(t *testing.T) {
 	got := string(interp(followMeCfg(true)).RunVoice(destCall("1000"), ""))
 	want := xmlHeader + `<Response><Dial timeout="35">` +
 		`<Sip>sip:1001@pbx.example.com</Sip><Number>+15559876543</Number></Dial><Hangup/></Response>`
 	if got != want {
-		t.Fatalf("follow-me intercept:\n got %s\nwant %s", got, want)
+		t.Fatalf("follow-me:\n got %s\nwant %s", got, want)
 	}
 }
 
@@ -397,13 +401,7 @@ func TestFollowMeUnanswered(t *testing.T) {
 			x.UserContext = "pbx.example.com"
 			x.Vars = map[string]string{"follow_me_enabled": "true", "forward_no_answer_enabled": strconv.FormatBool(tc.forward),
 				"forward_no_answer_destination": "1001"}
-			cfg.Dialplans = []model.Dialplan{stock(t, "10", stockUserExists), stock(t, "520", `<extension name="follow-me-destinations" continue="false">
-	<condition field="${user_exists}" expression="^true$"/>
-	<condition field="${user_data ${destination_number}@${domain_name} var follow_me_enabled}" expression="^true$">
-		<action application="unset" data="call_timeout" inline="true"/>
-		<action application="lua" data="app.lua follow_me"/>
-	</condition>
-</extension>`), stock(t, "890", stockLocalExtension)}
+			cfg.Dialplans = []model.Dialplan{stock(t, "10", stockUserExists), stock(t, "520", stockFollowMe), stock(t, "890", stockLocalExtension)}
 			in, c := rinterp(cfg), pstnCall("1000")
 			if got := body(in.RunVoice(c, "")); !strings.Contains(got, "sip:1001@") {
 				t.Fatalf("follow-me did not ring: %s", got)
@@ -417,7 +415,7 @@ func TestFollowMeUnanswered(t *testing.T) {
 }
 
 // A disabled rule leaves the plain extension bridge alone.
-func TestRunVoice_FollowMe_DisabledNoIntercept(t *testing.T) {
+func TestRunVoice_FollowMe_Disabled(t *testing.T) {
 	got := string(interp(followMeCfg(false)).RunVoice(destCall("1000"), ""))
 	want := xmlHeader + `<Response><Dial timeout="60"><Sip>sip:1000@pbx.example.com</Sip></Dial><Hangup/></Response>`
 	if got != want {
@@ -473,23 +471,6 @@ func TestRunVoice_FollowMe_Star21Toggle(t *testing.T) {
 	want = xmlHeader + `<Response><Hangup/></Response>`
 	if got != want {
 		t.Fatalf("*21 without rule:\n got %s\nwant %s", got, want)
-	}
-}
-
-// The explicit "lua app.lua follow_me" action (the 500 dialplan's shape)
-// resolves the intercepted user from destination_number.
-func TestRunVoice_FollowMe_ExplicitLua(t *testing.T) {
-	cfg := followMeCfg(true)
-	cfg.Dialplans[0].Details = []model.DialplanDetail{
-		detail("0", "condition", "destination_number", "^1000$", ""),
-		detail("0", "action", "unset", "call_timeout", "inline"),
-		detail("0", "action", "lua", "app.lua follow_me", ""),
-	}
-	got := string(interp(cfg).RunVoice(destCall("1000"), ""))
-	want := xmlHeader + `<Response><Dial timeout="35">` +
-		`<Sip>sip:1001@pbx.example.com</Sip><Number>+15559876543</Number></Dial><Hangup/></Response>`
-	if got != want {
-		t.Fatalf("explicit follow_me lua:\n got %s\nwant %s", got, want)
 	}
 }
 
