@@ -20,7 +20,9 @@ const DefaultMaxSessions = 50000
 
 // sessionTTL is how long an idle session is kept. A call that has not sent a
 // webhook in this long is over.
-const sessionTTL = 4 * time.Hour
+// It is longer than the longest dial, during which none comes: VoiceML ends one
+// 4 hours after the answer.
+const sessionTTL = 5 * time.Hour
 
 // endedTTL is how long the state of a call that was hung up after a dial is
 // kept: the phone may have ended the dial by transferring the caller, and
