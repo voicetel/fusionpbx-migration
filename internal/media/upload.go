@@ -58,8 +58,14 @@ func (p *S3Putter) Put(ctx context.Context, key string, body io.Reader, contentT
 	}); err != nil {
 		return "", fmt.Errorf("media: put s3://%s/%s: %w", p.Bucket, key, err)
 	}
-	path := (&url.URL{Path: "/" + key}).EscapedPath()
-	return fmt.Sprintf("https://%s.s3.%s.amazonaws.com%s", p.Bucket, p.Region, path), nil
+	return p.objectURL(key), nil
+}
+
+// objectURL is where an object is fetched from. S3 reads a "+" in a path as a
+// space, which a URL path otherwise need not escape.
+func (p *S3Putter) objectURL(key string) string {
+	path := strings.ReplaceAll((&url.URL{Path: "/" + key}).EscapedPath(), "+", "%2B")
+	return fmt.Sprintf("https://%s.s3.%s.amazonaws.com%s", p.Bucket, p.Region, path)
 }
 
 // Upload copies every audio file the IR refers to (voicemail greetings,

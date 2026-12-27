@@ -21,6 +21,9 @@ attached by the Release workflow.
 - `map` prints a note when an extension gets a new login. A desk phone already
   imported into VoiceML Apps keeps the deleted one until `devices --execute` runs
   again. The notes of v0.4.0 mention only the phone's own configuration and `codes`.
+- `media` writes a working URL for a file with a plus sign in its name. VoiceML
+  could not fetch the audio before. If you have such files, run `model`, `media`
+  and `map` again: a URL that is in the IR already is kept.
 
 ## v0.4.0 — 2026-12-27
 
