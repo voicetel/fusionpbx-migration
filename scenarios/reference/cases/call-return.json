@@ -1,0 +1,52 @@
+{
+  "description": "*69 returns the last caller an extension received; a second caller replaces the first and each extension has its own.",
+  "call": {
+    "call_sid": "call-return-inbound",
+    "domain_uuid": "d1",
+    "destination": "8029886911"
+  },
+  "steps": [
+    {
+      "endpoint": "voice",
+      "expect": "\u003c?xml version=\"1.0\" encoding=\"UTF-8\"?\u003e\u003cResponse\u003e\u003cRedirect\u003ehttps://runtime.invalid/domain/d1/voice?context=pbx.example.com\u0026amp;transfer_to=1000\u003c/Redirect\u003e\u003c/Response\u003e"
+    },
+    {
+      "endpoint": "voice",
+      "query": {
+        "context": "pbx.example.com",
+        "transfer_to": "1000"
+      },
+      "expect": "\u003c?xml version=\"1.0\" encoding=\"UTF-8\"?\u003e\u003cResponse\u003e\u003cDial timeout=\"30\" action=\"https://runtime.invalid/domain/d1/dial?seq=1\" method=\"POST\" referUrl=\"https://runtime.invalid/domain/d1/refer?context=pbx.example.com\" referMethod=\"POST\"\u003e\u003cSip\u003esip:1000@pbx.example.com\u003c/Sip\u003e\u003c/Dial\u003e\u003c/Response\u003e"
+    },
+    {
+      "endpoint": "voice",
+      "call": {
+        "call_sid": "call-return-1000",
+        "domain_uuid": "d1",
+        "destination": "*69",
+        "caller_extension": "1000"
+      },
+      "expect": "\u003c?xml version=\"1.0\" encoding=\"UTF-8\"?\u003e\u003cResponse\u003e\u003cRedirect\u003ehttps://runtime.invalid/domain/d1/voice?context=pbx.example.com\u0026amp;transfer_to=18029886911\u003c/Redirect\u003e\u003c/Response\u003e"
+    },
+    {
+      "endpoint": "voice",
+      "call": {
+        "call_sid": "call-return-1001-dials-1000",
+        "domain_uuid": "d1",
+        "destination": "1000",
+        "caller_extension": "1001"
+      },
+      "expect": "\u003c?xml version=\"1.0\" encoding=\"UTF-8\"?\u003e\u003cResponse\u003e\u003cDial timeout=\"30\" action=\"https://runtime.invalid/domain/d1/dial?seq=1\" method=\"POST\" referUrl=\"https://runtime.invalid/domain/d1/refer?context=pbx.example.com\" referMethod=\"POST\"\u003e\u003cSip\u003esip:1000@pbx.example.com\u003c/Sip\u003e\u003c/Dial\u003e\u003c/Response\u003e"
+    },
+    {
+      "endpoint": "voice",
+      "call": {
+        "call_sid": "call-return-1000-again",
+        "domain_uuid": "d1",
+        "destination": "*69",
+        "caller_extension": "1000"
+      },
+      "expect": "\u003c?xml version=\"1.0\" encoding=\"UTF-8\"?\u003e\u003cResponse\u003e\u003cRedirect\u003ehttps://runtime.invalid/domain/d1/voice?context=pbx.example.com\u0026amp;transfer_to=1001\u003c/Redirect\u003e\u003c/Response\u003e"
+    }
+  ]
+}
