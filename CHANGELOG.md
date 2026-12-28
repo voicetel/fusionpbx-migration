@@ -41,6 +41,8 @@ attached by the Release workflow.
   `model --domain` leaves it out for another customer. The number was skipped
   with `no such domain ""` while the report counted it as assigned. One whose
   dialplan sets no domain is named, for `--assign-phone` (#307).
+- An IVR menu option on `#` runs. The key counted as no entry, so the caller
+  heard the greeting again until the menu gave up (#308).
 
 ## v0.4.2 — 2026-12-28
 

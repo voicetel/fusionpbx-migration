@@ -1,6 +1,7 @@
 package runtime
 
 import (
+	"net/url"
 	"strconv"
 	"strings"
 	"testing"
@@ -158,5 +159,38 @@ func TestIVRDirectDialLength(t *testing.T) {
 	cfg.IVRMenus[0].Options = append(cfg.IVRMenus[0].Options, model.IVRMenuOption{Digits: "1001", Action: "menu-say-phrase-x"})
 	if got := menuCall(t, rinterp(cfg), "1001"); strings.Contains(got, "transfer_to=1001") {
 		t.Errorf("option taken for an extension: %s", got)
+	}
+}
+
+// An option on the key that ends the entry, for the ivr application and for
+// ivr_menu.lua.
+func TestIVROptionOnFinishKey(t *testing.T) {
+	press := func(cfg *model.Config, key string) (menu, after string) {
+		in, c := rinterp(cfg), destCall("8200")
+		menu = body(in.RunVoice(c, ""))
+		p := in.sessions.sessions[c.CallSid].Pending
+		out, err := in.Handle(Request{Endpoint: EndpointIVR, Call: c, FinishedOnKey: key,
+			Query: url.Values{"menu": {p.Ref}, "seq": {strconv.Itoa(p.Seq)}}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return menu, body(out)
+	}
+	for name, cfg := range map[string]*model.Config{"ivr": nativeCfg(), "ivr_menu.lua": ivrCfg()} {
+		t.Run(name, func(t *testing.T) {
+			m := &cfg.IVRMenus[0]
+			m.ConfirmKey = ""
+			if menu, after := press(cfg, "#"); strings.Contains(menu, "actionOnEmptyResult") || !strings.Contains(after, "http://cdn/short.wav") {
+				t.Errorf("without the option: %s, then %s", menu, after)
+			}
+			m.Options = append(m.Options, model.IVRMenuOption{Digits: "#", Action: "menu-exec-app", Param: "transfer 1000 XML pbx.example.com"})
+			menu, after := press(cfg, "#")
+			if !strings.Contains(menu, `actionOnEmptyResult="true"`) || !strings.Contains(after, "transfer_to=1000<") {
+				t.Errorf("# = %s, then %s", menu, after)
+			}
+			if _, after := press(cfg, ""); !strings.Contains(after, "http://cdn/short.wav") {
+				t.Errorf("silence = %s", after)
+			}
+		})
 	}
 }
