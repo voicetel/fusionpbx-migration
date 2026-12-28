@@ -88,6 +88,10 @@ attached by the Release workflow.
 - With a data-only `pg_dump`, do not disturb, call forwarding on busy and on no
   answer, and direct dial of an IVR menu came out off for everybody. Run `model`
   again from that snapshot, then `media` and `map` (#253).
+- A name given twice with different values in `--map-acl`, `--assign-phone`,
+  `--domain-label`, `--list-caller-id`, `--map-gateway` or `--model-override` is
+  refused. The last value won without a word: of one ACL for two domains, only
+  the second got it (#255).
 
 ## v0.4.0 — 2026-12-27
 
