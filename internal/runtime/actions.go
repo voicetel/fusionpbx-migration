@@ -396,7 +396,7 @@ func (e *exec) legsFor(target string) []leg {
 			dest = e.followAllForward(e.call.DomainUUID, dest, followMeForwards)
 		}
 		if e.findExtension(e.call.DomainUUID, dest) == nil {
-			return e.numberLeg(dest)
+			return e.dialedLegs(dest)
 		}
 		if fm := e.followMeFor(dest); fm != nil && !e.followingMe {
 			e.note("bridge target %q goes to follow-me (%d destinations)", target, len(fm.Destinations))

@@ -104,6 +104,8 @@ type exec struct {
 	// followingMe is on while follow-me destinations are resolved: one that is
 	// a loopback/ target does not follow its extension's follow-me in turn.
 	followingMe bool
+	// ringing has the ring groups whose legs are being collected, by uuid.
+	ringing map[string]bool
 	// depth is that of the plan item being run (planItem.Depth); nested
 	// counts the execute_extension actions of this request.
 	depth, nested int
