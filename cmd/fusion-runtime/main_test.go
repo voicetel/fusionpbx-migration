@@ -58,9 +58,7 @@ func sign(token, fullURL string, form url.Values) string {
 	var b strings.Builder
 	b.WriteString(fullURL)
 	for _, k := range keys {
-		for _, v := range form[k] {
-			b.WriteString(k + v)
-		}
+		b.WriteString(k + form.Get(k)) // the first value, as VoiceML's sign.Compute
 	}
 	mac := hmac.New(sha1.New, []byte(token))
 	mac.Write([]byte(b.String()))
@@ -108,6 +106,25 @@ func TestSignatureRequired(t *testing.T) {
 	s.routes().ServeHTTP(rec, req)
 	if rec.Code != http.StatusForbidden {
 		t.Fatalf("tampered: %d", rec.Code)
+	}
+}
+
+// VoiceML signs the first value of a repeated parameter, and the runtime uses
+// that one only.
+func TestSignatureOfRepeatedParameter(t *testing.T) {
+	form := pstn()
+	form["To"] = append(form["To"], "+12165550105")
+	if rec := post(t, testServer(t), "/domain/d1/voice", form, true); rec.Code != 200 || !strings.Contains(rec.Body.String(), "public.wav") {
+		t.Errorf("%d %s", rec.Code, rec.Body)
+	}
+	form["To"] = []string{"+12165550105", "+18025550102"}
+	req := httptest.NewRequest("POST", "/domain/d1/voice", strings.NewReader(form.Encode()))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	req.Header.Set("X-Twilio-Signature", sign(testToken, testBase+"/domain/d1/voice", pstn()))
+	rec := httptest.NewRecorder()
+	testServer(t).routes().ServeHTTP(rec, req)
+	if rec.Code != http.StatusForbidden {
+		t.Errorf("a value in front of the signed one: %d", rec.Code)
 	}
 }
 
