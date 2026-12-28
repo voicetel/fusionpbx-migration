@@ -475,6 +475,7 @@ func TestReportMappedGateways(t *testing.T) {
 
 func TestDisabledRulesAreNotCounted(t *testing.T) {
 	cfg := &model.Config{
+		CallFlows:   []model.CallFlow{{UUID: "cf1", Enabled: false}, {UUID: "cf2", Enabled: true}},
 		FollowMes:   []model.FollowMe{{UUID: "f1", Enabled: false}, {UUID: "f2", Enabled: true}},
 		CallBlocks:  []model.CallBlock{{UUID: "c1", Enabled: false}, {UUID: "c2", Enabled: true}},
 		PINNumbers:  []model.PINNumber{{UUID: "p1", Enabled: false}, {UUID: "p2", Enabled: true}},
@@ -482,6 +483,7 @@ func TestDisabledRulesAreNotCounted(t *testing.T) {
 	}
 	r := Build(cfg, nil, now)
 	for feature, want := range map[string]string{
+		"call_flows":  "1 call flow(s)",
 		"follow_me":   "1 follow-me rule(s)",
 		"call_block":  "1 call block rule(s)",
 		"pin_numbers": "1 PIN number(s)",
@@ -492,10 +494,10 @@ func TestDisabledRulesAreNotCounted(t *testing.T) {
 			t.Errorf("%s = %+v, want %q", feature, got, want)
 		}
 	}
-	cfg.FollowMes, cfg.CallBlocks = cfg.FollowMes[:1], cfg.CallBlocks[:1]
+	cfg.CallFlows, cfg.FollowMes, cfg.CallBlocks = cfg.CallFlows[:1], cfg.FollowMes[:1], cfg.CallBlocks[:1]
 	cfg.PINNumbers, cfg.Conferences = cfg.PINNumbers[:1], cfg.Conferences[:1]
 	r = Build(cfg, nil, now)
-	for _, feature := range []string{"follow_me", "call_block", "pin_numbers", "conferences"} {
+	for _, feature := range []string{"call_flows", "follow_me", "call_block", "pin_numbers", "conferences"} {
 		if got := find(t, r, feature, StatusApproximated); len(got) != 0 {
 			t.Errorf("disabled-only %s reported: %+v", feature, got)
 		}
