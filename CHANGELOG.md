@@ -50,6 +50,9 @@ attached by the Release workflow.
   no dialplan takes shows that it does not exist, as on FusionPBX. Both were
   told that the call was declined. The cause in `hangup USER_BUSY` counts too
   (#310).
+- A caller who presses only the terminator of a `read` that keeps it (`+#`) has
+  entered it, and `read_terminator_used` names the key. It counted as no entry
+  (#311).
 
 ## v0.4.2 — 2026-12-28
 
