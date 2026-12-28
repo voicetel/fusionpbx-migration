@@ -13,6 +13,13 @@ attached by the Release workflow.
   playing unless `media` runs again before `map`. The upgrade notes of v0.4.1
   and v0.4.2 and step 9 of the cutover runbook left that out and are corrected
   (#297).
+- `media` writes a URL that can be fetched when the S3 bucket's name has a dot
+  (`audio.example.com`); the certificate check failed on the former one. If your
+  bucket has such a name, run `model`, `media` and `map` again, because `media`
+  skips audio that has a URL (#298).
+- A call from an extension has the variables `directory_full_name`,
+  `directory-visible` and `directory-exten-visible`, as FusionPBX's directory
+  gives them (#299).
 
 ## v0.4.2 — 2026-12-28
 
