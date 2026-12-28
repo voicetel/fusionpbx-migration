@@ -640,6 +640,13 @@ func (e *exec) actTransfer(data string) {
 	if len(fields) >= 3 {
 		context = fields[2]
 	}
+	if !e.sessionTransferAllowed() {
+		e.vars.Set("hangup_cause", "EXCHANGE_ROUTING_ERROR")
+		e.sess.Pending = nil
+		e.note("transfer limit reached on transfer to %s; hanging up with EXCHANGE_ROUTING_ERROR", dest)
+		e.hangup()
+		return
+	}
 	base := e.in.baseURL()
 	if base == "" {
 		e.note("transfer to %s: runtime base URL not configured; cannot <Redirect>", dest)
