@@ -367,8 +367,17 @@ side of its boundary.
    The dry run names the phones whose template VoiceML cannot render. It takes a
    similar model for some; `--model-override <vendor/model>=<vendor/model>`
    chooses another, and `--no-default-models` turns the replacement off. Lines 2
-   and up use TCP and port 5060 unless `--line-transport` and `--line-port` say
-   otherwise; line 1 always does.
+   and up use TCP and port 7060 unless `--line-transport` and `--line-port` say
+   otherwise; with `--line-transport tls` the default port is 7061. The
+   VoiceML SIP edge listens on 7060 (UDP/TCP) and 7061 (TLS); port 5060 is
+   closed on every node. VoiceML Apps currently writes line 1 of a provisioned
+   phone with 5060 (apps-voiceml-org #360), so until that is fixed a
+   provisioned phone cannot register; check its SIP server, port and transport
+   and enter them by hand where its template allows. ATAs and third-party
+   softphones are configured by hand: server `<label>.vml.voice.tel` (the
+   domain's SIP domain), port 7060 over UDP/TCP or 7061 over TLS, with the
+   extension's credential username and password. Do not rely on DNS SRV: it
+   names 7061 for every transport.
 
    For the VoiceML apps, create one
    sign-in code per extension and hand the list out privately:
