@@ -142,7 +142,7 @@ func (e *exec) disaDial(to string) {
 	}
 	logf("%s: disa.lua: %q dials %q", e.call.CallSid, e.call.CallerIDNumber, to)
 	if isTrue(e.disaVar("privacy", "")) {
-		e.note("disa.lua: the caller ID cannot be withheld")
+		e.sess.Private = true
 	}
 	// The authenticated caller goes on as the DISA caller ID — the site's,
 	// never their own number — on inside and outside destinations alike.
@@ -166,10 +166,7 @@ func (e *exec) sanctionedSteps(job *dialJob) []dialStep {
 	if through, _ := e.vars.Get("disa_outbound"); !isTrue(through) || e.call.Caller != nil {
 		return job.Steps
 	}
-	outside := func(l leg) bool {
-		n := carrierServiceNumber(l.Target)
-		return l.Kind == "number" && n != emergencyNumber && n != emergencyAddressCheck
-	}
+	outside := func(l leg) bool { return l.Kind == "number" && !isEmergency(l) }
 	var out []dialStep
 	for _, st := range job.Steps {
 		if slices.ContainsFunc(st.Legs, outside) && e.stepCallerID(job, st) == "" {
