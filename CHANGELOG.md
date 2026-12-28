@@ -69,6 +69,9 @@ attached by the Release workflow.
 - `media` writes a working URL for a file with a plus sign in its name. VoiceML
   could not fetch the audio before. If you have such files, run `model`, `media`
   and `map` again: a URL that is in the IR already is kept.
+- A DISA call no longer fails with an error when the last member of a ring
+  group is offline and its "not registered" destination is an outside number
+  that DISA may not call. The group's timeout destination follows (#247).
 
 ## v0.4.0 — 2026-12-27
 

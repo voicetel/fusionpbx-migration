@@ -362,7 +362,8 @@ func (e *exec) startDial(job *dialJob) {
 	if job.Kind != "conference" {
 		job.Steps = e.chunkSteps(e.sanctionedSteps(job))
 	}
-	if job.Kind != "conference" && len(job.Steps) == 0 {
+	// The step at hand can be one that sanctionedSteps left out.
+	if job.Kind != "conference" && job.Step >= len(job.Steps) {
 		e.note("%s produced no dialable legs", job.Kind)
 		e.dialExhausted(job)
 		return
