@@ -1,6 +1,8 @@
 package runtime
 
 import (
+	"encoding/xml"
+	"net/url"
 	"strings"
 	"testing"
 	"time"
@@ -128,5 +130,115 @@ func TestEndedCallIsKeptBrieflyForATransfer(t *testing.T) {
 	answered()
 	if got := refer(t, in, c, ""); got != "<Response><Hangup/></Response>" || in.LiveSessions() != 0 {
 		t.Errorf("no target: %s, %d live", got, in.LiveSessions())
+	}
+}
+
+// countRedirects follows <Redirect> responses through real webhook Call
+// construction (in.Webhook + in.Handle, as the HTTP server does) and returns
+// how many consecutive <Redirect> documents were emitted, plus the first
+// non-redirect response after them.
+func countRedirects(in *Interpreter, first []byte, form url.Values, maxFollow int) (int, string) {
+	raw := string(first)
+	redirects := 0
+	for i := 0; i < maxFollow; i++ {
+		var doc struct {
+			Redirect string `xml:"Redirect"`
+		}
+		if err := xml.Unmarshal([]byte(raw), &doc); err != nil {
+			return redirects, raw
+		}
+		if doc.Redirect == "" {
+			return redirects, raw
+		}
+		redirects++
+		u, err := url.Parse(doc.Redirect)
+		if err != nil {
+			return redirects, raw
+		}
+		out, err := in.Handle(in.Webhook("d1", EndpointVoice, u.Query(), form))
+		if err != nil {
+			return redirects, "error: " + err.Error()
+		}
+		raw = string(out)
+	}
+	return redirects, raw
+}
+
+// FreeSWITCH switch_ivr_session_transfer (src/switch_ivr.c on v1.11.4) bounds
+// transfers with max_session_transfers (falling back to max_forwards), default
+// 70: an unset variable counts down from 70 ("70" after the first transfer),
+// a set value is decremented by one before the check, and at <= 0 the switch
+// hangs up with EXCHANGE_ROUTING_ERROR (#269).
+func TestTransferCircleHangsUpAtDefaultLimit(t *testing.T) {
+	cfg := rcfg(
+		dp("one", "pbx.example.com", "10",
+			detail("0", "condition", "destination_number", "^9001$", ""),
+			detail("0", "action", "transfer", "9002 XML pbx.example.com", "")),
+		dp("two", "pbx.example.com", "20",
+			detail("0", "condition", "destination_number", "^9002$", ""),
+			detail("0", "action", "transfer", "9001 XML pbx.example.com", "")),
+	)
+	in := rinterp(cfg)
+	c := destCall("9001")
+	c.Context = "pbx.example.com"
+	c.From, c.To = "+18029886911", "sip:9001@pbx.example.com"
+	form := url.Values{"CallSid": {c.CallSid}, "From": {c.From}, "To": {c.To}}
+
+	n, last := countRedirects(in, in.RunVoice(c, ""), form, 90)
+	if n != 70 || !strings.Contains(last, "<Hangup") || strings.Contains(last, "<Redirect") {
+		t.Fatalf("circular transfers produced %d <Redirect>s then %s, want 70 then <Hangup/>", n, last)
+	}
+	if in.LiveSessions() != 0 {
+		t.Errorf("%d live sessions after transfer-limit hangup, want 0 (session dropped)", in.LiveSessions())
+	}
+	// A reused CallSid after the hangup starts a fresh budget, not a stale exhausted one.
+	n2, last2 := countRedirects(in, in.RunVoice(c, ""), form, 90)
+	if n2 != 70 || !strings.Contains(last2, "<Hangup") {
+		t.Errorf("second call on reused CallSid: %d redirects then %s, want 70 then <Hangup/>", n2, last2)
+	}
+}
+
+func TestTransferBudgetVariableSemantics(t *testing.T) {
+	loop := func(setup ...model.DialplanDetail) *model.Config {
+		d := []model.DialplanDetail{detail("0", "condition", "destination_number", "^9000$", "")}
+		d = append(d, setup...)
+		d = append(d, detail("0", "action", "transfer", "9001 XML pbx.example.com", ""))
+		return rcfg(
+			dp("entry", "pbx.example.com", "5", d...),
+			dp("one", "pbx.example.com", "10",
+				detail("0", "condition", "destination_number", "^9001$", ""),
+				detail("0", "action", "transfer", "9002 XML pbx.example.com", "")),
+			dp("two", "pbx.example.com", "20",
+				detail("0", "condition", "destination_number", "^9002$", ""),
+				detail("0", "action", "transfer", "9001 XML pbx.example.com", "")),
+		)
+	}
+
+	for _, tc := range []struct {
+		name   string
+		setup  []model.DialplanDetail
+		wantRe int
+	}{
+		{"max_forwards set counts down from value", []model.DialplanDetail{detail("0", "action", "set", "max_forwards=4", "")}, 3},
+		{"max_forwards 1 refuses first transfer", []model.DialplanDetail{detail("0", "action", "set", "max_forwards=1", "")}, 0},
+		{"max_session_transfers takes priority over max_forwards", []model.DialplanDetail{
+			detail("0", "action", "set", "max_forwards=99", ""),
+			detail("0", "action", "set", "max_session_transfers=2", ""),
+		}, 1},
+		{"explicit max_session_transfers decrements first", []model.DialplanDetail{
+			detail("0", "action", "set", "max_session_transfers=3", ""),
+		}, 2},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			in := rinterp(loop(tc.setup...))
+			c := destCall("9000")
+			c.Context = "pbx.example.com"
+			c.From, c.To = "+18029886911", "sip:9000@pbx.example.com"
+			form := url.Values{"CallSid": {c.CallSid}, "From": {c.From}, "To": {c.To}}
+			n, last := countRedirects(in, in.RunVoice(c, ""), form, 20)
+			if n != tc.wantRe || !strings.Contains(last, "<Hangup") || strings.Contains(last, "<Redirect") {
+				t.Fatalf("got %d redirects then %s, want %d then <Hangup/>", n, last, tc.wantRe)
+			}
+		})
 	}
 }
