@@ -964,6 +964,35 @@ func TestDestinationAreaCodeAndE164(t *testing.T) {
 	}
 }
 
+func TestRegexWarningsSkipDisabledDialplansAndRows(t *testing.T) {
+	invalid := `<extension name="x"><condition field="destination_number" expression="(?!x)"><action application="playback" data="a.wav"/></condition></extension>`
+	sd := snapshot(t, "5.6", map[string][]map[string]string{
+		"v_domains": {{"domain_uuid": "d1", "domain_name": "example.com"}},
+		"v_dialplans": {
+			{"dialplan_uuid": "dp-off", "domain_uuid": "d1", "dialplan_name": "off", "dialplan_context": "public", "dialplan_enabled": "false", "dialplan_xml": invalid},
+			{"dialplan_uuid": "dp-detail", "domain_uuid": "d1", "dialplan_name": "detail", "dialplan_context": "public"},
+			{"dialplan_uuid": "dp-on", "domain_uuid": "d1", "dialplan_name": "on", "dialplan_context": "public", "dialplan_xml": invalid},
+		},
+		"v_dialplan_details": {
+			{"dialplan_detail_uuid": "d1", "dialplan_uuid": "dp-detail", "dialplan_detail_group": "0", "dialplan_detail_order": "1",
+				"dialplan_detail_tag": "condition", "dialplan_detail_type": "destination_number", "dialplan_detail_data": "(?!y)", "dialplan_detail_enabled": "false"},
+		},
+	})
+	cfg, err := Build(sd)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var warnings []Warning
+	for _, w := range cfg.Warnings {
+		if w.Feature == "dialplans" {
+			warnings = append(warnings, w)
+		}
+	}
+	if len(warnings) != 1 || warnings[0].ObjectID != "dp-on" || !strings.Contains(warnings[0].Detail, "(?!x)") {
+		t.Errorf("warnings = %+v", warnings)
+	}
+}
+
 func TestExtensionType(t *testing.T) {
 	cfg, err := Build(snapshot(t, "5.6", map[string][]map[string]string{
 		"v_domains": {{"domain_uuid": "d1", "domain_name": "example.com"}},
