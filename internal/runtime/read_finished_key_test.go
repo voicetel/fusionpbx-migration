@@ -27,6 +27,11 @@ func TestReadFinishedOnKeyRecoversResultAndTermRules(t *testing.T) {
 		{"too few on timeout failure", "4 9 silence pin 10000 #", "12", "", "12-failure", `finishOnKey="#"`},
 		{"x prefix timeout without pound gives timeout", "2 9 silence pin 10000 x#", "12", "", "12-timeout", `finishOnKey="#"`},
 		{"empty timeout failure", "2 9 silence pin 10000 #", "", "", "-failure", `finishOnKey="#"`},
+		{"only the terminator, plain", "1 9 silence pin 10000 #", "", "#", "-failure", `actionOnEmptyResult="true"`},
+		{"only the terminator, kept", "1 9 silence pin 10000 +#", "", "#", "#-success", `actionOnEmptyResult="true"`},
+		{"only the terminator, x", "1 9 silence pin 10000 x#", "", "#", "#-failure", `actionOnEmptyResult="true"`},
+		{"one key asked for, terminator kept", "1 1 silence pin 10000 +#", "", "#", "-success", `actionOnEmptyResult="true"`},
+		{"one key asked for, digit", "1 1 silence pin 10000 +#", "5", "", "5-success", `actionOnEmptyResult="true"`},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
