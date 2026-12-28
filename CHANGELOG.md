@@ -137,6 +137,10 @@ attached by the Release workflow.
   kept it busy without end. As in FreeSWITCH, the caller's name and addresses
   and a transfer's target can no longer hold a reference, and one expansion
   follows at most 10,000 of them (#272).
+- `${user_data(...)}` answers for an extension's `caller_id_name`,
+  `caller_id_number`, `domain_name`, `domain_uuid` and `extension_uuid`, which
+  FusionPBX's directory gives every user; an extension setting of the same
+  name takes precedence (#273).
 
 ## v0.4.0 — 2026-12-27
 
