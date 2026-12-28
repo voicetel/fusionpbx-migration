@@ -45,9 +45,9 @@ Run `model` and `map` again to have this in the new `runtime.json`.
   a number, so the call presents the number that was called (#285).
 - `devices` gives lines 2 and up port 7060, or 7061 with `--line-transport tls`.
   They got 5060, where VoiceML has no SIP server. Line 1 is written by VoiceML
-  Apps, still with 5060 (apps-voiceml-org #360): until that is fixed, a
-  provisioned phone cannot register. The runbook has the server and ports for
-  phones configured by hand (#286).
+  Apps, which has the same fix (apps-voiceml-org #360): until its release is
+  live, a provisioned phone cannot register. The runbook has the server and ports for
+  phones configured by hand and says how to check one phone first (#286, #292).
 - `fusion-runtime` checks the signature of a webhook with a repeated form field
   as VoiceML now makes it: over the first value only (#287).
 - A recording started by a dialplan on a call placed by a phone writes both

@@ -378,10 +378,11 @@ have no counterpart.
    and up use TCP and port 7060 unless `--line-transport` and `--line-port` say
    otherwise; with `--line-transport tls` the default port is 7061. The
    VoiceML SIP edge listens on 7060 (UDP/TCP) and 7061 (TLS); port 5060 is
-   closed on every node. VoiceML Apps currently writes line 1 of a provisioned
-   phone with 5060 (apps-voiceml-org #360), so until that is fixed a
-   provisioned phone cannot register; check its SIP server, port and transport
-   and enter them by hand where its template allows. ATAs and third-party
+   closed on every node. VoiceML Apps wrote 5060 for line 1 until
+   apps-voiceml-org #360, whose fix was not live on 2026-12-28, and a phone
+   with that port cannot register. So move one phone first and look at the SIP
+   port it was given: with 5060, stop and ask for the release of VoiceML Apps.
+   A phone that has fetched the old file has to fetch it again after that. ATAs and third-party
    softphones are configured by hand: server `<label>.vml.voice.tel` (the
    domain's SIP domain), port 7060 over UDP/TCP or 7061 over TLS, with the
    extension's credential username and password. Do not rely on DNS SRV: it

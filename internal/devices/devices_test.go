@@ -397,7 +397,7 @@ func TestLineOneAndAdditionalLineRules(t *testing.T) {
 	// Default line 1 values produce no override finding; additional lines sorted and defaulted.
 	d := baseDevice("001565aabb01", "yealink/t54w")
 	d.Lines = []model.DeviceLine{
-		{LineNumber: "4", ExtensionUUID: "ext-1", Extension: "1001", UserID: "ext-1", Enabled: true},
+		{LineNumber: "4", ExtensionUUID: "ext-1", Extension: "1001", UserID: "ext-1", SIPPort: "5060", Enabled: true},
 		{LineNumber: "1", ExtensionUUID: "ext-1", Extension: "1001", DisplayName: "1001", SIPTransport: "TCP", SIPPort: "5060", Enabled: true},
 		{LineNumber: "2", ExtensionUUID: "ext-1", Extension: "1001", SharedLine: true, Enabled: false, SIPTransport: "tls", SIPPort: "5061", OutboundProxyPrimary: "p.example"},
 		{LineNumber: "2", ExtensionUUID: "ext-1", Enabled: true}, // duplicate line 2
@@ -407,6 +407,9 @@ func TestLineOneAndAdditionalLineRules(t *testing.T) {
 		t.Fatalf("translate failed: %v", err)
 	}
 	rec := doc.Devices[0]
+	if hasFinding(doc, "line_port_defaulted", "4") {
+		t.Errorf("FusionPBX's default port reported: %+v", doc.Findings)
+	}
 	if hasFinding(doc, "line1_override", "1") {
 		t.Fatalf("default line 1 flagged as override: %+v", doc.Findings)
 	}
@@ -465,7 +468,7 @@ func TestLineOneAndAdditionalLineRules(t *testing.T) {
 	}
 	for _, f := range doc.Findings {
 		if f.Kind == "line1_override" {
-			for _, part := range []string{"display_name", "sip_transport", "sip_port", "outbound_proxy", "disabled"} {
+			for _, part := range []string{"display_name", "sip_transport", `sip_port="5070" (target uses 7060)`, "outbound_proxy", "disabled"} {
 				if !strings.Contains(f.Message, part) {
 					t.Errorf("override message missing %s: %s", part, f.Message)
 				}
