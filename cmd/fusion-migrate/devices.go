@@ -35,6 +35,10 @@ func cmdDevices(args []string) error {
 	if err != nil {
 		return err
 	}
+	allowedCIDRs, err := devices.NormalizeAllowedCIDRs(splitList(*cidrs))
+	if err != nil {
+		return fmt.Errorf("devices: --allowed-cidr: %w", err)
+	}
 	cfg, err := model.Load(*ir)
 	if err != nil {
 		return err
@@ -51,7 +55,7 @@ func cmdDevices(args []string) error {
 	if err != nil {
 		return err
 	}
-	im := &devices.Importer{State: state, DryRun: !*tenant.execute, Account: *tenant.accountSid, Access: mode, AllowedCIDRs: splitList(*cidrs)}
+	im := &devices.Importer{State: state, DryRun: !*tenant.execute, Account: *tenant.accountSid, Access: mode, AllowedCIDRs: allowedCIDRs}
 	if *tenant.execute {
 		if im.Client, err = tenant.appsClient("devices", *appsURL); err != nil {
 			return err
