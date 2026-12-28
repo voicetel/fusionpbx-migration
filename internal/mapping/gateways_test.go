@@ -80,6 +80,8 @@ func TestGatewayTarget(t *testing.T) {
 		{model.Gateway{Realm: "realm.example"}, "sip:realm.example"},
 		{model.Gateway{Proxy: "sip.acme.example", OutboundProxy: "edge.acme.example"}, "sip:edge.acme.example"},
 		{model.Gateway{Proxy: "[2001:db8::1]:5060"}, "sip:[2001:db8::1]:5060"},
+		{model.Gateway{Proxy: "2001:db8::1"}, "sip:[2001:db8::1]"},
+		{model.Gateway{Proxy: "2001:db8::1", Transport: "tcp"}, "sip:[2001:db8::1];transport=tcp"},
 		{model.Gateway{Proxy: "10.0.0.1:5060"}, ""},
 		{model.Gateway{Proxy: "127.0.0.1"}, ""},
 		{model.Gateway{Proxy: "user@host"}, ""},
