@@ -126,6 +126,12 @@ attached by the Release workflow.
 - `caller_id_name` and `caller_id_number` keep the value that a dialplan or a
   menu's caller ID prefix gave them for the rest of the call. The caller's own
   replaced it after a transfer or a pressed key (#270).
+- A variable substring with the smallest 64-bit integer as its negative offset
+  (`${x:-9223372036854775808}`, possible in a migrated or hand-written dialplan)
+  no longer panics the runtime. The offset arithmetic overflowed and sliced
+  before the start of the value, which dropped the webhook HTTP connection
+  with no TwiML. As in FreeSWITCH, an offset reaching further back than the
+  value is long keeps the whole value (#271).
 
 ## v0.4.0 — 2026-12-27
 
