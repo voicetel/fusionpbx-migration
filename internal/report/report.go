@@ -964,11 +964,14 @@ func (b *builder) simpleFeatures() {
 	}
 	boxes, greetings := b.voicemails()
 	if n := len(boxes); n > 0 {
-		var msgs, withEmail int
+		var msgs, withEmail, withSMS int
 		for _, v := range boxes {
 			msgs += len(v.Messages)
 			if strings.TrimSpace(v.MailTo) != "" {
 				withEmail++
+			}
+			if strings.TrimSpace(v.SMSTo) != "" {
+				withSMS++
 			}
 		}
 		greets := len(greetings)
@@ -993,6 +996,10 @@ func (b *builder) simpleFeatures() {
 		if withEmail > 0 {
 			b.add("voicemail", "", StatusManualFollowUp,
 				fmt.Sprintf("%d mailbox(es) have a voicemail_mail_to address: email delivery is the customer's own recording-callback wiring (as on Twilio, the migration does not send mail)", withEmail))
+		}
+		if withSMS > 0 {
+			b.add("voicemail", "", StatusManualFollowUp,
+				fmt.Sprintf("%d mailbox(es) have a voicemail_sms_to address: FusionPBX can text a new-message notice when voicemail/voicemail_to_sms is on (send_sms.lua); the migration does not send SMS, so wire a notification into the recording callback or forwarding", withSMS))
 		}
 	}
 	b.gateways()
