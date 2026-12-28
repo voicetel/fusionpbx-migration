@@ -92,6 +92,8 @@ attached by the Release workflow.
   `--domain-label`, `--list-caller-id`, `--map-gateway` or `--model-override` is
   refused. The last value won without a word: of one ACL for two domains, only
   the second got it (#255).
+- The mapping matrix said that VoiceML does not offer Voice v2 Recording
+  Configurations. It does now; the migration does not use them (#258).
 
 ## v0.4.0 — 2026-12-27
 
