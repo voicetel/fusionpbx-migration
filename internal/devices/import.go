@@ -3,8 +3,10 @@ package devices
 import (
 	"encoding/json"
 	"fmt"
+	"net/netip"
 	"regexp"
 	"slices"
+	"sort"
 	"strings"
 
 	"fusionpbx-migration/internal/mapping"
@@ -62,6 +64,42 @@ const (
 	maxBatchBytes = 4 << 20
 )
 
+// MaxAllowedCIDRs is the most networks one phone's allowed_cidrs may hold.
+const MaxAllowedCIDRs = 16
+
+// NormalizeAllowedCIDRs validates a --allowed-cidr list the way VoiceML Apps
+// does: bare IPs become /32 or /128, prefixes are masked, duplicates are
+// removed and the result is sorted. More than 16 networks or a malformed
+// value is refused before any request.
+func NormalizeAllowedCIDRs(list []string) ([]string, error) {
+	if len(list) > MaxAllowedCIDRs {
+		return nil, fmt.Errorf("at most %d networks (got %d)", MaxAllowedCIDRs, len(list))
+	}
+	seen := map[string]bool{}
+	for _, raw := range list {
+		field := strings.TrimSpace(raw)
+		if field == "" {
+			continue
+		}
+		if addr, err := netip.ParseAddr(field); err == nil {
+			addr = addr.Unmap()
+			seen[netip.PrefixFrom(addr, addr.BitLen()).String()] = true
+			continue
+		}
+		p, err := netip.ParsePrefix(field)
+		if err != nil {
+			return nil, fmt.Errorf("%q is not an IP address or CIDR", field)
+		}
+		seen[p.Masked().String()] = true
+	}
+	out := make([]string, 0, len(seen))
+	for cidr := range seen {
+		out = append(out, cidr)
+	}
+	sort.Strings(out)
+	return out, nil
+}
+
 // Run imports the document. Per-phone failures are in the results; the error
 // is one that ended the run.
 func (im *Importer) Run(cfg *model.Config, doc Document) ([]Result, error) {
@@ -84,7 +122,14 @@ func (im *Importer) Run(cfg *model.Config, doc Document) ([]Result, error) {
 		}
 	}
 	if im.AllowedCIDRs != nil {
-		raw, err := json.Marshal(im.AllowedCIDRs)
+		cidrs, err := NormalizeAllowedCIDRs(im.AllowedCIDRs)
+		if err != nil {
+			return out, fmt.Errorf("devices: --allowed-cidr: %w", err)
+		}
+		if cidrs == nil {
+			cidrs = []string{}
+		}
+		raw, err := json.Marshal(cidrs)
 		if err != nil {
 			return out, err
 		}
