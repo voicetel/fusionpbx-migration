@@ -89,6 +89,21 @@ func TestRecordSessionActions(t *testing.T) {
 	}
 }
 
+// directory.lua sets record_stereo=true on a phone's channel, so a recording
+// a dialplan starts on a call from a phone writes both parties separately.
+func TestPhoneCallRecordsStereoFromDirectory(t *testing.T) {
+	const bridge = "sofia/gateway/gw/12165285911"
+	cfg := rcfg(dp("p", "pbx.example.com", "1",
+		detail("0", "condition", "destination_number", "^500$", ""),
+		detail("0", "action", "record_session", "/r/a.wav", ""),
+		detail("0", "action", "bridge", bridge, "")))
+	cfg.Extensions[0].Vars["record_stereo"] = "true"
+	got := body(rinterp(cfg).RunVoice(deviceCall(cfg, "500"), ""))
+	if !strings.Contains(got, "<Dial") || recordOf(got) != "record-from-answer-dual" {
+		t.Errorf("phone call recording = %q: %s", recordOf(got), got)
+	}
+}
+
 // The recorder stays on the channel through a transfer, and the user_record
 // dialplan does not start a second one.
 func TestRecordingFollowsATransfer(t *testing.T) {
