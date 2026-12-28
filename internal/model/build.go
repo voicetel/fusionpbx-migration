@@ -1355,13 +1355,27 @@ func (b *builder) phrases() {
 		sort.SliceStable(rows, func(i, j int) bool {
 			return numLess(rows[i]["phrase_detail_order"], rows[j]["phrase_detail_order"])
 		})
-		p := Phrase{UUID: uuid, DomainUUID: s(row, "domain_uuid"), Name: s(row, "phrase_name")}
+		// languages.lua finds a phrase by the domain of its steps, which stay in
+		// theirs when phrase_edit.php changes the phrase's.
+		own := s(row, "domain_uuid")
+		first := len(b.cfg.Phrases)
 		for _, d := range rows {
-			if function := s(d, "phrase_detail_function"); function != "" {
-				p.Actions = append(p.Actions, PhraseAction{Function: function, Data: s(d, "phrase_detail_data")})
+			function := s(d, "phrase_detail_function")
+			if function == "" {
+				continue
 			}
+			domain := cmp.Or(s(d, "domain_uuid"), own)
+			i := slices.IndexFunc(b.cfg.Phrases[first:], func(p Phrase) bool { return p.DomainUUID == domain })
+			if i < 0 {
+				i = len(b.cfg.Phrases) - first
+				b.cfg.Phrases = append(b.cfg.Phrases, Phrase{UUID: uuid, DomainUUID: domain, Name: s(row, "phrase_name")})
+			}
+			p := &b.cfg.Phrases[first+i]
+			p.Actions = append(p.Actions, PhraseAction{Function: function, Data: s(d, "phrase_detail_data")})
 		}
-		b.cfg.Phrases = append(b.cfg.Phrases, p)
+		if len(b.cfg.Phrases) == first {
+			b.cfg.Phrases = append(b.cfg.Phrases, Phrase{UUID: uuid, DomainUUID: own, Name: s(row, "phrase_name")})
+		}
 	}
 }
 
