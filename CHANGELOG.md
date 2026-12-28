@@ -113,6 +113,12 @@ attached by the Release workflow.
   runtime asked for the caller's own number as `callerId`, as FusionPBX's call
   forwarding sets it, and VoiceML refuses a number that is not the account's
   (21210). It passes the caller's number on when none is asked for (#268).
+- Calls caught in a forwarding circle (or forwarded to an extension that
+  forwards again) no longer answer with `<Redirect>` without end. Like
+  FreeSWITCH's `switch_ivr_session_transfer`, the runtime counts transfers per
+  call — `max_session_transfers` if non-empty, else `max_forwards`, starting
+  from 70 when unset — and hangs up with `EXCHANGE_ROUTING_ERROR` and a log
+  line when the budget runs out (#269).
 
 ## v0.4.0 — 2026-12-27
 
