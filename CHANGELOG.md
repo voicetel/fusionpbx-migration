@@ -6,7 +6,16 @@ attached by the Release workflow.
 
 ## Unreleased
 
-Run `model` and `map` again to have this in the new `runtime.json`.
+## v0.4.2 — 2026-12-28
+
+**Upgrading from v0.4.1:** v0.4.1 cannot complete `map --execute` against
+VoiceML; use this version for every step from `model` on. Install both
+binaries, run `model` and `map` again and restart `fusion-runtime` with the new
+`runtime.json`. If a `map --execute` of an earlier version stopped after the SIP
+domain, run it again: it adopts the domain, and a later `teardown` then needs
+`--include-adopted` to delete it. Run `devices --execute` again if phones with
+more than one line were imported, and have those phones fetch their
+configuration again.
 
 ### Fixed
 
@@ -46,8 +55,9 @@ Run `model` and `map` again to have this in the new `runtime.json`.
 - `devices` gives lines 2 and up port 7060, or 7061 with `--line-transport tls`.
   They got 5060, where VoiceML has no SIP server. Line 1 is written by VoiceML
   Apps, which has the same fix (apps-voiceml-org #360): until its release is
-  live, a provisioned phone cannot register. The runbook has the server and ports for
-  phones configured by hand and says how to check one phone first (#286, #292).
+  live, a provisioned phone cannot register. The runbook has the server and
+  ports for phones configured by hand and says how to check one phone first
+  (#286, #292).
 - `fusion-runtime` checks the signature of a webhook with a repeated form field
   as VoiceML now makes it: over the first value only (#287).
 - A recording started by a dialplan on a call placed by a phone writes both
