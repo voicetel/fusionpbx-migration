@@ -495,6 +495,11 @@ func (b *builder) extensions() {
 				Detail: fmt.Sprintf("extension %s sets %s, which VoiceML does not carry (no per-extension registration cap, media path, codec or NAT tuning of its own); review the phone's registration and media requirements before cutover",
 					ext.Extension, strings.Join(extra, ", "))})
 		}
+		// mod_nibblebill charges the call to this account.
+		if s(row, "nibble_account") != "" && ext.Enabled {
+			b.cfg.Warnings = append(b.cfg.Warnings, Warning{Feature: "extensions", ObjectID: uuid,
+				Detail: fmt.Sprintf("extension %s has a nibble_account, which FreeSWITCH's nibblebill module charges calls to; nothing charges it on VoiceML, so bill from the call records instead", ext.Extension)})
+		}
 		// Do not disturb writes error/user_busy, and is migrated itself. The
 		// value is not repeated: it can hold a password.
 		if ds := s(row, "dial_string"); ds != "" && ext.Enabled &&
@@ -545,7 +550,7 @@ func extensionVars(row map[string]string) map[string]string {
 func unmodeledExtensionFields(row map[string]string) []string {
 	want := []string{
 		"max_registrations", "sip_force_contact", "sip_force_expires", "force_ping",
-		"sip_bypass_media", "absolute_codec_string", "nibble_account",
+		"sip_bypass_media", "absolute_codec_string",
 	}
 	var out []string
 	for _, k := range want {

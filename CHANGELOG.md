@@ -19,6 +19,11 @@ Run `model` and `map` again to have this in the new `runtime.json`.
   which is not a `<Record>` attribute. VoiceML logged a `12200` schema warning
   Notification on every transcribed voicemail deposit; Twilio posts the
   transcription callback via `POST` in both cases (#278).
+- `model` warns about an enabled extension that sets a registration limit, a
+  forced contact or expiry, `force_ping`, a media path or its own codec list.
+  VoiceML has no setting for these on a single extension, and they were dropped
+  without a word (#280). A `nibble_account` gets a warning of its own: nothing
+  charges calls to it on VoiceML (#281).
 
 ## v0.4.1 — 2026-12-28
 
