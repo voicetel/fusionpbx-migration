@@ -26,7 +26,7 @@ const (
 
 // Options configures device translation. The zero value is ready to use:
 // built-in default substitutions are enabled and target transport/port
-// defaults (tcp, 5060) apply to additional lines.
+// defaults (tcp 7060; tls 7061) apply to additional lines.
 type Options struct {
 	// DisableDefaultSubstitutions turns off the built-in table for disabled
 	// models and dangling aliases. Explicit Substitutions still apply.
@@ -37,8 +37,9 @@ type Options struct {
 	// source must stand on its own as a supported model or be reported.
 	Substitutions map[string]string
 	// Transport and Port are operator overrides applied to additional lines
-	// (2+). When empty, target defaults (tcp, 5060) apply — FusionPBX
-	// transport/port/server/proxy values are never copied from source lines.
+	// (2+). When empty, the VoiceML SIP edge defaults apply: tcp on 7060, or
+	// tls on 7061 — FusionPBX transport/port/server/proxy values are never
+	// copied from source lines.
 	Transport string
 	Port      string
 }
@@ -585,13 +586,16 @@ func (t *translator) additionalLines(d model.Device, mac string) []AdditionalLin
 		}
 		transport := strings.TrimSpace(t.opts.Transport)
 		port := strings.TrimSpace(t.opts.Port)
+		if port == "" {
+			port = defaultLinePort(transportOrDefault(transport))
+		}
 		if tr := strings.TrimSpace(l.SIPTransport); tr != "" && !strings.EqualFold(tr, transportOrDefault(transport)) {
 			t.note(d, mac, "line", "line_transport_defaulted", strconv.Itoa(item.n), LevelInfo,
 				fmt.Sprintf("line %d source sip_transport %q not copied; using target transport %q", item.n, l.SIPTransport, transportOrDefault(transport)))
 		}
-		if strings.TrimSpace(l.SIPPort) != "" && strings.TrimSpace(l.SIPPort) != portOrDefault(port) {
+		if strings.TrimSpace(l.SIPPort) != "" && strings.TrimSpace(l.SIPPort) != port {
 			t.note(d, mac, "line", "line_port_defaulted", strconv.Itoa(item.n), LevelInfo,
-				fmt.Sprintf("line %d source sip_port %q not copied; using target port %q", item.n, l.SIPPort, portOrDefault(port)))
+				fmt.Sprintf("line %d source sip_port %q not copied; using target port %q", item.n, l.SIPPort, port))
 		}
 		if strings.TrimSpace(l.OutboundProxyPrimary) != "" || strings.TrimSpace(l.OutboundProxySecondary) != "" {
 			t.note(d, mac, "line", "line_proxy_dropped", strconv.Itoa(item.n), LevelInfo,
@@ -639,11 +643,13 @@ func transportOrDefault(v string) string {
 	return v
 }
 
-func portOrDefault(v string) string {
-	if v == "" {
-		return "5060"
+// defaultLinePort is the VoiceML SIP edge port for additional lines: 7060
+// (UDP/TCP), or 7061 (TLS).
+func defaultLinePort(transport string) string {
+	if strings.EqualFold(strings.TrimSpace(transport), "tls") {
+		return "7061"
 	}
-	return v
+	return "7060"
 }
 
 func (t *translator) flattenKeys(d model.Device, mac, templateID string, prof model.DeviceProfile, profOK bool) map[string][]Key {
