@@ -367,7 +367,7 @@ func (b *builder) destinations() {
 		noCountry = append(noCountry, unprefixedDest{id: label, detail: detail})
 	}
 	sort.Slice(noCountry, func(i, j int) bool { return noCountry[i].id < noCountry[j].id })
-	if len(dids)+len(shared)+len(patterns)+len(noCountry) == 0 {
+	if len(dids)+len(shared)+len(patterns)+len(noCountry)+len(badContext) == 0 {
 		return
 	}
 	sort.Strings(dids)
