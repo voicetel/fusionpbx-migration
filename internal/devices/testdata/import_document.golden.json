@@ -211,8 +211,8 @@
       "scope": "key",
       "kind": "foreign_vendor_key",
       "ref": "programmable/2",
-      "level": "warning",
-      "message": "key programmable/2 with vendor \"snom\" is ignored by target render for a escene template; filtered here instead of vanishing silently"
+      "level": "info",
+      "message": "device key programmable/2 is for \"snom\" phones; not applied to a escene template, as in FusionPBX"
     },
     {
       "device_uuid": "dev-escene",
@@ -301,8 +301,8 @@
       "scope": "key",
       "kind": "foreign_vendor_key",
       "ref": "memory/5",
-      "level": "warning",
-      "message": "key memory/5 with vendor \"polycom\" is ignored by target render for a yealink template; filtered here instead of vanishing silently"
+      "level": "info",
+      "message": "profile key memory/5 is for \"polycom\" phones; not applied to a yealink template, as in FusionPBX"
     },
     {
       "device_uuid": "dev-yealink-1",
@@ -310,8 +310,8 @@
       "scope": "key",
       "kind": "foreign_vendor_key",
       "ref": "memory/8",
-      "level": "warning",
-      "message": "key memory/8 with vendor \"polycom\" is ignored by target render for a yealink template; filtered here instead of vanishing silently"
+      "level": "info",
+      "message": "device key memory/8 is for \"polycom\" phones; not applied to a yealink template, as in FusionPBX"
     },
     {
       "device_uuid": "dev-yealink-1",

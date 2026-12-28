@@ -97,9 +97,9 @@ Profiles do not exist on the target, so same-domain profiles are flattened into 
 
 - A missing or cross-domain profile is reported (`profile_missing` / `profile_domain_mismatch`) and not applied.
 - A disabled profile is applied, because FusionPBX does not look at that switch when it serves a phone; `profile_disabled` (`info`) names it.
-- **Keys**: merged by `(category, id)`, device key replacing profile key of the same category and ID. Keys are then validated and filtered:
+- **Keys**: merged by `(category, id)`, device key replacing profile key of the same category and ID. Before that, keys are validated and filtered:
   - Category must be one of target's 10 categories (`line`, `memory`, `programmable`, `expansion`, `expansion-1`…`expansion-6`); `id` non-empty and no control characters (`key_dropped` otherwise — never let one bad key fail the device's whole `keys` object on target).
-  - **Foreign-vendor keys are filtered here** (`foreign_vendor_key` finding) using target's exact `fusionKeyAllowed` rule against the **resolved `template_id`'s vendor prefix**: vendor empty or equal-fold to device vendor (Escene also accepts `"escene programmable"`). Nothing vanishes silently.
+  - **Foreign-vendor keys are filtered here** (`foreign_vendor_key`, `info`), as `provision.php` does in its query: a profile can have keys for several vendors with the same IDs. The filter is target's exact `fusionKeyAllowed` rule against the **resolved `template_id`'s vendor prefix**: vendor empty or equal-fold to device vendor (Escene also accepts `"escene programmable"`). Nothing vanishes silently.
   - `${caller_id_name}`, `${extension}` and `${user}` in a label are filled in from the extension the key points at, because the target does not know them.
   - `protected` emitted as `"true"`/`"false"` strings.
 - **Settings**:
