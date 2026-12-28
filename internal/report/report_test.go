@@ -973,6 +973,23 @@ func TestReportSkipsDisabledCallFlowAndConferenceSounds(t *testing.T) {
 	}
 }
 
+func TestMailboxTutorialFollowUp(t *testing.T) {
+	cfg := testConfig()
+	cfg.Voicemails = []model.Voicemail{
+		{UUID: "v-tut", DomainUUID: "d1", Extension: "1000", Enabled: true, Tutorial: true},
+		{UUID: "v-tut-off", DomainUUID: "d1", Extension: "1001", Enabled: false, Tutorial: true},
+	}
+	r := Build(cfg, nil, now)
+	got := find(t, r, "voicemail", StatusManualFollowUp)
+	if len(got) != 1 || !strings.Contains(got[0].Detail, "1 mailbox(es) have voicemail_tutorial enabled") ||
+		!strings.Contains(got[0].Detail, "opens the main menu instead") {
+		t.Fatalf("tutorial follow-up = %+v", got)
+	}
+	if approx := find(t, r, "voicemail", StatusApproximated); len(approx) != 1 || !strings.Contains(approx[0].Detail, "first-login tutorial") {
+		t.Errorf("voicemail approximated = %+v", approx)
+	}
+}
+
 func TestMailboxSMSNotificationFollowUp(t *testing.T) {
 	cfg := testConfig()
 	cfg.Voicemails = []model.Voicemail{
