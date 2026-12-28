@@ -22,6 +22,7 @@
 package runtime
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"log"
@@ -743,6 +744,12 @@ func (in *Interpreter) buildVars(sn *snapshot, c *Call, sess *Session, fresh boo
 		"uuid":               c.CallSid,
 		"sip_to_user":        c.DestinationNumber,
 		"leg":                "a",
+	}
+	if x := c.Caller; x != nil {
+		// directory.lua gives a phone's call these two. A condition's bare field
+		// caller_id_number reads the caller profile instead (profileFieldValue).
+		seeds["caller_id_name"] = x.Extension
+		seeds["caller_id_number"] = cmp.Or(x.NumberAlias, x.Extension)
 	}
 	for k, val := range seeds {
 		channel[k] = val
