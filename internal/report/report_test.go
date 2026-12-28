@@ -33,7 +33,7 @@ func testConfig() *model.Config {
 		Queues: []model.Queue{
 			{UUID: "q1", Name: "support", Extension: "7300", Strategy: "longest-idle-agent"},
 		},
-		Voicemails: []model.Voicemail{{UUID: "v1"}},
+		Voicemails: []model.Voicemail{{UUID: "v1", Enabled: true}},
 		Gateways:   []model.Gateway{{UUID: "g1", Enabled: true}},
 		Recordings: []model.Recording{{UUID: "r1"}},
 		ACLs: []model.AccessControl{
@@ -260,6 +260,7 @@ func TestGeneratedPasswordNotReportedWithoutSIPDomain(t *testing.T) {
 func TestPendingMediaIsFollowUpNotMigrated(t *testing.T) {
 	cfg := testConfig()
 	cfg.Voicemails = []model.Voicemail{{
+		Enabled:  true,
 		UUID:     "v1",
 		NameFile: "media/name.wav", // no NameURL yet
 		Messages: []model.VoicemailMessage{
@@ -305,6 +306,7 @@ func TestPendingMediaIsFollowUpNotMigrated(t *testing.T) {
 func TestUploadedMediaIsMigrated(t *testing.T) {
 	cfg := testConfig()
 	cfg.Voicemails = []model.Voicemail{{
+		Enabled:  true,
 		UUID:     "v1",
 		NameFile: "media/name.wav",
 		NameURL:  "https://media.example/name.wav",
@@ -406,7 +408,8 @@ func TestDevicesAreReported(t *testing.T) {
 func TestVoicemailAudioCountsMessageAndIntroSeparately(t *testing.T) {
 	cfg := testConfig()
 	cfg.Voicemails = []model.Voicemail{{
-		UUID: "v1",
+		Enabled: true,
+		UUID:    "v1",
 		Messages: []model.VoicemailMessage{
 			{UUID: "both-pending", MediaFile: "m/1.wav", IntroFile: "m/1-intro.wav"},
 			{UUID: "media-up-intro-pending", MediaFile: "m/2.wav", MigratedURL: "https://media.example/2.wav", IntroFile: "m/2-intro.wav"},
@@ -428,7 +431,8 @@ func TestVoicemailAudioCountsMessageAndIntroSeparately(t *testing.T) {
 
 	// Only the uploaded message + both files uploaded: 7 total, 0 pending.
 	cfg.Voicemails = []model.Voicemail{{
-		UUID: "v1",
+		Enabled: true,
+		UUID:    "v1",
 		Messages: []model.VoicemailMessage{
 			{UUID: "one", MediaFile: "m/1.wav", MigratedURL: "https://media.example/1.wav"},
 			{UUID: "two", MediaFile: "m/2.wav", MigratedURL: "https://media.example/2.wav", IntroFile: "m/2-intro.wav", IntroURL: "https://media.example/2-intro.wav"},
@@ -803,7 +807,7 @@ func TestForeignInboundNumbers(t *testing.T) {
 // the rows without any audio.
 func TestVoicemailAudioInFilesIsPending(t *testing.T) {
 	cfg := testConfig()
-	cfg.Voicemails = []model.Voicemail{{UUID: "v1", Messages: []model.VoicemailMessage{{UUID: "m1"}}}}
+	cfg.Voicemails = []model.Voicemail{{UUID: "v1", Enabled: true, Messages: []model.VoicemailMessage{{UUID: "m1"}}}}
 	cfg.VoicemailGreetings = []model.VoicemailGreeting{{UUID: "g1"}}
 	got := find(t, Build(cfg, nil, now), "voicemail", StatusManualFollowUp)
 	if len(got) != 1 || !strings.Contains(got[0].Detail, "2 of 2 voicemail audio file(s)") || !strings.Contains(got[0].Detail, "--voicemail") {
@@ -950,5 +954,35 @@ func TestReportSkipsDisabledCallFlowAndConferenceSounds(t *testing.T) {
 	}
 	if fifoSeen != 1 {
 		t.Errorf("enabled flow's fifo destination reported %d times, want 1", fifoSeen)
+	}
+}
+
+func TestDisabledMailboxesAreNotCounted(t *testing.T) {
+	off := model.Voicemail{UUID: "v-off", DomainUUID: "d1", Extension: "1001", MailTo: "b@example.com",
+		Messages: []model.VoicemailMessage{{UUID: "m-off"}}}
+	on := model.Voicemail{UUID: "v-on", DomainUUID: "d1", Extension: "1000", Enabled: true,
+		Messages: []model.VoicemailMessage{{UUID: "m-on", MigratedURL: "https://media.example.com/m.wav"}}}
+	cfg := testConfig()
+	cfg.Voicemails = []model.Voicemail{off, on}
+	cfg.VoicemailGreetings = []model.VoicemailGreeting{
+		{UUID: "g-off", DomainUUID: "d1", GreetingID: "1", Mailbox: "1001"},
+		{UUID: "g-on", DomainUUID: "d1", GreetingID: "1", Mailbox: "1000", MigratedURL: "https://media.example.com/g.wav"},
+	}
+	r := Build(cfg, nil, now)
+	if got := find(t, r, "voicemail", StatusManualFollowUp); len(got) != 0 {
+		t.Errorf("follow-ups for a disabled mailbox: %+v", got)
+	}
+	rows := find(t, r, "voicemail", StatusMigrated)
+	if len(rows) != 1 || !strings.HasPrefix(rows[0].Detail, "1 voicemail box(es), 1 existing message(s) and 1 greeting(s)") ||
+		!strings.Contains(rows[0].Detail, "all 2 audio file(s) uploaded") {
+		t.Errorf("rows = %+v", rows)
+	}
+
+	cfg.Voicemails = []model.Voicemail{off}
+	r = Build(cfg, nil, now)
+	for _, e := range r.Entries {
+		if e.Feature == "voicemail" {
+			t.Errorf("reported with no enabled mailbox: %+v", e)
+		}
 	}
 }
