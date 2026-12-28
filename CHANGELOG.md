@@ -14,6 +14,11 @@ Run `model` and `map` again to have this in the new `runtime.json`.
   `default_dialect` and `default_voice` from the extension's language settings,
   and `call_group`, as FusionPBX's directory gives them; `${user_data(...)}`
   answers for them as well (#276).
+- A voicemail with transcription enabled emits a standard Twilio `<Record>`
+  (`transcribe` and `transcribeCallback`) without `transcribeCallbackMethod`,
+  which is not a `<Record>` attribute. VoiceML logged a `12200` schema warning
+  Notification on every transcribed voicemail deposit; Twilio posts the
+  transcription callback via `POST` in both cases (#278).
 
 ## v0.4.1 — 2026-12-28
 
