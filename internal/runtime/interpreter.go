@@ -504,6 +504,12 @@ func (in *Interpreter) Handle(r Request) ([]byte, error) {
 		c.Now = in.Now()
 	}
 
+	if c.ended() && in.nothingLeft(sess, r) {
+		logf("%s: the call is over (%s); nothing to do", c.CallSid, c.Status)
+		in.sessions.drop(c.CallSid)
+		return Render(&Verb{Name: "Response"}), nil
+	}
+
 	switch r.Endpoint {
 	case EndpointVoice:
 		return in.voice(sn, sess, c, q.Get("transfer_to"), q.Get("context")), nil
@@ -544,6 +550,35 @@ func (in *Interpreter) Handle(r Request) ([]byte, error) {
 		return in.callback(sn, sess, c, func(e *exec) { e.resumeVoicemail(q.Get("seq"), r.Digits, r.recorded()) }, true), nil
 	}
 	return nil, fmt.Errorf("runtime: unknown endpoint %q", r.Endpoint)
+}
+
+// ended tells whether the request came after the end of the call.
+func (c *Call) ended() bool {
+	switch c.Status {
+	case "completed", "busy", "failed", "no-answer", "canceled":
+		return true
+	}
+	return false
+}
+
+// nothingLeft tells whether a request about an ended call has nothing to
+// finish. When a caller hangs up during a prompt, VoiceML requests the
+// <Redirect> behind it once more, like Twilio, and does not execute the
+// answer; the dialplan must not run for it. A callback that finds its state
+// goes on: a voicemail that ends with a hang-up is filed that way, and one
+// whose state is lost names its mailbox.
+func (in *Interpreter) nothingLeft(sess *Session, r Request) bool {
+	switch r.Endpoint {
+	case EndpointVoice:
+		return true
+	case EndpointRefer:
+		return false
+	case EndpointDial:
+		if r.Query.Get("voicemail") != "" {
+			return false
+		}
+	}
+	return sess.Pending == nil && len(sess.Plan) == 0
 }
 
 // recorded is what the request says about a <Record> that ended.
