@@ -877,3 +877,14 @@ func TestTranslateRefusesUnknownModelOverride(t *testing.T) {
 		})
 	}
 }
+
+func TestTranslateRefusesABadLineTransportOrPort(t *testing.T) {
+	for _, o := range []Options{{Transport: "tpc"}, {Port: "sip"}, {Port: "0"}, {Port: "70600"}} {
+		if _, err := Translate(&model.Config{}, o); err == nil || !strings.Contains(err.Error(), "--line-") {
+			t.Errorf("%+v: err = %v", o, err)
+		}
+	}
+	if _, err := Translate(&model.Config{}, Options{Transport: " TLS", Port: "7061 "}); err != nil {
+		t.Error(err)
+	}
+}
