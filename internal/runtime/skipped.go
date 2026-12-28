@@ -41,7 +41,6 @@ var skippedApps = map[string]string{
 	"multicast":         "paging",
 	"page":              "paging",
 	"nibblebill":        "prepaid billing",
-	"privacy":           "the caller ID is not withheld",
 	"redirect_socket":   "an external program controls the call",
 	"socket":            "an external program controls the call",
 	"rxfax":             "fax",
