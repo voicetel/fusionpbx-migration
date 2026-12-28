@@ -1016,6 +1016,17 @@ func TestDestinationContextReported(t *testing.T) {
 	}
 }
 
+func TestOnlyDestinationInCustomContextReported(t *testing.T) {
+	cfg := testConfig()
+	cfg.Destinations = []model.Destination{
+		{UUID: "d1", Number: "+18025550102", Type: "inbound", Context: "custom-inbound", Enabled: true},
+	}
+	got := find(t, Build(cfg, nil, now), "destinations", StatusManualFollowUp)
+	if len(got) != 1 || got[0].ObjectID != "+18025550102" || !strings.Contains(got[0].Detail, `context "custom-inbound"`) {
+		t.Fatalf("destinations = %+v", got)
+	}
+}
+
 func TestMailboxSMSNotificationFollowUp(t *testing.T) {
 	cfg := testConfig()
 	cfg.Voicemails = []model.Voicemail{
