@@ -5,6 +5,7 @@ package ingest
 import (
 	"bytes"
 	"fmt"
+	"io"
 	"os"
 	"strings"
 	"time"
@@ -64,8 +65,12 @@ type Source interface {
 // sqliteMagic is the leading bytes of every SQLite database file.
 var sqliteMagic = []byte("SQLite format 3\x00")
 
-// pgdmpMagic is the leading bytes of a pg_dump custom/tar-format archive.
+// pgdmpMagic is the leading bytes of a pg_dump custom-format archive. In a
+// tar-format one (-Ft) they follow the tar header of its first file, toc.dat.
 var pgdmpMagic = []byte("PGDMP")
+
+// tarHeader is the length of the header before each file in a tar archive.
+const tarHeader = 512
 
 // IsPostgresDSN reports whether source is a PostgreSQL connection string:
 // a postgres:// / postgresql:// URL or a libpq key=value string
@@ -99,7 +104,7 @@ func IsPostgresDSN(source string) bool {
 //   - a SQLite database file                            (.db / .sqlite)
 //   - a plain-text pg_dump .sql file                    (COPY … FROM stdin)
 //
-// A pg_dump custom-format archive (-Fc, "PGDMP" magic) is rejected with
+// A pg_dump archive (custom format -Fc or tar format -Ft) is rejected with
 // instructions: pg_restore it into a scratch PostgreSQL, or re-dump plain.
 // Passwords belong in PGPASSWORD or ~/.pgpass rather than the DSN (the DSN
 // is visible in the process list); pgx reads both.
@@ -110,15 +115,16 @@ func OpenWithPolicy(source string, policy Policy) (Source, error) {
 	if IsPostgresDSN(source) {
 		return openPostgres(source, policy)
 	}
-	head, err := readHead(source, 512)
+	head, err := readHead(source, tarHeader+len(pgdmpMagic))
 	if err != nil {
 		return nil, err
 	}
 	switch {
 	case bytes.HasPrefix(head, sqliteMagic):
 		return openSQLite(source, policy)
-	case bytes.HasPrefix(head, pgdmpMagic):
-		return nil, fmt.Errorf("ingest: %s is a pg_dump custom-format archive; "+
+	case bytes.HasPrefix(head, pgdmpMagic),
+		len(head) > tarHeader && bytes.HasPrefix(head[tarHeader:], pgdmpMagic):
+		return nil, fmt.Errorf("ingest: %s is a pg_dump custom- or tar-format archive; "+
 			"pg_restore it into a scratch PostgreSQL and pass that DSN, "+
 			"or re-dump in plain format (pg_dump without -Fc/-Ft)", source)
 	default:
@@ -135,7 +141,7 @@ func readHead(path string, n int) ([]byte, error) {
 	}
 	defer func() { _ = f.Close() }()
 	buf := make([]byte, n)
-	got, err := f.Read(buf)
+	got, err := io.ReadFull(f, buf)
 	if err != nil && got == 0 {
 		return nil, fmt.Errorf("ingest: read %s: %w", path, err)
 	}

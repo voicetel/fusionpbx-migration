@@ -72,6 +72,9 @@ attached by the Release workflow.
 - A DISA call no longer fails with an error when the last member of a ring
   group is offline and its "not registered" destination is an outside number
   that DISA may not call. The group's timeout destination follows (#247).
+- `ingest` refuses a tar-format dump (`pg_dump -Ft`), as it did the custom
+  format, and ends with an error when the source has no domain, such as a
+  schema-only dump. Both gave an empty snapshot and exit code 0 (#249).
 
 ## v0.4.0 — 2026-12-27
 
