@@ -166,11 +166,16 @@ func (v *Vars) variable(ref string, depth int) string {
 	}
 	from, count, _ := strings.Cut(part, ":")
 	switch offset := atoiOr(from, 0); {
-	case offset > len(val):
-		return ""
 	case offset >= 0:
+		if offset > len(val) {
+			return ""
+		}
 		val = val[offset:]
-	case -offset <= len(val):
+	case offset >= -len(val):
+		// Compare against -len(val) instead of negating offset: negating
+		// math.MinInt overflows back to negative and would slice at a
+		// negative index. An offset further from the start than the string
+		// is long keeps the whole value, as FreeSWITCH does.
 		val = val[len(val)+offset:]
 	}
 	if n := atoiOr(count, 0); n > 0 && n < len(val) {
