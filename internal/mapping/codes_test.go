@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
@@ -66,7 +65,7 @@ func codeState() *State {
 
 func mint(t *testing.T, srv *codeServer, state *State, o CodeOptions) (map[string]string, error) {
 	t.Helper()
-	hs := httptest.NewServer(srv)
+	hs := newPlatform(srv)
 	defer hs.Close()
 	if o.Now == nil {
 		o.Now = func() time.Time { return codeNow }
