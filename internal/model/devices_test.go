@@ -174,3 +174,88 @@ func TestBuildDeviceAlternate(t *testing.T) {
 		t.Errorf("alternate = %q", got)
 	}
 }
+
+// Postgres boolean columns reach model as "t"/"f" when pg_dump omits
+// CREATE TABLE (pg_dump --data-only, #252), or when a column is text holding
+// Postgres' t/f spelling. Every device boolean must read them like flag does.
+func TestDeviceBoolReadsPostgresTF(t *testing.T) {
+	for _, tc := range []struct {
+		v    string
+		def  bool
+		want bool
+	}{
+		{"t", false, true}, {"T", false, true}, {"true", false, true}, {"1", false, true},
+		{"f", true, false}, {"F", true, false}, {"false", true, false}, {"0", true, false},
+		{" t ", false, true}, {" f ", true, false},
+	} {
+		if got := deviceBool(map[string]string{"enabled": tc.v}, tc.def, "enabled"); got != tc.want {
+			t.Errorf("deviceBool(%q, def=%v) = %v, want %v", tc.v, tc.def, got, tc.want)
+		}
+	}
+	// Unset and unrecognized values still use def.
+	for _, def := range []bool{false, true} {
+		if got := deviceBool(map[string]string{"enabled": ""}, def, "enabled"); got != def {
+			t.Errorf("empty value: got %v, want def %v", got, def)
+		}
+		if got := deviceBool(map[string]string{}, def, "enabled"); got != def {
+			t.Errorf("absent key: got %v, want def %v", got, def)
+		}
+	}
+
+	cfg, err := Build(snapshot(t, "5.6", map[string][]map[string]string{
+		"v_domains": {{"domain_uuid": "d1", "domain_name": "pbx.example.com", "domain_enabled": "true"}},
+		"v_device_profiles": {
+			{"device_profile_uuid": "p-off", "domain_uuid": "d1", "device_profile_name": "Off", "device_profile_enabled": "f"},
+			{"device_profile_uuid": "p-on", "domain_uuid": "d1", "device_profile_name": "On", "device_profile_enabled": "t"},
+		},
+		"v_device_profile_keys": {
+			{"device_profile_key_uuid": "pk1", "device_profile_uuid": "p-off", "profile_key_id": "1", "profile_key_category": "line", "profile_key_protected": "t"},
+		},
+		"v_device_profile_settings": {
+			{"device_profile_setting_uuid": "ps1", "device_profile_uuid": "p-off", "profile_setting_name": "a", "profile_setting_enabled": "f"},
+			{"device_profile_setting_uuid": "ps2", "device_profile_uuid": "p-off", "profile_setting_name": "b", "profile_setting_enabled": "t"},
+		},
+		"v_devices": {
+			{"device_uuid": "d-off", "domain_uuid": "d1", "device_address": "001565aabb01", "device_enabled": "f"},
+			{"device_uuid": "d-on", "domain_uuid": "d1", "device_address": "001565aabb02", "device_enabled": "t"},
+			{"device_uuid": "d-prov-off", "domain_uuid": "d1", "device_address": "001565aabb03", "device_provision_enable": "f"},
+		},
+		"v_device_lines": {
+			{"device_line_uuid": "l1", "device_uuid": "d-on", "line_number": "1", "enabled": "f", "shared_line": "t"},
+			{"device_line_uuid": "l2", "device_uuid": "d-on", "line_number": "2", "enabled": "t", "shared_line": "f"},
+		},
+		"v_device_keys": {
+			{"device_key_uuid": "k1", "device_uuid": "d-on", "device_key_id": "1", "device_key_category": "line", "device_key_protected": "f"},
+			{"device_key_uuid": "k2", "device_uuid": "d-on", "device_key_id": "2", "device_key_category": "line", "device_key_protected": "t"},
+		},
+		"v_device_settings": {
+			{"device_setting_uuid": "s1", "device_uuid": "d-on", "device_setting_name": "text", "device_setting_subcategory": "line1_label", "device_setting_enabled": "f"},
+			{"device_setting_uuid": "s2", "device_uuid": "d-on", "device_setting_name": "text", "device_setting_subcategory": "line2_label", "device_setting_enabled": "t"},
+		},
+	}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(cfg.DeviceProfiles) != 2 || cfg.DeviceProfiles[0].Enabled || !cfg.DeviceProfiles[1].Enabled {
+		t.Errorf("profile Enabled = %+v, want off then on", cfg.DeviceProfiles)
+	}
+	if len(cfg.DeviceProfiles[0].Keys) != 1 || !cfg.DeviceProfiles[0].Keys[0].Protected {
+		t.Errorf("profile key Protected: %+v", cfg.DeviceProfiles[0].Keys)
+	}
+	if len(cfg.DeviceProfiles[0].Settings) != 2 || cfg.DeviceProfiles[0].Settings[0].Enabled || !cfg.DeviceProfiles[0].Settings[1].Enabled {
+		t.Errorf("profile settings Enabled: %+v", cfg.DeviceProfiles[0].Settings)
+	}
+	if len(cfg.Devices) != 3 || cfg.Devices[0].Enabled || !cfg.Devices[1].Enabled || cfg.Devices[2].Enabled {
+		t.Errorf("device Enabled = %+v, want false, true, false", cfg.Devices)
+	}
+	d := cfg.Devices[1]
+	if len(d.Lines) != 2 || d.Lines[0].Enabled || !d.Lines[0].SharedLine || !d.Lines[1].Enabled || d.Lines[1].SharedLine {
+		t.Errorf("line booleans: %+v", d.Lines)
+	}
+	if len(d.Keys) != 2 || d.Keys[0].Protected || !d.Keys[1].Protected {
+		t.Errorf("device keys Protected: %+v", d.Keys)
+	}
+	if len(d.Settings) != 2 || d.Settings[0].Enabled || !d.Settings[1].Enabled {
+		t.Errorf("device settings Enabled: %+v", d.Settings)
+	}
+}

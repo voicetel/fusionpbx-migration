@@ -75,6 +75,12 @@ attached by the Release workflow.
 - `ingest` refuses a tar-format dump (`pg_dump -Ft`), as it did the custom
   format, and ends with an error when the source has no domain, such as a
   schema-only dump. Both gave an empty snapshot and exit code 0 (#249).
+- `model` reads Postgres `t`/`f` booleans in the device tables too (as #51
+  already did for the other tables). With a data-only `pg_dump` (which has no
+  `CREATE TABLE` column types to convert `t`/`f` from) or text-typed boolean
+  columns, disabled profiles, phones, lines and settings came out enabled,
+  shared lines came out unshared, and protected keys came out unprotected.
+  Run `model` again from that snapshot, then `map` and `devices` as needed (#252).
 
 ## v0.4.0 — 2026-12-27
 
