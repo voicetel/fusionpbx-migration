@@ -973,6 +973,20 @@ func TestReportSkipsDisabledCallFlowAndConferenceSounds(t *testing.T) {
 	}
 }
 
+func TestMailboxSMSNotificationFollowUp(t *testing.T) {
+	cfg := testConfig()
+	cfg.Voicemails = []model.Voicemail{
+		{UUID: "v-sms", DomainUUID: "d1", Extension: "1000", Enabled: true, SMSTo: "12165285911"},
+		{UUID: "v-sms-off", DomainUUID: "d1", Extension: "1001", Enabled: false, SMSTo: "12165285911"},
+	}
+	r := Build(cfg, nil, now)
+	got := find(t, r, "voicemail", StatusManualFollowUp)
+	if len(got) != 1 || !strings.Contains(got[0].Detail, "1 mailbox(es) have a voicemail_sms_to address") ||
+		!strings.Contains(got[0].Detail, "voicemail/voicemail_to_sms") || !strings.Contains(got[0].Detail, "does not send SMS") {
+		t.Fatalf("sms follow-up = %+v", got)
+	}
+}
+
 func TestDisabledMailboxesAreNotCounted(t *testing.T) {
 	off := model.Voicemail{UUID: "v-off", DomainUUID: "d1", Extension: "1001", MailTo: "b@example.com",
 		Messages: []model.VoicemailMessage{{UUID: "m-off"}}}
