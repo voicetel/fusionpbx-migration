@@ -70,6 +70,18 @@ attached by the Release workflow.
 - Contexts such as `public@example.com`, `example.com.public` and `Public` count
   as non-public there, because a call that starts in `public` does not get their
   dialplans (#319).
+- `devices` no longer reports a source line 1 using `sip_port=7060` as an
+  override; 7060 is the target's own port (#306).
+- `map --map-gateway` brackets a bare IPv6 gateway proxy in the BYOC policy
+  target. It emitted the malformed `sip:2001:db8::1` instead of
+  `sip:[2001:db8::1]` (#312).
+- The report names enabled inbound destinations with a non-public
+  `destination_context` as manual follow-ups, since `fusion-runtime` starts
+  calls from outside in `public` (#313).
+- `devices --allowed-cidr` validates and normalizes the list before any request:
+  bare IPs become `/32` or `/128`, prefixes are masked and deduplicated, and at
+  most 16 networks are accepted. Invalid or over-long lists used to reach the
+  import API after the domain's provisioning credential had changed (#317).
 
 ## v0.4.2 — 2026-12-28
 
