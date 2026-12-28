@@ -503,7 +503,7 @@ func (t *translator) lineOne(d model.Device, mac string) (string, string) {
 		if tr := strings.ToLower(strings.TrimSpace(line1.SIPTransport)); tr != "" && tr != "tcp" {
 			msgs = append(msgs, fmt.Sprintf("sip_transport=%q (target uses tcp)", line1.SIPTransport))
 		}
-		if port := strings.TrimSpace(line1.SIPPort); port != "" && port != sourceLinePort {
+		if port := strings.TrimSpace(line1.SIPPort); port != "" && port != sourceLinePort && port != defaultLinePort("tcp") {
 			msgs = append(msgs, fmt.Sprintf("sip_port=%q (target uses 7060)", line1.SIPPort))
 		}
 		for _, proxy := range []string{line1.OutboundProxyPrimary, line1.OutboundProxySecondary} {
