@@ -297,9 +297,11 @@ func TestPlanLeavesOutANumberInANonPublicContext(t *testing.T) {
 	cfg.Destinations = []model.Destination{
 		{DomainUUID: "d-uuid-1", Number: "+12165285911", Context: "custom", Enabled: true},
 		{DomainUUID: "d-uuid-1", Number: "+18029886911", Context: "custom", Enabled: true}, // the public one decides
-		{DomainUUID: "d-uuid-2", Number: "+18029886911", Context: "Public", Enabled: true},
+		{DomainUUID: "d-uuid-2", Number: "+18029886911", Context: "public", Enabled: true},
 		{DomainUUID: "d-uuid-1", Number: "+16313530000", Context: "public@pbx.example.com", Enabled: true},
 		{DomainUUID: "d-uuid-1", Number: "+12083790911", Context: "pbx.example.com.public", Enabled: true},
+		{DomainUUID: "d-uuid-1", Number: "+12085179911", Context: "Public", Enabled: true},
+		{DomainUUID: "d-uuid-1", Number: "+12165287911", Enabled: true},
 		{DomainUUID: "d-uuid-1", Number: "+18029885911", Context: "custom", Enabled: false},
 		{DomainUUID: "d-uuid-1", Number: "+12084081911", Context: "custom", Type: "outbound", Enabled: true},
 	}
@@ -317,11 +319,18 @@ func TestPlanLeavesOutANumberInANonPublicContext(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := map[string]string{"+18029886911": "d-uuid-2", "+16313530000": "d-uuid-1", "+12083790911": "d-uuid-1"}
+	want := map[string]string{"+18029886911": "d-uuid-2", "+12165287911": "d-uuid-1"}
 	if !maps.Equal(plan.Phones, want) {
 		t.Errorf("phones = %v, want %v", plan.Phones, want)
 	}
-	if got := skipped(plan); len(got) != 1 || !strings.HasPrefix(got[0], `+12165285911 is an inbound destination in context "custom"`) {
+	got := skipped(plan)
+	left := []string{ // sorted
+		`+12083790911 is an inbound destination in context "pbx.example.com.public"`,
+		`+12085179911 is an inbound destination in context "Public"`,
+		`+12165285911 is an inbound destination in context "custom"`,
+		`+16313530000 is an inbound destination in context "public@pbx.example.com"`,
+	}
+	if !slices.EqualFunc(got, left, strings.HasPrefix) {
 		t.Errorf("skipped = %q", got)
 	}
 
@@ -329,7 +338,7 @@ func TestPlanLeavesOutANumberInANonPublicContext(t *testing.T) {
 	if plan, err = Plan(cfg, o); err != nil {
 		t.Fatal(err)
 	}
-	if got := skipped(plan); plan.Phones["+12165285911"] != "d-uuid-1" || len(got) != 0 {
+	if got := skipped(plan); plan.Phones["+12165285911"] != "d-uuid-1" || len(got) != 3 {
 		t.Errorf("--assign-phone does not decide: %v %q", plan.Phones, got)
 	}
 }
