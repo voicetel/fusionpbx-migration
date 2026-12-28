@@ -35,7 +35,7 @@ func TestSkippedActionsOfOptionsAndDestinations(t *testing.T) {
 			{Digits: "5"},
 			{Digits: "6", Action: "phrase", Param: "x"},
 		}}},
-		CallFlows: []model.CallFlow{{Name: "night", FirstDestApp: "lua", FirstDestData: "own.lua x",
+		CallFlows: []model.CallFlow{{Name: "night", Enabled: true, FirstDestApp: "lua", FirstDestData: "own.lua x",
 			AltDestApp: "bridge", AltDestData: "group/sales"}},
 		RingGroups: []model.RingGroup{{Name: "all"}, {Name: "sales", TimeoutApp: "fifo", TimeoutData: "x in"}},
 	}
@@ -95,5 +95,48 @@ func TestEvaluatedAPIs(t *testing.T) {
 	}
 	if _, ok := e.vars.api("db", "1"); ok {
 		t.Error("db is evaluated: add it to evaluatedAPIs")
+	}
+}
+
+// A call flow with Enabled=false never runs its destination (model keeps it
+// in Config.CallFlows with Enabled=false; fusion-runtime hangs up in
+// actCallFlow), so its skipped apps and unresolved API calls are not
+// reported as used by that flow — while an enabled call flow's destination
+// still is (#76). StreamedRecordings goes through the same eachAction walk.
+func TestDisabledCallFlowDestinationsAreNotReportedAsUsed(t *testing.T) {
+	cfg := &model.Config{
+		CallFlows: []model.CallFlow{
+			{UUID: "cf-off", Name: "night off", Enabled: false,
+				FirstDestApp: "fifo", FirstDestData: "offq in",
+				AltDestApp: "bridge", AltDestData: "${db(select/r/k)}"},
+			{UUID: "cf-stream-off", Name: "stream off", Enabled: false,
+				FirstDestApp: "lua", FirstDestData: "streamfile.lua off-prompt.wav"},
+			{UUID: "cf-on", Name: "day on", Enabled: true,
+				FirstDestApp: "fifo", FirstDestData: "onq in",
+				AltDestApp: "lua", AltDestData: "streamfile.lua on-prompt.wav"},
+		},
+	}
+
+	var fifoUsed []string
+	for _, s := range SkippedActions(cfg) {
+		if s.Name == "fifo" {
+			fifoUsed = append(fifoUsed, s.UsedBy...)
+		}
+	}
+	wantFifo := []string{`call flow "day on" destination`}
+	if !slices.Equal(fifoUsed, wantFifo) {
+		t.Errorf("SkippedActions fifo UsedBy = %q, want %q (disabled call flow's fifo must not appear)", fifoUsed, wantFifo)
+	}
+
+	for _, s := range UnresolvedCalls(cfg) {
+		if s.Name == "db" {
+			t.Errorf("UnresolvedCalls reported db from disabled call flow: %+v", s)
+		}
+	}
+
+	streamUsed := StreamedRecordings(cfg)
+	wantStream := []string{`call flow "day on" destination`}
+	if !slices.Equal(streamUsed, wantStream) {
+		t.Errorf("StreamedRecordings = %q, want %q (only the enabled flow plays its prompt)", streamUsed, wantStream)
 	}
 }

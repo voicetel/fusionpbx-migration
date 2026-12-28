@@ -104,9 +104,11 @@ func (l skippedList) sorted() []Skipped {
 	return l
 }
 
-// eachAction visits the actions of enabled dialplans, of IVR options and of
-// the destinations of call flows and ring groups. An IVR option whose action
-// is unknown has app "".
+// eachAction visits the actions of enabled dialplans and enabled call flows,
+// and of IVR options and ring groups. A disabled call flow never runs (its
+// dialplan is disabled and actCallFlow refuses it), so its destinations are
+// left out as disabled dialplans' are. An IVR option whose action is unknown
+// has app "".
 func eachAction(cfg *model.Config, visit func(app, data, usedBy string)) {
 	for _, dp := range cfg.Dialplans {
 		for _, d := range dp.Details {
@@ -125,6 +127,9 @@ func eachAction(cfg *model.Config, visit func(app, data, usedBy string)) {
 		}
 	}
 	for _, f := range cfg.CallFlows {
+		if !f.Enabled {
+			continue
+		}
 		usedBy := fmt.Sprintf("call flow %q destination", f.Name)
 		visit(f.FirstDestApp, f.FirstDestData, usedBy)
 		visit(f.AltDestApp, f.AltDestData, usedBy)
@@ -134,8 +139,8 @@ func eachAction(cfg *model.Config, visit func(app, data, usedBy string)) {
 	}
 }
 
-// SkippedActions lists what enabled dialplans, IVR options and the
-// destinations of call flows and ring groups use and the runtime skips,
+// SkippedActions lists what enabled dialplans and call flows, IVR options
+// and ring-group destinations use and the runtime skips,
 // sorted by name.
 func SkippedActions(cfg *model.Config) []Skipped {
 	var out skippedList
