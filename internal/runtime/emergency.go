@@ -73,6 +73,13 @@ func (e *exec) stepCallerID(job *dialJob, st dialStep) string {
 	if e.private() {
 		return callerID
 	}
+	if e.numberless(callerID) && slices.ContainsFunc(st.Legs, func(l leg) bool { return l.Kind == "number" && l.Byoc == "" }) {
+		// VoiceML's carrier takes no call without a number (#102), so a forwarded
+		// one presents the number that was called.
+		if n := e.vars.normalizeNumber(partyNumber(e.call.To)); strings.HasPrefix(n, "+") {
+			return n
+		}
+	}
 	calledUser, _, viaSIP := splitSIPURI(e.call.To)
 	if e.call.Caller == nil && !viaSIP || !slices.ContainsFunc(st.Legs, func(l leg) bool { return l.Kind == "number" }) {
 		return callerID
@@ -88,6 +95,19 @@ func (e *exec) stepCallerID(job *dialJob, st dialStep) string {
 	}
 	e.note("%s calls an outside number and has none to present; VoiceML refuses the call", e.call.CallerIDNumber)
 	return callerID
+}
+
+// numberless tells whether a call from outside has no number to pass on, and
+// the dialplan gives it none. One let in by disa.lua gets the DISA caller ID or
+// reaches no telephone number (see sanctionedSteps).
+func (e *exec) numberless(callerID string) bool {
+	if e.call.Caller != nil || strings.ContainsAny(e.call.CallerIDNumber, "123456789") {
+		return false
+	}
+	if through, _ := e.vars.Get("disa_outbound"); isTrue(through) {
+		return false
+	}
+	return callerID == "" || strings.EqualFold(callerID, e.call.CallerIDNumber)
 }
 
 // EmergencyCallerID is the number an extension's 911 calls present, "" when
