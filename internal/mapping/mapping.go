@@ -339,7 +339,7 @@ func updateForm(kind string, form url.Values) url.Values {
 func (e *Executor) executePhone(op Op) OpResult {
 	number := op.Form.Get("PhoneNumber")
 
-	entry := e.State.Created[op.Key]
+	entry, note := e.State.Created[op.Key], ""
 	if entry.Sid == "" {
 		q := url.Values{"PhoneNumber": {number}}
 		resp, err := e.Client.Get("/IncomingPhoneNumbers", q)
@@ -356,6 +356,10 @@ func (e *Executor) executePhone(op Op) OpResult {
 		// what it did before is not known any more.
 		if assigned := op.Form.Get("VoiceUrl"); row["voice_url"] != assigned {
 			entry.Previous = routingOf(row, assigned)
+		}
+		// It may be an announcement for outages, so it stays.
+		if fallback, _ := row["voice_fallback_url"].(string); fallback != "" {
+			note = fmt.Sprintf("%s keeps its VoiceFallbackUrl %s, which gets its calls when fusion-runtime fails; remove it by hand if it belongs to the former setup", number, fallback)
 		}
 	}
 
@@ -383,7 +387,7 @@ func (e *Executor) executePhone(op Op) OpResult {
 		entry.Previous = &previous
 	}
 	e.State.Created[op.Key] = entry
-	return OpResult{Op: op, Status: "updated", Sid: entry.Sid}
+	return OpResult{Op: op, Status: "updated", Sid: entry.Sid, Note: note}
 }
 
 // resolveRefs substitutes every {state:<key>} with the recorded sid. An
