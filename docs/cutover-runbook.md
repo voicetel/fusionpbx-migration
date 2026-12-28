@@ -357,7 +357,6 @@ side of its boundary.
    groups: VoiceML serves 30 files a minute to one address until a phone there
    has succeeded, and ten failed requests in ten minutes ban the office's
    address for an hour, for SIP as well. Do not download files to try it out.
-   ATAs and third-party softphones are configured by hand.
 
    A phone's configuration holds its SIP password. When all phones are in
    offices with fixed addresses, add `--allowed-cidr 198.51.100.0/24,…` (at most
