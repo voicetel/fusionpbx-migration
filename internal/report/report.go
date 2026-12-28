@@ -326,13 +326,19 @@ func (b *builder) destinations() {
 	type unprefixedDest struct{ id, detail string }
 	var dids, patterns []string
 	var noCountry []unprefixedDest
+	shared := map[string]bool{}
+	owners := mapping.DestinationDomains(b.cfg)
 	for _, d := range b.cfg.Destinations {
 		if !d.Enabled || (d.Type != "" && !strings.EqualFold(d.Type, "inbound")) {
 			continue
 		}
 		e164, problem := d.ResolveE164()
 		if e164 != "" {
-			dids = append(dids, e164)
+			if len(owners[e164]) > 1 && b.cfg.Provisioned.PhoneNumbers[e164] == "" {
+				shared[e164] = true
+			} else if !slices.Contains(dids, e164) {
+				dids = append(dids, e164)
+			}
 			continue
 		}
 		if problem == "" {
@@ -353,7 +359,7 @@ func (b *builder) destinations() {
 		noCountry = append(noCountry, unprefixedDest{id: label, detail: detail})
 	}
 	sort.Slice(noCountry, func(i, j int) bool { return noCountry[i].id < noCountry[j].id })
-	if len(dids)+len(patterns)+len(noCountry) == 0 {
+	if len(dids)+len(shared)+len(patterns)+len(noCountry) == 0 {
 		return
 	}
 	sort.Strings(dids)
@@ -361,6 +367,16 @@ func (b *builder) destinations() {
 		b.add("destinations", "", StatusManualFollowUp,
 			fmt.Sprintf("%d inbound number(s) route through their migrated dialplans once the DID is on the VoiceML tenant and pointed at fusion-runtime (map --assign-destinations): %s",
 				len(dids), strings.Join(dids, ", ")))
+	}
+	for _, number := range slices.Sorted(maps.Keys(shared)) {
+		var names []string
+		for _, d := range b.cfg.Domains {
+			if slices.Contains(owners[number], d.UUID) {
+				names = append(names, d.Name)
+			}
+		}
+		b.add("destinations", number, StatusManualFollowUp,
+			fmt.Sprintf("the number is an inbound destination of several domains (%s), so map --assign-destinations leaves it out; choose the one that gets its calls with map --assign-phone %s=<domain>", strings.Join(names, ", "), number))
 	}
 	for _, p := range patterns {
 		b.add("destinations", p, StatusManualFollowUp,
