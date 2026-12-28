@@ -46,6 +46,10 @@ attached by the Release workflow.
 - A phrase that was set to "Global" or given to another domain after its steps
   were made plays in the domain of its steps, where FusionPBX plays it. It was
   silent, and the report named it as a missing sound (#309).
+- A phone that calls a busy number shows busy, and one that calls a number that
+  no dialplan takes shows that it does not exist, as on FusionPBX. Both were
+  told that the call was declined. The cause in `hangup USER_BUSY` counts too
+  (#310).
 
 ## v0.4.2 — 2026-12-28
 
