@@ -896,6 +896,9 @@ func (b *builder) insideMembers() {
 		check("ring_groups", g.Extension+"-"+g.Name, g.DomainUUID, numbers)
 	}
 	for _, f := range b.cfg.FollowMes {
+		if !f.Enabled {
+			continue
+		}
 		var numbers []string
 		for _, d := range f.Destinations {
 			numbers = append(numbers, d.DestNumber)
