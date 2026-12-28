@@ -494,8 +494,8 @@ func (t *translator) lineOne(d model.Device, mac string) (string, string) {
 		if tr := strings.ToLower(strings.TrimSpace(line1.SIPTransport)); tr != "" && tr != "tcp" {
 			msgs = append(msgs, fmt.Sprintf("sip_transport=%q (target uses tcp)", line1.SIPTransport))
 		}
-		if port := strings.TrimSpace(line1.SIPPort); port != "" && port != "5060" {
-			msgs = append(msgs, fmt.Sprintf("sip_port=%q (target uses 5060)", line1.SIPPort))
+		if port := strings.TrimSpace(line1.SIPPort); port != "" && port != sourceLinePort {
+			msgs = append(msgs, fmt.Sprintf("sip_port=%q (target uses 7060)", line1.SIPPort))
 		}
 		for _, proxy := range []string{line1.OutboundProxyPrimary, line1.OutboundProxySecondary} {
 			if p := strings.TrimSpace(proxy); p != "" {
@@ -593,7 +593,7 @@ func (t *translator) additionalLines(d model.Device, mac string) []AdditionalLin
 			t.note(d, mac, "line", "line_transport_defaulted", strconv.Itoa(item.n), LevelInfo,
 				fmt.Sprintf("line %d source sip_transport %q not copied; using target transport %q", item.n, l.SIPTransport, transportOrDefault(transport)))
 		}
-		if strings.TrimSpace(l.SIPPort) != "" && strings.TrimSpace(l.SIPPort) != port {
+		if p := strings.TrimSpace(l.SIPPort); p != "" && p != port && p != sourceLinePort {
 			t.note(d, mac, "line", "line_port_defaulted", strconv.Itoa(item.n), LevelInfo,
 				fmt.Sprintf("line %d source sip_port %q not copied; using target port %q", item.n, l.SIPPort, port))
 		}
@@ -642,6 +642,9 @@ func transportOrDefault(v string) string {
 	}
 	return v
 }
+
+// sourceLinePort is what FusionPBX saves for a line whose port nobody chose.
+const sourceLinePort = "5060"
 
 // defaultLinePort is the VoiceML SIP edge port for additional lines: 7060
 // (UDP/TCP), or 7061 (TLS).
