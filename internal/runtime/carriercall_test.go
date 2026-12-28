@@ -55,6 +55,28 @@ func TestCarrierCallToSIPDomain(t *testing.T) {
 	}
 }
 
+// The runbook's comparison before the numbers are ported: the voice webhook of a
+// test number names the number it stands for.
+func TestTestNumberStandsForAnother(t *testing.T) {
+	in := rinterp(rcfg(dp("in", "public", "1",
+		detail("0", "condition", "destination_number", `^\+?1?(2165550101)$`, ""),
+		detail("0", "action", "bridge", "user/1000@pbx.example.com", ""))))
+	call := func(sid string, query url.Values) string {
+		out, err := in.Handle(in.Webhook("d1", EndpointVoice, query,
+			url.Values{"CallSid": {sid}, "From": {"+12085550103"}, "To": {"+12165550105"}}))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return body(out)
+	}
+	if got := call("CA1", nil); !strings.Contains(got, "<Hangup") {
+		t.Errorf("no route knows the test number: %s", got)
+	}
+	if got := call("CA2", url.Values{"transfer_to": {"12165550101"}, "context": {"public"}}); !strings.Contains(got, "<Sip>sip:1000@") {
+		t.Errorf("the route of the number it stands for: %s", got)
+	}
+}
+
 func TestSplitSIPURI(t *testing.T) {
 	for in, want := range map[string][2]string{
 		"sip:1000@pbx.example.com":               {"1000", "pbx.example.com"},
