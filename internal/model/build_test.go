@@ -1142,6 +1142,52 @@ func TestExtensionDirectoryVariables(t *testing.T) {
 	}
 }
 
+func TestExtensionDirectoryNameAndVisibilityVariables(t *testing.T) {
+	sd := snapshot(t, "5.6", map[string][]map[string]string{
+		"v_domains": {{"domain_uuid": "d1", "domain_name": "example.com"}},
+		"v_extensions": {
+			{"extension_uuid": "e1", "domain_uuid": "d1", "extension": "1000",
+				"directory_first_name": "Alice", "directory_last_name": "Smith",
+				"directory_visible": "true", "directory_exten_visible": "true"},
+			{"extension_uuid": "e2", "domain_uuid": "d1", "extension": "1001",
+				"directory_first_name": "Bob", "directory_visible": "false"},
+			{"extension_uuid": "e3", "domain_uuid": "d1", "extension": "1002",
+				"directory_last_name": "Doe", "directory_exten_visible": "true"},
+		},
+	})
+	cfg, err := Build(sd)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, x := range cfg.Extensions {
+		switch x.Extension {
+		case "1000":
+			if x.Vars["directory_full_name"] != "Alice Smith" || x.Vars["directory-visible"] != "true" || x.Vars["directory-exten-visible"] != "true" {
+				t.Errorf("1000 vars = %v", x.Vars)
+			}
+		case "1001":
+			if x.Vars["directory_full_name"] != "Bob" {
+				t.Errorf("1001 directory_full_name = %q", x.Vars["directory_full_name"])
+			}
+			for _, k := range []string{"directory-visible", "directory-exten-visible"} {
+				if _, ok := x.Vars[k]; ok {
+					t.Errorf("1001 unexpected %s in Vars", k)
+				}
+			}
+		case "1002":
+			if _, ok := x.Vars["directory_full_name"]; ok {
+				t.Errorf("1002 directory_full_name should be absent: %v", x.Vars)
+			}
+			if x.Vars["directory-exten-visible"] != "true" {
+				t.Errorf("1002 directory-exten-visible = %q", x.Vars["directory-exten-visible"])
+			}
+			if _, ok := x.Vars["directory-visible"]; ok {
+				t.Errorf("1002 unexpected directory-visible")
+			}
+		}
+	}
+}
+
 func TestExtensionDirectoryFixedVariables(t *testing.T) {
 	sd := snapshot(t, "5.6", map[string][]map[string]string{
 		"v_domains": {{"domain_uuid": "d1", "domain_name": "example.com"}},
