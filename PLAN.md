@@ -191,5 +191,5 @@ fixtures and the reference suite.
   recording/transfer settings, provision codes, Voice SDK client domains) are
   used where the tracker tasks landed them (provision codes #6, client domain
   selection #18; per-domain recording/transfer intentionally unused, #16;
-  gateways `map --map-gateway` #10); the Voice v2 configuration resources are not offered on
-  VoiceML and are not a migration target.
+  gateways `map --map-gateway` #10); of the Voice v2 configuration resources VoiceML
+  offers those for recordings, which the migration does not need.
