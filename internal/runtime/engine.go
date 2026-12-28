@@ -129,6 +129,36 @@ func (e *exec) hangup() {
 	e.stop = true
 }
 
+// hangupCause ends the call with a FreeSWITCH hangup cause, by name or number.
+// Only a caller whom nothing has answered can tell causes apart, by the final
+// SIP status. FreeSWITCH sends 486 for a busy line and 404 for a number that
+// does not exist, and <Reject> has VoiceML send them; for <Hangup> it is 603.
+func (e *exec) hangupCause(cause string) {
+	if e.callerWaiting() {
+		switch strings.ToUpper(strings.TrimSpace(cause)) {
+		case "USER_BUSY", "17":
+			e.add(Reject("busy"))
+			e.stop = true
+			return
+		case "UNALLOCATED_NUMBER", "1", "NO_ROUTE_TRANSIT_NET", "2", "NO_ROUTE_DESTINATION", "3":
+			e.add(Reject("rejected"))
+			e.stop = true
+			return
+		}
+	}
+	e.hangup()
+}
+
+// callerWaiting tells whether nothing has answered the caller so far.
+func (e *exec) callerWaiting() bool {
+	if e.call.Status != "ringing" || e.sess.Answered {
+		return false
+	}
+	return !slices.ContainsFunc(e.verbs, func(v *Verb) bool {
+		return v.Name == "Say" || v.Name == "Play" || v.Name == "Gather" || v.Name == "Record"
+	})
+}
+
 // halted reports whether this response is complete.
 func (e *exec) halted() bool { return e.stop || e.block }
 
@@ -434,16 +464,7 @@ func (e *exec) startDial(job *dialJob) {
 // party answers; <Dial> alone answers it as soon as one rings. The conference
 // and callcenter applications answer the caller themselves.
 func (e *exec) unanswered(job *dialJob) bool {
-	if job.Kind == "conference" || job.Kind == "callcenter" || e.call.Status != "ringing" || e.sess.Answered {
-		return false
-	}
-	for _, v := range e.verbs {
-		switch v.Name {
-		case "Say", "Play", "Gather", "Record":
-			return false
-		}
-	}
-	return true
+	return job.Kind != "conference" && job.Kind != "callcenter" && e.callerWaiting()
 }
 
 // RecordResult carries the <Record> action callback's recording fields (and
@@ -592,7 +613,7 @@ func (e *exec) dialExhausted(job *dialJob) {
 	case "bridge":
 		cause, _ := e.vars.Get("originate_disposition")
 		if !e.continuesAfter(cause) {
-			e.hangup()
+			e.hangupCause(cause)
 			return
 		}
 		e.run()

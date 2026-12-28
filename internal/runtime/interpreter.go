@@ -666,8 +666,7 @@ func (in *Interpreter) voice(sn *snapshot, sess *Session, c *Call, transferTo, c
 	e.hunt()
 	if len(sess.Plan) == 0 {
 		e.note("no dialplan matched destination %q in context %q; hanging up", c.DestinationNumber, c.Context)
-		e.add(Hangup())
-		e.stop = true
+		e.hangupCause("NO_ROUTE_DESTINATION")
 		return in.finish(e)
 	}
 	e.run()
