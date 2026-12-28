@@ -296,15 +296,15 @@ func spaced(s string) string { return strings.Join(strings.Split(s, ""), " ") }
 // sent.
 func (e *exec) actFailureHandler() {
 	get := func(name string) string { v, _ := e.vars.Get(name); return strings.TrimSpace(v) }
+	disposition := get("originate_disposition")
 	forward := func(kind string) {
 		destination := get("forward_" + kind + "_destination")
 		if destination == "" {
-			e.hangup()
+			e.hangupCause(disposition)
 			return
 		}
 		e.actTransfer(destination + " XML " + e.call.Context)
 	}
-	disposition := get("originate_disposition")
 	if causes := get("originate_causes"); causes != "" {
 		first, _, _ := strings.Cut(causes, "|")
 		if strings.Contains(first, "USER_BUSY") || get("last_bridge_proto_specific_hangup_cause") == "sip:486" {

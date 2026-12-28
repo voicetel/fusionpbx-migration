@@ -58,7 +58,7 @@ func init() {
 		"bridge":            (*exec).actBridge,
 		"transfer":          (*exec).actTransfer,
 		"execute_extension": (*exec).actExecuteExtension,
-		"hangup":            func(e *exec, _ string) { e.hangup() },
+		"hangup":            (*exec).hangupCause,
 		"respond":           (*exec).actRespond,
 		"conference":        (*exec).actConference,
 		"ring_group":        (*exec).actRingGroup, // not a FreeSWITCH app; accepted for hand-edited IRs
@@ -274,7 +274,7 @@ func (e *exec) actBridge(data string) {
 		}
 		e.vars.Set("originate_disposition", cause)
 		if !e.continuesAfter(cause) {
-			e.hangup()
+			e.hangupCause(cause)
 		}
 		return
 	}
