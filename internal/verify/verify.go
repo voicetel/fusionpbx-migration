@@ -51,6 +51,10 @@ type CallSpec struct {
 	// TimeZone is the runtime's default zone for time conditions
 	// (default UTC, so goldens do not depend on the host).
 	TimeZone string `json:"time_zone,omitempty"`
+	// CallStatus is the webhook's CallStatus form value (e.g. "ringing" on the
+	// initial VoiceUrl request, "in-progress" on action callbacks). Left unset
+	// when omitted, so existing scenarios keep their goldens.
+	CallStatus string `json:"call_status,omitempty"`
 }
 
 // Step is one webhook invocation against the scenario's shared session.
@@ -304,6 +308,9 @@ func mergeCallSpec(base, ov CallSpec) CallSpec {
 	if ov.TimeZone != "" {
 		out.TimeZone = ov.TimeZone
 	}
+	if ov.CallStatus != "" {
+		out.CallStatus = ov.CallStatus
+	}
 	return out
 }
 
@@ -341,7 +348,7 @@ func request(in *runtime.Interpreter, cfg *model.Config, spec CallSpec, st *Step
 		"ParentCallSid": st.ParentCallSid,
 		"RecordingSid":  st.RecordingSid, "RecordingUrl": st.RecordingURL, "RecordingDuration": st.RecordingDuration,
 		"TranscriptionText": st.TranscriptionText, "TranscriptionStatus": st.TranscriptionStatus,
-		"ReferTransferTarget": st.ReferTransferTarget,
+		"ReferTransferTarget": st.ReferTransferTarget, "CallStatus": spec.CallStatus,
 	} {
 		if v != "" {
 			form.Set(k, v)
