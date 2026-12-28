@@ -4,7 +4,28 @@ All notable changes to `fusionpbx-migration` are documented here. Releases are
 tagged `vMAJOR.MINOR.PATCH`; binaries for linux/amd64 and linux/arm64 plus `SHA256SUMS` are
 attached by the Release workflow.
 
-## Unreleased
+## v0.4.1 — 2026-12-28
+
+**Upgrading from v0.4.0:** install both binaries and restart `fusion-runtime`
+with the new `runtime.json` (run `model` and `map` again first so the directory
+and report fixes reach them; run `map --execute` for number, trunk or ACL
+changes, and `devices --execute` after `model` for phone and profile fixes).
+`media` only needs running again for media files with a `+` in their name.
+
+- **If you use DISA, or callers can put text into dialplan variables:** read
+  the security entries below. DISA checks its PIN in constant time and refuses
+  telephone destinations to outside callers without a proper caller ID
+  (#232, #233); a caller's name and addresses and a transfer's target are no
+  longer evaluated for `${...}` references (#272).
+- **If you took the source from a data-only `pg_dump`** (no `CREATE TABLE`
+  statements): re-run `model` from that snapshot, then `media` and `map`, and
+  `devices --execute` where phones are imported — `t`/`f` booleans in device,
+  do-not-disturb, forwarding and IVR settings were read wrong (#252, #253).
+- **If `map` says an extension got a new login:** its phone keeps the old login
+  until `devices --execute` runs again.
+
+This release was tested with the scenario suite, generated webhooks and a
+simulated VoiceML account, not with live calls or a live account.
 
 ### Added
 
