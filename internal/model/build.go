@@ -490,6 +490,11 @@ func (b *builder) extensions() {
 		}
 		ext.VoicemailUUID, ext.HasVoicemail = box.uuid, box.enabled
 		b.cfg.Extensions = append(b.cfg.Extensions, ext)
+		if extra := unmodeledExtensionFields(row); ext.Enabled && len(extra) > 0 {
+			b.cfg.Warnings = append(b.cfg.Warnings, Warning{Feature: "extensions", ObjectID: uuid,
+				Detail: fmt.Sprintf("extension %s sets %s, which VoiceML does not carry (no per-extension registration cap, media path, codec or NAT tuning of its own); review the phone's registration and media requirements before cutover",
+					ext.Extension, strings.Join(extra, ", "))})
+		}
 		// Do not disturb writes error/user_busy, and is migrated itself. The
 		// value is not repeated: it can hold a password.
 		if ds := s(row, "dial_string"); ds != "" && ext.Enabled &&
@@ -531,6 +536,24 @@ func extensionVars(row map[string]string) map[string]string {
 	}
 	if len(out) == 0 {
 		return nil
+	}
+	return out
+}
+
+// unmodeledExtensionFields lists per-extension settings that change how the
+// phone registers or carries media and are not represented in Extension.
+func unmodeledExtensionFields(row map[string]string) []string {
+	want := []string{
+		"max_registrations", "sip_force_contact", "sip_force_expires", "force_ping",
+		"sip_bypass_media", "absolute_codec_string", "nibble_account",
+	}
+	var out []string
+	for _, k := range want {
+		switch strings.ToLower(s(row, k)) {
+		case "", "false", "f", "0", "none", "off":
+		default:
+			out = append(out, k)
+		}
 	}
 	return out
 }
