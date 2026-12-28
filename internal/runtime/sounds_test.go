@@ -64,7 +64,7 @@ func TestIVRGreetingFromRecordingLibrary(t *testing.T) {
 func TestMissingSounds(t *testing.T) {
 	cfg := soundsCfg()
 	cfg.IVRMenus[0].Greeting, cfg.IVRMenus[0].GreetShort = "later.wav", "welcome.wav"
-	cfg.CallFlows = []model.CallFlow{{UUID: "f", DomainUUID: "d1", Name: "night", Sound: "later.wav"}}
+	cfg.CallFlows = []model.CallFlow{{UUID: "f", DomainUUID: "d1", Name: "night", Enabled: true, Sound: "later.wav"}}
 	closed := dp("closed", "public", "20",
 		detail("0", "action", "playback", "${recordings_dir}/${domain_name}/welcome.wav", ""),
 		detail("0", "action", "playback", "${recordings_dir}/${domain_name}/closed.wav", ""),
@@ -94,7 +94,7 @@ func TestMissingSoundsOfOptionsAndDestinations(t *testing.T) {
 		{Digits: "^(6)$", Action: "menu-play-sound", Param: "$1.wav"},
 		{Digits: "7", Action: "menu-exec-app", Param: "transfer 1000 XML pbx.example.com"},
 	}
-	cfg.CallFlows = []model.CallFlow{{UUID: "f", DomainUUID: "d1", Name: "night",
+	cfg.CallFlows = []model.CallFlow{{UUID: "f", DomainUUID: "d1", Name: "night", Enabled: true,
 		FirstDestApp: "playback", FirstDestData: "${recordings_dir}/${domain_name}/flow1.wav",
 		AltDestApp: "lua", AltDestData: "streamfile.lua flow2.wav"}}
 	cfg.RingGroups = []model.RingGroup{{UUID: "rg1", DomainUUID: "d1", Name: "sales", TimeoutApp: "lua", TimeoutData: "streamfile.lua later.wav"}}
@@ -214,6 +214,38 @@ func TestStreamedFile(t *testing.T) {
 	} {
 		if got, ok := streamedFile(data); got != want || ok != (want != "") {
 			t.Errorf("%s: %q, %v", data, got, ok)
+		}
+	}
+}
+
+// Disabled call flows (actCallFlow hangs up on them) and disabled conference
+// centers (actConferenceCenter hangs up on them) never play their sounds, so
+// MissingSounds leaves them out while naming the sounds of enabled ones.
+func TestMissingSoundsSkipsDisabledCallFlowsAndConferences(t *testing.T) {
+	cfg := soundsCfg()
+	cfg.CallFlows = []model.CallFlow{
+		{UUID: "f-off", DomainUUID: "d1", Name: "off flow", Enabled: false,
+			Sound:        "off-sound.wav",
+			FirstDestApp: "playback", FirstDestData: "off-dest.wav"},
+		{UUID: "f-on", DomainUUID: "d1", Name: "on flow", Enabled: true,
+			Sound: "on-sound.wav"},
+	}
+	cfg.Conferences = []model.Conference{
+		{UUID: "c-off", DomainUUID: "d1", Name: "off conf", Enabled: false, Greeting: "off-conf.wav"},
+		{UUID: "c-on", DomainUUID: "d1", Name: "on conf", Enabled: true, Greeting: "on-conf.wav"},
+	}
+	got := map[string]string{}
+	for _, m := range MissingSounds(cfg) {
+		got[m.Sound] = strings.Join(m.UsedBy, ", ")
+	}
+	for _, absent := range []string{"off-sound.wav", "off-dest.wav", "off-conf.wav"} {
+		if _, ok := got[absent]; ok {
+			t.Errorf("disabled config's sound %q reported in MissingSounds: %v", absent, got)
+		}
+	}
+	for _, present := range []string{"on-sound.wav", "on-conf.wav"} {
+		if _, ok := got[present]; !ok {
+			t.Errorf("enabled config's sound %q missing from MissingSounds: %v", present, got)
 		}
 	}
 }

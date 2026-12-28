@@ -220,8 +220,9 @@ func playedFiles(app, data string) []string {
 	return nil
 }
 
-// MissingSounds lists the sounds of menus, ring groups, conferences, call flows and
-// enabled dialplans that the runtime leaves out, sorted by name. The sounds
+// MissingSounds lists the sounds of menus, ring groups, enabled conferences
+// and enabled call flows and enabled dialplans that the runtime leaves out,
+// sorted by name. The sounds
 // of menu options and destinations are among them; hold music and what
 // depends on a variable of the call are not.
 func MissingSounds(cfg *model.Config) []MissingSound {
@@ -267,9 +268,15 @@ func MissingSounds(cfg *model.Config) []MissingSound {
 		checkApp(g.DomainUUID, fmt.Sprintf("ring group %q timeout destination", g.Name), g.TimeoutApp, g.TimeoutData)
 	}
 	for _, c := range cfg.Conferences {
+		if !c.Enabled {
+			continue // actConferenceCenter refuses a disabled center
+		}
 		check(c.DomainUUID, fmt.Sprintf("conference center %q", c.Name), c.Greeting)
 	}
 	for _, f := range cfg.CallFlows {
+		if !f.Enabled {
+			continue // actCallFlow refuses a disabled flow
+		}
 		check(f.DomainUUID, fmt.Sprintf("call flow %q", f.Name), f.Sound)
 		check(f.DomainUUID, fmt.Sprintf("call flow %q", f.Name), f.AltSound)
 		checkApp(f.DomainUUID, fmt.Sprintf("call flow %q destination", f.Name), f.FirstDestApp, f.FirstDestData)
