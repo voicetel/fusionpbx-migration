@@ -433,21 +433,24 @@ func callingCodeLen(number string) int {
 }
 
 func (b *builder) dialplans() {
-	if len(b.cfg.Dialplans) == 0 && len(b.cfg.TimeConds) == 0 {
-		return
-	}
-	byContext := map[string]int{}
+	enabled, byContext := 0, map[string]int{}
 	for _, dp := range b.cfg.Dialplans {
+		if !dp.Enabled {
+			continue
+		}
+		enabled++
 		byContext[dp.Context]++
 	}
-	contexts := make([]string, 0, len(byContext))
-	for c := range byContext {
-		contexts = append(contexts, fmt.Sprintf("%s=%d", c, byContext[c]))
+	if enabled > 0 {
+		contexts := make([]string, 0, len(byContext))
+		for c := range byContext {
+			contexts = append(contexts, fmt.Sprintf("%s=%d", c, byContext[c]))
+		}
+		sort.Strings(contexts)
+		b.add("dialplans", "", StatusApproximated,
+			fmt.Sprintf("%d dialplan(s) interpreted per call by fusion-runtime (hunting with regex captures and inline actions, then resumable execution; switch-internal applications are skipped and logged): %s",
+				enabled, strings.Join(contexts, ", ")))
 	}
-	sort.Strings(contexts)
-	b.add("dialplans", "", StatusApproximated,
-		fmt.Sprintf("%d dialplan(s) interpreted per call by fusion-runtime (hunting with regex captures and inline actions, then resumable execution; switch-internal applications are skipped and logged): %s",
-			len(b.cfg.Dialplans), strings.Join(contexts, ", ")))
 	for _, skipped := range runtime.SkippedActions(b.cfg) {
 		b.add("dialplans", skipped.Name, StatusNotMigratable,
 			fmt.Sprintf("not carried out by fusion-runtime: %s (used in %s)", skipped.Missing, strings.Join(skipped.UsedBy, ", ")))
@@ -456,9 +459,15 @@ func (b *builder) dialplans() {
 		b.add("dialplans", "${"+call.Name+"}", StatusManualFollowUp,
 			fmt.Sprintf("the runtime does not evaluate this call: %s; rewrite what depends on it (used in %s)", call.Missing, strings.Join(call.UsedBy, ", ")))
 	}
-	if len(b.cfg.TimeConds) > 0 {
+	timeConds := 0
+	for _, tc := range b.cfg.TimeConds {
+		if tc.Enabled {
+			timeConds++
+		}
+	}
+	if timeConds > 0 {
 		b.add("time_conditions", "", StatusApproximated,
-			fmt.Sprintf("%d time condition(s) evaluated server-side per call with FreeSWITCH datetime semantics in the domain's time zone (timezone variable, then domain/time_zone/name)", len(b.cfg.TimeConds)))
+			fmt.Sprintf("%d time condition(s) evaluated server-side per call with FreeSWITCH datetime semantics in the domain's time zone (timezone variable, then domain/time_zone/name)", timeConds))
 	}
 }
 
