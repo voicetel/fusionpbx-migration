@@ -334,7 +334,7 @@ func (b *builder) destinations() {
 		}
 		e164, problem := d.ResolveE164()
 		if e164 != "" {
-			if len(owners[e164]) > 1 && b.cfg.Provisioned.PhoneNumbers[e164] == "" {
+			if (len(owners[e164]) > 1 || d.DomainUUID == "") && b.cfg.Provisioned.PhoneNumbers[e164] == "" {
 				shared[e164] = true
 			} else if !slices.Contains(dids, e164) {
 				dids = append(dids, e164)
@@ -375,8 +375,15 @@ func (b *builder) destinations() {
 				names = append(names, d.Name)
 			}
 		}
+		whose := "all domains (Global)"
+		if len(owners[number]) > 1 {
+			if slices.Contains(owners[number], "") {
+				names = append(names, "Global")
+			}
+			whose = fmt.Sprintf("several domains (%s)", strings.Join(names, ", "))
+		}
 		b.add("destinations", number, StatusManualFollowUp,
-			fmt.Sprintf("the number is an inbound destination of several domains (%s), so map --assign-destinations leaves it out; choose the one that gets its calls with map --assign-phone %s=<domain>", strings.Join(names, ", "), number))
+			fmt.Sprintf("the number is an inbound destination of %s, so map --assign-destinations leaves it out; choose the one that gets its calls with map --assign-phone %s=<domain>", whose, number))
 	}
 	for _, p := range patterns {
 		b.add("destinations", p, StatusManualFollowUp,

@@ -261,7 +261,7 @@ func Plan(cfg *model.Config, opts Options) (*PlanResult, error) {
 	var shared []Op
 	if opts.AssignDestinations {
 		for number, domains := range DestinationDomains(cfg) {
-			if len(domains) == 1 {
+			if len(domains) == 1 && domains[0] != "" {
 				phones[number] = domains[0]
 				continue
 			}
@@ -274,6 +274,8 @@ func Plan(cfg *model.Config, opts Options) (*PlanResult, error) {
 				names[i] = uuid
 				if d := domainByUUID[uuid]; d != nil {
 					names[i] = d.Name
+				} else if uuid == "" {
+					names[i] = "all domains (Global)"
 				}
 			}
 			slices.Sort(names)
@@ -329,7 +331,7 @@ func Plan(cfg *model.Config, opts Options) (*PlanResult, error) {
 
 // DestinationDomains lists the domains that have an enabled inbound
 // destination for a number (E.164). FusionPBX allows several when
-// destinations/unique is off.
+// destinations/unique is off. "" stands for one that belongs to no domain.
 func DestinationDomains(cfg *model.Config) map[string][]string {
 	out := map[string][]string{}
 	for _, dst := range cfg.Destinations {

@@ -37,6 +37,7 @@ func Build(sd *ingest.SnapshotDir) (*Config, error) {
 	b.deviceInventory()
 	b.destinations()
 	b.dialplans()
+	b.globalDestinations()
 	b.variables()
 	b.ivrMenus()
 	b.ringGroups()
@@ -591,6 +592,31 @@ func unmodeledExtensionFields(row map[string]string) []string {
 // ---------------------------------------------------------------------------
 // destinations (inbound routes)
 // ---------------------------------------------------------------------------
+
+// globalDestinations gives a destination saved as "Global", which has no
+// domain, the one its calls run in: the dialplan FusionPBX writes for it sets
+// domain_uuid. Without such a dialplan it stays without a domain.
+func (b *builder) globalDestinations() {
+	domainOf := map[string]string{} // by dialplan
+	for _, dp := range b.cfg.Dialplans {
+		for _, a := range dp.Details {
+			uuid, ok := strings.CutPrefix(a.Data, "domain_uuid=")
+			if !ok || a.Tag != "action" || a.Type != "set" {
+				continue
+			}
+			for _, d := range b.cfg.Domains {
+				if strings.EqualFold(d.UUID, strings.TrimSpace(uuid)) {
+					domainOf[dp.UUID] = d.UUID
+				}
+			}
+		}
+	}
+	for i := range b.cfg.Destinations {
+		if d := &b.cfg.Destinations[i]; d.DomainUUID == "" {
+			d.DomainUUID = domainOf[d.DialplanUUID]
+		}
+	}
+}
 
 func (b *builder) destinations() {
 	for _, row := range b.rows("v_destinations") {
