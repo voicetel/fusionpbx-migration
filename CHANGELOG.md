@@ -4,6 +4,17 @@ All notable changes to `fusionpbx-migration` are documented here. Releases are
 tagged `vMAJOR.MINOR.PATCH`; binaries for linux/amd64 and linux/arm64 plus `SHA256SUMS` are
 attached by the Release workflow.
 
+## Unreleased
+
+Run `model` and `map` again to have this in the new `runtime.json`.
+
+### Fixed
+
+- A call from an extension has the variables `default_language`,
+  `default_dialect` and `default_voice` from the extension's language settings,
+  and `call_group`, as FusionPBX's directory gives them; `${user_data(...)}`
+  answers for them as well (#276).
+
 ## v0.4.1 — 2026-12-28
 
 **Upgrading from v0.4.0:** install both binaries and restart `fusion-runtime`
