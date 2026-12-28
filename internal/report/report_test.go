@@ -473,6 +473,35 @@ func TestReportMappedGateways(t *testing.T) {
 	}
 }
 
+func TestDisabledRulesAreNotCounted(t *testing.T) {
+	cfg := &model.Config{
+		FollowMes:   []model.FollowMe{{UUID: "f1", Enabled: false}, {UUID: "f2", Enabled: true}},
+		CallBlocks:  []model.CallBlock{{UUID: "c1", Enabled: false}, {UUID: "c2", Enabled: true}},
+		PINNumbers:  []model.PINNumber{{UUID: "p1", Enabled: false}, {UUID: "p2", Enabled: true}},
+		Conferences: []model.Conference{{UUID: "k1", Enabled: false}, {UUID: "k2", Enabled: true}},
+	}
+	r := Build(cfg, nil, now)
+	for feature, want := range map[string]string{
+		"follow_me":   "1 follow-me rule(s)",
+		"call_block":  "1 call block rule(s)",
+		"pin_numbers": "1 PIN number(s)",
+		"conferences": "1 conference center(s)",
+	} {
+		got := find(t, r, feature, StatusApproximated)
+		if len(got) != 1 || !strings.Contains(got[0].Detail, want) {
+			t.Errorf("%s = %+v, want %q", feature, got, want)
+		}
+	}
+	cfg.FollowMes, cfg.CallBlocks = cfg.FollowMes[:1], cfg.CallBlocks[:1]
+	cfg.PINNumbers, cfg.Conferences = cfg.PINNumbers[:1], cfg.Conferences[:1]
+	r = Build(cfg, nil, now)
+	for _, feature := range []string{"follow_me", "call_block", "pin_numbers", "conferences"} {
+		if got := find(t, r, feature, StatusApproximated); len(got) != 0 {
+			t.Errorf("disabled-only %s reported: %+v", feature, got)
+		}
+	}
+}
+
 func TestDisabledDialplansAndTimeConditionsAreNotCounted(t *testing.T) {
 	cfg := &model.Config{
 		Dialplans: []model.Dialplan{

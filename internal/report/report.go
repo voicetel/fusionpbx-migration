@@ -237,6 +237,17 @@ func (b *builder) extensions() {
 	}
 }
 
+// enabledCount counts the entries a predicate reports enabled.
+func enabledCount[T any](items []T, enabled func(T) bool) int {
+	n := 0
+	for _, item := range items {
+		if enabled(item) {
+			n++
+		}
+	}
+	return n
+}
+
 // extensionSpeech is the effective language/dialect voice an extension asks
 // for when it differs from the defaults (en/us callie); "" when it does not.
 func extensionSpeech(e model.Extension) string {
@@ -915,18 +926,18 @@ func (b *builder) simpleFeatures() {
 		b.add("call_flows", "", StatusApproximated,
 			fmt.Sprintf("%d call flow(s) with live status toggles and PINs; the toggle state persists in the runtime's --state-file, or in PostgreSQL with --store=postgres (shared across instances), presence lamps are not reproduced", n))
 	}
-	if n := len(b.cfg.FollowMes); n > 0 {
+	if n := enabledCount(b.cfg.FollowMes, func(f model.FollowMe) bool { return f.Enabled }); n > 0 {
 		b.add("follow_me", "", StatusApproximated,
 			fmt.Sprintf("%d follow-me rule(s) ring their destinations simultaneously (a destination set to confirm is asked to press 1, but the first to pick up ends the ringing of the others; per-destination delay is not reproduced; destinations beyond Twilio's 10-target <Dial> cap ring in rounds of 10); *21 is honored only from the user's authenticated VoiceML device", n))
 	}
-	if n := len(b.cfg.CallBlocks); n > 0 {
+	if n := enabledCount(b.cfg.CallBlocks, func(c model.CallBlock) bool { return c.Enabled }); n > 0 {
 		detail := fmt.Sprintf("%d call block rule(s) applied where the call_block dialplan runs them; hold rejects the call instead of playing music, and blocked calls are not counted", n)
 		if !runtime.RunsCallBlock(b.cfg.Dialplans) {
 			detail = fmt.Sprintf("%d call block rule(s), but no enabled dialplan runs them (call_block is disabled, as FusionPBX ships it): nothing is blocked, on FusionPBX or after the migration", n)
 		}
 		b.add("call_block", "", StatusApproximated, detail)
 	}
-	if n := len(b.cfg.Conferences); n > 0 {
+	if n := enabledCount(b.cfg.Conferences, func(c model.Conference) bool { return c.Enabled }); n > 0 {
 		b.add("conferences", "", StatusApproximated,
 			fmt.Sprintf("%d conference center(s): PIN entry selects the room and member type (moderator starts the room and ends it if set to, wait-mod, mute, max members, sounds, recording and its announcement) via <Dial><Conference> with domain-scoped room names; the callers' names and the number of members are not announced, profiles and conference controls are not reproduced, and with several moderators the first to leave ends the room, not the last", n))
 	}
@@ -934,7 +945,7 @@ func (b *builder) simpleFeatures() {
 		b.add("music_on_hold", "", StatusManualFollowUp,
 			fmt.Sprintf("%d MOH playlist(s): fusion-runtime does not play hold music (VoiceML rings callers with ringback); audio files need media migration if a flow plays them", n))
 	}
-	if n := len(b.cfg.PINNumbers); n > 0 {
+	if n := enabledCount(b.cfg.PINNumbers, func(p model.PINNumber) bool { return p.Enabled }); n > 0 {
 		b.add("pin_numbers", "", StatusApproximated,
 			fmt.Sprintf("%d PIN number(s) checked by the runtime's pin_number.lua equivalent (database, list and voicemail-password modes)", n))
 	}
