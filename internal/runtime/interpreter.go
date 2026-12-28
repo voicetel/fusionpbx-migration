@@ -514,7 +514,7 @@ func (in *Interpreter) Handle(r Request) ([]byte, error) {
 	case EndpointVoice:
 		return in.voice(sn, sess, c, q.Get("transfer_to"), q.Get("context")), nil
 	case EndpointIVR:
-		return in.callback(sn, sess, c, func(e *exec) { e.resumeIVR(q.Get("menu"), q.Get("seq"), r.Digits) }, false), nil
+		return in.callback(sn, sess, c, func(e *exec) { e.resumeIVR(q.Get("menu"), q.Get("seq"), r.Digits, r.FinishedOnKey) }, false), nil
 	case EndpointDial:
 		status := r.DialCallStatus
 		if r.DialBridged == "false" && status == "completed" {
