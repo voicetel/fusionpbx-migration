@@ -304,7 +304,7 @@ func (e *exec) memberLegs(number string) []leg {
 		return []leg{{Kind: "sip", Target: e.sipTarget(x.Extension + "@" + e.call.DomainName)}}
 	}
 	if isDigitString(strings.TrimPrefix(number, "+")) {
-		return e.dialedLegs(number)
+		return e.dialedLegs(number, "")
 	}
 	return e.legsFor(number) // a dial string (user/…, sofia/…, sip URI)
 }
@@ -488,7 +488,7 @@ func (e *exec) followMeLegs(fm *model.FollowMe) ([]leg, int) {
 			continue
 		}
 		if isDigitString(strings.TrimPrefix(num, "+")) {
-			add(e.dialedLegs(num)...)
+			add(e.dialedLegs(num, "")...)
 			continue
 		}
 		if strings.HasPrefix(num, "user/") {
