@@ -611,7 +611,7 @@ func (in *Interpreter) voice(sn *snapshot, sess *Session, c *Call, transferTo, c
 		// FreeSWITCH "transfer <dest> XML <context>": destination_number and
 		// context change, channel variables persist.
 		cc := *c
-		cc.DestinationNumber = transferTo
+		cc.DestinationNumber = withoutReferences(transferTo)
 		cc.Context = context
 		if cc.Context == "" {
 			cc.Context = sess.Context
