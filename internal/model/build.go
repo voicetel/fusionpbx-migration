@@ -149,6 +149,15 @@ func flag(row map[string]string, key string, def bool) bool {
 	return false
 }
 
+// switchText is a switch column that the IR keeps as text, "true" or "false"
+// in every spelling flag knows; "" stays "", which means the default.
+func switchText(row map[string]string, key string) string {
+	if s(row, key) == "" {
+		return ""
+	}
+	return strconv.FormatBool(flag(row, key, false))
+}
+
 // numLess orders numeric strings ascending (non-numeric last, stable).
 func numLess(a, b string) bool {
 	an, aerr := strconv.Atoi(strings.TrimSpace(a))
@@ -478,7 +487,11 @@ var extensionDirectoryVars = []string{
 func extensionVars(row map[string]string) map[string]string {
 	out := map[string]string{}
 	for _, k := range extensionDirectoryVars {
-		if v := s(row, k); v != "" {
+		v := s(row, k)
+		if k == "do_not_disturb" || strings.HasSuffix(k, "_enabled") {
+			v = switchText(row, k)
+		}
+		if v != "" {
 			out[k] = v
 		}
 	}
@@ -700,7 +713,7 @@ func (b *builder) ivrMenus() {
 			TimeoutMS:    s(row, "ivr_menu_timeout"),
 			InterDigitMS: s(row, "ivr_menu_inter_digit_timeout"),
 			DigitLen:     s(row, "ivr_menu_digit_len"),
-			DirectDial:   s(row, "ivr_menu_direct_dial"),
+			DirectDial:   switchText(row, "ivr_menu_direct_dial"),
 			ExitApp:      s(row, "ivr_menu_exit_app"),
 			ExitData:     s(row, "ivr_menu_exit_data"),
 			CIDPrefix:    s(row, "ivr_menu_cid_prefix"),
@@ -1032,7 +1045,7 @@ func (b *builder) gateways() {
 			Realm:         s(row, "realm"),
 			OutboundProxy: s(row, "outbound_proxy"),
 			Transport:     s(row, "register_transport"),
-			Register:      s(row, "register"),
+			Register:      switchText(row, "register"),
 			Context:       s(row, "context"),
 			Enabled:       flag(row, "enabled", true),
 		})
@@ -1061,7 +1074,7 @@ func (b *builder) voicemails() {
 			SMSTo:                s(row, "voicemail_sms_to"),
 			Transcription:        flag(row, "voicemail_transcription_enabled", false),
 			AttachFile:           s(row, "voicemail_attach_file"),
-			LocalAfterEmail:      s(row, "voicemail_local_after_email"),
+			LocalAfterEmail:      switchText(row, "voicemail_local_after_email"),
 			DropAfterForward:     !flag(row, "voicemail_local_after_forward", true),
 			SkipInstructions:     !flag(row, "voicemail_recording_instructions", true),
 			SkipOptions:          !flag(row, "voicemail_recording_options", true),
