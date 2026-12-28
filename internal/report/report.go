@@ -204,6 +204,9 @@ func (b *builder) extensions() {
 	b.add("extensions", "", StatusApproximated,
 		"the calling user's directory variables (outbound_caller_id_*, toll_allow, call_timeout, enabled v_extension_settings variable rows, …) are applied by fusion-runtime for calls from authenticated VoiceML SIP devices; VoiceML presents only owned or verified caller IDs")
 	for _, e := range b.cfg.Extensions {
+		if !e.Enabled {
+			continue // disabled extensions are not migrated
+		}
 		if speech := extensionSpeech(e); speech != "" {
 			b.add("extensions", e.Extension, StatusManualFollowUp,
 				"uses the extension language/voice "+speech+" (extension_language/dialect/voice); fusion-runtime speaks its Say prompts in English and plays the stock prompt files, so review what callers hear")
@@ -486,6 +489,9 @@ func (b *builder) dialplans() {
 func (b *builder) callRecording() {
 	var exts, directional, queues, agents int
 	for _, x := range b.cfg.Extensions {
+		if !x.Enabled {
+			continue
+		}
 		switch x.Vars["user_record"] {
 		case "":
 		case "all":
