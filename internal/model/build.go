@@ -1049,7 +1049,7 @@ func (b *builder) gateways() {
 			Context:       s(row, "context"),
 			Enabled:       flag(row, "enabled", true),
 		})
-		if extra := unmodeledGatewayFields(row); len(extra) > 0 {
+		if extra := unmodeledGatewayFields(row); len(extra) > 0 && flag(row, "enabled", true) {
 			b.cfg.Warnings = append(b.cfg.Warnings, Warning{
 				Feature: "gateways", ObjectID: uuid,
 				Detail: fmt.Sprintf("gateway %q sets %s, which VoiceML's carrier/BYOC trunk does not carry (no SIP registration, From/auth user, codec or channel setting of its own); check the carrier's requirements before cutover",
@@ -1060,17 +1060,21 @@ func (b *builder) gateways() {
 }
 
 // unmodeledGatewayFields lists the gateway settings that change outbound
-// signaling or registration and are not represented in model.Gateway.
+// signaling or registration and are not represented in model.Gateway. Switches
+// that are off and 0 channels are what FusionPBX's form saves by itself; so are
+// expire_seconds and retry_seconds, which only time the registration.
 func unmodeledGatewayFields(row map[string]string) []string {
 	want := []string{
 		"auth_username", "from_user", "from_domain", "distinct_to", "caller_id_in_from",
 		"sip_cid_type", "codec_prefs", "channels", "register_proxy", "contact_params",
-		"expire_seconds", "retry_seconds", "extension", "ping", "ping_min", "ping_max",
+		"extension", "ping", "ping_min", "ping_max",
 		"contact_in_ping", "supress_cng", "extension_in_contact",
 	}
 	var out []string
 	for _, k := range want {
-		if s(row, k) != "" {
+		switch strings.ToLower(s(row, k)) {
+		case "", "false", "f", "0":
+		default:
 			out = append(out, k)
 		}
 	}
