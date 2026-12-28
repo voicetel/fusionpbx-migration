@@ -70,6 +70,9 @@ func (e *exec) stepCallerID(job *dialJob, st dialStep) string {
 		e.note("call to %s: the extension has no number to present; VoiceML refuses the call", l.Target)
 		return callerID
 	}
+	if e.private() {
+		return callerID
+	}
 	calledUser, _, viaSIP := splitSIPURI(e.call.To)
 	if e.call.Caller == nil && !viaSIP || !slices.ContainsFunc(st.Legs, func(l leg) bool { return l.Kind == "number" }) {
 		return callerID
