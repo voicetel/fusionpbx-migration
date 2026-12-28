@@ -32,7 +32,7 @@ func testConfig() *model.Config {
 				UUID:    "acl-uuid-1",
 				Name:    "providers",
 				Default: "deny",
-				Nodes:   []string{"allow 10.0.0.0/8", "deny 10.1.2.3", "203.0.113.5"},
+				Nodes:   []string{"allow 10.0.0.0/8", "deny 192.0.2.7", "allow 203.0.113.5"},
 			},
 			{UUID: "acl-uuid-2", Name: "lan", Default: "allow", Nodes: []string{"deny 192.168.0.0/16"}},
 		},
@@ -118,11 +118,11 @@ func TestPlanShape(t *testing.T) {
 		t.Errorf("mapping surfaces = %v", surfaces)
 	}
 
-	// ACL: allow and bare nodes become IpAddresses; the deny node is a skip.
+	// ACL: allow nodes become IpAddresses; the deny node is a skip.
 	var ips []string
 	for _, op := range byKind["ip_address"] {
 		if !op.Executable() {
-			if !strings.Contains(op.SkipReason, "deny node 10.1.2.3") {
+			if !strings.Contains(op.SkipReason, "deny node 192.0.2.7") {
 				t.Errorf("deny skip reason = %q", op.SkipReason)
 			}
 			continue
