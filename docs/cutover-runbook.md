@@ -359,7 +359,9 @@ have no counterpart.
    VoiceML tenant. This is a carrier-side operation outside the tool.
 3. As each number lands on the tenant, re-run
    `fusion-migrate map --execute` — the previously-skipped phone-number
-   updates now apply (voice webhook → fusion-runtime).
+   updates now apply (voice webhook → fusion-runtime). A number that had a
+   `VoiceFallbackUrl` keeps it, and `map` prints a note the first time: its calls
+   go there when `fusion-runtime` fails, so remove an address of the former setup.
 4. Settle emergency calls (step 10), then move the endpoints. Desk phones
    first:
 
