@@ -104,6 +104,11 @@ attached by the Release workflow.
 - The runbook's comparison before the numbers are ported works: it said to call a
   test number as it is, which the runtime hangs up. The number's webhook has to
   name the number it stands for (#265).
+- The `call-block` reference scenario now reaches the domain context through a
+  real transfer query, as VoiceML sends it, instead of a replay-only context
+  field the HTTP server ignores. A new CI test replays every reference
+  scenario through the real HTTP webhook handler with verified signatures and
+  checks it gives the same TwiML as `fusion-migrate verify` (#267).
 
 ## v0.4.0 — 2026-12-27
 
