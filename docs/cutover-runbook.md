@@ -191,7 +191,9 @@ passwords removed to `--runtime-out` (default `runtime.json`; it must
 differ from `--ir`). Keep `ir.json` for later re-runs and `runtime.json` for `fusion-runtime` and the report.
 Other optional flags: `--sip-domain-suffix`, `--domain-label name=label`,
 `--assign-destinations`, `--assign-phone E164=domain`, `--map-acl
-acl=domain`, `--show-form` (passwords redacted).
+acl=domain`, `--show-form` (passwords redacted). `--assign-destinations`
+leaves out a number that is an inbound destination of several domains and says
+so; `--assign-phone` decides which domain gets it.
 
 ## 4. Deploy fusion-runtime
 

@@ -3,8 +3,10 @@ package mapping
 import (
 	"encoding/json"
 	"errors"
+	"maps"
 	"net/http"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -221,6 +223,45 @@ func TestPlanAssignDestinationsAndACLDefaults(t *testing.T) {
 	}
 	if !strings.Contains(strings.Join(skips, "\n"), `default "allow"`) {
 		t.Errorf("default-allow ACL must be refused: %v", skips)
+	}
+}
+
+func TestPlanLeavesOutANumberOfTwoDomains(t *testing.T) {
+	cfg := testConfig()
+	cfg.Domains = append(cfg.Domains, model.Domain{UUID: "d-uuid-2", Name: "other.example.com"})
+	cfg.Destinations = []model.Destination{
+		{DomainUUID: "d-uuid-1", Number: "2165285911", Prefix: "1", Enabled: true},
+		{DomainUUID: "d-uuid-2", Number: "+12165285911", Enabled: true},
+		{DomainUUID: "d-uuid-2", Number: "8029886911", Enabled: true}, // twice in one domain is fine
+		{DomainUUID: "d-uuid-2", Number: "+18029886911", Enabled: true},
+		{DomainUUID: "d-uuid-1", Number: "8029886911", Enabled: false},
+	}
+	o := opts()
+	o.PhoneAssignments, o.AssignDestinations = nil, true
+	plan, err := Plan(cfg, o)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := map[string]string{"+18029886911": "d-uuid-2"}; !maps.Equal(plan.Phones, want) {
+		t.Errorf("phones = %v, want %v", plan.Phones, want)
+	}
+	if !slices.ContainsFunc(plan.Ops, func(o Op) bool {
+		return strings.HasPrefix(o.SkipReason, "+12165285911 is an inbound destination of other.example.com and pbx.example.com;")
+	}) {
+		t.Errorf("the number is left out without a word: %+v", plan.Ops)
+	}
+
+	o.PhoneAssignments = map[string]string{"+12165285911": "pbx.example.com"}
+	if plan, err = Plan(cfg, o); err != nil {
+		t.Fatal(err)
+	}
+	if plan.Phones["+12165285911"] != "d-uuid-1" || slices.ContainsFunc(plan.Ops, func(o Op) bool { return strings.HasPrefix(o.SkipReason, "+1216") }) {
+		t.Errorf("--assign-phone does not decide: %v %+v", plan.Phones, plan.Ops)
+	}
+
+	o.PhoneAssignments = map[string]string{"2165285911": "pbx.example.com"}
+	if _, err = Plan(cfg, o); err == nil || !strings.Contains(err.Error(), "--assign-phone") {
+		t.Errorf("not an E.164 number: %v", err)
 	}
 }
 
