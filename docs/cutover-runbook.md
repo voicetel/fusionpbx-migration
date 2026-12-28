@@ -62,10 +62,15 @@ Domains that belong together can stay in one IR. Then `map --client-domain`
 chooses the one that Voice SDK clients are called on, which is the first SIP
 domain the account ever had.
 
-Check the model log for a `baseline` note: the supported version window starts
-at the reference install's commit (`ce872e84`, 4.4.0-5098). Older installs may
-have missing or renamed columns; the ingester fails loudly rather than
-guessing.
+Check the model log for the version line: the supported version window starts
+at the reference install's commit (`ce872e84`, 4.5-era development, "git
+describe" `4.4.0-5098`), and `model` prints `OUT OF RANGE — verify the install
+before trusting this IR` when the source's `v_software` version is older or
+absent (it never guesses from the schema shape). Nothing fails at this point:
+`model` and `report` (which repeats the warning at the top) both complete, so
+read that line and the report warning and compare a few rows against the
+source before trusting the IR — an out-of-range install may have missing or
+renamed columns.
 
 For a site outside North America, check the switch variable
 `default_countrycode` (Advanced > Variables in FusionPBX). FusionPBX's installer
@@ -422,6 +427,11 @@ fusion-migrate teardown --state state.json                    # dry run
 fusion-migrate teardown --state state.json --execute \
     --base-url https://<tenant-host> --account-sid AC... --api-key-file key.txt
 ```
+
+Once desk phones were imported (`devices --execute`), teardown also needs
+`--apps-url https://<apps-host>`: it deletes the imported phones from VoiceML
+Apps first, and refuses to run without the address rather than leave them
+behind. The dry run lists the phones it would delete.
 
 Phone numbers get the routing back that they had before `map`, unless someone
 changed them since; then everything the ledger records is deleted. Resources
