@@ -27,7 +27,7 @@ func testConfig() *model.Config {
 			{UUID: "p1", Context: "public", Enabled: true},
 			{UUID: "p2", Context: "default", Enabled: true},
 		},
-		TimeConds: []model.TimeCondition{{UUID: "t1"}},
+		TimeConds: []model.TimeCondition{{UUID: "t1", Enabled: true}},
 		IVRMenus:  []model.IVRMenu{{UUID: "i1"}},
 		Queues: []model.Queue{
 			{UUID: "q1", Name: "support", Extension: "7300", Strategy: "longest-idle-agent"},
@@ -469,6 +469,35 @@ func TestReportMappedGateways(t *testing.T) {
 	rows := find(t, r, "gateways", StatusManualFollowUp)
 	if len(rows) != 2 || !strings.HasPrefix(rows[1].Detail, "1 SIP gateway(s)") {
 		t.Errorf("follow-ups: %+v", rows)
+	}
+}
+
+func TestDisabledDialplansAndTimeConditionsAreNotCounted(t *testing.T) {
+	cfg := &model.Config{
+		Dialplans: []model.Dialplan{
+			{UUID: "on", Context: "public", Enabled: true},
+			{UUID: "off", Context: "disabled", Enabled: false, Details: []model.DialplanDetail{{
+				Tag: "action", Type: "valet_park", Data: "lot", Enabled: true}}},
+		},
+		TimeConds: []model.TimeCondition{{UUID: "t-on", Enabled: true}, {UUID: "t-off", Enabled: false}},
+	}
+	r := Build(cfg, nil, now)
+	dp := find(t, r, "dialplans", StatusApproximated)
+	if len(dp) != 1 || !strings.Contains(dp[0].Detail, "1 dialplan(s)") ||
+		!strings.Contains(dp[0].Detail, "public=1") || strings.Contains(dp[0].Detail, "disabled=") {
+		t.Errorf("dialplans = %+v", dp)
+	}
+	tc := find(t, r, "time_conditions", StatusApproximated)
+	if len(tc) != 1 || !strings.Contains(tc[0].Detail, "1 time condition(s)") {
+		t.Errorf("time conditions = %+v", tc)
+	}
+	if got := find(t, r, "dialplans", StatusNotMigratable); len(got) != 0 {
+		t.Errorf("disabled dialplan actions reported: %+v", got)
+	}
+	cfg.Dialplans, cfg.TimeConds = cfg.Dialplans[1:], cfg.TimeConds[1:]
+	r = Build(cfg, nil, now)
+	if len(find(t, r, "dialplans", StatusApproximated)) != 0 || len(find(t, r, "time_conditions", StatusApproximated)) != 0 {
+		t.Errorf("disabled-only entries reported: %+v", r.Entries)
 	}
 }
 
