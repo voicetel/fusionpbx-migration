@@ -751,6 +751,13 @@ func (in *Interpreter) buildVars(sn *snapshot, c *Call, sess *Session, fresh boo
 		seeds["caller_id_name"] = x.Extension
 		seeds["caller_id_number"] = cmp.Or(x.NumberAlias, x.Extension)
 	}
+	for _, k := range []string{"caller_id_name", "caller_id_number"} {
+		// A dialplan or a menu's prefix may have set these: a channel variable
+		// stays for the whole call. Set to nothing, the caller's own is back.
+		if channel[k] != "" {
+			delete(seeds, k)
+		}
+	}
 	for k, val := range seeds {
 		channel[k] = val
 	}

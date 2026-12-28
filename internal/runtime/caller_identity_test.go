@@ -37,3 +37,31 @@ func TestCallerIdentityVariablesOfAPhone(t *testing.T) {
 		}
 	}
 }
+
+// A caller ID variable that a dialplan sets stays through a transfer, as a
+// channel variable does; set to nothing, the caller's own counts again.
+func TestCallerIdentityVariablesKeepWhatADialplanSet(t *testing.T) {
+	const ctx = "pbx.example.com"
+	for _, tt := range []struct{ name, set, want string }{
+		{"set", "VIP", "xVIPx"},
+		{"not set", "", "xIDAHOx"},
+	} {
+		in := rinterp(rcfg(
+			dp("first", ctx, "1",
+				detail("0", "condition", "destination_number", "^700$", ""),
+				detail("0", "action", "set", "caller_id_name="+tt.set, ""),
+				detail("0", "action", "transfer", "701 XML "+ctx, "")),
+			dp("second", ctx, "2",
+				detail("0", "condition", "destination_number", "^701$", ""),
+				detail("0", "action", "transfer", "x${caller_id_name}x XML "+ctx, ""))))
+		run := func(dest string) string {
+			c := destCall(dest)
+			c.Context, c.CallerIDName = ctx, "IDAHO"
+			return body(in.RunVoice(c, ""))
+		}
+		run("700")
+		if got := run("701"); !strings.Contains(got, tt.want) {
+			t.Errorf("%s: want %q in %s", tt.name, tt.want, got)
+		}
+	}
+}

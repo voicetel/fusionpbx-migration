@@ -123,6 +123,9 @@ attached by the Release workflow.
   `${caller_id_name}` that FusionPBX's directory gives it: the extension's
   number alias, or its number without one, and its number. The name was
   empty, and the alias was not used (#266).
+- `caller_id_name` and `caller_id_number` keep the value that a dialplan or a
+  menu's caller ID prefix gave them for the rest of the call. The caller's own
+  replaced it after a transfer or a pressed key (#270).
 
 ## v0.4.0 — 2026-12-27
 
