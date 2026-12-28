@@ -964,7 +964,7 @@ func (b *builder) simpleFeatures() {
 	}
 	boxes, greetings := b.voicemails()
 	if n := len(boxes); n > 0 {
-		var msgs, withEmail, withSMS int
+		var msgs, withEmail, withSMS, withTutorial int
 		for _, v := range boxes {
 			msgs += len(v.Messages)
 			if strings.TrimSpace(v.MailTo) != "" {
@@ -972,6 +972,9 @@ func (b *builder) simpleFeatures() {
 			}
 			if strings.TrimSpace(v.SMSTo) != "" {
 				withSMS++
+			}
+			if v.Tutorial {
+				withTutorial++
 			}
 		}
 		greets := len(greetings)
@@ -992,7 +995,7 @@ func (b *builder) simpleFeatures() {
 		}
 		b.add("voicemail", "", StatusMigrated, detail)
 		b.add("voicemail", "", StatusApproximated,
-			"greetings, recording limits, option keys, copies to other mailboxes and the *97 keys follow FusionPBX. A greeting recorded or chosen and a PIN changed in the advanced menu are kept in the runtime's state, not in runtime.json. Not available by phone: recording a name (nothing plays it), emailing a message, a new introduction when forwarding, and the deletion queue. A deleted message leaves the mailbox, but its recording stays in the account until it is deleted there")
+			"greetings, recording limits, option keys, copies to other mailboxes and the *97 keys follow FusionPBX. A greeting recorded or chosen and a PIN changed in the advanced menu are kept in the runtime's state, not in runtime.json. Not available by phone: recording a name (nothing plays it), emailing a message, a new introduction when forwarding, the first-login tutorial and the deletion queue. A deleted message leaves the mailbox, but its recording stays in the account until it is deleted there")
 		if withEmail > 0 {
 			b.add("voicemail", "", StatusManualFollowUp,
 				fmt.Sprintf("%d mailbox(es) have a voicemail_mail_to address: email delivery is the customer's own recording-callback wiring (as on Twilio, the migration does not send mail)", withEmail))
@@ -1000,6 +1003,10 @@ func (b *builder) simpleFeatures() {
 		if withSMS > 0 {
 			b.add("voicemail", "", StatusManualFollowUp,
 				fmt.Sprintf("%d mailbox(es) have a voicemail_sms_to address: FusionPBX can text a new-message notice when voicemail/voicemail_to_sms is on (send_sms.lua); the migration does not send SMS, so wire a notification into the recording callback or forwarding", withSMS))
+		}
+		if withTutorial > 0 {
+			b.add("voicemail", "", StatusManualFollowUp,
+				fmt.Sprintf("%d mailbox(es) have voicemail_tutorial enabled: FusionPBX plays its setup tutorial on the next login (record a name, change the PIN, record a greeting); fusion-runtime opens the main menu instead", withTutorial))
 		}
 	}
 	b.gateways()

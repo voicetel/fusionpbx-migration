@@ -20,6 +20,10 @@ attached by the Release workflow.
 - A call from an extension has the variables `directory_full_name`,
   `directory-visible` and `directory-exten-visible`, as FusionPBX's directory
   gives them (#299).
+- The report names enabled mailboxes with `voicemail_tutorial` as a manual
+  follow-up and says the first-login voicemail tutorial is not played:
+  FusionPBX opens the tutorial to record a name, change the PIN and record a
+  greeting, while `fusion-runtime` opens the main menu (#301).
 
 ## v0.4.2 — 2026-12-28
 
