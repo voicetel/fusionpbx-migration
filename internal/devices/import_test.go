@@ -184,6 +184,38 @@ func TestImport(t *testing.T) {
 	}
 }
 
+func TestNormalizeAllowedCIDRs(t *testing.T) {
+	got, err := NormalizeAllowedCIDRs([]string{" 198.51.100.0/24 ", "203.0.113.9", "198.51.100.0/24"})
+	if err != nil || !slices.Equal(got, []string{"198.51.100.0/24", "203.0.113.9/32"}) {
+		t.Fatalf("NormalizeAllowedCIDRs = %v, %v", got, err)
+	}
+	if got, err := NormalizeAllowedCIDRs(nil); err != nil || len(got) != 0 {
+		t.Errorf("nil = %v, %v", got, err)
+	}
+	if _, err := NormalizeAllowedCIDRs([]string{"not-a-cidr"}); err == nil || !strings.Contains(err.Error(), "not an IP address or CIDR") {
+		t.Errorf("invalid CIDR: %v", err)
+	}
+	many := make([]string, MaxAllowedCIDRs+1)
+	for i := range many {
+		many[i] = fmt.Sprintf("192.0.2.%d", i)
+	}
+	if _, err := NormalizeAllowedCIDRs(many); err == nil || !strings.Contains(err.Error(), "at most 16") {
+		t.Errorf("too many: %v", err)
+	}
+}
+
+func TestImportRejectsInvalidAllowedCIDRsBeforeRequests(t *testing.T) {
+	state := mapped()
+	im := &Importer{State: state, DryRun: true, Access: AccessAuto, AllowedCIDRs: []string{"not-a-cidr"}}
+	doc, err := Translate(site(mac1), Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := im.Run(site(mac1), doc); err == nil || !strings.Contains(err.Error(), "--allowed-cidr") {
+		t.Fatalf("invalid allowed CIDRs accepted: %v", err)
+	}
+}
+
 func TestImportDryRunSendsNothing(t *testing.T) {
 	state := mapped()
 	im := &Importer{State: state, DryRun: true, Access: AccessAuto} // no client: any request would panic
