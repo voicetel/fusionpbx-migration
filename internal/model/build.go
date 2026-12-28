@@ -1049,7 +1049,32 @@ func (b *builder) gateways() {
 			Context:       s(row, "context"),
 			Enabled:       flag(row, "enabled", true),
 		})
+		if extra := unmodeledGatewayFields(row); len(extra) > 0 {
+			b.cfg.Warnings = append(b.cfg.Warnings, Warning{
+				Feature: "gateways", ObjectID: uuid,
+				Detail: fmt.Sprintf("gateway %q sets %s, which VoiceML's carrier/BYOC trunk does not carry (no SIP registration, From/auth user, codec or channel setting of its own); check the carrier's requirements before cutover",
+					s(row, "gateway"), strings.Join(extra, ", ")),
+			})
+		}
 	}
+}
+
+// unmodeledGatewayFields lists the gateway settings that change outbound
+// signaling or registration and are not represented in model.Gateway.
+func unmodeledGatewayFields(row map[string]string) []string {
+	want := []string{
+		"auth_username", "from_user", "from_domain", "distinct_to", "caller_id_in_from",
+		"sip_cid_type", "codec_prefs", "channels", "register_proxy", "contact_params",
+		"expire_seconds", "retry_seconds", "extension", "ping", "ping_min", "ping_max",
+		"contact_in_ping", "supress_cng", "extension_in_contact",
+	}
+	var out []string
+	for _, k := range want {
+		if s(row, k) != "" {
+			out = append(out, k)
+		}
+	}
+	return out
 }
 
 func (b *builder) voicemails() {

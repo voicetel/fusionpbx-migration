@@ -964,6 +964,35 @@ func TestDestinationAreaCodeAndE164(t *testing.T) {
 	}
 }
 
+func TestBuildWarnsOfUnmodeledGatewayFields(t *testing.T) {
+	sd := snapshot(t, "5.6", map[string][]map[string]string{
+		"v_domains": {{"domain_uuid": "d1", "domain_name": "example.com"}},
+		"v_gateways": {
+			{"gateway_uuid": "g1", "domain_uuid": "d1", "gateway": "clean", "proxy": "carrier.example", "enabled": "true"},
+			{"gateway_uuid": "g2", "domain_uuid": "d1", "gateway": "carrier", "proxy": "carrier.example", "enabled": "true",
+				"auth_username": "user2", "from_user": "user1", "from_domain": "carrier.example", "codec_prefs": "PCMU,PCMA"},
+		},
+	})
+	cfg, err := Build(sd)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var warnings []Warning
+	for _, w := range cfg.Warnings {
+		if w.Feature == "gateways" {
+			warnings = append(warnings, w)
+		}
+	}
+	if len(warnings) != 1 || warnings[0].ObjectID != "g2" || !strings.Contains(warnings[0].Detail, `"carrier"`) {
+		t.Fatalf("warnings = %+v", warnings)
+	}
+	for _, field := range []string{"auth_username", "from_user", "from_domain", "codec_prefs"} {
+		if !strings.Contains(warnings[0].Detail, field) {
+			t.Errorf("warning lacks %s: %q", field, warnings[0].Detail)
+		}
+	}
+}
+
 func TestRegexWarningsSkipDisabledDialplansAndRows(t *testing.T) {
 	invalid := `<extension name="x"><condition field="destination_number" expression="(?!x)"><action application="playback" data="a.wav"/></condition></extension>`
 	sd := snapshot(t, "5.6", map[string][]map[string]string{
