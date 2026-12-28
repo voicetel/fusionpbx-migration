@@ -18,7 +18,7 @@ func cmdDevices(args []string) error {
 	cidrs := fs.String("allowed-cidr", "", "comma-separated networks the phones may fetch their configuration from (at most 16; default: unrestricted)")
 	models := fs.String("model-override", "", "comma-separated source/model=target/model template choices")
 	noDefaults := fs.Bool("no-default-models", false, "do not replace templates that VoiceML cannot render with a similar model")
-	transport := fs.String("line-transport", "", "SIP transport of lines 2 and up (default tcp)")
+	transport := fs.String("line-transport", "", "SIP transport of lines 2 and up: udp, tcp or tls (default tcp)")
 	port := fs.String("line-port", "", "SIP port of lines 2 and up (default 7060, or 7061 with TLS)")
 	tenant := addTenantFlags(fs, "actually import the phones (default: dry run)")
 	if err := parseArgs(fs, args); err != nil {

@@ -110,3 +110,27 @@ func TestReportSaysWhyADestinationHasNoNumber(t *testing.T) {
 		}
 	}
 }
+
+func TestReportNamesANumberOfTwoDomains(t *testing.T) {
+	const number = "+12165285911"
+	cfg := &model.Config{
+		Domains: []model.Domain{{UUID: "a", Name: "a.example.com"}, {UUID: "b", Name: "b.example.com"}},
+		Destinations: []model.Destination{
+			{DomainUUID: "a", Number: "2165285911", Prefix: "1", Enabled: true},
+			{DomainUUID: "b", Number: number, Enabled: true},
+			{DomainUUID: "b", Number: "8029886911", Enabled: true},
+			{DomainUUID: "b", Number: "+18029886911", Enabled: true},
+		},
+	}
+	now := time.Date(2026, 12, 28, 12, 0, 0, 0, time.UTC)
+	entries := find(t, Build(cfg, nil, now), "destinations", StatusManualFollowUp)
+	if len(entries) != 2 || !strings.HasPrefix(entries[0].Detail, "1 inbound number(s)") ||
+		entries[1].ObjectID != number || !strings.Contains(entries[1].Detail, "a.example.com, b.example.com") {
+		t.Errorf("entries = %+v", entries)
+	}
+	cfg.Provisioned.PhoneNumbers = map[string]string{number: "PN1"} // assigned with --assign-phone
+	entries = find(t, Build(cfg, nil, now), "destinations", StatusManualFollowUp)
+	if len(entries) != 1 || !strings.HasPrefix(entries[0].Detail, "2 inbound number(s)") {
+		t.Errorf("once assigned: %+v", entries)
+	}
+}

@@ -24,6 +24,13 @@ attached by the Release workflow.
   follow-up and says the first-login voicemail tutorial is not played:
   FusionPBX opens the tutorial to record a name, change the PIN and record a
   greeting, while `fusion-runtime` opens the main menu (#301).
+- `map --assign-destinations` leaves out a number that is an inbound destination
+  of two or more domains, and the plan and the report name them. Until now the
+  last domain got its calls without a word. `--assign-phone <number>=<domain>`
+  decides (#302).
+- `map --assign-phone` refuses a number that is not E.164, `codes --extension` an
+  extension that is not there, and `devices --line-transport` and `--line-port`
+  what is no transport or port. They were planned or ignored until now (#303).
 
 ## v0.4.2 — 2026-12-28
 
