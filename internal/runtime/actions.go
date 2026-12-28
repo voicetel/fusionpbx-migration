@@ -31,11 +31,13 @@ func (e *exec) runAction(a model.DialplanDetail) {
 var appHandlers map[string]func(e *exec, data string)
 
 func init() {
-	// VoiceML answers when TwiML is returned, early media is platform
-	// controlled, and the platform stores recordings (mkdir).
+	// VoiceML answers with the first verb that needs it (see
+	// exec.unanswered), early media is platform controlled, and the platform
+	// stores recordings (mkdir).
 	nothing := func(*exec, string) {}
 	appHandlers = map[string]func(e *exec, data string){
-		"answer": nothing, "pre_answer": nothing, "acknowledge_call": nothing, "ring_ready": nothing,
+		"answer":     func(e *exec, _ string) { e.sess.Answered = true },
+		"pre_answer": nothing, "acknowledge_call": nothing, "ring_ready": nothing,
 		"mkdir": nothing,
 
 		"set": (*exec).actSet, "export": (*exec).actExport, "set_global": (*exec).actSetGlobal,
