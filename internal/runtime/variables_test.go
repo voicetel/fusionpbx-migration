@@ -6,6 +6,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestSwitchVariables(t *testing.T) {
@@ -82,5 +83,60 @@ func TestHandleMinIntOffsetActionReturnsTwiML(t *testing.T) {
 	}
 	if got := string(out); !strings.Contains(got, "<Play>http://cdn/hello.wav</Play>") {
 		t.Fatalf("Handle returned %s, want <Play>http://cdn/hello.wav</Play>", got)
+	}
+}
+
+// A caller chooses its name and address and a transfer's target: references
+// in them are neither evaluated nor followed (#272).
+func TestCallerCannotPassReferences(t *testing.T) {
+	const ctx = "pbx.example.com"
+	cfg := rcfg(dp("any", "public", "1",
+		detail("0", "condition", "destination_number", "^(.*)$", ""),
+		detail("0", "action", "set", "name=${caller_id_name}", "true"),
+		detail("0", "action", "transfer", "x${name}x${sip_from_user}x$1 XML "+ctx, "")))
+	in := rinterp(cfg)
+	run := func(from, name string) string {
+		form := url.Values{"CallSid": {"CA" + name}, "From": {from}, "To": {"+12165550101"}, "CallerName": {name}}
+		got, err := url.QueryUnescape(string(in.RunVoice(in.Webhook("d1", EndpointVoice, nil, form).Call, "")))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return got
+	}
+	self := strings.Repeat("${caller_id_name}", 3)
+	if got := run("+12085550103", self); !strings.Contains(got, "x"+strings.Repeat("%{caller_id_name}", 3)+"x") {
+		t.Errorf("name: %s", got)
+	}
+	if got := run("sip:${domain_name}@carrier.example.net", "A"); !strings.Contains(got, "xAx%{domain_name}x") {
+		t.Errorf("address: %s", got)
+	}
+	c := destCall("1")
+	if got, _ := url.QueryUnescape(string(in.RunVoice(c, "${domain_name}"))); !strings.Contains(got, "x%{domain_name}") {
+		t.Errorf("transfer target: %s", got)
+	}
+	for in, want := range map[string]string{
+		"$5 {a}": "$5 {a}", "$${a}": "$%{a}", `$\{a}`: `%\{a}`, "${": "%{", "a$": "a$", "": "",
+	} {
+		if got := withoutReferences(in); got != want {
+			t.Errorf("withoutReferences(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+// Values that refer to each other several times end, whatever a dialplan holds.
+func TestExpansionIsBounded(t *testing.T) {
+	v := NewVars(map[string]string{"a": strings.Repeat("${a}", 3), "b": "ok"}, nil, nil)
+	done := make(chan int, 1)
+	go func() { done <- len(v.Expand("${a}")) }()
+	select {
+	case n := <-done:
+		if n > 1<<20 {
+			t.Errorf("%d bytes", n)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("still expanding")
+	}
+	if got := v.Expand("${b}"); got != "ok" {
+		t.Errorf("the next expansion starts anew: %q", got)
 	}
 }
