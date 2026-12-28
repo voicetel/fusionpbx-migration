@@ -43,6 +43,11 @@ Run `model` and `map` again to have this in the new `runtime.json`.
 - A caller with a hidden number reaches an outside number the call is forwarded
   to, such as a mobile in a ring group. VoiceML's carrier refuses calls without
   a number, so the call presents the number that was called (#285).
+- `devices` gives lines 2 and up port 7060, or 7061 with `--line-transport tls`.
+  They got 5060, where VoiceML has no SIP server. Line 1 is written by VoiceML
+  Apps, still with 5060 (apps-voiceml-org #360): until that is fixed, a
+  provisioned phone cannot register. The runbook has the server and ports for
+  phones configured by hand (#286).
 
 ## v0.4.1 — 2026-12-28
 
