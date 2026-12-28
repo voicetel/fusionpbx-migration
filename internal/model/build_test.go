@@ -1030,6 +1030,39 @@ func TestRegexWarningsSkipDisabledDialplansAndRows(t *testing.T) {
 	}
 }
 
+func TestBuildWarnsOfUnmodeledExtensionSettings(t *testing.T) {
+	sd := snapshot(t, "5.6", map[string][]map[string]string{
+		"v_domains": {{"domain_uuid": "d1", "domain_name": "example.com"}},
+		"v_extensions": {
+			{"extension_uuid": "e1", "domain_uuid": "d1", "extension": "1000",
+				"max_registrations": "1", "sip_force_contact": "contact", "force_ping": "true",
+				"sip_bypass_media": "bypass-media", "absolute_codec_string": "PCMU"},
+			{"extension_uuid": "e2", "domain_uuid": "d1", "extension": "1001",
+				"force_ping": "false", "max_registrations": "0", "sip_bypass_media": "none"},
+			{"extension_uuid": "e3", "domain_uuid": "d1", "extension": "1002", "enabled": "false",
+				"max_registrations": "1", "sip_force_contact": "contact"},
+		},
+	})
+	cfg, err := Build(sd)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var warnings []Warning
+	for _, w := range cfg.Warnings {
+		if w.Feature == "extensions" {
+			warnings = append(warnings, w)
+		}
+	}
+	if len(warnings) != 1 || warnings[0].ObjectID != "e1" || !strings.Contains(warnings[0].Detail, "extension 1000") {
+		t.Fatalf("warnings = %+v", warnings)
+	}
+	for _, field := range []string{"max_registrations", "sip_force_contact", "force_ping", "sip_bypass_media", "absolute_codec_string"} {
+		if !strings.Contains(warnings[0].Detail, field) {
+			t.Errorf("warning lacks %s: %q", field, warnings[0].Detail)
+		}
+	}
+}
+
 func TestExtensionDirectoryVariables(t *testing.T) {
 	sd := snapshot(t, "5.6", map[string][]map[string]string{
 		"v_domains": {{"domain_uuid": "d1", "domain_name": "example.com"}},
