@@ -342,8 +342,12 @@ have no counterpart.
 
 ## 9. Cutover
 
-1. Freeze source changes (no FusionPBX edits after the final dump; re-run
-   steps 2–3 if the config moved).
+1. Freeze source changes (no FusionPBX edits after the final dump). If the
+   configuration moved or voicemail was left since, make a new dump and run
+   `ingest`, `model`, `media` (step 6, with a fresh copy of the audio
+   directories) and `map --execute` again. `model` writes a new IR: without
+   `media` no greeting, recording or migrated message plays, and changes made
+   to the IR by hand have to be made again.
 2. Port or switch the numbers: either port DIDs to the VoiceML carrier, or
    repoint the carrier's inbound routing (SIP trunk / DID mapping) at the
    VoiceML tenant. This is a carrier-side operation outside the tool.
