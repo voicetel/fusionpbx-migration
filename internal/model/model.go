@@ -713,7 +713,8 @@ type Recording struct {
 }
 
 // Phrase (v_phrases + v_phrase_details) is a list of sounds and pauses made by
-// the user, which menus and dialplans play as "phrase:<uuid>".
+// the user, which menus and dialplans play as "phrase:<uuid>". One whose steps
+// belong to several domains is there once for each, with that domain's steps.
 type Phrase struct {
 	UUID       string         `json:"uuid"`
 	DomainUUID string         `json:"domain_uuid,omitempty"`
