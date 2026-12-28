@@ -61,7 +61,7 @@ drift baseline→master: 6 removed, 7 added; core call-handling tables unchanged
 | Forward on busy, no answer or not registered (`app.lua failure_handler`) | Runtime, after the `<Dial>` failed; a phone that is not registered is told by `DialSipResponseCode` 480 and does not follow the no-answer forward (#126); a registered phone that answers 480 itself is taken for one. No missed-call e-mail | RUNTIME (#32) |
 | Click to call | `POST /Calls` with `<Dial>` TwiML | FULL |
 | Call broadcast app (`v_call_broadcasts`) | None in the tool: re-create a campaign with `POST /Calls` + `<Play>`/`<Say>` | GAP — reported |
-| Phrases (`v_phrases`, `v_phrase_details`) | Runtime: the recordings, FreeSWITCH prompts, text and pauses of a phrase as `<Play>`, `<Say>` and `<Pause>` in order | RUNTIME (#63) — pauses in whole seconds, those under half a second are dropped; other `execute` steps are reported |
+| Phrases (`v_phrases`, `v_phrase_details`) | Runtime: the recordings, FreeSWITCH prompts, text and pauses of a phrase as `<Play>`, `<Say>` and `<Pause>` in order, in the domain its steps belong to, as in FusionPBX (#309) | RUNTIME (#63) — pauses in whole seconds, those under half a second are dropped; other `execute` steps are reported |
 | Tones (`tones` app) | Runtime tone URLs / `<Play>` | PARTIAL |
 
 ## Queues, conferences, voicemail
