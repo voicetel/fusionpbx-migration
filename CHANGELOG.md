@@ -40,6 +40,9 @@ Run `model` and `map` again to have this in the new `runtime.json`.
   gateway mapped as `byoc` carry no number. VoiceML's own carrier takes no such
   call: the caller hears that it was not placed. Before, the call went out with
   the number and nothing said so. Emergency calls always show it (#102).
+- A caller with a hidden number reaches an outside number the call is forwarded
+  to, such as a mobile in a ring group. VoiceML's carrier refuses calls without
+  a number, so the call presents the number that was called (#285).
 
 ## v0.4.1 — 2026-12-28
 
