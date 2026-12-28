@@ -134,3 +134,21 @@ func TestReportNamesANumberOfTwoDomains(t *testing.T) {
 		t.Errorf("once assigned: %+v", entries)
 	}
 }
+
+func TestReportNamesANumberOfNoDomain(t *testing.T) {
+	const global, both = "+12165550101", "+18025550102"
+	cfg := &model.Config{
+		Domains: []model.Domain{{UUID: "a", Name: "a.example.com"}},
+		Destinations: []model.Destination{
+			{Number: global, Enabled: true},
+			{Number: both, Enabled: true},
+			{DomainUUID: "a", Number: both, Enabled: true},
+		},
+	}
+	now := time.Date(2026, 12, 28, 12, 0, 0, 0, time.UTC)
+	entries := find(t, Build(cfg, nil, now), "destinations", StatusManualFollowUp)
+	if len(entries) != 2 || entries[0].ObjectID != global || !strings.Contains(entries[0].Detail, "of all domains (Global), so") ||
+		entries[1].ObjectID != both || !strings.Contains(entries[1].Detail, "several domains (a.example.com, Global)") {
+		t.Errorf("entries = %+v", entries)
+	}
+}
