@@ -265,6 +265,32 @@ func TestPlanLeavesOutANumberOfTwoDomains(t *testing.T) {
 	}
 }
 
+func TestPlanNamesANumberOfNoDomain(t *testing.T) {
+	cfg := testConfig()
+	cfg.Destinations = []model.Destination{
+		{Number: "+12165550101", Enabled: true},
+		{Number: "+18025550102", Enabled: true},
+		{DomainUUID: "d-uuid-1", Number: "+18025550102", Enabled: true},
+	}
+	o := opts()
+	o.PhoneAssignments, o.AssignDestinations = nil, true
+	plan, err := Plan(cfg, o)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(plan.Phones) != 0 {
+		t.Errorf("phones = %v", plan.Phones)
+	}
+	for _, want := range []string{
+		"+12165550101 is an inbound destination of all domains (Global); say who gets it with --assign-phone +12165550101=<domain>",
+		"+18025550102 is an inbound destination of all domains (Global) and pbx.example.com; say who gets it with --assign-phone +18025550102=<domain>",
+	} {
+		if !slices.ContainsFunc(plan.Ops, func(o Op) bool { return o.SkipReason == want }) {
+			t.Errorf("no operation says %q: %+v", want, plan.Ops)
+		}
+	}
+}
+
 func TestStrongPassword(t *testing.T) {
 	for p, want := range map[string]bool{
 		"Secret-Pass-1": true, "short1A": false, "alllowercase12": false,
