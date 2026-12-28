@@ -48,11 +48,17 @@ func InsideNumber(cfg *model.Config, domainUUID, number string) (what string, gr
 	}
 	for _, f := range cfg.CallFlows {
 		if is("call flow", f.DomainUUID, f.Name, f.Extension, f.FeatureCode) {
+			if !f.Enabled {
+				return "disabled " + what, nil
+			}
 			return what, nil
 		}
 	}
 	for _, c := range cfg.Conferences {
 		if is("conference", c.DomainUUID, c.Name, c.Extension) {
+			if !c.Enabled {
+				return "disabled " + what, nil
+			}
 			return what, nil
 		}
 	}
