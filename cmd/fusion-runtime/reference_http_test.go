@@ -152,7 +152,7 @@ func TestReferenceSuiteMatchesRealHTTPServer(t *testing.T) {
 				"ParentCallSid": st.ParentCallSid,
 				"RecordingSid":  st.RecordingSid, "RecordingUrl": st.RecordingURL, "RecordingDuration": st.RecordingDuration,
 				"TranscriptionText": st.TranscriptionText, "TranscriptionStatus": st.TranscriptionStatus,
-				"ReferTransferTarget": st.ReferTransferTarget,
+				"ReferTransferTarget": st.ReferTransferTarget, "CallStatus": spec.CallStatus,
 			} {
 				if v != "" {
 					form.Set(k, v)
@@ -253,6 +253,9 @@ func mergeRefSpec(base verify.CallSpec, ov *verify.CallSpec, name string, stepId
 		}
 		if ov.TimeZone != "" {
 			out.TimeZone = ov.TimeZone
+		}
+		if ov.CallStatus != "" {
+			out.CallStatus = ov.CallStatus
 		}
 	}
 	if ov != nil && ov.CallSid == "" {
