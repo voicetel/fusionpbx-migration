@@ -22,10 +22,13 @@
     },
     {
       "endpoint": "voice",
+      "query": {
+        "context": "pbx.example.com",
+        "transfer_to": "8622"
+      },
       "call": {
         "call_sid": "verify-cb-ext",
         "domain_uuid": "d1",
-        "context": "pbx.example.com",
         "destination": "8622",
         "caller_id_number": "+12165550888"
       },
@@ -40,7 +43,6 @@
       "call": {
         "call_sid": "verify-cb-ext",
         "domain_uuid": "d1",
-        "context": "pbx.example.com",
         "destination": "8622",
         "caller_id_number": "+12165550888"
       },
