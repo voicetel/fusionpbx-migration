@@ -6,12 +6,21 @@ attached by the Release workflow.
 
 ## Unreleased
 
+### Fixed
+
+- `model` warns when the IR it replaces had the URLs of uploaded audio. The new
+  IR has none, so greetings, recordings and migrated voicemail messages stop
+  playing unless `media` runs again before `map`. The upgrade notes of v0.4.1
+  and v0.4.2 and step 9 of the cutover runbook left that out and are corrected
+  (#297).
+
 ## v0.4.2 — 2026-12-28
 
 **Upgrading from v0.4.1:** v0.4.1 cannot complete `map --execute` against
 VoiceML; use this version for every step from `model` on. Install both
-binaries, run `model` and `map` again and restart `fusion-runtime` with the new
-`runtime.json`. If a `map --execute` of an earlier version stopped after the SIP
+binaries, run `model`, `media` (if you uploaded audio) and `map` again and
+restart `fusion-runtime` with the new `runtime.json`. A new IR has no audio
+URLs, so without `media` greetings and messages stop playing. If a `map --execute` of an earlier version stopped after the SIP
 domain, run it again: it adopts the domain, and a later `teardown` then needs
 `--include-adopted` to delete it. Run `devices --execute` again if phones with
 more than one line were imported, and have those phones fetch their
@@ -78,10 +87,11 @@ configuration again.
 ## v0.4.1 — 2026-12-28
 
 **Upgrading from v0.4.0:** install both binaries and restart `fusion-runtime`
-with the new `runtime.json` (run `model` and `map` again first so the directory
-and report fixes reach them; run `map --execute` for number, trunk or ACL
-changes, and `devices --execute` after `model` for phone and profile fixes).
-`media` only needs running again for media files with a `+` in their name.
+with the new `runtime.json` (run `model`, `media` and `map` again first so the
+directory and report fixes reach them; run `map --execute` for number, trunk or
+ACL changes, and `devices --execute` after `model` for phone and profile fixes).
+A new IR has no audio URLs, so without `media` greetings and messages stop
+playing.
 
 - **If you use DISA, or callers can put text into dialplan variables:** read
   the security entries below. DISA checks its PIN in constant time and refuses
