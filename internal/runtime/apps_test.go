@@ -66,7 +66,7 @@ func TestReadAndExecuteExtension(t *testing.T) {
 	c := destCall("conf_enter_number")
 	c.Context = context
 	got := body(in.RunVoice(c, ""))
-	want := `<Response><Gather numDigits="11" timeout="30" finishOnKey="#" input="dtmf" action="https://rt.example.com/domain/d1/read?seq=1" method="POST"><Play>tone_stream://%(10000,0,350,440)</Play></Gather>` +
+	want := `<Response><Gather numDigits="11" timeout="30" finishOnKey="#" actionOnEmptyResult="true" input="dtmf" action="https://rt.example.com/domain/d1/read?seq=1" method="POST"><Play>tone_stream://%(10000,0,350,440)</Play></Gather>` +
 		`<Redirect>https://rt.example.com/domain/d1/read?seq=1</Redirect></Response>`
 	if got != want {
 		t.Fatalf("read:\n%s\nwant\n%s", got, want)
