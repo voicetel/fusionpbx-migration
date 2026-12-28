@@ -43,6 +43,9 @@ attached by the Release workflow.
   dialplan sets no domain is named, for `--assign-phone` (#307).
 - An IVR menu option on `#` runs. The key counted as no entry, so the caller
   heard the greeting again until the menu gave up (#308).
+- A phrase that was set to "Global" or given to another domain after its steps
+  were made plays in the domain of its steps, where FusionPBX plays it. It was
+  silent, and the report named it as a missing sound (#309).
 
 ## v0.4.2 — 2026-12-28
 
