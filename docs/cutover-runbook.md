@@ -228,9 +228,13 @@ fusion-migrate report --ir runtime.json --state state.json --out report.json
 
 Walk the report with the operator: `migrated` rows need no action;
 `approximated` rows name the behavioral difference (e.g. a call-center queue
-without an ACD); `not-migratable` rows are gaps (fax, presence/BLF,
-operator panel); `manual-follow-up` rows are tasks (device re-provisioning,
-media uploads, emergency addresses). Voicemail appears as approximated/migrated
+without an ACD); `not-migratable` rows are gaps (fax, online/offline
+presence, operator panel, feature lamps); `manual-follow-up` rows are tasks
+(device re-provisioning, media uploads, emergency addresses). BLF of
+extension calls is provided by VoiceML's SIP servers (`Event: dialog`, proven
+in a lab only and not yet tried with a migrated phone; BLF between phones on
+different SIP servers waits for rollout, the cross-server rollout); the
+report notes that migrated BLF keys need a check. Voicemail appears as approximated/migrated
 for deposit, migrated messages and `*97` retrieval; post-cutover messages are
 filed into the mailbox index by the `<Record>` action and listed by `*97`
 (#12; the platform plays an account's own Recording URLs since VoiceML
@@ -328,8 +332,13 @@ terminal states, caller ID presented):
 
 Also verify: inbound caller ID presentation, outbound calls from
 re-provisioned devices (SIP credentials come from the map step), call-block
-behavior for a known blocked number, and one time-condition branch on each
-side of its boundary.
+behavior for a known blocked number, one time-condition branch on each side
+of its boundary, and a **BLF key**: watch an extension from a desk phone, call
+it from another phone, and confirm the lamp changes to busy and back to idle.
+BLF is proven in a lab only and not yet tried with a migrated phone; also
+watch an extension on another SIP server once the cross-server rollout has
+rolled out. Feature lamps (call flow, do not disturb, parking, agent status)
+have no counterpart.
 
 ## 9. Cutover
 

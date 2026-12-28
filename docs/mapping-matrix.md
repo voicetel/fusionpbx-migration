@@ -103,7 +103,8 @@ drift baseline→master: 6 removed, 7 added; core call-handling tables unchanged
 
 | FusionPBX | VoiceML | Status |
 |---|---|---|
-| Operator panel, BLF, presence (`v_presentity`/watchers are OpenSIPS-compat schema on VoiceML, not a feature) | None | GAP |
+| BLF of extension calls (`v_device_keys` memory keys; `v_presentity`/watchers are runtime state) | VoiceML's SIP servers publish call state (`dialoginfo_set`) and answer `Event: dialog` subscriptions (an internal platform addition, docs/presence.md); `fusion-migrate devices` imports BLF keys | PARTIAL — proven in a lab only, not yet tried with a migrated phone; BLF between phones on different SIP servers waits for rollout (the cross-server rollout). Check each migrated BLF key after cutover |
+| Operator panel, online/offline presence, feature lamps (`v_presentity`/`v_watchers`) | None; FusionPBX itself publishes call-flow, do-not-disturb, parking and agent-status lamps | GAP |
 | Call recording browser | Portal recordings view | FULL |
 | Active calls / active conferences views | Calls/Conferences resources | FULL |
 | Fax (`v_fax`, `v_fax_files`, `v_fax_users`) | None (Twilio Fax is deprecated platform-side too) | GAP |
@@ -133,7 +134,8 @@ apps.voiceml.org `fc7635dc`:
 For a typical small/medium FusionPBX install (extensions, inbound routes, IVR,
 ring groups, time conditions, queues, conferencing, recording, follow-me):
 ~80% FULL/RUNTIME/PARTIAL by feature count, with the residual concentrated in
-voicemail (no native mailbox or e-mail delivery), presence/BLF and fax, and inbound calls
-from a customer's own carrier — all report-visible so nothing is silently
+voicemail (no native mailbox or e-mail delivery), online/offline presence,
+the operator panel and feature lamps, fax, and inbound calls from a
+customer's own carrier — all report-visible so nothing is silently
 dropped. Desk phones are imported by `fusion-migrate devices` (see
 `docs/devices.md`).

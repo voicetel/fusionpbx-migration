@@ -659,6 +659,22 @@ func TestOfflineMembersResolveAliasesAndForwards(t *testing.T) {
 	}
 }
 
+func TestPresenceDescriptionsMentionBLF(t *testing.T) {
+	cfg := &model.Config{}
+	for _, table := range []string{"v_presentity", "v_watchers"} {
+		cfg.Unmapped = []model.UnmappedRow{{Table: table, Reason: "table not modeled (2 rows)"}}
+		got := find(t, Build(cfg, nil, now), table, StatusNotMigratable)
+		if len(got) != 1 {
+			t.Fatalf("%s entry = %+v", table, got)
+		}
+		for _, want := range []string{"Event: dialog", "BLF", "lab only", "operator panel", "feature lamps", "check"} {
+			if !strings.Contains(got[0].Detail, want) {
+				t.Errorf("%s detail lacks %q: %q", table, want, got[0].Detail)
+			}
+		}
+	}
+}
+
 func TestPartialTablesAreApproximated(t *testing.T) {
 	cfg := &model.Config{}
 	for _, table := range []string{"v_notifications", "v_sip_profiles", "v_sip_profile_settings", "v_sip_profile_domains"} {
