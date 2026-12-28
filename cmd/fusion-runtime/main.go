@@ -593,10 +593,10 @@ func (t *tenant) validSignature(baseURL string, r *http.Request) bool {
 	}
 	sort.Strings(keys)
 	for _, k := range keys {
-		for _, v := range r.PostForm[k] {
-			params.WriteString(k)
-			params.WriteString(v)
-		}
+		// Of a repeated parameter VoiceML signs the first value, the one that
+		// Get reads.
+		params.WriteString(k)
+		params.WriteString(r.PostForm.Get(k))
 	}
 	for _, candidate := range t.signedURLs(baseURL, r) {
 		mac := hmac.New(sha1.New, []byte(token))
