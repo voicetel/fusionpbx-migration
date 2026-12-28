@@ -113,6 +113,9 @@ func gatewayTarget(g *model.Gateway) (string, error) {
 		// callBroadcast #844: a trunk with such a target would never carry a call.
 		return "", fmt.Errorf("it uses TLS, over which VoiceML cannot place calls yet; if the carrier also takes UDP or TCP, set that transport on the gateway in FusionPBX and export again")
 	}
+	if addr, err := netip.ParseAddr(strings.Trim(host, "[]")); err == nil && addr.Is6() && !strings.HasPrefix(hostPort, "[") {
+		hostPort = "[" + hostPort + "]"
+	}
 	target := "sip:" + hostPort
 	if transport == "tcp" {
 		target += ";transport=tcp"
