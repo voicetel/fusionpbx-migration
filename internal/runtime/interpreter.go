@@ -62,6 +62,7 @@ type Call struct {
 	CallerIDName      string
 	To                string // raw To
 	From              string // raw From
+	Status            string // CallStatus: "ringing" until something answers the call
 
 	// Caller is the migrated extension that placed the call when it came
 	// from one of the domain's registered SIP devices (nil for PSTN and

@@ -401,6 +401,9 @@ func (e *exec) startDial(job *dialJob) {
 	if callerID != "" {
 		d.CallerID(callerID)
 	}
+	if e.unanswered(job) {
+		d.AnswerOnBridge()
+	}
 	action, seq := e.callbackURL(EndpointDial, nil)
 	if action == "" {
 		// No base URL: an inline <Dial> continues with the next verb
@@ -418,6 +421,23 @@ func (e *exec) startDial(job *dialJob) {
 	e.add(d.Verb())
 	e.sess.Pending = &pending{Kind: "dial", Seq: seq, Job: job}
 	e.block = true
+}
+
+// unanswered tells whether nothing has answered the caller when the job
+// starts. FreeSWITCH's bridge leaves such a caller in ringing until a called
+// party answers; <Dial> alone answers it as soon as one rings. The conference
+// and callcenter applications answer the caller themselves.
+func (e *exec) unanswered(job *dialJob) bool {
+	if job.Kind == "conference" || job.Kind == "callcenter" || e.call.Status != "ringing" || e.sess.Answered {
+		return false
+	}
+	for _, v := range e.verbs {
+		switch v.Name {
+		case "Say", "Play", "Gather", "Record":
+			return false
+		}
+	}
+	return true
 }
 
 // RecordResult carries the <Record> action callback's recording fields (and
