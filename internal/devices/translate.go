@@ -183,6 +183,15 @@ func Translate(cfg *model.Config, opts Options) (Document, error) {
 	if cfg == nil {
 		return Document{}, fmt.Errorf("devices: nil IR config")
 	}
+	opts.Transport, opts.Port = strings.ToLower(strings.TrimSpace(opts.Transport)), strings.TrimSpace(opts.Port)
+	switch opts.Transport {
+	case "", "udp", "tcp", "tls":
+	default:
+		return Document{}, fmt.Errorf("devices: --line-transport: %q is not one of udp, tcp, tls", opts.Transport)
+	}
+	if n, err := strconv.Atoi(opts.Port); opts.Port != "" && (err != nil || n < 1 || n > 65535) {
+		return Document{}, fmt.Errorf("devices: --line-port: %q is not a port", opts.Port)
+	}
 	if len(opts.Substitutions) > 0 {
 		used := map[string]bool{}
 		for _, d := range cfg.Devices {

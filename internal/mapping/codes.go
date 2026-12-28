@@ -57,6 +57,11 @@ func (e *Executor) MintCodes(cfg *model.Config, o CodeOptions) ([]CodeResult, er
 	if o.Now == nil {
 		o.Now = time.Now
 	}
+	for _, name := range o.Extensions {
+		if name = strings.TrimSpace(name); name != "" && !slices.ContainsFunc(cfg.Extensions, func(x model.Extension) bool { return x.Enabled && x.Extension == name }) {
+			return nil, fmt.Errorf("mapping: --extension: no enabled extension %q in the IR", name)
+		}
+	}
 	checks := CheckCredentials(cfg)
 	var out []CodeResult
 	for i := range cfg.Extensions {
