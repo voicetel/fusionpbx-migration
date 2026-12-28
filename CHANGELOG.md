@@ -94,6 +94,8 @@ attached by the Release workflow.
   the second got it (#255).
 - The mapping matrix said that VoiceML does not offer Voice v2 Recording
   Configurations. It does now; the migration does not use them (#258).
+- The mapping matrix said that a ring-group member set to confirm is asked twice;
+  it is three times (#260).
 
 ## v0.4.0 — 2026-12-27
 
