@@ -40,12 +40,19 @@ func (c *Client) apiPrefix() string {
 // v1Prefix starts the paths of the Voice v1 API.
 const v1Prefix = "/v1/"
 
-// absolute is the server path of a client path.
+// absolute is the server path of a client path. The 2010-04-01 API answers in
+// XML unless the path ends in .json, whatever the Accept header says; the v1
+// API knows JSON only.
 func (c *Client) absolute(path string) string {
 	if strings.HasPrefix(path, v1Prefix) {
 		return path
 	}
-	return c.apiPrefix() + path
+	path, query, found := strings.Cut(path, "?")
+	path = c.apiPrefix() + strings.TrimSuffix(path, ".json") + ".json"
+	if found {
+		path += "?" + query
+	}
+	return path
 }
 
 // nextPage is the client path of a list's next page, "" after the last one.

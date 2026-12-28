@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
-	"net/http/httptest"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -70,7 +69,7 @@ func liveRun(t *testing.T, srvURL string, state *State, persist func(*State) err
 
 func TestMappingRefsResolvedInFormBodies(t *testing.T) {
 	w := &wireTenant{}
-	srv := httptest.NewServer(w.handler(t))
+	srv := newPlatform(w.handler(t))
 	defer srv.Close()
 	res, _ := liveRun(t, srv.URL, &State{Created: map[string]Created{}}, nil)
 	if res.Failed != 0 {
@@ -89,7 +88,7 @@ func TestMappingRefsResolvedInFormBodies(t *testing.T) {
 
 func TestPhoneLookupMatchesExactNumber(t *testing.T) {
 	w := &wireTenant{}
-	srv := httptest.NewServer(w.handler(t))
+	srv := newPlatform(w.handler(t))
 	defer srv.Close()
 	_, cfg := liveRun(t, srv.URL, &State{Created: map[string]Created{}}, nil)
 	if got := cfg.Provisioned.PhoneNumbers["+16313530000"]; got != "PNright" {
@@ -99,7 +98,7 @@ func TestPhoneLookupMatchesExactNumber(t *testing.T) {
 
 func TestStatePersistedAfterEveryCreate(t *testing.T) {
 	w := &wireTenant{}
-	srv := httptest.NewServer(w.handler(t))
+	srv := newPlatform(w.handler(t))
 	defer srv.Close()
 	path := filepath.Join(t.TempDir(), "state.json")
 	saves := 0
@@ -118,7 +117,7 @@ func TestStatePersistedAfterEveryCreate(t *testing.T) {
 
 func TestPersistFailureAbortsRun(t *testing.T) {
 	w := &wireTenant{}
-	srv := httptest.NewServer(w.handler(t))
+	srv := newPlatform(w.handler(t))
 	defer srv.Close()
 	cfg := testConfig()
 	plan, _ := Plan(cfg, opts())
@@ -138,7 +137,7 @@ func TestPersistFailureAbortsRun(t *testing.T) {
 
 func TestCredentialUpdateSendsPasswordOnly(t *testing.T) {
 	w := &wireTenant{}
-	srv := httptest.NewServer(w.handler(t))
+	srv := newPlatform(w.handler(t))
 	defer srv.Close()
 	state := &State{Created: map[string]Created{}}
 	liveRun(t, srv.URL, state, nil)
@@ -153,7 +152,7 @@ func TestCredentialUpdateSendsPasswordOnly(t *testing.T) {
 
 func TestClientRetries(t *testing.T) {
 	var calls int
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	srv := newPlatform(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		calls++
 		switch {
 		case strings.HasSuffix(r.URL.Path, "/Throttled") && calls < 3:
