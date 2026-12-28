@@ -884,7 +884,7 @@ func TestInsideMembersAreReported(t *testing.T) {
 				Destinations: []model.RingGroupDestination{{Number: "1000"}, {Number: "601"}, {Number: "700"}, {Number: "701"}, {Number: "2165285911"}}},
 			{UUID: "g2", DomainUUID: "d1", Name: "sales", Extension: "601", Enabled: true,
 				Destinations: []model.RingGroupDestination{{Number: "1000"}}}},
-		FollowMes: []model.FollowMe{{DomainUUID: "d1", Extension: "1000", Destinations: []model.FollowMeDestination{{DestNumber: "700"}}}},
+		FollowMes: []model.FollowMe{{DomainUUID: "d1", Extension: "1000", Enabled: true, Destinations: []model.FollowMeDestination{{DestNumber: "700"}}}},
 	}
 	r := Build(cfg, nil, now)
 	if got := find(t, r, "ring_groups", StatusNotMigratable); len(got) != 1 || got[0].ObjectID != "600-all" ||
@@ -898,5 +898,9 @@ func TestInsideMembersAreReported(t *testing.T) {
 	}
 	if got := find(t, r, "follow_me", StatusNotMigratable); len(got) != 1 || got[0].ObjectID != "1000" {
 		t.Errorf("follow-me: %+v", got)
+	}
+	cfg.FollowMes[0].Enabled = false
+	if got := find(t, Build(cfg, nil, now), "follow_me", StatusNotMigratable); len(got) != 0 {
+		t.Errorf("disabled follow-me reported: %+v", got)
 	}
 }
