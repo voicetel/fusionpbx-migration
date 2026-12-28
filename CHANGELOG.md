@@ -99,6 +99,8 @@ attached by the Release workflow.
 - The report names the settings of a gateway that do not migrate, such as the
   From user and the codecs (#259), where an enabled gateway has them set to
   something other than FusionPBX's defaults (#261).
+- The report leaves disabled mailboxes out: their messages, greetings and
+  e-mail addresses no longer ask for a follow-up (#263).
 
 ## v0.4.0 — 2026-12-27
 
