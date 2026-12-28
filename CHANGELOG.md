@@ -36,6 +36,11 @@ attached by the Release workflow.
   not name it, and its calls went over VoiceML's carrier (#304).
 - `model` warns of a gateway that FusionPBX loads on one server only (its
   `hostname`), as it does for dialplans (#305).
+- An inbound destination saved as "Global" in FusionPBX belongs to the domain
+  that its dialplan sets, so `map --assign-destinations` assigns its number and
+  `model --domain` leaves it out for another customer. The number was skipped
+  with `no such domain ""` while the report counted it as assigned. One whose
+  dialplan sets no domain is named, for `--assign-phone` (#307).
 
 ## v0.4.2 — 2026-12-28
 
