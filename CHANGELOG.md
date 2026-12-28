@@ -33,6 +33,8 @@ Run `model` and `map` again to have this in the new `runtime.json`.
   runtime's `<Dial>` had no `answerOnBridge`, so VoiceML answered callers, and
   their carriers charged them, as soon as a phone rang, also when nobody took
   the call. A dialplan's `answer` still answers at once (#283).
+- The request VoiceML sends when a caller has hung up during a prompt no longer
+  runs the dialplan once more for the ended call (#284).
 
 ## v0.4.1 — 2026-12-28
 
