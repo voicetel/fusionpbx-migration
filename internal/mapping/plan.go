@@ -379,11 +379,14 @@ func inboundDestination(dst model.Destination) bool {
 	return dst.Enabled && (dst.Type == "" || strings.EqualFold(dst.Type, "inbound"))
 }
 
-// PublicContext tells whether fusion-runtime starts calls from outside in the
-// context of a destination. One without a context is taken as public.
+// PublicContext tells whether fusion-runtime runs the dialplan of a destination
+// in this context for calls from outside. They start in "public" and, as in
+// FusionPBX, get the dialplans of exactly that context: not those of
+// public@example.com, example.com.public or Public. A destination without a
+// context is taken as public.
 func PublicContext(context string) bool {
-	c := strings.ToLower(strings.TrimSpace(context))
-	return c == "" || c == "public" || strings.HasPrefix(c, "public@") || strings.HasSuffix(c, ".public")
+	c := strings.TrimSpace(context)
+	return c == "" || c == "public"
 }
 
 // clientDomainFirst returns the domains with the named one in front.
