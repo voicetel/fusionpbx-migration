@@ -109,6 +109,10 @@ attached by the Release workflow.
   field the HTTP server ignores. A new CI test replays every reference
   scenario through the real HTTP webhook handler with verified signatures and
   checks it gives the same TwiML as `fusion-migrate verify` (#267).
+- An outside call that is forwarded to an outside number goes through. The
+  runtime asked for the caller's own number as `callerId`, as FusionPBX's call
+  forwarding sets it, and VoiceML refuses a number that is not the account's
+  (21210). It passes the caller's number on when none is asked for (#268).
 
 ## v0.4.0 — 2026-12-27
 

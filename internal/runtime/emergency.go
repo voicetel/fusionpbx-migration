@@ -38,6 +38,12 @@ func (e *exec) stepCallerID(job *dialJob, st dialStep) string {
 	if st.CallerID != "" {
 		callerID = st.CallerID
 	}
+	if e.call.Caller == nil && strings.HasPrefix(callerID, "+") && callerID == e.vars.normalizeNumber(e.call.CallerIDNumber) {
+		// A call from outside that goes out again with the number it came from,
+		// as FusionPBX's call forwarding has it. VoiceML passes that number on by
+		// itself, and refuses it as a caller ID that was asked for.
+		callerID = ""
+	}
 	if strings.HasPrefix(callerID, "+") {
 		return callerID
 	}
