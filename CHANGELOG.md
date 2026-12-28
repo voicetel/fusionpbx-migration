@@ -96,6 +96,9 @@ attached by the Release workflow.
   Configurations. It does now; the migration does not use them (#258).
 - The mapping matrix said that a ring-group member set to confirm is asked twice;
   it is three times (#260).
+- The report names the settings of a gateway that do not migrate, such as the
+  From user and the codecs (#259), where an enabled gateway has them set to
+  something other than FusionPBX's defaults (#261).
 
 ## v0.4.0 — 2026-12-27
 
