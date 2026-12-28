@@ -60,6 +60,13 @@ attached by the Release workflow.
   a deletion by hand (#314).
 - `map` says when a number it takes over has a `VoiceFallbackUrl`. It keeps the
   address, which gets the number's calls when `fusion-runtime` fails (#315).
+- `map --assign-destinations` leaves out a number whose inbound destinations are
+  all in a non-public context, and the plan names it. `fusion-runtime` starts
+  calls from outside in `public`, so it would hang up on the callers. If you
+  still want the number on `fusion-runtime`, use `--assign-phone` (#316).
+- The report names inbound destinations in a non-public context also when the
+  site has no others. It said nothing about them, although no inbound call
+  works there (#318).
 
 ## v0.4.2 — 2026-12-28
 
