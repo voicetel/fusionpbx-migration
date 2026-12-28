@@ -106,6 +106,8 @@ type exec struct {
 	followingMe bool
 	// ringing has the ring groups whose legs are being collected, by uuid.
 	ringing map[string]bool
+	// routed counts the loopback legs the call of this exec came through.
+	routed int
 	// depth is that of the plan item being run (planItem.Depth); nested
 	// counts the execute_extension actions of this request.
 	depth, nested int
@@ -183,8 +185,14 @@ func (e *exec) hunt() {
 // collect evaluates the dialplans for the call and returns the actions of
 // those that match. Inline actions run while it does.
 func (e *exec) collect() []planItem {
+	plan, _ := e.collectUntil()
+	return plan
+}
+
+// collectUntil is collect, and tells whether a dialplan ended the hunt: one
+// that matches and does not let it continue.
+func (e *exec) collectUntil() (plan []planItem, ended bool) {
 	c := e.call
-	var plan []planItem
 	for _, dp := range e.sn.dialplans {
 		if !dp.Enabled {
 			continue
@@ -196,10 +204,10 @@ func (e *exec) collect() []planItem {
 			continue
 		}
 		if e.huntOne(dp, &plan) && !dp.Continue {
-			break
+			return plan, true
 		}
 	}
-	return plan
+	return plan, false
 }
 
 // isPublicContext reports whether calls from outside arrive in context: the
