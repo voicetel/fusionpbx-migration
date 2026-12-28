@@ -602,6 +602,7 @@ func TestBuildVoicemailDataCopy(t *testing.T) {
 			"voicemail_attach_file":           "true",
 			"voicemail_alternate_greet_id":    "g2",
 			"voicemail_local_after_forward":   "false", "voicemail_recording_instructions": "false", "alternate_voicemail_enabled": "true", "alternate_voicemail_destination": "*991001",
+			"voicemail_tutorial": "true",
 		}},
 		"v_voicemail_messages": {{
 			"voicemail_message_uuid": "m1", "voicemail_uuid": "v1",
@@ -626,7 +627,7 @@ func TestBuildVoicemailDataCopy(t *testing.T) {
 		t.Fatalf("voicemails = %d", len(cfg.Voicemails))
 	}
 	v := cfg.Voicemails[0]
-	if v.Extension != "1000" || v.MailTo != "alice@example.com" || !v.Transcription || v.AttachFile != "true" {
+	if v.Extension != "1000" || v.MailTo != "alice@example.com" || !v.Transcription || v.AttachFile != "true" || !v.Tutorial {
 		t.Errorf("mailbox = %+v", v)
 	}
 	if v.GreetingID != "g1" || v.AltGreetingID != "g2" {
