@@ -968,9 +968,14 @@ func TestBuildWarnsOfUnmodeledGatewayFields(t *testing.T) {
 	sd := snapshot(t, "5.6", map[string][]map[string]string{
 		"v_domains": {{"domain_uuid": "d1", "domain_name": "example.com"}},
 		"v_gateways": {
-			{"gateway_uuid": "g1", "domain_uuid": "d1", "gateway": "clean", "proxy": "carrier.example", "enabled": "true"},
+			// As FusionPBX's form saves a gateway with nothing special.
+			{"gateway_uuid": "g1", "domain_uuid": "d1", "gateway": "clean", "proxy": "carrier.example", "enabled": "true",
+				"expire_seconds": "800", "retry_seconds": "30", "channels": "0", "distinct_to": "false",
+				"caller_id_in_from": "false", "supress_cng": "f", "contact_in_ping": "false"},
+			{"gateway_uuid": "g3", "domain_uuid": "d1", "gateway": "off", "proxy": "carrier.example", "enabled": "false", "from_user": "user1"},
 			{"gateway_uuid": "g2", "domain_uuid": "d1", "gateway": "carrier", "proxy": "carrier.example", "enabled": "true",
-				"auth_username": "user2", "from_user": "user1", "from_domain": "carrier.example", "codec_prefs": "PCMU,PCMA"},
+				"auth_username": "user2", "from_user": "user1", "from_domain": "carrier.example", "codec_prefs": "PCMU,PCMA",
+				"caller_id_in_from": "true", "channels": "0"},
 		},
 	})
 	cfg, err := Build(sd)
@@ -986,7 +991,10 @@ func TestBuildWarnsOfUnmodeledGatewayFields(t *testing.T) {
 	if len(warnings) != 1 || warnings[0].ObjectID != "g2" || !strings.Contains(warnings[0].Detail, `"carrier"`) {
 		t.Fatalf("warnings = %+v", warnings)
 	}
-	for _, field := range []string{"auth_username", "from_user", "from_domain", "codec_prefs"} {
+	if strings.Contains(warnings[0].Detail, "channels") {
+		t.Errorf("warning names a default: %q", warnings[0].Detail)
+	}
+	for _, field := range []string{"auth_username", "from_user", "from_domain", "codec_prefs", "caller_id_in_from"} {
 		if !strings.Contains(warnings[0].Detail, field) {
 			t.Errorf("warning lacks %s: %q", field, warnings[0].Detail)
 		}
