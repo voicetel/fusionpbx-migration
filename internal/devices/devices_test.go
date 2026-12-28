@@ -413,6 +413,11 @@ func TestLineOneAndAdditionalLineRules(t *testing.T) {
 	if hasFinding(doc, "line1_override", "1") {
 		t.Fatalf("default line 1 flagged as override: %+v", doc.Findings)
 	}
+	d.Lines[1].SIPPort = "7060"
+	doc, err = Translate(singleIR(d), Options{})
+	if err != nil || hasFinding(doc, "line1_override", "1") {
+		t.Fatalf("line 1 with the target port 7060 flagged as override: %v %+v", err, doc.Findings)
+	}
 	if len(rec.AdditionalLines) != 2 || rec.AdditionalLines[0].Number != 2 || rec.AdditionalLines[1].Number != 4 {
 		t.Fatalf("additional lines order/count = %+v", rec.AdditionalLines)
 	}
