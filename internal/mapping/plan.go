@@ -473,10 +473,18 @@ func planACLs(cfg *model.Config, opts Options, domainByName map[string]*model.Do
 		})
 		for k, node := range acl.Nodes {
 			nodeType, cidr := splitACLNode(node)
-			if nodeType != "" && nodeType != "allow" {
+			switch nodeType {
+			case "allow":
+			case "deny":
 				res.Ops = append(res.Ops, Op{
 					Kind:       "ip_address",
-					SkipReason: fmt.Sprintf("deny node %s: VoiceML IP ACLs are allow-lists; enforce via firewall", cidr),
+					SkipReason: fmt.Sprintf("deny node %s: VoiceML IP ACLs are allow-lists; an address that is not listed needs a password", cidr),
+				})
+				continue
+			default:
+				res.Ops = append(res.Ops, Op{
+					Kind:       "ip_address",
+					SkipReason: fmt.Sprintf("node %d (%q) is not of the type allow, and FreeSWITCH denies it", k, node),
 				})
 				continue
 			}
@@ -485,6 +493,14 @@ func planACLs(cfg *model.Config, opts Options, domainByName map[string]*model.Do
 				res.Ops = append(res.Ops, Op{
 					Kind:       "ip_address",
 					SkipReason: fmt.Sprintf("node %d (%q): %v", k, node, err),
+				})
+				continue
+			}
+			if denied := deniedWithin(acl.Nodes, cidr); denied != "" {
+				res.Ops = append(res.Ops, Op{
+					Kind: "ip_address",
+					SkipReason: fmt.Sprintf("allow node %s: the ACL denies %s, which is part of it, and VoiceML would admit that without a password; "+
+						"in FusionPBX, replace the node by networks without it and export again", cidr, denied),
 				})
 				continue
 			}
@@ -558,6 +574,37 @@ func sanitizeLabel(name string) string {
 		}
 	}
 	return strings.Trim(b.String(), "-")
+}
+
+// deniedWithin returns the first deny node inside the allowed network, or "".
+// FreeSWITCH goes by the longest matching prefix, so such a node takes
+// addresses out of the network, while a wider one does not. Of two equal ones
+// the last counts; their order is not known here, so it is taken as a deny.
+func deniedWithin(nodes []string, allowed string) string {
+	network, ok := parseNetwork(allowed)
+	if !ok {
+		return ""
+	}
+	for _, node := range nodes {
+		nodeType, cidr := splitACLNode(node)
+		if nodeType != "deny" {
+			continue
+		}
+		if d, ok := parseNetwork(cidr); ok && d.Bits() >= network.Bits() && network.Contains(d.Addr()) {
+			return cidr
+		}
+	}
+	return ""
+}
+
+// parseNetwork reads an address or a CIDR.
+func parseNetwork(cidr string) (netip.Prefix, bool) {
+	ip, bits, err := splitCIDR(cidr)
+	if err != nil {
+		return netip.Prefix{}, false
+	}
+	p, err := netip.ParsePrefix(ip + "/" + bits)
+	return p, err == nil
 }
 
 // splitACLNode splits a stored "<type> <cidr>" node (model.AccessControl

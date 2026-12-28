@@ -53,6 +53,11 @@ attached by the Release workflow.
 - A caller who presses only the terminator of a `read` that keeps it (`+#`) has
   entered it, and `read_terminator_used` names the key. It counted as no entry
   (#311).
+- `map --map-acl` leaves out an allowed network that has a denied address in it,
+  and an entry without a type. FusionPBX refuses such addresses, but VoiceML
+  admitted them without a password. If you mapped an ACL with deny entries, run
+  `map` again: what it lists as left over is still admitted until `--prune` or
+  a deletion by hand (#314).
 
 ## v0.4.2 — 2026-12-28
 
