@@ -60,6 +60,10 @@ Run `model` and `map` again to have this in the new `runtime.json`.
   callBroadcast-opensips #29) and list online presence, the operator panel and
   feature lamps as the remaining gaps; the cutover runbook has a BLF check
   (#288).
+- The report names enabled mailboxes with a `voicemail_sms_to` address as a
+  manual follow-up: FusionPBX can send SMS new-message notices
+  (`voicemail/voicemail_to_sms`, `send_sms.lua`), which the migration does not
+  (#293).
 
 ## v0.4.1 — 2026-12-28
 
