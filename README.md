@@ -185,8 +185,14 @@ Headlines:
   reported per phone. Phones re-provision against the migrated provisioning
   URL (host changes only); ATAs and third-party softphones are configured by
   hand. See [`docs/devices.md`](docs/devices.md).
-- **Fax**, **operator panel / BLF / presence**, and **meetings (video)**
-  remain gaps.
+- **Fax** and **meetings (video)** remain gaps. The **operator panel**,
+  online/offline **presence**, and the **lamps of features** (call flow, do
+  not disturb, parking, agent status) have no VoiceML counterpart. **BLF of
+  extension calls** is provided by VoiceML's SIP servers (`Event: dialog`),
+  but has been proven in a lab only and not yet tried with a migrated phone;
+  BLF between phones on different SIP servers waits for rollout
+  (callBroadcast-opensips #29). `fusion-migrate devices` imports BLF keys;
+  check each migrated phone's BLF keys before cutover.
 - **Gateways / BYO trunks** — `map --map-gateway <name>=byoc` sends calls
   through a FusionPBX gateway to its own carrier over a VoiceML BYOC trunk;
   any other gateway's calls go over VoiceML's carrier. The carrier has to
