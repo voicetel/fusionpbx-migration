@@ -958,20 +958,21 @@ func (b *builder) simpleFeatures() {
 		b.add("pin_numbers", "", StatusApproximated,
 			fmt.Sprintf("%d PIN number(s) checked by the runtime's pin_number.lua equivalent (database, list and voicemail-password modes)", n))
 	}
-	if n := len(b.cfg.Voicemails); n > 0 {
-		var msgs, greets, withEmail int
-		for _, v := range b.cfg.Voicemails {
+	boxes, greetings := b.voicemails()
+	if n := len(boxes); n > 0 {
+		var msgs, withEmail int
+		for _, v := range boxes {
 			msgs += len(v.Messages)
 			if strings.TrimSpace(v.MailTo) != "" {
 				withEmail++
 			}
 		}
-		greets = len(b.cfg.VoicemailGreetings)
+		greets := len(greetings)
 		detail := fmt.Sprintf("%d voicemail box(es), %d existing message(s) and %d greeting(s). Going-forward voicemail is Twilio's TwiML composition (greeting + <Record> + the account's recording storage)", n, msgs, greets)
 		if greets == 0 {
 			detail += "; no greeting audio found — a default <Say> greeting is used until one is recorded"
 		}
-		total, pending := b.voicemailAudio()
+		total, pending := voicemailAudio(boxes, greetings)
 		switch {
 		case total == 0:
 			detail += "; no voicemail audio files to upload"
@@ -1070,21 +1071,40 @@ func (b *builder) phoneNumbers() {
 	}
 }
 
+// voicemails returns the enabled mailboxes and the greetings, without those of
+// disabled mailboxes, which neither FusionPBX nor fusion-runtime uses.
+func (b *builder) voicemails() (boxes []model.Voicemail, greetings []model.VoicemailGreeting) {
+	disabled := map[string]bool{} // domain|voicemail_id
+	for _, box := range b.cfg.Voicemails {
+		if box.Enabled {
+			boxes = append(boxes, box)
+		} else {
+			disabled[box.DomainUUID+"|"+box.Extension] = true
+		}
+	}
+	for _, g := range b.cfg.VoicemailGreetings {
+		if g.Mailbox == "" || !disabled[g.DomainUUID+"|"+g.Mailbox] {
+			greetings = append(greetings, g)
+		}
+	}
+	return boxes, greetings
+}
+
 // voicemailAudio counts the voicemail audio (greetings, messages, and the
 // introductions and mailbox names that exist) and how much of it lacks a
 // media-store URL. FusionPBX may keep the audio in files, of which the
 // database does not tell.
-func (b *builder) voicemailAudio() (total, pending int) {
+func voicemailAudio(boxes []model.Voicemail, greetings []model.VoicemailGreeting) (total, pending int) {
 	count := func(url string) {
 		total++
 		if url == "" {
 			pending++
 		}
 	}
-	for _, g := range b.cfg.VoicemailGreetings {
+	for _, g := range greetings {
 		count(g.MigratedURL)
 	}
-	for _, box := range b.cfg.Voicemails {
+	for _, box := range boxes {
 		if box.NameFile != "" || box.NameURL != "" {
 			count(box.NameURL)
 		}
