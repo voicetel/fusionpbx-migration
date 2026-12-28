@@ -18,17 +18,19 @@ func firstValue(row map[string]string, keys ...string) string {
 }
 
 // deviceBool reads the boolean text used by the device tables. The device
-// schema has used both true/false and 1/0 over the supported range; an absent
-// or empty column uses def.
+// schema has used true/false and 1/0 over the supported range, and Postgres
+// boolean columns reach the model as t/f when pg_dump omits CREATE TABLE
+// (a data-only dump) or declares them as text, as in flag (#51). An absent,
+// empty or unrecognized column uses def.
 func deviceBool(row map[string]string, def bool, keys ...string) bool {
 	value := strings.ToLower(firstValue(row, keys...))
 	if value == "" {
 		return def
 	}
 	switch value {
-	case "true", "1", "yes", "on":
+	case "true", "t", "1", "yes", "on":
 		return true
-	case "false", "0", "no", "off":
+	case "false", "f", "0", "no", "off":
 		return false
 	default:
 		return def
