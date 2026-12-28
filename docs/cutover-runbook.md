@@ -315,9 +315,13 @@ systems and compare observable behavior (answers, prompts, DTMF paths,
 terminal states, caller ID presented):
 
 1. **Source:** call the DID/extension on the live FusionPBX install.
-2. **Target:** call the migrated VoiceML number (before porting, use the
-   tenant's test DIDs with the same destination numbers — the runtime keys on
-   `destination_number`, not on the dialed DID).
+2. **Target:** call the migrated VoiceML number. Before porting, use a test
+   number of the tenant. The inbound routes do not know that number, and a call
+   to it would only be hung up, so its voice webhook (POST) names the number it
+   stands for, without the `+`:
+   `https://<runtime-host>/domain/{uuid}/voice?transfer_to=12165550101&context=public`.
+   Change `transfer_to` for the next number, and give the test number its former
+   webhook back in the end: `map` and `teardown` do not touch it.
 3. Record both legs; compare against the suite's expects.
 4. Re-run any mismatch through the offline suite first: if it reproduces
    there, it is a runtime/IR bug — fix, `--update` with review, redeploy.

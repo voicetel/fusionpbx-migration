@@ -101,6 +101,9 @@ attached by the Release workflow.
   something other than FusionPBX's defaults (#261).
 - The report leaves disabled mailboxes out: their messages, greetings and
   e-mail addresses no longer ask for a follow-up (#263).
+- The runbook's comparison before the numbers are ported works: it said to call a
+  test number as it is, which the runtime hangs up. The number's webhook has to
+  name the number it stands for (#265).
 
 ## v0.4.0 — 2026-12-27
 
