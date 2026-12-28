@@ -990,6 +990,32 @@ func TestMailboxTutorialFollowUp(t *testing.T) {
 	}
 }
 
+func TestDestinationContextReported(t *testing.T) {
+	cfg := testConfig()
+	cfg.Destinations = []model.Destination{
+		{UUID: "d1", Number: "+12165285911", Type: "inbound", Context: "public", Enabled: true},
+		{UUID: "d2", Number: "+18029886911", Type: "inbound", Context: "custom-inbound", Enabled: true},
+		{UUID: "d3", Number: "+16313530000", Type: "inbound", Context: "custom-inbound", Enabled: false},
+	}
+	r := Build(cfg, nil, now)
+	got := find(t, r, "destinations", StatusManualFollowUp)
+	var custom []Entry
+	for _, e := range got {
+		if e.ObjectID == "+18029886911" {
+			custom = append(custom, e)
+		}
+		if e.ObjectID == "+16313530000" {
+			t.Errorf("disabled destination reported: %+v", e)
+		}
+		if strings.Contains(e.Detail, "+18029886911") {
+			t.Errorf("custom-context destination listed in normal destination report: %+v", e)
+		}
+	}
+	if len(custom) != 1 || !strings.Contains(custom[0].Detail, `context "custom-inbound"`) || !strings.Contains(custom[0].Detail, "public") {
+		t.Fatalf("custom context entries = %+v", got)
+	}
+}
+
 func TestMailboxSMSNotificationFollowUp(t *testing.T) {
 	cfg := testConfig()
 	cfg.Voicemails = []model.Voicemail{
