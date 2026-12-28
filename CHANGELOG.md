@@ -85,6 +85,9 @@ attached by the Release workflow.
   columns, disabled profiles, phones, lines and settings came out enabled,
   shared lines came out unshared, and protected keys came out unprotected.
   Run `model` again from that snapshot, then `map` and `devices` as needed (#252).
+- With a data-only `pg_dump`, do not disturb, call forwarding on busy and on no
+  answer, and direct dial of an IVR menu came out off for everybody. Run `model`
+  again from that snapshot, then `media` and `map` (#253).
 
 ## v0.4.0 — 2026-12-27
 
