@@ -1017,13 +1017,15 @@ func TestDestinationContextReported(t *testing.T) {
 }
 
 func TestOnlyDestinationInCustomContextReported(t *testing.T) {
-	cfg := testConfig()
-	cfg.Destinations = []model.Destination{
-		{UUID: "d1", Number: "+18029886911", Type: "inbound", Context: "custom-inbound", Enabled: true},
-	}
-	got := find(t, Build(cfg, nil, now), "destinations", StatusManualFollowUp)
-	if len(got) != 1 || got[0].ObjectID != "+18029886911" || !strings.Contains(got[0].Detail, `context "custom-inbound"`) {
-		t.Fatalf("destinations = %+v", got)
+	for _, context := range []string{"custom-inbound", "public@pbx.example.com", "pbx.example.com.public", "Public"} {
+		cfg := testConfig()
+		cfg.Destinations = []model.Destination{
+			{UUID: "d1", Number: "+18029886911", Type: "inbound", Context: context, Enabled: true},
+		}
+		got := find(t, Build(cfg, nil, now), "destinations", StatusManualFollowUp)
+		if len(got) != 1 || got[0].ObjectID != "+18029886911" || !strings.Contains(got[0].Detail, `uses context "`+context+`"`) {
+			t.Errorf("%s: destinations = %+v", context, got)
+		}
 	}
 }
 
