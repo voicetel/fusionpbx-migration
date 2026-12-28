@@ -467,6 +467,21 @@ func (b *builder) extensions() {
 		if ext.Vars["limit_max"] == "" {
 			ext.Vars["limit_max"] = "5"
 		}
+		// directory.lua derives directory_full_name from the first and last name
+		// and emits the visibility variables only when the flags are true.
+		first, last := strings.TrimSpace(s(row, "directory_first_name")), strings.TrimSpace(s(row, "directory_last_name"))
+		if first != "" {
+			ext.Vars["directory_full_name"] = first
+			if last != "" {
+				ext.Vars["directory_full_name"] = first + " " + last
+			}
+		}
+		if ext.DirectoryVisible {
+			ext.Vars["directory-visible"] = "true"
+		}
+		if flag(row, "directory_exten_visible", false) {
+			ext.Vars["directory-exten-visible"] = "true"
+		}
 		// directory.lua appends extension settings after the column-based
 		// variables, so a same-named variable setting wins over the column.
 		// Password-bearing names are never kept (runtime.json has no secrets).
