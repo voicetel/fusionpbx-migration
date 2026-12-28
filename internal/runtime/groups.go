@@ -52,6 +52,7 @@ func (e *exec) actRingGroup(key string) {
 		e.note("ring group %q caller-ID number prefix %q cannot be presented (VoiceML presents owned/verified numbers only)", rg.Name, rg.CIDNumberPrefix)
 	}
 
+	defer e.enterGroup(rg)()
 	job := &dialJob{Kind: "ringgroup", Ref: rg.UUID, CallerID: e.dialCallerID()}
 	if rg.CallerIDNumber != "" {
 		job.CallerID = e.vars.normalizeNumber(rg.CallerIDNumber)
@@ -303,7 +304,7 @@ func (e *exec) memberLegs(number string) []leg {
 		return []leg{{Kind: "sip", Target: e.sipTarget(x.Extension + "@" + e.call.DomainName)}}
 	}
 	if isDigitString(strings.TrimPrefix(number, "+")) {
-		return e.numberLeg(number)
+		return e.dialedLegs(number)
 	}
 	return e.legsFor(number) // a dial string (user/…, sofia/…, sip URI)
 }
@@ -487,7 +488,7 @@ func (e *exec) followMeLegs(fm *model.FollowMe) ([]leg, int) {
 			continue
 		}
 		if isDigitString(strings.TrimPrefix(num, "+")) {
-			add(e.numberLeg(num)...)
+			add(e.dialedLegs(num)...)
 			continue
 		}
 		if strings.HasPrefix(num, "user/") {

@@ -1,6 +1,7 @@
 package report
 
 import (
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -840,5 +841,31 @@ func TestHistoryAndContactsPromiseNoImport(t *testing.T) {
 		if len(rows) != 1 || !strings.Contains(rows[0].Detail, "not imported") {
 			t.Errorf("%s: got %+v", table, rows)
 		}
+	}
+}
+
+func TestInsideMembersAreReported(t *testing.T) {
+	cfg := &model.Config{
+		Extensions: []model.Extension{{UUID: "a", DomainUUID: "d1", Extension: "1000", Enabled: true}},
+		IVRMenus:   []model.IVRMenu{{DomainUUID: "d1", Name: "main", Extension: "700"}, {DomainUUID: "d2", Name: "other", Extension: "701"}},
+		RingGroups: []model.RingGroup{
+			{UUID: "g1", DomainUUID: "d1", Name: "all", Extension: "600", Enabled: true,
+				Destinations: []model.RingGroupDestination{{Number: "1000"}, {Number: "601"}, {Number: "700"}, {Number: "701"}, {Number: "2165285911"}}},
+			{UUID: "g2", DomainUUID: "d1", Name: "sales", Extension: "601", Enabled: true,
+				Destinations: []model.RingGroupDestination{{Number: "1000"}}}},
+		FollowMes: []model.FollowMe{{DomainUUID: "d1", Extension: "1000", Destinations: []model.FollowMeDestination{{DestNumber: "700"}}}},
+	}
+	r := Build(cfg, nil, now)
+	if got := find(t, r, "ring_groups", StatusNotMigratable); len(got) != 1 || got[0].ObjectID != "600-all" ||
+		!strings.Contains(got[0].Detail, `ring: 700 (IVR menu "main");`) {
+		t.Errorf("ring groups, not migratable: %+v", got)
+	}
+	if got := find(t, r, "ring_groups", StatusApproximated); !slices.ContainsFunc(got, func(e Entry) bool {
+		return e.ObjectID == "600-all" && strings.HasSuffix(e.Detail, `: 601 (ring group "sales")`)
+	}) {
+		t.Errorf("ring groups, approximated: %+v", got)
+	}
+	if got := find(t, r, "follow_me", StatusNotMigratable); len(got) != 1 || got[0].ObjectID != "1000" {
+		t.Errorf("follow-me: %+v", got)
 	}
 }
