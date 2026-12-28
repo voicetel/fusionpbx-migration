@@ -48,6 +48,8 @@ Run `model` and `map` again to have this in the new `runtime.json`.
   Apps, still with 5060 (apps-voiceml-org #360): until that is fixed, a
   provisioned phone cannot register. The runbook has the server and ports for
   phones configured by hand (#286).
+- `fusion-runtime` checks the signature of a webhook with a repeated form field
+  as VoiceML now makes it: over the first value only (#287).
 
 ## v0.4.1 — 2026-12-28
 
