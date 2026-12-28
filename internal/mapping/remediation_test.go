@@ -291,6 +291,49 @@ func TestPlanNamesANumberOfNoDomain(t *testing.T) {
 	}
 }
 
+func TestPlanLeavesOutANumberInANonPublicContext(t *testing.T) {
+	cfg := testConfig()
+	cfg.Domains = append(cfg.Domains, model.Domain{UUID: "d-uuid-2", Name: "other.example.com"})
+	cfg.Destinations = []model.Destination{
+		{DomainUUID: "d-uuid-1", Number: "+12165550101", Context: "custom", Enabled: true},
+		{DomainUUID: "d-uuid-1", Number: "+18025550102", Context: "custom", Enabled: true}, // the public one decides
+		{DomainUUID: "d-uuid-2", Number: "+18025550102", Context: "Public", Enabled: true},
+		{DomainUUID: "d-uuid-1", Number: "+16315550104", Context: "public@pbx.example.com", Enabled: true},
+		{DomainUUID: "d-uuid-1", Number: "+12085550103", Context: "pbx.example.com.public", Enabled: true},
+		{DomainUUID: "d-uuid-1", Number: "+18025550106", Context: "custom", Enabled: false},
+		{DomainUUID: "d-uuid-1", Number: "+12085550110", Context: "custom", Type: "outbound", Enabled: true},
+	}
+	skipped := func(plan *PlanResult) (out []string) {
+		for _, op := range plan.Ops {
+			if op.Kind == "phone_number" && !op.Executable() {
+				out = append(out, op.SkipReason)
+			}
+		}
+		return out
+	}
+	o := opts()
+	o.PhoneAssignments, o.AssignDestinations = nil, true
+	plan, err := Plan(cfg, o)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]string{"+18025550102": "d-uuid-2", "+16315550104": "d-uuid-1", "+12085550103": "d-uuid-1"}
+	if !maps.Equal(plan.Phones, want) {
+		t.Errorf("phones = %v, want %v", plan.Phones, want)
+	}
+	if got := skipped(plan); len(got) != 1 || !strings.HasPrefix(got[0], `+12165550101 is an inbound destination in context "custom"`) {
+		t.Errorf("skipped = %q", got)
+	}
+
+	o.PhoneAssignments = map[string]string{"+12165550101": "pbx.example.com"}
+	if plan, err = Plan(cfg, o); err != nil {
+		t.Fatal(err)
+	}
+	if got := skipped(plan); plan.Phones["+12165550101"] != "d-uuid-1" || len(got) != 0 {
+		t.Errorf("--assign-phone does not decide: %v %q", plan.Phones, got)
+	}
+}
+
 func TestStrongPassword(t *testing.T) {
 	for p, want := range map[string]bool{
 		"Secret-Pass-1": true, "short1A": false, "alllowercase12": false,
