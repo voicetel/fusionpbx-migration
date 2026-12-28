@@ -3,7 +3,6 @@ package mapping
 import (
 	"encoding/json"
 	"net/http"
-	"net/http/httptest"
 	"os"
 	"strings"
 	"testing"
@@ -344,7 +343,7 @@ func (f *fakeTenant) handler() http.Handler {
 
 func TestExecutorLiveAndIdempotent(t *testing.T) {
 	f := &fakeTenant{numbers: map[string]string{"+16313530000": "PN0000000000000000000000001"}}
-	srv := httptest.NewServer(f.handler())
+	srv := newPlatform(f.handler())
 	defer srv.Close()
 
 	cfg := testConfig()
@@ -448,7 +447,7 @@ func TestExecutorLiveAndIdempotent(t *testing.T) {
 
 func TestExecutorPhoneNotOnTenant(t *testing.T) {
 	f := &fakeTenant{numbers: map[string]string{}} // tenant owns no numbers
-	srv := httptest.NewServer(f.handler())
+	srv := newPlatform(f.handler())
 	defer srv.Close()
 
 	cfg := testConfig()
@@ -489,7 +488,7 @@ func TestExecutorUnresolvedParentSkipsChild(t *testing.T) {
 	// credential op skipped on the unresolved ref — not posting to a path
 	// with a literal {state:…} in it.
 	var paths []string
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	srv := newPlatform(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		paths = append(paths, r.URL.Path)
 		w.Header().Set("Content-Type", "application/json")
 		if r.Method == "GET" {

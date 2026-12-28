@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
-	"net/http/httptest"
 	"net/url"
 	"slices"
 	"strconv"
@@ -196,7 +195,7 @@ func (n *tenant) total() int {
 func newTenant(t *testing.T) (*tenant, string) {
 	t.Helper()
 	n := &tenant{rows: map[string][]map[string]any{}, mappings: map[string]bool{}}
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	srv := newPlatform(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		r.URL.Path = strings.TrimSuffix(r.URL.Path, ".json")
 		n.ServeHTTP(w, r)
 	}))
