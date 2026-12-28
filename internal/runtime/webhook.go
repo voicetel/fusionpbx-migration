@@ -36,7 +36,7 @@ func (in *Interpreter) Webhook(domainUUID, endpoint string, query, form url.Valu
 // call; every other call is an inbound call in the public context. That includes
 // a carrier's call to the SIP domain, which has SIP addresses for both parties.
 func (in *Interpreter) webhookCall(domainUUID string, form url.Values) *Call {
-	from, to := form.Get("From"), form.Get("To")
+	from, to := withoutReferences(form.Get("From")), withoutReferences(form.Get("To"))
 	c := &Call{
 		CallSid:           form.Get("CallSid"),
 		DomainUUID:        domainUUID,
@@ -44,7 +44,7 @@ func (in *Interpreter) webhookCall(domainUUID string, form url.Values) *Call {
 		Context:           "public",
 		DestinationNumber: partyNumber(to),
 		CallerIDNumber:    partyNumber(from),
-		CallerIDName:      form.Get("CallerName"),
+		CallerIDName:      withoutReferences(form.Get("CallerName")),
 		To:                to,
 		From:              from,
 	}

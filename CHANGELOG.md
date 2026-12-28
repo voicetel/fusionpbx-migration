@@ -132,6 +132,11 @@ attached by the Release workflow.
   before the start of the value, which dropped the webhook HTTP connection
   with no TwiML. As in FreeSWITCH, an offset reaching further back than the
   value is long keeps the whole value (#271).
+- **Security:** a caller could choose a name with `${...}` references in it.
+  The runtime evaluated them, and a name that refers to itself several times
+  kept it busy without end. As in FreeSWITCH, the caller's name and addresses
+  and a transfer's target can no longer hold a reference, and one expansion
+  follows at most 10,000 of them (#272).
 
 ## v0.4.0 — 2026-12-27
 

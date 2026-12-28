@@ -29,6 +29,8 @@ type Vars struct {
 	strftimeTZ func(args string) string
 	strepoch   func() string // the current time
 	hash       func(args string) string
+	// refs counts the references of the running Expand, nested ones included.
+	refs, nested int
 	// translations are the number translation profiles by name.
 	translations map[string][]model.TranslationRule
 }
@@ -97,7 +99,37 @@ const maxExpandDepth = 20
 //     uuid_record for the call itself; any other call needs live switch
 //     state and is left verbatim (and logged), so that it surfaces instead
 //     of silently vanishing.
-func (v *Vars) Expand(s string) string { return v.expand(s, 0) }
+func (v *Vars) Expand(s string) string {
+	if v.nested == 0 {
+		v.refs = 0
+	}
+	v.nested++
+	defer func() { v.nested-- }()
+	return v.expand(s, 0)
+}
+
+// maxReferences bounds the references that one Expand follows: values that
+// refer to each other several times multiply on every level.
+const maxReferences = 10000
+
+// withoutReferences makes text from a caller harmless, as FreeSWITCH does for
+// a caller profile (switch_var_clean_string): "${" becomes "%{".
+func withoutReferences(s string) string {
+	out, dollar := []byte(s), -1
+	for i, c := range out {
+		switch {
+		case c == '$':
+			dollar = i
+		case dollar < 0 || c == '\\':
+		default:
+			if c == '{' {
+				out[dollar] = '%'
+			}
+			dollar = -1
+		}
+	}
+	return string(out)
+}
 
 func (v *Vars) expand(s string, depth int) string {
 	if depth > maxExpandDepth {
@@ -111,6 +143,12 @@ func (v *Vars) expand(s string, depth int) string {
 		}
 		end := closingBrace(s, start+2)
 		if end < 0 {
+			break
+		}
+		if v.refs++; v.refs > maxReferences {
+			if v.refs == maxReferences+1 {
+				logf("variables refer to each other more than %d times; the rest is left as it is", maxReferences)
+			}
 			break
 		}
 		inner := s[start+2 : end]
