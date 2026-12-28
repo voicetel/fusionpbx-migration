@@ -17,7 +17,7 @@ func migrated(t *testing.T) (*tenant, string, *State) {
 	return n, base, state
 }
 
-func mapPhones(t *testing.T, base string, state *State) {
+func mapPhones(t *testing.T, base string, state *State) *RunResult {
 	t.Helper()
 	cfg, o := testConfig(), opts()
 	delete(o.PhoneAssignments, "+12165285911")
@@ -28,6 +28,28 @@ func mapPhones(t *testing.T, base string, state *State) {
 	res, err := executor(base, state).Run(plan, cfg, o)
 	if err != nil || res.Failed != 0 {
 		t.Fatalf("map: %+v, %v", res, err)
+	}
+	return res
+}
+
+func TestMapNamesTheFallbackURLOfANumber(t *testing.T) {
+	const fallback = "https://old.example.com/down"
+	n, base := newTenant(t)
+	n.rows["phones"] = []map[string]any{{"sid": "PN1", "phone_number": "+16313530000", "voice_fallback_url": fallback}}
+	state := emptyState()
+	for run, want := range []int{1, 0} { // only when the number is taken over
+		notes := 0
+		for _, r := range mapPhones(t, base, state).Results {
+			if strings.Contains(r.Note, fallback) {
+				notes++
+			}
+		}
+		if notes != want {
+			t.Errorf("run %d: %d notes, want %d", run+1, notes, want)
+		}
+	}
+	if got := n.rows["phones"][0]["voice_fallback_url"]; got != fallback {
+		t.Errorf("voice_fallback_url = %v", got)
 	}
 }
 
