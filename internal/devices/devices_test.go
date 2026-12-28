@@ -414,7 +414,7 @@ func TestLineOneAndAdditionalLineRules(t *testing.T) {
 		t.Fatalf("additional lines order/count = %+v", rec.AdditionalLines)
 	}
 	l2 := rec.AdditionalLines[0]
-	if l2.Enabled || l2.SharedLine != "shared" || l2.Transport != "" || l2.Port != "" || l2.UserID != "1001" || !hasFinding(doc, "duplicate_line_number", "2") ||
+	if l2.Enabled || l2.SharedLine != "shared" || l2.Transport != "" || l2.Port != "7060" || l2.UserID != "1001" || !hasFinding(doc, "duplicate_line_number", "2") ||
 		!hasFinding(doc, "line_transport_defaulted", "2") || !hasFinding(doc, "line_port_defaulted", "2") || !hasFinding(doc, "line_proxy_dropped", "2") {
 		t.Fatalf("line 2 translation = %+v findings %+v", l2, doc.Findings)
 	}
@@ -431,6 +431,27 @@ func TestLineOneAndAdditionalLineRules(t *testing.T) {
 	al := doc.Devices[0].AdditionalLines[0]
 	if al.Transport != "tls" || al.Port != "5061" || hasFinding(doc, "line_transport_defaulted", "2") || hasFinding(doc, "line_port_defaulted", "2") {
 		t.Fatalf("override transport/port not applied cleanly: %+v %+v", al, doc.Findings)
+	}
+
+	// TLS additional lines default to the edge's TLS port 7061; an explicit
+	// --line-port still wins.
+	d.Lines = []model.DeviceLine{
+		{LineNumber: "1", ExtensionUUID: "ext-1", Extension: "1001", Enabled: true},
+		{LineNumber: "2", ExtensionUUID: "ext-1", Extension: "1001", Enabled: true},
+	}
+	doc, err = Translate(singleIR(d), Options{Transport: "tls"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if al := doc.Devices[0].AdditionalLines[0]; al.Transport != "tls" || al.Port != "7061" {
+		t.Fatalf("tls default port not 7061: %+v", al)
+	}
+	doc, err = Translate(singleIR(d), Options{Transport: "tls", Port: "5061"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if al := doc.Devices[0].AdditionalLines[0]; al.Port != "5061" {
+		t.Fatalf("explicit port override not applied: %+v", al)
 	}
 
 	// Line 1 overrides all reported (including disabled flag and secondary proxy).

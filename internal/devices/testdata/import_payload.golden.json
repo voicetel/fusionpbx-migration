@@ -109,6 +109,7 @@
             "user_id": "1002",
             "display_name": "Support",
             "label": "Support 2",
+            "port": "7060",
             "register_expires": "300",
             "shared_line": "shared",
             "enabled": true
