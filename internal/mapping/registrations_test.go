@@ -3,7 +3,6 @@ package mapping
 import (
 	"encoding/json"
 	"net/http"
-	"net/http/httptest"
 	"slices"
 	"strings"
 	"testing"
@@ -17,7 +16,7 @@ const showRegistrations = `reg_user,realm,token,url,expires,network_ip,network_p
 `
 
 func TestEndpoints(t *testing.T) {
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	srv := newPlatform(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != "GET" || r.URL.Path != acct+"/SIP/Registrations" {
 			t.Errorf("unexpected request %s %s", r.Method, r.URL.Path)
 		}
