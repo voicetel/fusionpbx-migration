@@ -29,6 +29,10 @@ Run `model` and `map` again to have this in the new `runtime.json`.
   VoiceML has no setting for these on a single extension, and they were dropped
   without a word (#280). A `nibble_account` gets a warning of its own: nothing
   charges calls to it on VoiceML (#281).
+- A caller stays in ringing until somebody picks up, as with FusionPBX. The
+  runtime's `<Dial>` had no `answerOnBridge`, so VoiceML answered callers, and
+  their carriers charged them, as soon as a phone rang, also when nobody took
+  the call. A dialplan's `answer` still answers at once (#283).
 
 ## v0.4.1 — 2026-12-28
 
