@@ -1034,7 +1034,8 @@ func TestExtensionDirectoryVariables(t *testing.T) {
 	sd := snapshot(t, "5.6", map[string][]map[string]string{
 		"v_domains": {{"domain_uuid": "d1", "domain_name": "example.com"}},
 		"v_extensions": {
-			{"extension_uuid": "e1", "domain_uuid": "d1", "extension": "1000", "number_alias": "5000"},
+			{"extension_uuid": "e1", "domain_uuid": "d1", "extension": "1000", "number_alias": "5000",
+				"call_group": "sales,support", "extension_language": "fr", "extension_dialect": "fr", "extension_voice": "amelie"},
 			{"extension_uuid": "e2", "domain_uuid": "d1", "extension": "1001"},
 		},
 		"v_extension_settings": {
@@ -1065,9 +1066,19 @@ func TestExtensionDirectoryVariables(t *testing.T) {
 			"domain_uuid": "d1", "domain_name": "example.com", "extension_uuid": tc.uuid,
 			"caller_id_name": tc.cidName, "caller_id_number": tc.number,
 		}
+		if tc.uuid == "e1" {
+			want["call_group"], want["default_language"], want["default_dialect"], want["default_voice"] = "sales,support", "fr", "fr", "amelie"
+		}
 		for k, v := range want {
 			if got := e.Vars[k]; got != v {
 				t.Errorf("%s Vars[%s] = %q, want %q", tc.uuid, k, got, v)
+			}
+		}
+		if tc.uuid == "e2" {
+			for _, k := range []string{"call_group", "default_language", "default_dialect", "default_voice"} {
+				if _, ok := e.Vars[k]; ok {
+					t.Errorf("e2 unexpected %s in Vars", k)
+				}
 			}
 		}
 	}
