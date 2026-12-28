@@ -325,11 +325,19 @@ func (b *builder) unlabelledDomains() map[string]string {
 func (b *builder) destinations() {
 	type unprefixedDest struct{ id, detail string }
 	var dids, patterns []string
-	var noCountry []unprefixedDest
+	var noCountry, badContext []unprefixedDest
 	shared := map[string]bool{}
 	owners := mapping.DestinationDomains(b.cfg)
 	for _, d := range b.cfg.Destinations {
 		if !d.Enabled || (d.Type != "" && !strings.EqualFold(d.Type, "inbound")) {
+			continue
+		}
+		if ctx := strings.TrimSpace(d.Context); ctx != "" && !isPublicContext(ctx) {
+			id := strings.TrimSpace(d.Number)
+			if id == "" {
+				id = d.UUID
+			}
+			badContext = append(badContext, unprefixedDest{id, fmt.Sprintf("inbound destination uses context %q; fusion-runtime starts calls from outside in context \"public\", so its dialplan in %q does not run: move the route to the public context or route the number into %q before cutover", ctx, ctx, ctx)})
 			continue
 		}
 		e164, problem := d.ResolveE164()
@@ -392,6 +400,16 @@ func (b *builder) destinations() {
 	for _, u := range noCountry {
 		b.add("destinations", u.id, StatusManualFollowUp, u.detail)
 	}
+	sort.Slice(badContext, func(i, j int) bool { return badContext[i].id < badContext[j].id })
+	for _, u := range badContext {
+		b.add("destinations", u.id, StatusManualFollowUp, u.detail)
+	}
+}
+
+// isPublicContext matches fusion-runtime's public-context names.
+func isPublicContext(s string) bool {
+	c := strings.ToLower(strings.TrimSpace(s))
+	return c == "public" || strings.HasPrefix(c, "public@") || strings.HasSuffix(c, ".public")
 }
 
 // siteCountry says how fusion-runtime reads outside numbers without a country
