@@ -58,6 +58,10 @@ fusion-migrate model --snapshot snapshot/ --domain a.example.com --out a/ir.json
 fusion-migrate model --snapshot snapshot/ --domain b.example.com --out b/ir.json
 ```
 
+A gateway of another domain that the customer's outbound routes dial comes along,
+without its password. Whether the customer may keep using that carrier account
+is for you to settle before `--map-gateway`.
+
 Domains that belong together can stay in one IR. Then `map --client-domain`
 chooses the one that Voice SDK clients are called on, which is the first SIP
 domain the account ever had.

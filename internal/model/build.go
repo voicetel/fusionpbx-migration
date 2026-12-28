@@ -1136,6 +1136,10 @@ func (b *builder) gateways() {
 			Context:       s(row, "context"),
 			Enabled:       flag(row, "enabled", true),
 		})
+		if host := s(row, "hostname"); host != "" && flag(row, "enabled", true) {
+			b.cfg.Warnings = append(b.cfg.Warnings, Warning{Feature: "gateways", ObjectID: uuid,
+				Detail: fmt.Sprintf("FusionPBX loads gateway %q on the server %q only; if that is not the server being migrated, its calls failed there and the bridge's next target was used", s(row, "gateway"), host)})
+		}
 		if extra := unmodeledGatewayFields(row); len(extra) > 0 && flag(row, "enabled", true) {
 			b.cfg.Warnings = append(b.cfg.Warnings, Warning{
 				Feature: "gateways", ObjectID: uuid,
