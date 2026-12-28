@@ -332,7 +332,7 @@ func (b *builder) destinations() {
 		if !d.Enabled || (d.Type != "" && !strings.EqualFold(d.Type, "inbound")) {
 			continue
 		}
-		if ctx := strings.TrimSpace(d.Context); ctx != "" && !isPublicContext(ctx) {
+		if ctx := strings.TrimSpace(d.Context); !mapping.PublicContext(ctx) {
 			id := strings.TrimSpace(d.Number)
 			if id == "" {
 				id = d.UUID
@@ -404,12 +404,6 @@ func (b *builder) destinations() {
 	for _, u := range badContext {
 		b.add("destinations", u.id, StatusManualFollowUp, u.detail)
 	}
-}
-
-// isPublicContext matches fusion-runtime's public-context names.
-func isPublicContext(s string) bool {
-	c := strings.ToLower(strings.TrimSpace(s))
-	return c == "public" || strings.HasPrefix(c, "public@") || strings.HasSuffix(c, ".public")
 }
 
 // siteCountry says how fusion-runtime reads outside numbers without a country

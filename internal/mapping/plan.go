@@ -69,7 +69,8 @@ type Options struct {
 	// be an IncomingPhoneNumber on the tenant (migration never claims DIDs).
 	PhoneAssignments map[string]string
 	// AssignDestinations adds every enabled inbound destination
-	// (v_destinations) with an E.164 form to PhoneAssignments.
+	// (v_destinations) with an E.164 form and a public context to
+	// PhoneAssignments.
 	AssignDestinations bool
 	// ACLDomains opts FusionPBX access-control lists into VoiceML SIP-domain
 	// IP authentication: ACL name → FusionPBX domain name. FusionPBX ACLs
@@ -258,7 +259,7 @@ func Plan(cfg *model.Config, opts Options) (*PlanResult, error) {
 
 	// Phone numbers — point existing tenant DIDs at the domain runtime.
 	phones := map[string]string{}
-	var shared []Op
+	var leftOut []Op
 	if opts.AssignDestinations {
 		for number, domains := range DestinationDomains(cfg) {
 			if len(domains) == 1 && domains[0] != "" {
@@ -279,15 +280,25 @@ func Plan(cfg *model.Config, opts Options) (*PlanResult, error) {
 				}
 			}
 			slices.Sort(names)
-			shared = append(shared, Op{
+			leftOut = append(leftOut, Op{
 				Kind: "phone_number",
 				SkipReason: fmt.Sprintf("%s is an inbound destination of %s; say who gets it with --assign-phone %s=<domain>",
 					number, strings.Join(names, " and "), number),
 			})
 		}
+		for number, context := range unservedDestinations(cfg) {
+			if opts.PhoneAssignments[number] != "" {
+				continue
+			}
+			leftOut = append(leftOut, Op{
+				Kind: "phone_number",
+				SkipReason: fmt.Sprintf("%s is an inbound destination in context %q, but fusion-runtime starts calls from outside in \"public\" and would hang up; move the destination to the public context, or assign the number all the same with --assign-phone %s=<domain>",
+					number, context, number),
+			})
+		}
 	}
-	slices.SortFunc(shared, func(a, b Op) int { return strings.Compare(a.SkipReason, b.SkipReason) })
-	res.Ops = append(res.Ops, shared...)
+	slices.SortFunc(leftOut, func(a, b Op) int { return strings.Compare(a.SkipReason, b.SkipReason) })
+	res.Ops = append(res.Ops, leftOut...)
 	for number, dom := range opts.PhoneAssignments {
 		phones[number] = dom // explicit assignments win
 	}
@@ -332,10 +343,12 @@ func Plan(cfg *model.Config, opts Options) (*PlanResult, error) {
 // DestinationDomains lists the domains that have an enabled inbound
 // destination for a number (E.164). FusionPBX allows several when
 // destinations/unique is off. "" stands for one that belongs to no domain.
+// Destinations in a context that calls from outside do not reach are not
+// among them.
 func DestinationDomains(cfg *model.Config) map[string][]string {
 	out := map[string][]string{}
 	for _, dst := range cfg.Destinations {
-		if !dst.Enabled || (dst.Type != "" && !strings.EqualFold(dst.Type, "inbound")) {
+		if !inboundDestination(dst) || !PublicContext(dst.Context) {
 			continue
 		}
 		if number := dst.E164(); number != "" && !slices.Contains(out[number], dst.DomainUUID) {
@@ -343,6 +356,34 @@ func DestinationDomains(cfg *model.Config) map[string][]string {
 		}
 	}
 	return out
+}
+
+// unservedDestinations lists the numbers (E.164) that are inbound destinations
+// only in contexts that calls from outside do not reach, with the first such
+// context.
+func unservedDestinations(cfg *model.Config) map[string]string {
+	served, out := DestinationDomains(cfg), map[string]string{}
+	for _, dst := range cfg.Destinations {
+		if !inboundDestination(dst) || PublicContext(dst.Context) {
+			continue
+		}
+		number := dst.E164()
+		if number != "" && len(served[number]) == 0 && out[number] == "" {
+			out[number] = strings.TrimSpace(dst.Context)
+		}
+	}
+	return out
+}
+
+func inboundDestination(dst model.Destination) bool {
+	return dst.Enabled && (dst.Type == "" || strings.EqualFold(dst.Type, "inbound"))
+}
+
+// PublicContext tells whether fusion-runtime starts calls from outside in the
+// context of a destination. One without a context is taken as public.
+func PublicContext(context string) bool {
+	c := strings.ToLower(strings.TrimSpace(context))
+	return c == "" || c == "public" || strings.HasPrefix(c, "public@") || strings.HasSuffix(c, ".public")
 }
 
 // clientDomainFirst returns the domains with the named one in front.
