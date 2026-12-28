@@ -391,12 +391,13 @@ func (e *exec) legsFor(target string) []leg {
 		// leg; FusionPBX uses it to send ring-group members to outbound
 		// routes. For a local user the dialplan follows call forwarding and
 		// follow-me; anything else dials out.
-		dest := strings.SplitN(target[len("loopback/"):], "/", 2)[0]
+		dest, context, _ := strings.Cut(target[len("loopback/"):], "/")
+		context, _, _ = strings.Cut(context, "/") // drop the dialplan type
 		if x := e.findExtension(e.call.DomainUUID, dest); x != nil && !doNotDisturb(x) {
 			dest = e.followAllForward(e.call.DomainUUID, dest, followMeForwards)
 		}
 		if e.findExtension(e.call.DomainUUID, dest) == nil {
-			return e.dialedLegs(dest)
+			return e.dialedLegs(dest, context)
 		}
 		if fm := e.followMeFor(dest); fm != nil && !e.followingMe {
 			e.note("bridge target %q goes to follow-me (%d destinations)", target, len(fm.Destinations))

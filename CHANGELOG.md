@@ -48,6 +48,12 @@ attached by the Release workflow.
   no longer sent to the carrier. The members of another ring group ring as part
   of the group; a menu, queue, call flow or conference is left out, because a
   called leg has no dialplan. The report names both (#244).
+- An outside number in a ring group, a follow-me or a `loopback/` target goes
+  through the domain's outbound routes, as in FusionPBX: a prefix the route
+  strips is no longer dialed, and a gateway mapped with `--map-gateway` is used
+  for it. A number that a time condition or another dialplan answers rings where
+  that leads, or not at all, instead of going to the carrier. A number that no
+  route takes is still dialed as written, and the log says so (#245).
 - DISA no longer invents `callerId` from an extension's bare internal number
   when neither the dialplan nor the extension sets an outside caller ID. VoiceML
   refuses an unowned explicit `callerId` with 21210 on `<Sip>` as well as
