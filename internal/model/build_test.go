@@ -982,3 +982,33 @@ func TestExtensionType(t *testing.T) {
 		}
 	}
 }
+
+// Switches that the IR keeps as text are compared with "true" by dialplans and
+// by the runtime, so every spelling of a source has to become that.
+func TestBuildTextSwitchSpellings(t *testing.T) {
+	for in, want := range map[string]string{"t": "true", "1": "true", "true": "true", "f": "false", "0": "false", "": ""} {
+		sd := snapshot(t, "5.3", map[string][]map[string]string{
+			"v_domains": {{"domain_uuid": "d1", "domain_name": "example.com"}},
+			"v_extensions": {{"extension_uuid": "e1", "domain_uuid": "d1", "extension": "1000",
+				"do_not_disturb": in, "forward_busy_enabled": in, "forward_busy_destination": "1001", "user_record": "all"}},
+			"v_ivr_menus": {{"ivr_menu_uuid": "m1", "domain_uuid": "d1", "ivr_menu_direct_dial": in}},
+			"v_gateways":  {{"gateway_uuid": "g1", "gateway": "carrier", "register": in}},
+		})
+		cfg, err := Build(sd)
+		if err != nil {
+			t.Fatalf("build: %v", err)
+		}
+		vars := cfg.Extensions[0].Vars
+		if vars["user_record"] != "all" || vars["forward_busy_destination"] != "1001" {
+			t.Errorf("%q: other variables changed: %v", in, vars)
+		}
+		for name, got := range map[string]string{
+			"do_not_disturb": vars["do_not_disturb"], "forward_busy_enabled": vars["forward_busy_enabled"],
+			"ivr_menu_direct_dial": cfg.IVRMenus[0].DirectDial, "register": cfg.Gateways[0].Register,
+		} {
+			if got != want {
+				t.Errorf("%s = %q in the source, %q in the IR, want %q", name, in, got, want)
+			}
+		}
+	}
+}
