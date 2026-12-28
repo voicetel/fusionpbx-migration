@@ -1281,3 +1281,28 @@ func TestBuildTextSwitchSpellings(t *testing.T) {
 		}
 	}
 }
+
+// FusionPBX loads a gateway with a hostname on that server only.
+func TestBuildWarnsOfGatewayOfOneServer(t *testing.T) {
+	sd := snapshot(t, "5.6", map[string][]map[string]string{
+		"v_domains": {{"domain_uuid": "d1", "domain_name": "a"}},
+		"v_gateways": {
+			{"gateway_uuid": "g1", "domain_uuid": "d1", "gateway": "one", "hostname": "pbx2", "enabled": "true"},
+			{"gateway_uuid": "g2", "domain_uuid": "d1", "gateway": "off", "hostname": "pbx2", "enabled": "false"},
+			{"gateway_uuid": "g3", "domain_uuid": "d1", "gateway": "all", "hostname": "", "enabled": "true"},
+		},
+	})
+	cfg, err := Build(sd)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []Warning
+	for _, w := range cfg.Warnings {
+		if w.Feature == "gateways" {
+			got = append(got, w)
+		}
+	}
+	if len(got) != 1 || got[0].ObjectID != "g1" || !strings.Contains(got[0].Detail, `"pbx2"`) {
+		t.Errorf("warnings = %+v, want one for g1", got)
+	}
+}
