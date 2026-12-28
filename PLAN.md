@@ -1,6 +1,6 @@
 # Project plan
 
-Status (reviewed 2026-12-28, repository at v0.4.1):
+Status (reviewed 2026-12-28, after v0.4.1; see CHANGELOG.md's Unreleased section):
 Phases 0–4 and the offline half of Phase 6 are shipped; Phase 5 covers
 database-held audio and leaves filesystem media to the runbook; the live
 reference-install run (Phase 1 input and Phase 6 live A/B) is still pending
@@ -129,10 +129,11 @@ ladder). Post-cutover voicemail retrieval (#12) shipped on task-12: the
 mailbox index in the state file, `*97` merged lists, transcription callback.
 Ring-group/follow-me multi-target dialling and the 10-noun `<Dial>` cap
 shipped on #11 (oversized simultaneous groups ring in rounds), shared state in
-Postgres for several instances on #13, and call recording on #36. The tracker
-has the remaining work; on 2026-12-26 it was gateway calls over a BYOC trunk
-(#10), a live check of voicemail left after the cutover (#12), withheld caller
-ID (#102) and the live A/B run (#19).
+Postgres for several instances on #13, and call recording on #36. Gateway calls
+over a BYOC trunk (#10), the post-cutover voicemail retrieval check (#12) and
+withheld caller ID (#102) have since shipped. The tracker holds open
+follow-ups; the live A/B run (#19) remains blocked on reference-install
+access.
 
 ## Phase 5 — Media migration
 
@@ -180,11 +181,16 @@ fixtures and the reference suite.
 
 - FusionPBX older than `ce872e84` (2020-02-10), the reference install's floor.
 - Number porting / carrier migration mechanics.
-- Reimplementing fax, operator panel / BLF / presence, meetings on VoiceML.
-  Desk-phone keys/settings are no longer a dead end on the platform (VoiceML
-  Apps provisions desk phones from the FusionPBX template corpus, and
-  `fusion-migrate devices` imports the inventory as shipped in #1–#3), but
-  presence/BLF lamps and the operator panel remain unimplemented.
+- Reimplementing fax, meetings on VoiceML, the operator panel, online/offline
+  presence, or the lamps of FusionPBX features (call flow, do not disturb,
+  parking, agent status). Desk-phone keys/settings are no longer a dead end on
+  the platform (VoiceML Apps provisions desk phones from the FusionPBX
+  template corpus, and `fusion-migrate devices` imports the inventory as
+  shipped in #1–#3). BLF of extension calls is provided by VoiceML's SIP
+  servers (`Event: dialog`; lab-proven only, cross-server BLF awaits
+  callBroadcast-opensips #29), so migrated BLF keys need a check rather than
+  being a pure gap (#288); the operator panel, online/offline presence and
+  feature lamps remain unimplemented.
 - VoiceML platform changes — if gaps justify new platform features
   (voicemail being the obvious candidate), those become separate VoiceML
   MCP tasks. Platform capabilities that already exist (BYOC trunks, per-domain
