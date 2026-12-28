@@ -26,6 +26,20 @@ func (f *fakePutter) Put(_ context.Context, key string, body io.Reader, _ string
 	return "https://media.example.com/" + key, nil
 }
 
+func TestS3ObjectURLUsesPathStyleForDottedBucket(t *testing.T) {
+	for _, tc := range []struct {
+		bucket, region, key, want string
+	}{
+		{"media-bucket", "us-west-2", "vm/a+b.wav", "https://media-bucket.s3.us-west-2.amazonaws.com/vm/a%2Bb.wav"},
+		{"audio.example.com", "us-west-2", "vm/a+b.wav", "https://s3.us-west-2.amazonaws.com/audio.example.com/vm/a%2Bb.wav"},
+	} {
+		p := &S3Putter{Bucket: tc.bucket, Region: tc.region}
+		if got := p.objectURL(tc.key); got != tc.want {
+			t.Errorf("bucket %q objectURL = %q, want %q", tc.bucket, got, tc.want)
+		}
+	}
+}
+
 func TestUploadSetsMigratedURLsAndDedupes(t *testing.T) {
 	dir := t.TempDir()
 	writeMedia(t, dir, "media/v_voicemail_messages/abc.wav", []byte("RIFF-abc"))
