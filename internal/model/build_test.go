@@ -1063,6 +1063,31 @@ func TestBuildWarnsOfUnmodeledExtensionSettings(t *testing.T) {
 	}
 }
 
+func TestBuildWarnsOfNibbleAccount(t *testing.T) {
+	sd := snapshot(t, "5.6", map[string][]map[string]string{
+		"v_domains": {{"domain_uuid": "d1", "domain_name": "example.com"}},
+		"v_extensions": {
+			{"extension_uuid": "e1", "domain_uuid": "d1", "extension": "1000", "nibble_account": "42"},
+			{"extension_uuid": "e2", "domain_uuid": "d1", "extension": "1001", "nibble_account": ""},
+			{"extension_uuid": "e3", "domain_uuid": "d1", "extension": "1002", "nibble_account": "43", "enabled": "false"},
+		},
+	})
+	cfg, err := Build(sd)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var details []string
+	for _, w := range cfg.Warnings {
+		if w.Feature == "extensions" {
+			details = append(details, w.Detail)
+		}
+	}
+	if len(details) != 1 || !strings.Contains(details[0], "extension 1000 has a nibble_account") ||
+		strings.Contains(details[0], "registration") {
+		t.Fatalf("warnings = %q", details)
+	}
+}
+
 func TestExtensionDirectoryVariables(t *testing.T) {
 	sd := snapshot(t, "5.6", map[string][]map[string]string{
 		"v_domains": {{"domain_uuid": "d1", "domain_name": "example.com"}},
