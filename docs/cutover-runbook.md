@@ -19,7 +19,7 @@ Prerequisites:
 Either (preferred, no production access needed at migration time):
 
 ```bash
-# on the FusionPBX host — plain text only, custom format is not accepted
+# on the FusionPBX host — plain text with data only: no -Fc, -Ft, -Fd or --schema-only
 pg_dump -U fusionpbx -h 127.0.0.1 fusionpbx > pbx.sql
 # or, for a SQLite install: copy the .db file
 ```

@@ -220,6 +220,10 @@ func cmdIngest(args []string) error {
 		fmt.Printf("ingest: WARNING: audio left out, it is not valid base64: %s\n", m)
 	}
 	fmt.Printf("ingest: the snapshot contains SIP credentials — keep %s private and delete it after cutover\n", *out)
+	if meta.Domains == 0 {
+		return fmt.Errorf("ingest: the source has no FusionPBX domain, so there is nothing to migrate — " +
+			"is it a schema-only dump, a dump of some tables, or another database?")
+	}
 	return nil
 }
 
