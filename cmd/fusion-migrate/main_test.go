@@ -217,3 +217,16 @@ func TestMapPruneDryRun(t *testing.T) {
 		t.Errorf("the dry run changed the ledger: %s, %v", got, err)
 	}
 }
+
+func TestIngestRefusesSourceWithoutDomains(t *testing.T) {
+	dir := t.TempDir()
+	dump := filepath.Join(dir, "schema.sql")
+	schema := "CREATE TABLE public.v_domains (\n    domain_uuid uuid NOT NULL,\n    domain_name text\n);\n"
+	if err := os.WriteFile(dump, []byte(schema), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	err := cmdIngest([]string{"--source", dump, "--out", filepath.Join(dir, "snap")})
+	if err == nil || !strings.Contains(err.Error(), "no FusionPBX domain") {
+		t.Fatalf("a schema-only dump must be refused, got %v", err)
+	}
+}
