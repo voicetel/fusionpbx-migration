@@ -50,6 +50,16 @@ Run `model` and `map` again to have this in the new `runtime.json`.
   phones configured by hand (#286).
 - `fusion-runtime` checks the signature of a webhook with a repeated form field
   as VoiceML now makes it: over the first value only (#287).
+- A recording started by a dialplan on a call placed by a phone writes both
+  parties separately (stereo), as on FusionPBX: `model` seeds the fixed
+  directory variables of an extension, including `record_stereo=true`,
+  `transfer_fallback_extension`, `export_vars` and the default `limit_max` of
+  5 (#290).
+- The report and docs describe VoiceML's BLF support for extension calls (SIP
+  `Event: dialog`, lab-proven only; cross-server BLF awaits
+  callBroadcast-opensips #29) and list online presence, the operator panel and
+  feature lamps as the remaining gaps; the cutover runbook has a BLF check
+  (#288).
 
 ## v0.4.1 — 2026-12-28
 
