@@ -9,6 +9,30 @@ import (
 )
 
 // A destination that is a number of the domain is not sent to the carrier.
+func TestInsideNumberDisabledCallFlowAndConference(t *testing.T) {
+	cfg := &model.Config{
+		CallFlows: []model.CallFlow{
+			{UUID: "cf-off", DomainUUID: "d1", Name: "off", Extension: "702", FeatureCode: "*702", Enabled: false},
+			{UUID: "cf-on", DomainUUID: "d1", Name: "on", Extension: "712", FeatureCode: "*712", Enabled: true},
+		},
+		Conferences: []model.Conference{
+			{UUID: "c-off", DomainUUID: "d1", Name: "closed", Extension: "703", Enabled: false},
+			{UUID: "c-on", DomainUUID: "d1", Name: "open", Extension: "713", Enabled: true},
+		},
+	}
+	for number, want := range map[string]string{
+		"702":  `disabled call flow "off"`,
+		"*702": `disabled call flow "off"`,
+		"703":  `disabled conference "closed"`,
+		"712":  `call flow "on"`,
+		"713":  `conference "open"`,
+	} {
+		if got, g := InsideNumber(cfg, "d1", number); g != nil || got != want {
+			t.Errorf("InsideNumber(%q) = %q, %v; want %q", number, got, g, want)
+		}
+	}
+}
+
 func TestInsideNumbersAsTargets(t *testing.T) {
 	group := func(ext string, members ...string) model.RingGroup {
 		g := model.RingGroup{UUID: "g" + ext, DomainUUID: "d1", Name: ext, Extension: ext, Enabled: true, Strategy: "simultaneous"}
