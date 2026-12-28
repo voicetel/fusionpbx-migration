@@ -95,7 +95,8 @@ func (e *exec) actRead(data string) {
 		e.note("read %q: runtime base URL not configured; cannot collect digits", data)
 		return
 	}
-	g := Gather().NumDigits(high).Timeout(timeout).FinishOnKey(rule.finish).Input("dtmf").Action(action).Method("POST")
+	// The terminator counts when it is the only key, too.
+	g := Gather().NumDigits(high).Timeout(timeout).FinishOnKey(rule.finish).ActionOnEmptyResult().Input("dtmf").Action(action).Method("POST")
 	if sound := arg(2); !strings.EqualFold(sound, "silence") {
 		e.playMedia(&g.verb.Children, sound)
 	}
@@ -159,7 +160,10 @@ func (e *exec) resumeRead(seq, digits, finishedOnKey string) {
 			buf = digits + termKey
 		}
 	}
-	if p.Ref != "" && buf != "" {
+	// switch_ivr_read empties the buffer when it asked for one key and got the
+	// terminator, unless that made the read fail ("x").
+	alone := p.Max == 1 && buf == termKey && !p.TermFails
+	if p.Ref != "" && buf != "" && !alone {
 		e.vars.Set(p.Ref, buf)
 	}
 	// switch_ivr_read: len < min -> TOO_SMALL -> failure; missing required
