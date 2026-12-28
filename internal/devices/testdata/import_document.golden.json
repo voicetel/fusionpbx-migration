@@ -331,7 +331,7 @@
       "kind": "line1_override",
       "ref": "1",
       "level": "warning",
-      "message": "line 1 has FusionPBX overrides not applied (fixed target defaults): display_name=\"Custom Reception\" (target uses username \"1001\"); outbound_proxy=\"proxy.example.test\" (not copied; target uses domain); sip_port=\"5062\" (target uses 5060); sip_transport=\"udp\" (target uses tcp)"
+      "message": "line 1 has FusionPBX overrides not applied (fixed target defaults): display_name=\"Custom Reception\" (target uses username \"1001\"); outbound_proxy=\"proxy.example.test\" (not copied; target uses domain); sip_port=\"5062\" (target uses 7060); sip_transport=\"udp\" (target uses tcp)"
     },
     {
       "device_uuid": "dev-yealink-1",
