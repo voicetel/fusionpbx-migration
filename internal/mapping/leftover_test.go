@@ -2,7 +2,6 @@ package mapping
 
 import (
 	"net/http"
-	"net/http/httptest"
 	"slices"
 	"strings"
 	"testing"
@@ -15,7 +14,7 @@ func TestFailedUpdateKeepsProvisioned(t *testing.T) {
 	w := &wireTenant{}
 	refuse := false
 	next := w.handler(t)
-	srv := httptest.NewServer(http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
+	srv := newPlatform(http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
 		if refuse && r.Method == "POST" {
 			http.Error(rw, "down", http.StatusServiceUnavailable)
 			return

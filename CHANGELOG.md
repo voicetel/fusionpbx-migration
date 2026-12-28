@@ -10,6 +10,11 @@ Run `model` and `map` again to have this in the new `runtime.json`.
 
 ### Fixed
 
+- `map --execute`, `--check-tenant`, `status`, `codes` and `teardown` work
+  against the platform. They asked for the 2010-04-01 API without
+  `.json` in the path, which VoiceML, like Twilio, answers in XML. `map` stopped
+  at its first operation, after the SIP domain had been created; run it again
+  and it adopts that domain (#282).
 - A call from an extension has the variables `default_language`,
   `default_dialect` and `default_voice` from the extension's language settings,
   and `call_group`, as FusionPBX's directory gives them; `${user_data(...)}`
