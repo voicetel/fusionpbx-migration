@@ -457,6 +457,16 @@ func (b *builder) extensions() {
 				ext.Vars[name] = value
 			}
 		}
+		// directory.lua always emits these on an extension's channel before
+		// the extension-setting variables; v_extension_settings may override
+		// them below. record_stereo makes FusionPBX record phone calls in
+		// stereo even when the dialplan starts the recording itself.
+		ext.Vars["record_stereo"] = "true"
+		ext.Vars["transfer_fallback_extension"] = "operator"
+		ext.Vars["export_vars"] = "domain_name,domain_uuid"
+		if ext.Vars["limit_max"] == "" {
+			ext.Vars["limit_max"] = "5"
+		}
 		// directory.lua appends extension settings after the column-based
 		// variables, so a same-named variable setting wins over the column.
 		// Password-bearing names are never kept (runtime.json has no secrets).
