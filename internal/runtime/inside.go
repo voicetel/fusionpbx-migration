@@ -60,12 +60,12 @@ func InsideNumber(cfg *model.Config, domainUUID, number string) (what string, gr
 }
 
 // dialedLegs are the legs of a number that is dialed and is no extension: the
-// members of another ring group, or an outside number.
-func (e *exec) dialedLegs(number string) []leg {
+// members of another ring group, or what the dialplans of the context make of it.
+func (e *exec) dialedLegs(number, context string) []leg {
 	what, rg := InsideNumber(e.sn.cfg, e.call.DomainUUID, number)
 	switch {
 	case what == "":
-		return e.numberLeg(number)
+		return e.routedLegs(number, context)
 	case rg == nil:
 		e.note("target %q is the %s, which cannot be a target of a <Dial>; not dialed", number, what)
 		return nil
