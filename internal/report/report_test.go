@@ -444,12 +444,27 @@ func TestVoicemailAudioCountsMessageAndIntroSeparately(t *testing.T) {
 	}
 }
 
+func TestDisabledExtensionsHaveNoFollowUpsOrRecordings(t *testing.T) {
+	cfg := testConfig()
+	cfg.Extensions[0].Enabled = false
+	cfg.Extensions[0].Vars = map[string]string{"user_record": "all"}
+	cfg.Extensions[0].Language = "fr"
+	cfg.Extensions[0].AuthACL = "providers"
+	cfg.Extensions[0].ParamNames = []string{"auth_acl"}
+	r := Build(cfg, nil, now)
+	for _, e := range r.Entries {
+		if e.ObjectID == "1000" || e.Feature == "call_recording" {
+			t.Errorf("disabled extension reported: %+v", e)
+		}
+	}
+}
+
 func TestCallRecordingIsReported(t *testing.T) {
 	cfg := testConfig()
 	if got := find(t, Build(cfg, nil, now), "call_recording", StatusApproximated); len(got) != 0 {
 		t.Errorf("nothing is recorded: %+v", got)
 	}
-	cfg.Extensions = []model.Extension{{Vars: map[string]string{"user_record": "all"}}, {Vars: map[string]string{"user_record": "inbound"}}, {}}
+	cfg.Extensions = []model.Extension{{Enabled: true, Vars: map[string]string{"user_record": "all"}}, {Enabled: true, Vars: map[string]string{"user_record": "inbound"}}, {}}
 	cfg.Queues = []model.Queue{{RecordTemplate: "/r/${uuid}.wav", Agents: []model.QueueAgent{{Record: true}, {}}}}
 	got := find(t, Build(cfg, nil, now), "call_recording", StatusApproximated)
 	if len(got) != 1 || !strings.Contains(got[0].Detail, "2 extension(s), 1 queue(s) and 1 queue agent(s)") || !strings.Contains(got[0].Detail, "; 1 extension(s) ask for one direction only") {
