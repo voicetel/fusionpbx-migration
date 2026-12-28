@@ -75,6 +75,10 @@ attached by the Release workflow.
 - `ingest` refuses a tar-format dump (`pg_dump -Ft`), as it did the custom
   format, and ends with an error when the source has no domain, such as a
   schema-only dump. Both gave an empty snapshot and exit code 0 (#249).
+- A phone keeps the programmable keys of a device profile that has keys for
+  several vendors. The key of another vendor with the same number took their
+  place and was then left out. If you have such profiles, run `devices` again
+  (#251).
 - `model` reads Postgres `t`/`f` booleans in the device tables too (as #51
   already did for the other tables). With a data-only `pg_dump` (which has no
   `CREATE TABLE` column types to convert `t`/`f` from) or text-typed boolean

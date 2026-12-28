@@ -81,3 +81,28 @@ func TestPolycomLineKeysAndAuthID(t *testing.T) {
 		t.Errorf("findings = %+v", doc.Findings)
 	}
 }
+
+// A profile can have keys for several vendors. Those of the others must not
+// take the place of the phone's own, from the profile or from the device.
+func TestKeysOfOtherVendorsDoNotReplace(t *testing.T) {
+	d := baseDevice("001565aabb01", "yealink/t54w")
+	d.ProfileUUID = "prof-1"
+	d.Keys = []model.DeviceKey{{ID: "2", Category: "line", Vendor: "snom", Value: "left over"}}
+	ir := singleIR(d)
+	ir.DeviceProfiles = []model.DeviceProfile{{UUID: "prof-1", DomainUUID: "dom-1", Enabled: true, Keys: []model.DeviceKey{
+		{ID: "1", Category: "line", Vendor: "yealink", Value: "first"},
+		{ID: "2", Category: "line", Vendor: "yealink", Value: "second"},
+		{ID: "1", Category: "line", Vendor: "polycom", Value: "other phone"},
+	}}}
+	doc, err := Translate(ir, Options{})
+	if err != nil || len(doc.Devices) != 1 {
+		t.Fatalf("translate: %v %+v", err, doc.Findings)
+	}
+	got := doc.Devices[0].Keys["line"]
+	if len(got) != 2 || got[0].Value != "first" || got[1].Value != "second" {
+		t.Errorf("line keys = %+v, want the profile's yealink keys", got)
+	}
+	if !hasFinding(doc, "foreign_vendor_key", "line/1") || !hasFinding(doc, "foreign_vendor_key", "line/2") {
+		t.Errorf("the keys left out are not reported: %+v", doc.Findings)
+	}
+}
