@@ -1,6 +1,8 @@
 package ingest
 
 import (
+	"archive/tar"
+	"bytes"
 	"database/sql"
 	"os"
 	"path/filepath"
@@ -235,14 +237,38 @@ func TestPGDumpSnapshot(t *testing.T) {
 	}
 }
 
-func TestOpenRejectsCustomFormatDump(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "dump.custom")
-	if err := os.WriteFile(path, []byte("PGDMP\x01\x0e\x00\x00\x00junk"), 0o644); err != nil {
+func TestOpenRejectsArchiveDumps(t *testing.T) {
+	custom := []byte("PGDMP\x01\x0e\x00\x00\x00junk")
+	var archive bytes.Buffer
+	tw := tar.NewWriter(&archive)
+	for _, f := range []struct {
+		name string
+		body []byte
+	}{
+		{"toc.dat", custom},
+		{"4001.dat", []byte("\\.\n")},
+		{"restore.sql", []byte("CREATE TABLE public.v_domains (\n    domain_uuid uuid NOT NULL\n);\n" +
+			"COPY public.v_domains (domain_uuid) FROM '$$PATH$$/4001.dat';\n")},
+	} {
+		if err := tw.WriteHeader(&tar.Header{Name: f.name, Mode: 0o600, Size: int64(len(f.body))}); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := tw.Write(f.body); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := tw.Close(); err != nil {
 		t.Fatal(err)
 	}
-	_, err := Open(path)
-	if err == nil || !strings.Contains(err.Error(), "pg_restore") {
-		t.Fatalf("want pg_restore guidance, got %v", err)
+	for name, content := range map[string][]byte{"custom": custom, "tar": archive.Bytes()} {
+		path := filepath.Join(t.TempDir(), name)
+		if err := os.WriteFile(path, content, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		_, err := Open(path)
+		if err == nil || !strings.Contains(err.Error(), "pg_restore") {
+			t.Errorf("%s format: want pg_restore guidance, got %v", name, err)
+		}
 	}
 }
 
