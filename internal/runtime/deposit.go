@@ -178,7 +178,7 @@ func (e *exec) vmRecord(box *model.Voicemail, tries int) {
 		// (signature-verified like every other route) and filed into the
 		// mailbox index by RecordingSid.
 		tURL, _ := e.callbackURL(EndpointVMTrans, nil)
-		attrs = append(attrs, Attr{"transcribeCallback", tURL}, Attr{"transcribeCallbackMethod", "POST"})
+		attrs = append(attrs, Attr{"transcribeCallback", tURL})
 	}
 	e.add(Record(attrs...))
 	e.sess.Pending = &pending{Kind: "resume", Seq: seq, VMTries: tries}
