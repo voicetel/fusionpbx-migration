@@ -2,6 +2,7 @@ package runtime
 
 import (
 	"net/url"
+	"strconv"
 	"strings"
 )
 
@@ -43,6 +44,33 @@ func (in *Interpreter) refer(sn *snapshot, sess *Session, c *Call, target, conte
 	}
 	sess.Vars["hangup_after_bridge"] = "false" // switch_ivr_session_transfer
 	return in.voice(sn, sess, c, dest, context)
+}
+
+// sessionTransferAllowed accounts for one FreeSWITCH session transfer before
+// its <Redirect> is emitted, porting the budget in switch_ivr_session_transfer
+// (src/switch_ivr.c on v1.11.4): max_session_transfers when non-empty (zstr
+// check: NULL or ""), else max_forwards; when unset forwardval starts at 70,
+// otherwise forwardval = atoi(var) - 1, and at <= 0 the switch hangs up with
+// EXCHANGE_ROUTING_ERROR. The remaining count is stored back in the chosen
+// channel variable, so it survives re-entry webhooks, stores and restarts with
+// the rest of the call's variables.
+func (e *exec) sessionTransferAllowed() bool {
+	name := "max_session_transfers"
+	val, _ := e.vars.Get(name)
+	if val == "" {
+		name = "max_forwards"
+		val, _ = e.vars.Get(name)
+	}
+	remaining := 70
+	if val != "" {
+		n, _ := strtolPrefix(val) // C atoi: leading whitespace, sign, integer prefix
+		remaining = n - 1
+	}
+	if remaining <= 0 {
+		return false
+	}
+	e.vars.Set(name, strconv.Itoa(remaining))
+	return true
 }
 
 // referUser is the user part of a Refer-To: "<sip:*99200@pbx.example.com>" →
