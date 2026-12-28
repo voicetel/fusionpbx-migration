@@ -103,6 +103,7 @@
           "user_id": "1002",
           "display_name": "Support",
           "label": "Support 2",
+          "port": "7060",
           "register_expires": "300",
           "shared_line": "shared",
           "enabled": true
@@ -112,6 +113,7 @@
           "extension_uuid": "ext-1003",
           "user_id": "1003",
           "label": "Line Four",
+          "port": "7060",
           "enabled": false
         }
       ],
@@ -347,7 +349,7 @@
       "kind": "line_port_defaulted",
       "ref": "2",
       "level": "info",
-      "message": "line 2 source sip_port \"5061\" not copied; using target port \"5060\""
+      "message": "line 2 source sip_port \"5061\" not copied; using target port \"7060\""
     },
     {
       "device_uuid": "dev-yealink-1",
