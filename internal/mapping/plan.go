@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
+	"maps"
 	"net/netip"
 	"net/url"
 	"regexp"
@@ -127,6 +128,11 @@ func Plan(cfg *model.Config, opts Options) (*PlanResult, error) {
 	}
 	if err := checkDomainLabels(cfg, opts.DomainLabels); err != nil {
 		return nil, err
+	}
+	for _, number := range slices.Sorted(maps.Keys(opts.PhoneAssignments)) {
+		if !e164.MatchString(number) {
+			return nil, fmt.Errorf("mapping: --assign-phone: %q is not an E.164 number, such as +12165550101", number)
+		}
 	}
 	domains, err := clientDomainFirst(cfg.Domains, opts.ClientDomain)
 	if err != nil {
@@ -252,16 +258,34 @@ func Plan(cfg *model.Config, opts Options) (*PlanResult, error) {
 
 	// Phone numbers — point existing tenant DIDs at the domain runtime.
 	phones := map[string]string{}
+	var shared []Op
 	if opts.AssignDestinations {
-		for _, dst := range cfg.Destinations {
-			if !dst.Enabled || (dst.Type != "" && !strings.EqualFold(dst.Type, "inbound")) {
+		for number, domains := range DestinationDomains(cfg) {
+			if len(domains) == 1 {
+				phones[number] = domains[0]
 				continue
 			}
-			if e164 := dst.E164(); e164 != "" {
-				phones[e164] = dst.DomainUUID
+			// Whichever got it would get the callers of the other, too.
+			if opts.PhoneAssignments[number] != "" {
+				continue
 			}
+			names := make([]string, len(domains))
+			for i, uuid := range domains {
+				names[i] = uuid
+				if d := domainByUUID[uuid]; d != nil {
+					names[i] = d.Name
+				}
+			}
+			slices.Sort(names)
+			shared = append(shared, Op{
+				Kind: "phone_number",
+				SkipReason: fmt.Sprintf("%s is an inbound destination of %s; say who gets it with --assign-phone %s=<domain>",
+					number, strings.Join(names, " and "), number),
+			})
 		}
 	}
+	slices.SortFunc(shared, func(a, b Op) int { return strings.Compare(a.SkipReason, b.SkipReason) })
+	res.Ops = append(res.Ops, shared...)
 	for number, dom := range opts.PhoneAssignments {
 		phones[number] = dom // explicit assignments win
 	}
@@ -301,6 +325,22 @@ func Plan(cfg *model.Config, opts Options) (*PlanResult, error) {
 	}
 
 	return res, nil
+}
+
+// DestinationDomains lists the domains that have an enabled inbound
+// destination for a number (E.164). FusionPBX allows several when
+// destinations/unique is off.
+func DestinationDomains(cfg *model.Config) map[string][]string {
+	out := map[string][]string{}
+	for _, dst := range cfg.Destinations {
+		if !dst.Enabled || (dst.Type != "" && !strings.EqualFold(dst.Type, "inbound")) {
+			continue
+		}
+		if number := dst.E164(); number != "" && !slices.Contains(out[number], dst.DomainUUID) {
+			out[number] = append(out[number], dst.DomainUUID)
+		}
+	}
+	return out
 }
 
 // clientDomainFirst returns the domains with the named one in front.

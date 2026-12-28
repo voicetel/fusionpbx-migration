@@ -160,3 +160,11 @@ func TestLedgerRecordsDomainName(t *testing.T) {
 		t.Error("an update did not record the name")
 	}
 }
+
+func TestMintCodesRefusesAnUnknownExtension(t *testing.T) {
+	srv := &codeServer{}
+	_, err := mint(t, srv, codeState(), CodeOptions{Extensions: []string{"1001", " 1O2 "}})
+	if err == nil || !strings.Contains(err.Error(), `"1O2"`) || len(srv.minted) != 0 {
+		t.Errorf("err = %v, created %v", err, srv.minted)
+	}
+}
