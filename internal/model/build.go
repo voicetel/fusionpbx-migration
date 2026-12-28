@@ -394,6 +394,10 @@ func (b *builder) extensions() {
 		})
 	}
 
+	domainNames := map[string]string{}
+	for _, d := range b.cfg.Domains {
+		domainNames[d.UUID] = d.Name
+	}
 	for _, row := range b.rows("v_extensions") {
 		uuid := s(row, "extension_uuid")
 		if uuid == "" {
@@ -422,6 +426,27 @@ func (b *builder) extensions() {
 			UserContext:      s(row, "user_context"),
 			CallGroup:        s(row, "call_group"),
 			Vars:             extensionVars(row),
+		}
+		// directory.lua always emits these variables from the directory row
+		// (caller_id_name = extension, caller_id_number = number alias or
+		// extension) before the extension-setting variables below.
+		if ext.Vars == nil {
+			ext.Vars = map[string]string{}
+		}
+		if ext.DomainUUID != "" {
+			ext.Vars["domain_uuid"] = ext.DomainUUID
+			if name := domainNames[ext.DomainUUID]; name != "" {
+				ext.Vars["domain_name"] = name
+			}
+		}
+		ext.Vars["extension_uuid"] = ext.UUID
+		if ext.Extension != "" {
+			ext.Vars["caller_id_name"] = ext.Extension
+			number := ext.Extension
+			if ext.NumberAlias != "" {
+				number = ext.NumberAlias
+			}
+			ext.Vars["caller_id_number"] = number
 		}
 		// directory.lua appends extension settings after the column-based
 		// variables, so a same-named variable setting wins over the column.

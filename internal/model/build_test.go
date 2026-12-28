@@ -1030,6 +1030,49 @@ func TestRegexWarningsSkipDisabledDialplansAndRows(t *testing.T) {
 	}
 }
 
+func TestExtensionDirectoryVariables(t *testing.T) {
+	sd := snapshot(t, "5.6", map[string][]map[string]string{
+		"v_domains": {{"domain_uuid": "d1", "domain_name": "example.com"}},
+		"v_extensions": {
+			{"extension_uuid": "e1", "domain_uuid": "d1", "extension": "1000", "number_alias": "5000"},
+			{"extension_uuid": "e2", "domain_uuid": "d1", "extension": "1001"},
+		},
+		"v_extension_settings": {
+			{"extension_setting_uuid": "s1", "extension_uuid": "e1", "extension_setting_name": "caller_id_name",
+				"extension_setting_value": "Desk", "extension_setting_type": "variable", "extension_setting_enabled": "true"},
+		},
+	})
+	cfg, err := Build(sd)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		uuid, name, number, cidName string
+	}{
+		{"e1", "1000", "5000", "Desk"},
+		{"e2", "1001", "1001", "1001"},
+	} {
+		var e *Extension
+		for i := range cfg.Extensions {
+			if cfg.Extensions[i].UUID == tc.uuid {
+				e = &cfg.Extensions[i]
+			}
+		}
+		if e == nil {
+			t.Fatalf("%s missing", tc.uuid)
+		}
+		want := map[string]string{
+			"domain_uuid": "d1", "domain_name": "example.com", "extension_uuid": tc.uuid,
+			"caller_id_name": tc.cidName, "caller_id_number": tc.number,
+		}
+		for k, v := range want {
+			if got := e.Vars[k]; got != v {
+				t.Errorf("%s Vars[%s] = %q, want %q", tc.uuid, k, got, v)
+			}
+		}
+	}
+}
+
 func TestExtensionType(t *testing.T) {
 	cfg, err := Build(snapshot(t, "5.6", map[string][]map[string]string{
 		"v_domains": {{"domain_uuid": "d1", "domain_name": "example.com"}},
