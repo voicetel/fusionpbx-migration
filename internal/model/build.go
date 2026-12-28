@@ -1524,8 +1524,11 @@ func normalizeEditorRegexRows(ds []DialplanDetail) {
 // runtime, so each one becomes a model warning the report surfaces.
 func (b *builder) validateRegexes() {
 	for _, dp := range b.cfg.Dialplans {
+		if !dp.Enabled {
+			continue
+		}
 		for _, d := range dp.Details {
-			if d.Tag != "condition" || d.Data == "" || timeFieldTypes[d.Type] {
+			if !d.Enabled || d.Tag != "condition" || d.Data == "" || timeFieldTypes[d.Type] {
 				continue
 			}
 			if _, err := CompileExpression(d.Data); err != nil {
