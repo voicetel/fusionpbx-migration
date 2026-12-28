@@ -167,6 +167,12 @@ func (d *DialBuilder) Method(m string) *DialBuilder {
 	return d
 }
 
+// AnswerOnBridge leaves the caller in ringing until a called party answers.
+func (d *DialBuilder) AnswerOnBridge() *DialBuilder {
+	d.set("answerOnBridge", "true")
+	return d
+}
+
 // ReferURL sets the URL requested when a called phone transfers the caller.
 func (d *DialBuilder) ReferURL(url string) *DialBuilder {
 	d.set("referUrl", url)

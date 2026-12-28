@@ -47,6 +47,7 @@ func (in *Interpreter) webhookCall(domainUUID string, form url.Values) *Call {
 		CallerIDName:      withoutReferences(form.Get("CallerName")),
 		To:                to,
 		From:              from,
+		Status:            strings.ToLower(form.Get("CallStatus")),
 	}
 	if x, dialed, ok := in.ResolveSIPCaller(domainUUID, from, to); ok {
 		c.PlacedBy(x, dialed)
