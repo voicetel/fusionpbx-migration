@@ -62,8 +62,14 @@ func (p *S3Putter) Put(ctx context.Context, key string, body io.Reader, contentT
 }
 
 // objectURL is where an object is fetched from. S3 reads a "+" in a path as a
-// space, which a URL path otherwise need not escape.
+// space, which a URL path otherwise need not escape. A bucket name with a dot
+// cannot be a virtual-host label under the *.s3.<region>.amazonaws.com
+// certificate, so it uses the path form (as the AWS SDK does).
 func (p *S3Putter) objectURL(key string) string {
+	if strings.Contains(p.Bucket, ".") {
+		path := strings.ReplaceAll((&url.URL{Path: "/" + p.Bucket + "/" + key}).EscapedPath(), "+", "%2B")
+		return fmt.Sprintf("https://s3.%s.amazonaws.com%s", p.Region, path)
+	}
 	path := strings.ReplaceAll((&url.URL{Path: "/" + key}).EscapedPath(), "+", "%2B")
 	return fmt.Sprintf("https://%s.s3.%s.amazonaws.com%s", p.Bucket, p.Region, path)
 }
