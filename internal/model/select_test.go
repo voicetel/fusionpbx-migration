@@ -70,3 +70,36 @@ func TestSelectDomainsCoversEveryList(t *testing.T) {
 		t.Error("an unknown domain was accepted")
 	}
 }
+
+// An outbound route can dial a gateway of a domain that is not selected.
+func TestSelectDomainsKeepsGatewayInUse(t *testing.T) {
+	const used, unused = "5F1C1C0E-0000-4000-8000-000000000001", "5f1c1c0e-0000-4000-8000-000000000002"
+	cfg := &Config{
+		Domains: []Domain{{UUID: "a", Name: "a"}, {UUID: "b", Name: "b"}},
+		Gateways: []Gateway{
+			{UUID: used, DomainUUID: "a", Name: "carrier", Password: "x"},
+			{UUID: unused, DomainUUID: "a", Name: "spare"},
+		},
+		Dialplans: []Dialplan{
+			{UUID: "db", DomainUUID: "b", Details: []DialplanDetail{{Data: "sofia/gateway/" + strings.ToLower(used) + "/$1"}}},
+			{UUID: "da", DomainUUID: "a", Details: []DialplanDetail{{Data: "sofia/gateway/" + unused + "/$1"}}},
+		},
+		Warnings: []Warning{{ObjectID: used}, {ObjectID: unused}},
+	}
+	got, err := SelectDomains(cfg, []string{"b"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got.Gateways) != 1 || got.Gateways[0].UUID != used || got.Gateways[0].Password != "" {
+		t.Errorf("gateways = %+v, want the one in use, without its password", got.Gateways)
+	}
+	if len(got.Warnings) != 1 || got.Warnings[0].ObjectID != used {
+		t.Errorf("warnings = %+v, want the kept gateway's", got.Warnings)
+	}
+	if cfg.Gateways[0].Password != "x" {
+		t.Error("the input was changed")
+	}
+	if got, err = SelectDomains(cfg, []string{"a"}); err != nil || len(got.Gateways) != 2 || got.Gateways[0].Password != "x" {
+		t.Errorf("own gateways = %+v, %v", got.Gateways, err)
+	}
+}

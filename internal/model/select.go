@@ -1,6 +1,7 @@
 package model
 
 import (
+	"encoding/json"
 	"fmt"
 	"maps"
 	"slices"
@@ -10,7 +11,8 @@ import (
 // SelectDomains returns the part of cfg that concerns the named FusionPBX
 // domains, for an installation whose domains go to different VoiceML
 // accounts. What belongs to no domain (global dialplans, access controls,
-// shared gateways) stays. cfg is not changed.
+// shared gateways) stays, and so does another domain's gateway that something
+// selected dials. cfg is not changed.
 func SelectDomains(cfg *Config, names []string) (*Config, error) {
 	selected := map[string]bool{"": true} // by uuid; "" = global
 	for _, name := range names {
@@ -50,7 +52,6 @@ func SelectDomains(cfg *Config, names []string) (*Config, error) {
 	out.TimeConds = pick(s, cfg.TimeConds, func(x TimeCondition) (string, string) { return x.DomainUUID, x.UUID })
 	out.Queues = pick(s, cfg.Queues, func(x Queue) (string, string) { return x.DomainUUID, x.UUID })
 	out.Conferences = pick(s, cfg.Conferences, func(x Conference) (string, string) { return x.DomainUUID, x.UUID })
-	out.Gateways = pick(s, cfg.Gateways, func(x Gateway) (string, string) { return x.DomainUUID, x.UUID })
 	out.Voicemails = pick(s, cfg.Voicemails, func(x Voicemail) (string, string) { return x.DomainUUID, x.UUID })
 	out.VoicemailGreetings = pick(s, cfg.VoicemailGreetings, func(x VoicemailGreeting) (string, string) { return x.DomainUUID, x.UUID })
 	out.Phrases = pick(s, cfg.Phrases, func(x Phrase) (string, string) { return x.DomainUUID, x.UUID })
@@ -60,6 +61,10 @@ func SelectDomains(cfg *Config, names []string) (*Config, error) {
 	out.MusicOnHold = pick(s, cfg.MusicOnHold, func(x MusicOnHold) (string, string) { return x.DomainUUID, x.UUID })
 	out.PINNumbers = pick(s, cfg.PINNumbers, func(x PINNumber) (string, string) { return x.DomainUUID, x.UUID })
 	out.Unmapped = pick(s, cfg.Unmapped, func(x UnmappedRow) (string, string) { return x.Fields["domain_uuid"], x.UUID })
+	var err error
+	if out.Gateways, err = s.gateways(out, cfg.Gateways); err != nil {
+		return nil, err
+	}
 	out.Warnings = slices.DeleteFunc(slices.Clone(cfg.Warnings), func(w Warning) bool { return w.ObjectID != "" && s.dropped[w.ObjectID] })
 	return &out, nil
 }
@@ -69,16 +74,33 @@ type selection struct {
 	dropped map[string]bool // uuids of what was left out
 }
 
+// gateways keeps the gateways of the selected domains and those of others that
+// out names: an outbound route can use any domain's gateway, by its uuid
+// (permission outbound_route_any_gateway). No later step needs the password of
+// such a gateway, so the other customer's stays out.
+func (s selection) gateways(out Config, all []Gateway) ([]Gateway, error) {
+	out.Gateways, out.Unmapped, out.Warnings = nil, nil, nil // not places that dial
+	raw, err := json.Marshal(out)
+	if err != nil {
+		return nil, fmt.Errorf("find the gateways in use: %w", err)
+	}
+	inUse := strings.ToLower(string(raw))
+	return pick(s, all, func(x Gateway) (string, string) { return x.DomainUUID, x.UUID }, func(x *Gateway) bool {
+		x.Password = ""
+		return x.UUID != "" && strings.Contains(inUse, strings.ToLower(x.UUID))
+	}), nil
+}
+
 // pick keeps the items of the selected domains; key returns an item's domain
-// and its own uuid.
-func pick[T any](s selection, in []T, key func(T) (domain, uuid string)) []T {
+// and its own uuid. An item of another domain stays when one of also says so.
+func pick[T any](s selection, in []T, key func(T) (domain, uuid string), also ...func(*T) bool) []T {
 	if in == nil {
 		return nil
 	}
 	out := make([]T, 0, len(in))
 	for _, x := range in {
 		domain, uuid := key(x)
-		if s.domains[domain] {
+		if s.domains[domain] || slices.ContainsFunc(also, func(f func(*T) bool) bool { return f(&x) }) {
 			out = append(out, x)
 		} else {
 			s.dropped[uuid] = true
