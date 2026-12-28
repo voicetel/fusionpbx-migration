@@ -44,6 +44,10 @@ attached by the Release workflow.
   target. `${sofia_contact(…)}`, `${group_call(…)}` and
   `sofia/<profile>/<user>%<domain>`, usual in hand-written dialplans, now ring
   the phone or the call group (#241).
+- A ring-group or follow-me destination that is a number of the domain itself is
+  no longer sent to the carrier. The members of another ring group ring as part
+  of the group; a menu, queue, call flow or conference is left out, because a
+  called leg has no dialplan. The report names both (#244).
 - DISA no longer invents `callerId` from an extension's bare internal number
   when neither the dialplan nor the extension sets an outside caller ID. VoiceML
   refuses an unowned explicit `callerId` with 21210 on `<Sip>` as well as
