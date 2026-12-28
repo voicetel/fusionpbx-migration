@@ -1142,6 +1142,50 @@ func TestExtensionDirectoryVariables(t *testing.T) {
 	}
 }
 
+func TestExtensionDirectoryFixedVariables(t *testing.T) {
+	sd := snapshot(t, "5.6", map[string][]map[string]string{
+		"v_domains": {{"domain_uuid": "d1", "domain_name": "example.com"}},
+		"v_extensions": {
+			{"extension_uuid": "e1", "domain_uuid": "d1", "extension": "1000"},
+			{"extension_uuid": "e2", "domain_uuid": "d1", "extension": "1001", "limit_max": "9"},
+		},
+		"v_extension_settings": {
+			{"extension_setting_uuid": "s1", "extension_uuid": "e1", "extension_setting_name": "record_stereo",
+				"extension_setting_value": "false", "extension_setting_type": "variable", "extension_setting_enabled": "true"},
+		},
+	})
+	cfg, err := Build(sd)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, x := range cfg.Extensions {
+		for _, tc := range []struct{ name, want string }{
+			{"transfer_fallback_extension", "operator"},
+			{"export_vars", "domain_name,domain_uuid"},
+		} {
+			if got := x.Vars[tc.name]; got != tc.want {
+				t.Errorf("%s Vars[%s] = %q, want %q", x.Extension, tc.name, got, tc.want)
+			}
+		}
+		switch x.Extension {
+		case "1000":
+			if x.Vars["record_stereo"] != "false" {
+				t.Errorf("extension setting did not override record_stereo: %q", x.Vars["record_stereo"])
+			}
+			if x.Vars["limit_max"] != "5" {
+				t.Errorf("default limit_max = %q, want 5", x.Vars["limit_max"])
+			}
+		case "1001":
+			if x.Vars["record_stereo"] != "true" {
+				t.Errorf("record_stereo = %q, want true", x.Vars["record_stereo"])
+			}
+			if x.Vars["limit_max"] != "9" {
+				t.Errorf("limit_max = %q, want 9", x.Vars["limit_max"])
+			}
+		}
+	}
+}
+
 func TestExtensionType(t *testing.T) {
 	cfg, err := Build(snapshot(t, "5.6", map[string][]map[string]string{
 		"v_domains": {{"domain_uuid": "d1", "domain_name": "example.com"}},
