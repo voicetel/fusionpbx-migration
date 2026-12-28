@@ -119,6 +119,10 @@ attached by the Release workflow.
   call — `max_session_transfers` if non-empty, else `max_forwards`, starting
   from 70 when unset — and hangs up with `EXCHANGE_ROUTING_ERROR` and a log
   line when the budget runs out (#269).
+- A call from a phone has the variables `${caller_id_number}` and
+  `${caller_id_name}` that FusionPBX's directory gives it: the extension's
+  number alias, or its number without one, and its number. The name was
+  empty, and the alias was not used (#266).
 
 ## v0.4.0 — 2026-12-27
 
