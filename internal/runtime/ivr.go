@@ -2,6 +2,7 @@ package runtime
 
 import (
 	"net/url"
+	"slices"
 	"strings"
 
 	"fusionpbx-migration/internal/model"
@@ -119,6 +120,9 @@ func (e *exec) askMenu(menu *model.IVRMenu, short bool, digitLen, timeoutMS int,
 	g := Gather().NumDigits(digitLen).Timeout(timeout).FinishOnKey(key).Input("dtmf")
 	if action != "" {
 		g.Action(action).Method("POST")
+		if finishOption(menu, key) {
+			g.ActionOnEmptyResult()
+		}
 	}
 	e.playMedia(&g.verb.Children, sound)
 	e.add(g.Verb())
@@ -134,8 +138,20 @@ func (e *exec) askMenu(menu *model.IVRMenu, short bool, digitLen, timeoutMS int,
 	e.block = true
 }
 
-// resumeIVR handles the IVR <Gather> callback (digits == "" is a timeout).
-func (e *exec) resumeIVR(menuUUID, seq, digits string) {
+// finishOption reports whether the menu has an option on a key that finishes
+// the entry. FreeSWITCH takes a key pressed during the greeting as the entry,
+// so such an option works there. A <Gather> ended by that key alone has no
+// digits: its action is requested only with actionOnEmptyResult, and names the
+// key in FinishedOnKey.
+func finishOption(menu *model.IVRMenu, keys string) bool {
+	return slices.ContainsFunc(menu.Options, func(o model.IVRMenuOption) bool {
+		return len(o.Digits) == 1 && strings.Contains(keys, o.Digits)
+	})
+}
+
+// resumeIVR handles the IVR <Gather> callback. Without digits it is a timeout,
+// unless finishedOnKey is an option's key.
+func (e *exec) resumeIVR(menuUUID, seq, digits, finishedOnKey string) {
 	p := e.sess.Pending
 	if p == nil || p.Kind != "ivr" {
 		// No live menu on this call (state expired or a replayed callback):
@@ -169,6 +185,9 @@ func (e *exec) resumeIVR(menuUUID, seq, digits string) {
 	}
 
 	digits = strings.TrimSpace(digits)
+	if digits == "" && finishOption(menu, finishedOnKey) {
+		digits = finishedOnKey
+	}
 	if p.Native {
 		e.menuDigits(menu, digits)
 		return

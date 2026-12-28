@@ -104,6 +104,12 @@ func (g *GatherBuilder) Method(m string) *GatherBuilder {
 	return g
 }
 
+// ActionOnEmptyResult has the action requested without digits too.
+func (g *GatherBuilder) ActionOnEmptyResult() *GatherBuilder {
+	g.set("actionOnEmptyResult", "true")
+	return g
+}
+
 // Input sets input types (dtmf, speech, dtmf speech).
 func (g *GatherBuilder) Input(in string) *GatherBuilder {
 	g.set("input", in)
