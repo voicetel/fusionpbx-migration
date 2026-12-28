@@ -38,6 +38,12 @@ attached by the Release workflow.
 - A ring group without a caller ID number of its own presents the one that the
   dialplan set, as a bridge does. Its members saw the caller's own number, and
   a DISA call did not ring the group's outside numbers (#240).
+- A bridge or ring-group target of a kind the runtime does not know is no longer
+  dialed as a telephone number made of its digits: `loopback/app=…`, a feature
+  code such as `*991001`, or `null/1` could call a stranger. The log names the
+  target. `${sofia_contact(…)}`, `${group_call(…)}` and
+  `sofia/<profile>/<user>%<domain>`, usual in hand-written dialplans, now ring
+  the phone or the call group (#241).
 - DISA no longer invents `callerId` from an extension's bare internal number
   when neither the dialplan nor the extension sets an outside caller ID. VoiceML
   refuses an unowned explicit `callerId` with 21210 on `<Sip>` as well as

@@ -134,7 +134,9 @@ func TestVarsExpandForms(t *testing.T) {
 		"${${which}}":  "1000",
 		"${num:1}/${num:0:4}/${num:-4}/${num:1:3}/${num:20}":      "8029886911/1802/6911/802/",
 		"${hash(select/${domain_name}/x)}":                        "${hash(select/pbx.example.com/x)}",
-		"${sofia_contact ${dest}@${domain_name}}":                 "${sofia_contact 1000@pbx.example.com}",
+		"${sofia_contact */${dest}@${domain_name}}":               "sofia/internal/1000%pbx.example.com",
+		"${sofia_contact(1009@${domain_name})}":                   "error/user_not_registered",
+		"${group_call(sales)}":                                    "group/sales@pbx.example.com",
 		"${unset}|$${dest}|cost $5|${open":                        "|1000|cost $5|${open",
 		"{absolute_codec_string=PCMU}user/${dest}@${domain_name}": "{absolute_codec_string=PCMU}user/1000@pbx.example.com",
 	} {

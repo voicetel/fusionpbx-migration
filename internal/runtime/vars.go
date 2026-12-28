@@ -91,7 +91,8 @@ const maxExpandDepth = 20
 //     offset counting from the end.
 //   - ${name args} and ${name(args)} are API calls, whose arguments are
 //     expanded first. FusionPBX uses both forms. The runtime can answer
-//     user_exists and user_data from the migrated directory, strftime, strepoch,
+//     user_exists, user_data, sofia_contact and group_call from the migrated
+//     directory, strftime, strepoch,
 //     strftime_tz, regex, cond, translate, hash, and
 //     uuid_record for the call itself; any other call needs live switch
 //     state and is left verbatim (and logged), so that it surfaces instead
@@ -180,7 +181,7 @@ func (v *Vars) variable(ref string, depth int) string {
 
 // evaluatedAPIs are the API calls that api evaluates.
 var evaluatedAPIs = map[string]bool{
-	"cond": true, "hash": true, "regex": true, "strepoch": true,
+	"cond": true, "group_call": true, "hash": true, "regex": true, "sofia_contact": true, "strepoch": true,
 	"strftime": true, "strftime_tz": true, "translate": true,
 	"user_data": true, "user_exists": true, "uuid_record": true,
 }
@@ -212,6 +213,19 @@ func (v *Vars) api(name, args string) (string, bool) {
 	}
 	f := strings.Fields(args)
 	switch name {
+	case "sofia_contact": // [<profile>/]<user>@<domain>[/<user agent>], for a bridge
+		if profile, rest, ok := strings.Cut(args, "/"); ok && !strings.Contains(profile, "@") {
+			args = rest
+		}
+		user, domain := v.userAt(args)
+		domain, _, _ = strings.Cut(domain, "/")
+		if v.directory(user, domain) == nil {
+			return "error/user_not_registered", true
+		}
+		return "sofia/internal/" + user + "%" + domain, true
+	case "group_call": // <group>@<domain>[+<how>], for a bridge
+		group, domain := v.userAt(args)
+		return "group/" + group + "@" + domain, true
 	case "user_exists": // id <user> <domain>
 		if len(f) == 3 && v.directory(f[1], f[2]) != nil {
 			return "true", true
@@ -221,16 +235,22 @@ func (v *Vars) api(name, args string) (string, bool) {
 		if len(f) < 3 {
 			return "", true
 		}
-		user, domain, found := strings.Cut(f[0], "@")
-		if !found {
-			domain, _ = v.Get("domain_name")
-		}
+		user, domain := v.userAt(f[0])
 		if x := v.directory(user, domain); x != nil {
 			return directoryValue(x, f[1], f[2]), true
 		}
 		return "", true
 	}
 	return "", false
+}
+
+// userAt splits <user>@<domain>; without a domain it is the call's.
+func (v *Vars) userAt(s string) (user, domain string) {
+	user, domain, found := strings.Cut(strings.TrimSpace(s), "@")
+	if !found {
+		domain, _ = v.Get("domain_name")
+	}
+	return user, domain
 }
 
 // directoryValue reads a value of a user's directory entry. The params
