@@ -2,6 +2,7 @@ package main
 
 import (
 	"database/sql"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -234,5 +235,46 @@ func TestIngestRefusesSourceWithoutDomains(t *testing.T) {
 	err := cmdIngest([]string{"--source", dump, "--out", filepath.Join(dir, "snap")})
 	if err == nil || !strings.Contains(err.Error(), "no FusionPBX domain") {
 		t.Fatalf("a schema-only dump must be refused, got %v", err)
+	}
+}
+
+// A new IR has none of the URLs that media wrote into the one it replaces.
+func TestModelWarnsAboutLostAudioURLs(t *testing.T) {
+	dir := t.TempDir()
+	snap, ir := filepath.Join(dir, "snap"), filepath.Join(dir, "ir.json")
+	if err := cmdIngest([]string{"--source", fixtureDB(t), "--out", snap}); err != nil {
+		t.Fatal(err)
+	}
+	run := func() string {
+		t.Helper()
+		r, w, err := os.Pipe()
+		if err != nil {
+			t.Fatal(err)
+		}
+		stdout := os.Stdout
+		os.Stdout = w
+		err = cmdModel([]string{"--snapshot", snap, "--out", ir})
+		os.Stdout = stdout
+		_ = w.Close()
+		out, readErr := io.ReadAll(r)
+		if err != nil || readErr != nil {
+			t.Fatal(err, readErr)
+		}
+		return string(out)
+	}
+	if out := run(); strings.Contains(out, "WARNING") {
+		t.Errorf("no IR before: %s", out)
+	}
+	if out := run(); strings.Contains(out, "WARNING") {
+		t.Errorf("nothing was uploaded: %s", out)
+	}
+	uploaded := `{"voicemail_greetings":[{"migrated_url":"https://m/g"}],
+		"voicemails":[{"name_url":"https://m/n","messages":[{"migrated_url":"https://m/m","intro_url":"https://m/i"},{}]}],
+		"recordings":[{"migrated_url":"https://m/r"},{}]}`
+	if err := os.WriteFile(ir, []byte(uploaded), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if out := run(); !strings.Contains(out, "URLs of 5 uploaded audio file(s)") {
+		t.Errorf("want a warning about 5 files: %s", out)
 	}
 }

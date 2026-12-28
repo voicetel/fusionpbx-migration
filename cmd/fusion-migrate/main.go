@@ -253,6 +253,10 @@ func cmdModel(args []string) error {
 			return fmt.Errorf("model: --domain: %w", err)
 		}
 	}
+	lost := 0 // audio whose URL only the replaced IR has
+	if old, err := model.Load(*out); err == nil {
+		lost = uploadedAudio(old)
+	}
 	if err := model.Save(*out, cfg); err != nil {
 		return err
 	}
@@ -280,7 +284,34 @@ func cmdModel(args []string) error {
 		fmt.Printf("model: 1 of %d domains; use a separate --state file and fusion-runtime for each\n", all)
 	}
 	fmt.Printf("model: IR written to %s\n", *out)
+	if lost > 0 {
+		fmt.Printf("model: WARNING: the IR it replaces had the URLs of %d uploaded audio file(s), the new one has none: run media again, with the options of the first time, before map; without it greetings, recordings and migrated messages do not play\n", lost)
+	}
 	return nil
+}
+
+// uploadedAudio counts the audio of an IR that media gave a URL.
+func uploadedAudio(cfg *model.Config) int {
+	n := 0
+	count := func(url string) {
+		if url != "" {
+			n++
+		}
+	}
+	for _, g := range cfg.VoicemailGreetings {
+		count(g.MigratedURL)
+	}
+	for _, box := range cfg.Voicemails {
+		count(box.NameURL)
+		for _, m := range box.Messages {
+			count(m.MigratedURL)
+			count(m.IntroURL)
+		}
+	}
+	for _, r := range cfg.Recordings {
+		count(r.MigratedURL)
+	}
+	return n
 }
 
 func cmdMedia(args []string) error {
