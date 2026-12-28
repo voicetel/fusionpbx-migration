@@ -58,6 +58,8 @@ attached by the Release workflow.
   admitted them without a password. If you mapped an ACL with deny entries, run
   `map` again: what it lists as left over is still admitted until `--prune` or
   a deletion by hand (#314).
+- `map` says when a number it takes over has a `VoiceFallbackUrl`. It keeps the
+  address, which gets the number's calls when `fusion-runtime` fails (#315).
 
 ## v0.4.2 — 2026-12-28
 
