@@ -919,3 +919,36 @@ func TestInsideMembersAreReported(t *testing.T) {
 		t.Errorf("disabled follow-me reported: %+v", got)
 	}
 }
+
+// A disabled call flow or conference center never runs its sounds or
+// destinations, so the report's sounds and skipped/unresolved lists leave
+// them out while still naming an enabled one's (#248 covered the count line
+// only; eachAction and MissingSounds feed the other lists).
+func TestReportSkipsDisabledCallFlowAndConferenceSounds(t *testing.T) {
+	cfg := testConfig()
+	cfg.CallFlows = []model.CallFlow{
+		{UUID: "cf-off", Name: "night off", Enabled: false,
+			FirstDestApp: "fifo", FirstDestData: "offq in",
+			AltDestApp: "lua", AltDestData: "streamfile.lua off-prompt.wav"},
+		{UUID: "cf-on", Name: "day on", Enabled: true,
+			FirstDestApp: "fifo", FirstDestData: "onq in"},
+	}
+	cfg.Conferences = append(cfg.Conferences, model.Conference{
+		UUID: "conf-off", Name: "disabled center", Enabled: false, Greeting: "disabled-greeting.wav",
+	})
+	r := Build(cfg, nil, now)
+	fifoSeen := 0
+	for _, e := range r.Entries {
+		for _, bad := range []string{"night off", "off-prompt.wav", "disabled center", "disabled-greeting.wav"} {
+			if strings.Contains(e.Detail, bad) || strings.Contains(e.ObjectID, bad) {
+				t.Errorf("disabled config named in report entry (found %q): %+v", bad, e)
+			}
+		}
+		if e.ObjectID == "fifo" && strings.Contains(e.Detail, `call flow "day on" destination`) {
+			fifoSeen++
+		}
+	}
+	if fifoSeen != 1 {
+		t.Errorf("enabled flow's fifo destination reported %d times, want 1", fifoSeen)
+	}
+}
