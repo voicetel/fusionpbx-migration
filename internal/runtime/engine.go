@@ -361,6 +361,12 @@ const maxDialTargets = 10
 func (e *exec) startDial(job *dialJob) {
 	if job.Kind != "conference" {
 		job.Steps = e.chunkSteps(e.sanctionedSteps(job))
+		if e.private() && len(job.Steps) > 0 {
+			if job.Steps = withhold(job.Steps); len(job.Steps) == 0 {
+				e.refusePrivate()
+				return
+			}
+		}
 	}
 	// The step at hand can be one that sanctionedSteps left out.
 	if job.Kind != "conference" && job.Step >= len(job.Steps) {

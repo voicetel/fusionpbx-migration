@@ -35,6 +35,11 @@ Run `model` and `map` again to have this in the new `runtime.json`.
   the call. A dialplan's `answer` still answers at once (#283).
 - The request VoiceML sends when a caller has hung up during a prompt no longer
   runs the dialplan once more for the ended call (#284).
+- A caller who hides the number, with `*67` or through a DISA with
+  `privacy=true`, is not shown any more. Calls to the site's phones and over a
+  gateway mapped as `byoc` carry no number. VoiceML's own carrier takes no such
+  call: the caller hears that it was not placed. Before, the call went out with
+  the number and nothing said so. Emergency calls always show it (#102).
 
 ## v0.4.1 — 2026-12-28
 
