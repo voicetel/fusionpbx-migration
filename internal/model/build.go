@@ -1194,6 +1194,7 @@ func (b *builder) voicemails() {
 			DropAfterForward:     !flag(row, "voicemail_local_after_forward", true),
 			SkipInstructions:     !flag(row, "voicemail_recording_instructions", true),
 			SkipOptions:          !flag(row, "voicemail_recording_options", true),
+			Tutorial:             flag(row, "voicemail_tutorial", false),
 			AlternateDestination: alternate,
 			Enabled:              flag(row, "voicemail_enabled", true),
 			NameFile:             s(row, "voicemail_name_base64"), // replaced with the extracted path

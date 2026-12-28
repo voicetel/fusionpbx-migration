@@ -640,6 +640,9 @@ type Voicemail struct {
 	// the menu after a recording (voicemail_recording_options).
 	SkipInstructions bool `json:"skip_instructions,omitempty"`
 	SkipOptions      bool `json:"skip_options,omitempty"`
+	// Tutorial (voicemail_tutorial) asks FusionPBX to play its setup tutorial
+	// on the next login; the runtime goes straight to the main menu.
+	Tutorial bool `json:"tutorial,omitempty"`
 	// AlternateDestination takes the call instead of a message
 	// (alternate_voicemail_destination, when enabled).
 	AlternateDestination string `json:"alternate_destination,omitempty"`
