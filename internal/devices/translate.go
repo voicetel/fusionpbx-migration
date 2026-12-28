@@ -653,7 +653,10 @@ func (t *translator) flattenKeys(d model.Device, mac, templateID string, prof mo
 	}
 	merged := map[string]entry{}
 	var order []string
+	deviceVendor, _, _ := strings.Cut(templateID, "/")
 
+	// A profile can have keys for several vendors, with the same ids:
+	// provision.php selects those of the phone's vendor before it merges.
 	apply := func(keys []model.DeviceKey, origin string) {
 		for _, k := range keys {
 			cat := strings.TrimSpace(k.Category)
@@ -661,6 +664,11 @@ func (t *translator) flattenKeys(d model.Device, mac, templateID string, prof mo
 			if !targetKeyCategories[cat] || strings.TrimSpace(k.ID) == "" {
 				t.note(d, mac, "key", "key_dropped", ref, LevelWarning,
 					fmt.Sprintf("%s key (id=%q) has invalid category or empty id for target; dropped", origin, k.ID))
+				continue
+			}
+			if !keyVendorAllowed(deviceVendor, k.Vendor) {
+				t.note(d, mac, "key", "foreign_vendor_key", ref, LevelInfo,
+					fmt.Sprintf("%s key %s is for %q phones; not applied to a %s template, as in FusionPBX", origin, ref, k.Vendor, deviceVendor))
 				continue
 			}
 			if !allSafeText(k.ID, k.Vendor, k.Type, k.Subtype, k.Line, k.Value, k.Extension, k.Label, k.Icon) {
@@ -683,16 +691,9 @@ func (t *translator) flattenKeys(d model.Device, mac, templateID string, prof mo
 	}
 	apply(d.Keys, "device")
 
-	deviceVendor, _, _ := strings.Cut(templateID, "/")
 	out := make(map[string][]Key)
 	for _, mk := range order {
 		e := merged[mk]
-		ref := e.cat + "/" + e.key.ID
-		if !keyVendorAllowed(deviceVendor, e.key.Vendor) {
-			t.note(d, mac, "key", "foreign_vendor_key", ref, LevelWarning,
-				fmt.Sprintf("key %s with vendor %q is ignored by target render for a %s template; filtered here instead of vanishing silently", ref, e.key.Vendor, deviceVendor))
-			continue
-		}
 		protected := "false"
 		if e.key.Protected {
 			protected = "true"
