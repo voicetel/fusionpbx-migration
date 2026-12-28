@@ -706,6 +706,12 @@ func (b *builder) memberLegCount(domainUUID, number string) int {
 		return 1
 	}
 	if digitsOnly(strings.TrimPrefix(number, "+")) {
+		switch what, g := runtime.InsideNumber(b.cfg, domainUUID, number); {
+		case g != nil:
+			return len(g.Destinations)
+		case what != "":
+			return 0
+		}
 		return 1
 	}
 	lower := strings.ToLower(number)
@@ -841,6 +847,52 @@ func (b *builder) offlineMembers() {
 	}
 }
 
+// insideMembers names the destinations of ring groups and follow-me rules that
+// are numbers of the domain's other features. FusionPBX runs the dialplan for
+// them; the runtime rings the members of a ring group and leaves out the rest.
+func (b *builder) insideMembers() {
+	check := func(feature, id, domainUUID string, numbers []string) {
+		var groups, others []string
+		for _, n := range numbers {
+			if b.extensionByKey(domainUUID, strings.TrimSpace(n)) != nil {
+				continue
+			}
+			what, g := runtime.InsideNumber(b.cfg, domainUUID, n)
+			switch {
+			case g != nil:
+				groups = append(groups, n+" ("+what+")")
+			case what != "":
+				others = append(others, n+" ("+what+")")
+			}
+		}
+		if len(groups) > 0 {
+			b.add(feature, id, StatusApproximated,
+				"a destination is another ring group, whose members ring together as part of this one; its greeting, order, ring times and timeout destination are not carried out: "+strings.Join(groups, ", "))
+		}
+		if len(others) > 0 {
+			b.add(feature, id, StatusNotMigratable,
+				"a destination is a number of the domain that only its dialplan can answer, and does not ring: "+strings.Join(others, ", ")+"; send the callers there with the timeout destination instead")
+		}
+	}
+	for _, g := range b.cfg.RingGroups {
+		if g.ForwardEnabled && strings.TrimSpace(g.ForwardDest) != "" {
+			continue
+		}
+		var numbers []string
+		for _, d := range g.Destinations {
+			numbers = append(numbers, d.Number)
+		}
+		check("ring_groups", g.Extension+"-"+g.Name, g.DomainUUID, numbers)
+	}
+	for _, f := range b.cfg.FollowMes {
+		var numbers []string
+		for _, d := range f.Destinations {
+			numbers = append(numbers, d.DestNumber)
+		}
+		check("follow_me", f.Extension, f.DomainUUID, numbers)
+	}
+}
+
 // simpleFeatures are the RUNTIME-mapped features with one report line each.
 func (b *builder) simpleFeatures() {
 	if n := len(b.cfg.IVRMenus); n > 0 {
@@ -858,6 +910,7 @@ func (b *builder) simpleFeatures() {
 		}
 	}
 	b.offlineMembers()
+	b.insideMembers()
 	if n := len(b.cfg.CallFlows); n > 0 {
 		b.add("call_flows", "", StatusApproximated,
 			fmt.Sprintf("%d call flow(s) with live status toggles and PINs; the toggle state persists in the runtime's --state-file, or in PostgreSQL with --store=postgres (shared across instances), presence lamps are not reproduced", n))
