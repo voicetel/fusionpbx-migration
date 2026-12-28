@@ -31,6 +31,11 @@ attached by the Release workflow.
 - `map --assign-phone` refuses a number that is not E.164, `codes --extension` an
   extension that is not there, and `devices --line-transport` and `--line-port`
   what is no transport or port. They were planned or ignored until now (#303).
+- `model --domain` keeps a gateway of another domain that a kept route dials,
+  without its password. It was left out without a word, `--map-gateway` could
+  not name it, and its calls went over VoiceML's carrier (#304).
+- `model` warns of a gateway that FusionPBX loads on one server only (its
+  `hostname`), as it does for dialplans (#305).
 
 ## v0.4.2 — 2026-12-28
 
