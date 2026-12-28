@@ -448,6 +448,15 @@ func (b *builder) extensions() {
 			}
 			ext.Vars["caller_id_number"] = number
 		}
+		for name, value := range map[string]string{
+			"default_language": ext.Language,
+			"default_dialect":  ext.Dialect,
+			"default_voice":    ext.Voice,
+		} {
+			if value != "" {
+				ext.Vars[name] = value
+			}
+		}
 		// directory.lua appends extension settings after the column-based
 		// variables, so a same-named variable setting wins over the column.
 		// Password-bearing names are never kept (runtime.json has no secrets).
@@ -506,7 +515,7 @@ var extensionDirectoryVars = []string{
 	"forward_user_not_registered_enabled", "forward_user_not_registered_destination",
 	"follow_me_enabled", "hold_music", "limit_destination", "limit_max",
 	"missed_call_app", "missed_call_data", "toll_allow", "user_context",
-	"user_record", "number_alias",
+	"user_record", "number_alias", "call_group",
 }
 
 func extensionVars(row map[string]string) map[string]string {
