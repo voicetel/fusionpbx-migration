@@ -762,7 +762,8 @@ func readAPIKey(file string) (string, error) {
 }
 
 // parseKeyValues parses "a=b,c=d" into a map. Entries without '=' (or with
-// an empty key) are an error naming the flag.
+// an empty key) are an error naming the flag, and so is a key with two
+// different values, of which only one could be used.
 func parseKeyValues(s, flagName string) (map[string]string, error) {
 	if strings.TrimSpace(s) == "" {
 		return nil, nil
@@ -774,8 +775,12 @@ func parseKeyValues(s, flagName string) (map[string]string, error) {
 			continue
 		}
 		k, v, ok := strings.Cut(part, "=")
+		k, v = strings.TrimSpace(k), strings.TrimSpace(v)
 		if !ok || k == "" {
-			return nil, fmt.Errorf("map: malformed --%s entry %q (want key=value)", flagName, part)
+			return nil, fmt.Errorf("malformed --%s entry %q (want key=value)", flagName, part)
+		}
+		if first, dup := out[k]; dup && first != v {
+			return nil, fmt.Errorf("--%s has two values for %q, %q and %q; only one is possible", flagName, k, first, v)
 		}
 		out[k] = v
 	}

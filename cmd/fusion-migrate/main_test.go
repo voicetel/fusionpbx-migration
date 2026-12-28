@@ -95,6 +95,12 @@ func TestParseKeyValues(t *testing.T) {
 	if _, err := parseKeyValues("nokey", "x"); err == nil || !strings.Contains(err.Error(), "--x") {
 		t.Errorf("malformed: %v", err)
 	}
+	if m, err := parseKeyValues("a = b,a=b", "x"); err != nil || len(m) != 1 || m["a"] != "b" {
+		t.Errorf("same entry twice: %v %v", m, err)
+	}
+	if _, err := parseKeyValues("a=b,a=c", "x"); err == nil || !strings.Contains(err.Error(), "--x") {
+		t.Errorf("two values for one key: %v", err)
+	}
 }
 
 func TestMediaRequiresBucketRegionSnapshot(t *testing.T) {
