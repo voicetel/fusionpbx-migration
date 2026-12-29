@@ -12,6 +12,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -183,26 +184,15 @@ func cmdIngest(args []string) error {
 
 	policy := ingest.DefaultPolicy()
 	policy.Include = splitList(*include)
-	policy.Exclude = append(policy.Exclude, splitList(*exclude)...)
+	excluded := splitList(*exclude)
+	policy.Exclude = append(policy.Exclude, excluded...)
 	src, err := ingest.OpenWithPolicy(*source, policy)
 	if err != nil {
 		return err
 	}
 	defer func() { _ = src.Close() }()
-	if len(policy.Include) > 0 {
-		tables, err := src.Tables()
-		if err != nil {
-			return err
-		}
-		present := make(map[string]bool, len(tables))
-		for _, t := range tables {
-			present[t] = true
-		}
-		for _, t := range policy.Include {
-			if !present[t] {
-				return fmt.Errorf("ingest: --include-table: no table %q in the source", t)
-			}
-		}
+	if err := checkTableFlags(src, policy.Include, excluded); err != nil {
+		return err
 	}
 
 	desc := *source
@@ -238,6 +228,27 @@ func cmdIngest(args []string) error {
 	if meta.Domains == 0 {
 		return fmt.Errorf("ingest: the source has no FusionPBX domain, so there is nothing to migrate — " +
 			"is it a schema-only dump, a dump of some tables, or another database?")
+	}
+	return nil
+}
+
+// checkTableFlags refuses names that match no table of the source. A misspelled
+// one would leave out what was asked for, or capture what was to be left out.
+func checkTableFlags(src ingest.Source, include, exclude []string) error {
+	tables, err := src.Tables()
+	if err != nil {
+		return err
+	}
+	for _, name := range include {
+		if !slices.Contains(tables, name) {
+			return fmt.Errorf("ingest: --include-table: no table %q in the source", name)
+		}
+	}
+	for _, name := range exclude {
+		only := ingest.Policy{Exclude: []string{name}}
+		if !slices.ContainsFunc(tables, func(t string) bool { return !only.Captures(t) }) {
+			return fmt.Errorf("ingest: --exclude-table: no table %q in the source", name)
+		}
 	}
 	return nil
 }
