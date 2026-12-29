@@ -36,6 +36,9 @@ attached by the Release workflow.
   it, which locked those phones out (#395).
 - The dialplan goes on after `respond` with a code below 300, such as `180 Ringing`, as
   on FreeSWITCH. The call was ended (#396).
+- A name with an apostrophe in the variables of a `bridge`, such as `Joe's`, no longer
+  swallows what comes after it: the other variables, and the next targets, which did not
+  ring (#398).
 - An IVR option that matches digits with a regular expression fills in `{group.1}` to
   `{group.3}` like `$1` to `$3`, and keeps only the digit of `$0`, `$4` and higher, as
   in FusionPBX. `transfer 100$0` went to another extension than there (#393).
