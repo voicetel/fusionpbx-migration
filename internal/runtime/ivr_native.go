@@ -122,6 +122,14 @@ func (e *exec) menuDigits(menu *model.IVRMenu, digits string) {
 	}
 }
 
+// optionVars are the variables ivr.conf.lua lets an option use. It drops every
+// other $ of the parameter, so users write them without.
+var optionVars = strings.NewReplacer(
+	"${accountcode}", "${accountcode}", "{accountcode}", "${accountcode}",
+	"${uuid}", "${uuid}", "{uuid}", "${uuid}",
+	"${caller_id_name}", "${caller_id_name}", "{caller_id_name}", "${caller_id_name}",
+	"${caller_id_number}", "${caller_id_number}", "{caller_id_number}", "${caller_id_number}")
+
 // menuItems are the actions of every option the digits match.
 func (e *exec) menuItems(menu *model.IVRMenu, digits string) []planItem {
 	var items []planItem
@@ -143,6 +151,7 @@ func (e *exec) menuItems(menu *model.IVRMenu, digits string) []planItem {
 		} else if o.Action != "" {
 			chosen = true
 		}
+		o.Param = optionVars.Replace(o.Param)
 		app := strings.ToLower(strings.TrimSpace(o.Action))
 		if app != "menu-back" {
 			app, data = resolveIVROption(o)

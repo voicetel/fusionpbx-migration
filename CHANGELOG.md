@@ -28,6 +28,8 @@ attached by the Release workflow.
 - `model` and `report` say that FusionPBX versions before 4.5.11, such as 4.4.0 and
   4.4.1, are outside the supported range. They counted as supported, though their call
   block rules, for one, do not migrate (#377).
+- An IVR option can use `{caller_id_number}`, `{caller_id_name}`, `{accountcode}` and
+  `{uuid}`, as in FusionPBX. They were passed on as text (#378).
 
 ## v0.4.4 — 2026-12-29
 

@@ -2,6 +2,7 @@ package runtime
 
 import (
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -123,6 +124,24 @@ func TestIVRApplicationSubMenuPIN(t *testing.T) {
 		}
 		if !strings.Contains(got, want) {
 			t.Errorf("PIN %s: got %s, want %s", pin, got, want)
+		}
+	}
+}
+
+// ivr.conf.lua's placeholders; ivr_menu.lua has none.
+func TestIVROptionPlaceholders(t *testing.T) {
+	const transfer = "transfer_to="
+	for param, want := range map[string]string{
+		"transfer 1{caller_id_number} XML pbx.example.com":    "115551234567",
+		"transfer 1${caller_id_number} XML pbx.example.com":   "115551234567",
+		"transfer $1{accountcode}{other} XML pbx.example.com": "5a1{other}",
+	} {
+		cfg := nativeCfg()
+		cfg.Dialplans[0].Details = slices.Insert(cfg.Dialplans[0].Details, 1, detail("0", "action", "set", "accountcode=a1", ""))
+		cfg.IVRMenus[0].Options = []model.IVRMenuOption{{Digits: `/^(5)$/`, Action: "menu-exec-app", Param: param}}
+		got := menuCall(t, rinterp(cfg), "5")
+		if want = transfer + url.QueryEscape(want) + "<"; !strings.Contains(got, want) {
+			t.Errorf("%s: got %s, want %s", param, got, want)
 		}
 	}
 }
