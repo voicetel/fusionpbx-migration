@@ -51,7 +51,7 @@ func directionConfig(t *testing.T) *model.Config {
 func TestCallDirection(t *testing.T) {
 	cfg := directionConfig(t)
 	blocked := directionConfig(t)
-	blocked.CallBlocks = []model.CallBlock{{UUID: "cb", DomainUUID: "d1", Direction: "outbound", Number: "216528", BlockType: "busy", Enabled: true}}
+	blocked.CallBlocks = []model.CallBlock{{UUID: "cb", DomainUUID: "d1", Direction: "outbound", Number: "216555", BlockType: "busy", Enabled: true}}
 	inDomain := pstnCall("say")
 	for name, tc := range map[string]struct {
 		cfg  *model.Config

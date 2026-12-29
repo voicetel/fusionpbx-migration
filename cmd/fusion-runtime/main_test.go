@@ -233,7 +233,7 @@ func TestMaskedLog(t *testing.T) {
 	got = phoneLike.ReplaceAllStringFunc("dial +18025550102 pin 1234", func(m string) string {
 		return strings.Repeat("•", len(m)-4) + m[len(m)-4:]
 	})
-	if strings.Contains(got, "8025550102") || !strings.Contains(got, "6911") || !strings.Contains(got, "1234") {
+	if strings.Contains(got, "8025550102") || !strings.Contains(got, "0102") || !strings.Contains(got, "1234") {
 		t.Errorf("masked = %q", got)
 	}
 }

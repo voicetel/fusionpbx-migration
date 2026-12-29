@@ -132,7 +132,7 @@ func TestVarsExpandForms(t *testing.T) {
 		"${user_data 1009@${domain_name} var call_timeout}":     "",
 		"a ${outer} b": "a <1000> b",
 		"${${which}}":  "1000",
-		"${num:1}/${num:0:4}/${num:-4}/${num:1:3}/${num:20}":      "8025550102/1802/6911/802/",
+		"${num:1}/${num:0:4}/${num:-4}/${num:1:3}/${num:20}":      "8025550102/1802/0102/802/",
 		"${hash(select/${domain_name}/x)}":                        "${hash(select/pbx.example.com/x)}",
 		"${sofia_contact */${dest}@${domain_name}}":               "sofia/internal/1000%pbx.example.com",
 		"${sofia_contact(1009@${domain_name})}":                   "error/user_not_registered",

@@ -72,7 +72,7 @@ func TestVersionInRange(t *testing.T) {
 }
 
 func TestParseVersion(t *testing.T) {
-	if got := parseVersion("4.4.0"); len(got) != 4 || got[0] != 4 || got[3] != 5098 {
+	if got := parseVersion("4.4.0"); len(got) != 3 || got[0] != 4 || got[2] != 0 {
 		t.Errorf("parseVersion(4.4.0) = %v", got)
 	}
 	if got := parseVersion("5.6.4-dev"); len(got) != 3 || got[2] != 4 {
