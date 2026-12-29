@@ -126,6 +126,21 @@ attached by the Release workflow.
 - The report names the agents of each queue who start logged out or on break
   and so get no calls. Their status is the one of the edit form in FusionPBX;
   who is logged in today is not in the database (#344).
+- A failed `<Dial><Sip>` leg's `DialSipResponseCode` becomes the FreeSWITCH
+  hangup cause as sofia maps it (403 `CALL_REJECTED`, 404 `UNALLOCATED_NUMBER`,
+  484 `INVALID_NUMBER_FORMAT`, 408/504 `RECOVERY_ON_TIMER_EXPIRE`, …) for
+  `originate_disposition`, `continue_on_fail` and `failure_handler`;
+  `continue_on_fail`/`failure_causes` match FreeSWITCH's cause numbers, and
+  follow-me and ring-group timeout destinations run on the causes their scripts
+  name (#341).
+- A queue agent whose contact goes through `sofia/gateway`, or sets its own
+  `group_confirm_key`, is asked to press 1 before the caller is connected, as
+  `callcenter.conf.lua` adds it, so an outside voicemail does not take the
+  caller; agents on the site's phones are not asked (#343).
+- `fusion-runtime --default-tz` is used for `date-time` (holiday) and `dst`
+  conditions, which FreeSWITCH reads in the server's time zone; without it the
+  runtime warns at start and the report names the dialplans, and the runbook
+  says how to find the server's zone (#342).
 
 ## v0.4.2 — 2026-12-28
 

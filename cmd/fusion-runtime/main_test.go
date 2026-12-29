@@ -1,10 +1,12 @@
 package main
 
 import (
+	"bytes"
 	"crypto/hmac"
 	"crypto/sha1" // #nosec G505 -- Twilio's webhook signature is HMAC-SHA1
 	"encoding/base64"
 	"encoding/json"
+	"log"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -385,5 +387,24 @@ func TestTenantsShareNoDomain(t *testing.T) {
 	write("a.json", "d2")
 	if reload(o, tenants); !tenants[1].in.HasDomain("d1") {
 		t.Error("d1 did not move to the second tenant")
+	}
+}
+
+func TestWarnServerZone(t *testing.T) {
+	var buf bytes.Buffer
+	old := log.Writer()
+	log.SetOutput(&buf)
+	defer log.SetOutput(old)
+	cfg := &model.Config{Dialplans: []model.Dialplan{{Name: "holiday", Enabled: true, Details: []model.DialplanDetail{
+		{Tag: "condition", Type: "date-time", Data: "2026-12-25 05:00:00~2026-12-26 05:00:00", Enabled: true},
+	}}}}
+	warnServerZone("rt.json", "", cfg)
+	if got := buf.String(); !strings.Contains(got, "--default-tz") || !strings.Contains(got, "holiday") {
+		t.Errorf("warning = %q", got)
+	}
+	buf.Reset()
+	warnServerZone("rt.json", "UTC", cfg)
+	if buf.Len() != 0 {
+		t.Errorf("warning with --default-tz = %q", buf.String())
 	}
 }
