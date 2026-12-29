@@ -9,7 +9,7 @@ import (
 func TestAPIFunctions(t *testing.T) {
 	v := NewVars(map[string]string{"n": "18029886911", "word": "sales team"}, nil, nil)
 	now := time.Date(2026, time.July, 8, 13, 5, 7, 0, time.UTC)
-	v.strftimeTZ = func(args string) string { return apiStrftimeTZ(args, now) }
+	v.strftimeTZ = func(args string) string { return apiStrftimeTZ(args, now.In(time.FixedZone("", 7200))) }
 	for expr, want := range map[string]string{
 		`${regex(${n}|^1(\d{10})$|%1)}`:                "8029886911",
 		`${regex(${n}|^1(\d{3})|+%1-%0)}`:              "+802-1802",
@@ -39,6 +39,7 @@ func TestAPIFunctions(t *testing.T) {
 		`${cond('5 == 5 ? 1 : 2)}`:                     "-ERR",
 		`${strftime_tz(America/New_York %H%M)}`:        "0905",
 		`${strftime_tz(America/New_York 86400|%F %H)}`: "1970-01-01 19",
+		`${strftime_tz( %H%M)}`:                        "1305",
 		`${strftime_tz(Europe/Berlin)}`:                "2026-07-08 15:05:07",
 		`${strftime_tz(Nowhere/Land %H)}`:              "-ERR Invalid timezone/format",
 	} {

@@ -723,6 +723,19 @@ func TestServerZoneConditionsReported(t *testing.T) {
 	}
 }
 
+func TestTimedConferenceRoomsReported(t *testing.T) {
+	cfg := testConfig()
+	cfg.Conferences = []model.Conference{{UUID: "timed", Name: "board", Enabled: true,
+		Rooms: []model.ConferenceRoom{{Enabled: true, StartDateTime: "2026-12-29 09:00:00"}}}}
+	if got := find(t, Build(cfg, nil, now), "conferences", StatusManualFollowUp); len(got) != 1 || !strings.Contains(got[0].Detail, "--default-tz") || !strings.Contains(got[0].Detail, "board") {
+		t.Errorf("timed room: %+v", got)
+	}
+	cfg.Conferences[0].Rooms[0].StartDateTime = ""
+	if got := find(t, Build(cfg, nil, now), "conferences", StatusManualFollowUp); len(got) != 0 {
+		t.Errorf("room without a time: %+v", got)
+	}
+}
+
 func TestSiteCountry(t *testing.T) {
 	for _, tc := range []struct {
 		prefix, country string
