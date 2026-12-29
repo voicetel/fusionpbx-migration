@@ -395,6 +395,12 @@ func run() error {
 	if !o.logPII {
 		runtime.Logf = maskedLogf
 	}
+	var cert *certificate // nil: a reverse proxy terminates TLS
+	if o.tlsCert != "" {
+		if cert, err = newCertificate(o.tlsCert, o.tlsKey); err != nil {
+			return err
+		}
+	}
 	tenants, stores, err := buildTenants(o, tokens, o.storeDSN)
 	if err != nil {
 		return err
@@ -420,12 +426,20 @@ func run() error {
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 
-	// SIGHUP: reload every config and signature key.
+	if cert != nil {
+		httpSrv.TLSConfig = cert.config()
+		go cert.watch(ctx)
+	}
+
+	// SIGHUP: reload every config, signature key and the TLS certificate.
 	hup := make(chan os.Signal, 1)
 	signal.Notify(hup, syscall.SIGHUP)
 	go func() {
 		for range hup {
 			reload(o, tenants)
+			if cert != nil {
+				cert.refresh()
+			}
 		}
 	}()
 
@@ -457,8 +471,8 @@ func run() error {
 	go func() {
 		log.Printf("fusion-runtime listening on %s (%d tenant(s), base %s)",
 			logSafe(o.addr), len(tenants), logSafe(o.baseURL)) // #nosec G706 -- flag-derived values, CR/LF-escaped via logSafe
-		if o.tlsCert != "" {
-			errc <- httpSrv.ListenAndServeTLS(o.tlsCert, o.tlsKey)
+		if cert != nil {
+			errc <- httpSrv.ListenAndServeTLS("", "") // from TLSConfig
 			return
 		}
 		errc <- httpSrv.ListenAndServe()

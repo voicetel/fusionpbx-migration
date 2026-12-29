@@ -14,6 +14,10 @@ attached by the Release workflow.
 - When the address given for the API redirects elsewhere, `map`, `teardown`,
   `devices` and the message-waiting lamps report an error that names the new
   address. A change became a read on the way and was reported as done (#366).
+- `fusion-runtime` with `--tls-cert` takes over a renewed certificate by itself
+  within a minute, and on `SIGHUP`. It served the one it had read at the start
+  until that expired, and then no call could be handled. Behind a reverse proxy
+  nothing changes (#367).
 
 ### Documentation
 

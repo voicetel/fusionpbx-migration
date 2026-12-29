@@ -24,7 +24,10 @@ fusion-runtime \
 - `--base-url` must be the public https URL VoiceML dials; every callback
   (`<Gather>`, `<Dial action>`, the voicemail transcription callback) is
   built from it. Terminate TLS at a reverse proxy, or pass `--tls-cert` /
-  `--tls-key` and let the process serve TLS itself.
+  `--tls-key` and let the process serve TLS itself. It reads both files again
+  every minute and on `SIGHUP`, so a renewed certificate needs no restart; the
+  log says when a new one is in use, or why the files could not be. The user
+  that runs `fusion-runtime` has to be able to read the renewed files.
 - `--auth-token-file` holds the tenant API key VoiceML signs webhooks with;
   every request is verified (`X-Twilio-Signature`). Alternatively set
   `$FUSION_RUNTIME_AUTH_TOKEN`. `--insecure-skip-signature` exists for lab
