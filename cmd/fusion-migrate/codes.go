@@ -35,6 +35,9 @@ func cmdCodes(args []string) error {
 	if err := keepInputs("codes", "--out", *out, map[string]string{"--ir": *ir, "--state": *statePath}); err != nil {
 		return err
 	}
+	if err := keepInputs("codes", "--state", *statePath, map[string]string{"--ir": *ir}); err != nil {
+		return err
+	}
 	cfg, err := model.Load(*ir)
 	if err != nil {
 		return err

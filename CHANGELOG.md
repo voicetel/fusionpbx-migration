@@ -30,6 +30,11 @@ attached by the Release workflow.
   block rules, for one, do not migrate (#377).
 - An IVR option can use `{caller_id_number}`, `{caller_id_name}`, `{accountcode}` and
   `{uuid}`, as in FusionPBX. They were passed on as text (#378).
+- `model --out` refuses to write over the snapshot's `meta.json` and tables, and
+  `verify --json` over the suite's `ir.json` and anything in `cases/` (#379). `codes`
+  and `devices` refuse a `--state` that is the IR.
+- The commands also see that an output is a file they read when the path goes through
+  a link to a directory, or when the input is itself a link (#380).
 
 ## v0.4.4 — 2026-12-29
 

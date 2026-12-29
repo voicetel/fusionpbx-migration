@@ -268,6 +268,10 @@ func cmdModel(args []string) error {
 		return fmt.Errorf("model: --snapshot is required\n\n%s", usage)
 	}
 
+	if err := keepFiles("model", "--out", *out, "--snapshot", *snapshot, "meta.json", "v_*.json"); err != nil {
+		return err
+	}
+
 	sd, err := ingest.LoadSnapshot(*snapshot)
 	if err != nil {
 		return err
@@ -627,10 +631,40 @@ func keepInputs(cmd, flag, path string, inputs map[string]string) error {
 	return nil
 }
 
-func samePath(a, b string) bool {
-	aa, err1 := filepath.Abs(a)
-	bb, err2 := filepath.Abs(b)
-	return err1 == nil && err2 == nil && aa == bb
+// keepFiles is keepInputs for the files of dir, the value of the flag name,
+// whose names match one of patterns.
+func keepFiles(cmd, flag, path, name, dir string, patterns ...string) error {
+	base := filepath.Base(path)
+	for _, pattern := range patterns {
+		if ok, err := filepath.Match(pattern, base); err != nil || !ok {
+			continue
+		}
+		return keepInputs(cmd, flag, path, map[string]string{name: filepath.Join(dir, base)})
+	}
+	return nil
+}
+
+// samePath reports whether writing out would replace the file read as in. The
+// new file is renamed to out, which follows links to directories, but replaces
+// a link in the place of the file itself.
+func samePath(out, in string) bool {
+	target := resolveDir(out)
+	if target == resolveDir(in) {
+		return true
+	}
+	file, err := filepath.EvalSymlinks(in)
+	return err == nil && target == resolveDir(file)
+}
+
+// resolveDir is the absolute path without links to directories.
+func resolveDir(path string) string {
+	if abs, err := filepath.Abs(path); err == nil {
+		path = abs
+	}
+	if dir, err := filepath.EvalSymlinks(filepath.Dir(path)); err == nil {
+		return filepath.Join(dir, filepath.Base(path))
+	}
+	return path
 }
 
 func splitList(s string) []string {
@@ -694,6 +728,13 @@ func cmdVerify(args []string) error {
 	}
 	if *suite == "" {
 		return fmt.Errorf("verify: --suite is required\n\n%s", usage)
+	}
+
+	if err := errors.Join(
+		keepFiles("verify", "--json", *out, "--suite", *suite, "ir.json"),
+		keepFiles("verify", "--json", *out, "--suite", filepath.Join(*suite, "cases"), "*"),
+	); err != nil {
+		return err
 	}
 
 	res, err := verify.RunSuite(*suite, *update)

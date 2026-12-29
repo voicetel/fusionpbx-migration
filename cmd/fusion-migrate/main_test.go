@@ -2,6 +2,7 @@ package main
 
 import (
 	"database/sql"
+	"errors"
 	"io"
 	"os"
 	"path/filepath"
@@ -323,7 +324,19 @@ func TestModelWarnsAboutLostAudioURLs(t *testing.T) {
 func TestOutputsDoNotReplaceInputs(t *testing.T) {
 	dir := t.TempDir()
 	ir, state := filepath.Join(dir, "ir.json"), filepath.Join(dir, "state.json")
-	content := map[string]string{ir: `{"domains":[{"uuid":"d1","name":"x"}]}`, state: `{"account_sid":"AC1","created":{}}`}
+	snap, suite := filepath.Join(dir, "snap"), filepath.Join(dir, "suite")
+	link, irLink := filepath.Join(t.TempDir(), "dir"), filepath.Join(t.TempDir(), "ir.json")
+	if err := errors.Join(os.Mkdir(snap, 0o700), os.MkdirAll(filepath.Join(suite, "cases"), 0o700), os.Symlink(dir, link), os.Symlink(ir, irLink)); err != nil {
+		t.Fatal(err)
+	}
+	content := map[string]string{
+		ir:                                      `{"domains":[{"uuid":"d1","name":"x"}]}`,
+		state:                                   `{"account_sid":"AC1","created":{}}`,
+		filepath.Join(snap, "meta.json"):        `{"tables":["v_domains"]}`,
+		filepath.Join(snap, "v_domains.json"):   `[{"domain_uuid":"d1","domain_name":"x"}]`,
+		filepath.Join(suite, "ir.json"):         `{"domains":[{"uuid":"d1","name":"x"}]}`,
+		filepath.Join(suite, "cases", "a.json"): `{"call":{"domain_uuid":"d1","destination":"1"},"steps":[{"endpoint":"voice"}]}`,
+	}
 	for path, text := range content {
 		if err := os.WriteFile(path, []byte(text), 0o600); err != nil {
 			t.Fatal(err)
@@ -343,6 +356,18 @@ func TestOutputsDoNotReplaceInputs(t *testing.T) {
 		"status over the IR":               {cmdStatus, []string{"--ir", ir, "--state", state, "--json", ir}},
 		"status over the ledger":           {cmdStatus, []string{"--ir", ir, "--state", state, "--json", state}},
 		"codes over the ledger":            {cmdCodes, []string{"--ir", ir, "--state", state, "--out", state}},
+		"codes' ledger over the IR":        {cmdCodes, []string{"--ir", ir, "--state", ir}},
+		"devices' ledger over the IR":      {cmdDevices, []string{"--ir", ir, "--state", ir}},
+
+		"runtime document through a link to the directory": {cmdMap, append(tenant[:len(tenant):len(tenant)], "--state", state, "--runtime-out", filepath.Join(link, "state.json"))},
+		"report through a link to the directory":           {cmdReport, []string{"--ir", ir, "--out", filepath.Join(link, "ir.json")}},
+		"report over the IR that a link names":             {cmdReport, []string{"--ir", irLink, "--out", ir}},
+
+		"IR over a table":        {cmdModel, []string{"--snapshot", snap, "--out", filepath.Join(snap, "v_domains.json")}},
+		"IR over meta.json":      {cmdModel, []string{"--snapshot", snap, "--out", filepath.Join(link, "snap", "meta.json")}},
+		"result over the suite":  {cmdVerify, []string{"--suite", suite, "--json", filepath.Join(suite, "ir.json")}},
+		"result over a case":     {cmdVerify, []string{"--suite", suite, "--update", "--json", filepath.Join(suite, "cases", "a.json")}},
+		"result among the cases": {cmdVerify, []string{"--suite", suite, "--json", filepath.Join(suite, "cases", "result.json")}},
 	} {
 		if err := tc.run(tc.args); err == nil || !strings.Contains(err.Error(), "would be overwritten") {
 			t.Errorf("%s: %v", name, err)
@@ -351,6 +376,12 @@ func TestOutputsDoNotReplaceInputs(t *testing.T) {
 	for path, text := range content {
 		if got, err := os.ReadFile(path); err != nil || string(got) != text {
 			t.Errorf("%s changed: %s %v", path, got, err)
+		}
+	}
+	// A new file next to the tables is fine, also the second time.
+	for range 2 {
+		if err := cmdModel([]string{"--snapshot", snap, "--out", filepath.Join(snap, "ir.json")}); err != nil {
+			t.Error(err)
 		}
 	}
 }
