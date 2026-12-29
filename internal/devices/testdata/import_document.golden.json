@@ -351,7 +351,7 @@
       "kind": "line_missing_extension",
       "ref": "3",
       "level": "warning",
-      "message": "line 3 user_id \"9999\" did not resolve to a migrated extension in this domain; additional line skipped"
+      "message": "line 3 user_id \"9999\" did not resolve to a migrated extension in domain dom-1; additional line skipped"
     },
     {
       "device_uuid": "dev-yealink-1",

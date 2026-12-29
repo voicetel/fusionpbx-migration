@@ -216,60 +216,55 @@ func deviceSettingFromRow(row map[string]string, uuidKey, prefix string) DeviceS
 
 // resolveDeviceLines links a line's user_id to the extension it registers as.
 // FusionPBX installations contain both extension numbers and UUIDs in this
-// field depending on version, so accept either within the device's domain.
+// field depending on version, so accept either within the line's domain. That
+// is the one server_address names, which can be another than the device's.
 func (b *builder) resolveDeviceLines() {
 	byDomainNumber := map[string]int{}
 	byUUID := map[string]int{}
-	byNumber := map[string][]int{}
+	numbers := map[string]bool{}
 	for i, extension := range b.cfg.Extensions {
 		byUUID[extension.UUID] = i
 		byDomainNumber[extension.DomainUUID+"|"+extension.Extension] = i
-		byNumber[extension.Extension] = append(byNumber[extension.Extension], i)
+		numbers[extension.Extension] = true
 	}
+	domains := map[string]string{}
+	for _, d := range b.cfg.Domains {
+		domains[strings.ToLower(d.Name)] = d.UUID
+	}
+	delete(domains, "")
 
 	for i := range b.cfg.Devices {
 		device := &b.cfg.Devices[i]
 		for j := range device.Lines {
 			line := &device.Lines[j]
+			line.DomainUUID = domains[strings.ToLower(strings.TrimSpace(line.ServerAddress))]
 			if line.UserID == "" {
 				continue
 			}
-			if index, ok := byDomainNumber[device.DomainUUID+"|"+line.UserID]; ok {
-				line.ExtensionUUID = b.cfg.Extensions[index].UUID
-				line.Extension = b.cfg.Extensions[index].Extension
-				continue
+			domain := line.DomainUUID
+			if domain == "" {
+				domain = device.DomainUUID
 			}
-			if index, ok := byUUID[line.UserID]; ok && b.cfg.Extensions[index].DomainUUID == device.DomainUUID {
+			index, ok := byDomainNumber[domain+"|"+line.UserID]
+			if !ok {
+				index, ok = byUUID[line.UserID]
+				ok = ok && b.cfg.Extensions[index].DomainUUID == domain
+			}
+			if ok {
 				line.ExtensionUUID = b.cfg.Extensions[index].UUID
 				line.Extension = b.cfg.Extensions[index].Extension
 				continue
 			}
 
-			otherDomain := false
-			if index, ok := byUUID[line.UserID]; ok {
-				otherDomain = b.cfg.Extensions[index].DomainUUID != device.DomainUUID
-			} else {
-				for _, index := range byNumber[line.UserID] {
-					if b.cfg.Extensions[index].DomainUUID != device.DomainUUID {
-						otherDomain = true
-						break
-					}
-				}
-			}
-			if otherDomain {
-				b.cfg.Warnings = append(b.cfg.Warnings, Warning{
-					Feature:  "devices",
-					ObjectID: device.UUID,
-					Detail: fmt.Sprintf("device line %s user_id %q resolves to an extension in another domain, not domain %s",
-						line.LineNumber, line.UserID, device.DomainUUID),
-				})
-				continue
+			_, otherDomain := byUUID[line.UserID]
+			detail := "does not resolve to an extension in domain"
+			if otherDomain || numbers[line.UserID] {
+				detail = "resolves to an extension in another domain, not domain"
 			}
 			b.cfg.Warnings = append(b.cfg.Warnings, Warning{
 				Feature:  "devices",
 				ObjectID: device.UUID,
-				Detail: fmt.Sprintf("device line %s user_id %q does not resolve to an extension in domain %s",
-					line.LineNumber, line.UserID, device.DomainUUID),
+				Detail:   fmt.Sprintf("device line %s user_id %q %s %s", line.LineNumber, line.UserID, detail, domain),
 			})
 		}
 	}

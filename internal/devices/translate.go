@@ -455,6 +455,14 @@ func (t *translator) profile(d model.Device, mac string) (model.DeviceProfile, b
 	return prof, true
 }
 
+// lineDomain is the domain a line registers in.
+func lineDomain(d model.Device, l model.DeviceLine) string {
+	if l.DomainUUID != "" {
+		return l.DomainUUID
+	}
+	return d.DomainUUID
+}
+
 // lineOne resolves the extension UUID backing line 1 and returns a summary of
 // FusionPBX line-1 overrides the target cannot apply (empty when none).
 func (t *translator) lineOne(d model.Device, mac string) (string, string) {
@@ -477,8 +485,10 @@ func (t *translator) lineOne(d model.Device, mac string) (string, string) {
 	}
 
 	var extUUID string
+	domain := d.DomainUUID
 	if line1 != nil {
 		extUUID = t.resolveLineExtUUID(d, *line1)
+		domain = lineDomain(d, *line1)
 		if !line1.Enabled {
 			msgs = append(msgs, "source line 1 is disabled but the target always provisions line 1 enabled")
 		}
@@ -487,9 +497,17 @@ func (t *translator) lineOne(d model.Device, mac string) (string, string) {
 		t.note(d, mac, "line", "line1_missing_row", "1", LevelWarning, "device has no explicit line 1 row; line 1 resolved from device user fields")
 	}
 	if extUUID == "" {
+		userID := d.UserUUID
+		if line1 != nil {
+			userID = line1.UserID
+		}
 		t.note(d, mac, "device", "missing_extension", "1", LevelError,
-			fmt.Sprintf("device line 1 does not resolve to an extension in domain %s (user_id %q); target line 1 has no credential to use, device omitted", d.DomainUUID, d.UserUUID))
+			fmt.Sprintf("device line 1 does not resolve to an extension in domain %s (user_id %q); target line 1 has no credential to use, device omitted", domain, userID))
 		return "", ""
+	}
+	if domain != d.DomainUUID {
+		t.note(d, mac, "line", "line1_other_domain", "1", LevelWarning,
+			fmt.Sprintf("line 1 registers in domain %s, not in the phone's domain %s; in VoiceML the phone belongs to the domain of line 1, whose provisioning username and password it needs", domain, d.DomainUUID))
 	}
 	extUsername := ""
 	if ext, ok := t.exts[extUUID]; ok {
@@ -518,17 +536,20 @@ func (t *translator) lineOne(d model.Device, mac string) (string, string) {
 	return extUUID, "line 1 has FusionPBX overrides not applied (fixed target defaults): " + strings.Join(msgs, "; ")
 }
 
+// resolveLineExtUUID finds the extension of a line in the domain it registers
+// in, and never the same number of another one.
 func (t *translator) resolveLineExtUUID(d model.Device, l model.DeviceLine) string {
+	domain := lineDomain(d, l)
 	if l.ExtensionUUID != "" {
-		if ext, ok := t.exts[l.ExtensionUUID]; ok && ext.DomainUUID == d.DomainUUID {
+		if ext, ok := t.exts[l.ExtensionUUID]; ok && ext.DomainUUID == domain {
 			return l.ExtensionUUID
 		}
 	}
 	if l.UserID != "" {
-		if ext, ok := t.exts[l.UserID]; ok && ext.DomainUUID == d.DomainUUID {
+		if ext, ok := t.exts[l.UserID]; ok && ext.DomainUUID == domain {
 			return ext.UUID
 		}
-		if id, ok := t.extNums[d.DomainUUID+"\x00"+l.UserID]; ok {
+		if id, ok := t.extNums[domain+"\x00"+l.UserID]; ok {
 			return id
 		}
 	}
@@ -574,17 +595,11 @@ func (t *translator) additionalLines(d model.Device, mac string) []AdditionalLin
 		}
 		seenNum[item.n] = true
 
-		extUUID := l.ExtensionUUID
-		ext, extFound := t.exts[extUUID]
-		if (extUUID == "" || !extFound || ext.DomainUUID != d.DomainUUID) && l.UserID != "" {
-			if id, ok := t.extNums[d.DomainUUID+"\x00"+l.UserID]; ok {
-				extUUID = id
-				ext, extFound = t.exts[extUUID], true
-			}
-		}
-		if extUUID == "" || !extFound || ext.DomainUUID != d.DomainUUID {
+		extUUID := t.resolveLineExtUUID(d, l)
+		ext := t.exts[extUUID]
+		if extUUID == "" {
 			t.note(d, mac, "line", "line_missing_extension", strconv.Itoa(item.n), LevelWarning,
-				fmt.Sprintf("line %d user_id %q did not resolve to a migrated extension in this domain; additional line skipped", item.n, l.UserID))
+				fmt.Sprintf("line %d user_id %q did not resolve to a migrated extension in domain %s; additional line skipped", item.n, l.UserID, lineDomain(d, l)))
 			continue
 		}
 

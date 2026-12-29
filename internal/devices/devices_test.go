@@ -493,6 +493,47 @@ func TestLineOneAndAdditionalLineRules(t *testing.T) {
 	}
 }
 
+// A line that registers in another domain is that domain's extension, and never
+// the same number of the phone's own.
+func TestLineOfAnotherDomain(t *testing.T) {
+	theirs := model.Extension{UUID: "ext-2", DomainUUID: "dom-2", Extension: "1001"}
+	line := func(number string) model.DeviceLine {
+		return model.DeviceLine{LineNumber: number, UserID: "1001", DomainUUID: "dom-2", ExtensionUUID: "ext-2", Enabled: true}
+	}
+	translate := func(change func(*model.Device), extensions ...model.Extension) Document {
+		d := baseDevice("001565aabb01", "yealink/t54w")
+		change(&d)
+		cfg := singleIR(d)
+		cfg.Extensions = append(cfg.Extensions, extensions...)
+		doc, err := Translate(cfg, Options{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return doc
+	}
+	second := func(d *model.Device) { d.Lines = append(d.Lines, line("2")) }
+	first := func(d *model.Device) { d.Lines = []model.DeviceLine{line("1")} }
+
+	doc := translate(second, theirs)
+	if len(doc.Devices) != 1 || doc.Devices[0].ExtensionUUID != "ext-1" || len(doc.Devices[0].AdditionalLines) != 1 ||
+		doc.Devices[0].AdditionalLines[0].ExtensionUUID != "ext-2" || hasFinding(doc, "line1_other_domain", "") {
+		t.Errorf("line 2: %+v", doc)
+	}
+	doc = translate(first, theirs)
+	if len(doc.Devices) != 1 || doc.Devices[0].ExtensionUUID != "ext-2" || !hasFinding(doc, "line1_other_domain", "1") {
+		t.Errorf("line 1: %+v", doc)
+	}
+
+	// model --domain left the other domain out.
+	doc = translate(second)
+	if len(doc.Devices) != 1 || len(doc.Devices[0].AdditionalLines) != 0 || !hasFinding(doc, "line_missing_extension", "2") {
+		t.Errorf("line 2 without its domain: %+v", doc)
+	}
+	if doc = translate(first); len(doc.Devices) != 0 || !hasFinding(doc, "missing_extension", "1") {
+		t.Errorf("line 1 without its domain: %+v", doc)
+	}
+}
+
 func TestTemplateAndSubstitutionMatrix(t *testing.T) {
 	cases := []struct {
 		name    string

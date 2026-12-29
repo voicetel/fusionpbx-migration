@@ -35,6 +35,10 @@ attached by the Release workflow.
   and `devices` refuse a `--state` that is the IR.
 - The commands also see that an output is a file they read when the path goes through
   a link to a directory, or when the input is itself a link (#380).
+- A desk-phone line that registers in another domain of the installation keeps that
+  domain. `devices` looked its user up in the phone's domain, so the line got the same
+  number there, somebody else's extension, or was left out. If you have such phones,
+  run `model`, `map` and `devices` again (#381).
 
 ## v0.4.4 — 2026-12-29
 
