@@ -966,7 +966,7 @@ func (b *builder) simpleFeatures() {
 	}
 	if n := len(b.cfg.RingGroups); n > 0 {
 		b.add("ring_groups", "", StatusApproximated,
-			fmt.Sprintf("%d ring group(s): simultaneous/enterprise ring together, sequence/random/rollover ring one member at a time, then the timeout action runs; a member set to confirm is asked to press 1 (in a group that rings together, the first to pick up ends the ringing of the others, whatever they press); per-member delay, ringback, distinctive ring, caller-ID prefixes and leaving the group with a key are not reproduced; TwiML caps a <Dial> at 10 targets, so a larger group rings in rounds of 10", n))
+			fmt.Sprintf("%d ring group(s): simultaneous/enterprise ring together, sequence/random/rollover ring one member at a time, then the timeout action runs; a member set to confirm is asked to press 1 (in a group that rings together, the first to pick up ends the ringing of the others, whatever they press); per-member delay, ringback, distinctive ring, caller-ID number prefixes and leaving the group with a key are not reproduced; TwiML caps a <Dial> at 10 targets, so a larger group rings in rounds of 10", n))
 	}
 	for _, g := range b.cfg.RingGroups {
 		if len(g.NotCarriedOut) > 0 {

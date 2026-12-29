@@ -73,6 +73,8 @@ type sessionState struct {
 	Recording bool `json:"recording,omitempty"`
 	// Private is set while the caller hides the number.
 	Private bool `json:"private,omitempty"`
+	// Nameless is set while the caller hides the name only.
+	Nameless bool `json:"nameless,omitempty"`
 	// Answered is set when the dialplan ran the answer application.
 	Answered bool `json:"answered,omitempty"`
 	// Ended marks a call that was told to hang up: only a transfer that

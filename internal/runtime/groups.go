@@ -44,16 +44,18 @@ func (e *exec) actRingGroup(key string) {
 		return
 	}
 	if rg.CIDNamePrefix != "" {
-		name, _ := e.vars.Get("caller_id_name")
+		name, _ := e.vars.Get("effective_caller_id_name")
+		if name == "" {
+			name, _ = e.vars.Get("caller_id_name")
+		}
 		e.vars.Set("effective_caller_id_name", rg.CIDNamePrefix+"#"+name)
-		e.note("ring group %q caller-ID name prefix %q has no <Dial> counterpart (only the number is presented)", rg.Name, rg.CIDNamePrefix)
 	}
 	if rg.CIDNumberPrefix != "" {
 		e.note("ring group %q caller-ID number prefix %q cannot be presented (VoiceML presents owned/verified numbers only)", rg.Name, rg.CIDNumberPrefix)
 	}
 
 	defer e.enterGroup(rg)()
-	job := &dialJob{Kind: "ringgroup", Ref: rg.UUID, CallerID: e.dialCallerID()}
+	job := &dialJob{Kind: "ringgroup", Ref: rg.UUID, CallerID: e.dialCallerID(), CallerName: e.dialCallerName(), OutsideName: rg.CallerIDName}
 	if rg.CallerIDNumber != "" {
 		job.CallerID = e.vars.normalizeNumber(rg.CallerIDNumber)
 	}
@@ -421,7 +423,7 @@ func (e *exec) actFollowMe() {
 		return
 	}
 	e.vars.Set("hangup_after_bridge", "true")
-	e.startDial(&dialJob{Kind: "followme", Ref: fm.UUID, CallerID: e.dialCallerID(),
+	e.startDial(&dialJob{Kind: "followme", Ref: fm.UUID, CallerID: e.dialCallerID(), CallerName: e.dialCallerName(),
 		Steps: []dialStep{{Legs: legs, Timeout: clampTimeout(timeout)}}})
 }
 
