@@ -14,7 +14,7 @@ import (
 )
 
 // postgresSource reads a live FusionPBX PostgreSQL database. Table names come
-// from information_schema — never a hardcoded per-version list. Every read
+// from the system catalog — never a hardcoded per-version list. Every read
 // runs inside ONE read-only REPEATABLE READ transaction, so the snapshot is
 // a consistent point-in-time view even while the PBX keeps writing (a
 // dialplan saved mid-ingest can never leave details without their parent).
@@ -25,6 +25,7 @@ type postgresSource struct {
 	cancel context.CancelFunc
 	source string // redacted
 	policy Policy
+	denied map[string]bool // tables the role may not read
 }
 
 // statementTimeout bounds every query of the ingest transaction.
@@ -67,25 +68,35 @@ func (p *postgresSource) Captures(table string) bool { return p.policy.Captures(
 func (p *postgresSource) MediaColumns(table string) []string { return p.policy.mediaColumns(table) }
 
 func (p *postgresSource) Tables() ([]string, error) {
+	// information_schema.tables would leave out, without a word, what the role
+	// has no privilege on.
 	rows, err := p.tx.QueryContext(p.ctx, `
-		select table_name from information_schema.tables
-		where table_schema = 'public' and table_type = 'BASE TABLE'
-		  and table_name like 'v\_%'
-		order by table_name`)
+		select c.relname, has_table_privilege(c.oid, 'SELECT')
+		from pg_catalog.pg_class c join pg_catalog.pg_namespace n on n.oid = c.relnamespace
+		where n.nspname = 'public' and c.relkind in ('r', 'p')
+		  and c.relname like 'v\_%'`)
 	if err != nil {
 		return nil, fmt.Errorf("ingest: list tables: %w", err)
 	}
 	defer func() { _ = rows.Close() }()
 	var out []string
+	p.denied = map[string]bool{}
 	for rows.Next() {
 		var name string
-		if err := rows.Scan(&name); err != nil {
+		var readable bool
+		if err := rows.Scan(&name, &readable); err != nil {
 			return nil, err
 		}
 		out = append(out, name)
+		if !readable {
+			p.denied[name] = true
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
 	}
 	sort.Strings(out)
-	return out, rows.Err()
+	return out, p.policy.checkAccess(p.denied)
 }
 
 func (p *postgresSource) columns(table string) ([]string, error) {
@@ -146,6 +157,9 @@ func (p *postgresSource) Rows(table string) ([]map[string]string, error) {
 func (p *postgresSource) Count(table string) (int, error) {
 	if !isSafeTableName(table) {
 		return 0, fmt.Errorf("ingest: refusing table name %q", table)
+	}
+	if p.denied[table] {
+		return 0, errNoAccess
 	}
 	var n int
 	q := fmt.Sprintf(`select count(*) from "%s"`, table) // #nosec G201 -- validated identifier
