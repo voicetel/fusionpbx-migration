@@ -430,7 +430,12 @@ have no counterpart.
    It marks extensions that were online on FusionPBX and are missing now, and
    returns when the required ones are registered. Without `--watch` it looks
    once and fails if one is not. `--json <file>` saves the result for a script.
-6. Smoke-test every scenario from step 8 on the real DIDs.
+6. Have the call-center agents log in. Until then each has the status of the
+   agent's edit form in FusionPBX, because the database does not have who is
+   logged in today; the report's `queues` rows name those who are not available.
+   `*22` logs in and out and asks for the PIN, `*23` asks for the agent's id as
+   well. A queue calls nobody who is logged out or on break.
+7. Smoke-test every scenario from step 8 on the real DIDs.
 
 ## 10. Emergency calls
 
