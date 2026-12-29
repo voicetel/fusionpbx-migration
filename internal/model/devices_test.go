@@ -133,6 +133,41 @@ func TestBuildDevicesProfilesAndLineResolution(t *testing.T) {
 	}
 }
 
+// server_address says in which domain a line registers.
+func TestDeviceLineOfAnotherDomain(t *testing.T) {
+	for _, tc := range []struct{ server, user, domain, extension, warning string }{
+		{"two.example", "1000", "d2", "e2", ""},
+		{" Two.Example ", "e2", "d2", "e2", ""},
+		{"one.example", "1000", "d1", "e1", ""},
+		{"192.0.2.1", "1000", "", "e1", ""},
+		{"", "1000", "", "e1", ""},
+		{"two.example", "1001", "d2", "", "another domain, not domain d2"},
+		{"two.example", "e1", "d2", "", "another domain, not domain d2"},
+		{"two.example", "9999", "d2", "", "does not resolve to an extension in domain d2"},
+	} {
+		cfg, err := Build(snapshot(t, "5.0", map[string][]map[string]string{
+			"v_domains": {{"domain_uuid": "d1", "domain_name": "one.example"}, {"domain_uuid": "d2", "domain_name": "two.example"}},
+			"v_extensions": {{"extension_uuid": "e1", "domain_uuid": "d1", "extension": "1000"},
+				{"extension_uuid": "e3", "domain_uuid": "d1", "extension": "1001"},
+				{"extension_uuid": "e2", "domain_uuid": "d2", "extension": "1000"}},
+			"v_devices":      {{"device_uuid": "p1", "domain_uuid": "d1"}},
+			"v_device_lines": {{"device_uuid": "p1", "line_number": "2", "server_address": tc.server, "user_id": tc.user}},
+		}))
+		if err != nil {
+			t.Fatal(err)
+		}
+		line, warned := cfg.Devices[0].Lines[0], ""
+		for _, w := range cfg.Warnings {
+			if w.Feature == "devices" {
+				warned += w.Detail
+			}
+		}
+		if line.DomainUUID != tc.domain || line.ExtensionUUID != tc.extension || !strings.Contains(warned, tc.warning) || (warned == "") != (tc.warning == "") {
+			t.Errorf("%s at %q: domain %q, extension %q, warnings %q", tc.user, tc.server, line.DomainUUID, line.ExtensionUUID, warned)
+		}
+	}
+}
+
 func TestDeviceSecretsAreStrippedWithoutMutatingInput(t *testing.T) {
 	cfg := &Config{Devices: []Device{{
 		UUID: "d1", Password: "device-secret",

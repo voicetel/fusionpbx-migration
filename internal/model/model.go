@@ -194,9 +194,12 @@ type Device struct {
 // ExtensionUUID and Extension are resolved from UserID during Build; UserID
 // remains verbatim for the mapping phase.
 type DeviceLine struct {
-	UUID                   string `json:"uuid"`
-	LineNumber             string `json:"line_number"`
-	ServerAddress          string `json:"server_address,omitempty"`
+	UUID          string `json:"uuid"`
+	LineNumber    string `json:"line_number"`
+	ServerAddress string `json:"server_address,omitempty"`
+	// DomainUUID is the domain that ServerAddress names, where the line
+	// registers; "" when it names none, which stands for the device's.
+	DomainUUID             string `json:"domain_uuid,omitempty"`
 	ServerAddressPrimary   string `json:"server_address_primary,omitempty"`
 	ServerAddressSecondary string `json:"server_address_secondary,omitempty"`
 	OutboundProxyPrimary   string `json:"outbound_proxy_primary,omitempty"`
