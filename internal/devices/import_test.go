@@ -336,6 +336,29 @@ func TestAccessOfADomainMadeAgain(t *testing.T) {
 	}
 }
 
+// A phone that was there before is in the ledger after the first run. The
+// credential of its domain has to stay all the same.
+func TestAccessOfAdoptedPhonesStays(t *testing.T) {
+	a, c := newApps(t)
+	a.phones[mac2] = ImportDevice{DomainSID: "SD1"}
+	state, cfg := mapped(), site(mac1, mac2)
+	for i := range 3 {
+		got := run(t, importer(c, state), cfg)
+		if !strings.HasPrefix(got, "access pbx.example.com=skipped ") {
+			t.Errorf("run %d = %s", i+1, got)
+		}
+	}
+	if len(a.access) != 0 || len(state.ProvisioningAccess) != 0 {
+		t.Errorf("credential replaced: %v, ledger %v", a.access, state.ProvisioningAccess)
+	}
+
+	// The ledger has one, for the SIP domain before this one: the phones know it.
+	state.ProvisioningAccess = map[string]mapping.AccessCredential{"dom-1": {DomainSid: "SD0", Username: "phones", Password: "Phones-Pass-1"}}
+	if got := run(t, importer(c, state), cfg); !strings.HasPrefix(got, "access pbx.example.com=created ") || a.access["SD1"]["password"] != "Phones-Pass-1" {
+		t.Errorf("results = %s, access %v", got, a.access)
+	}
+}
+
 func TestAccessModes(t *testing.T) {
 	for name, tc := range map[string]struct {
 		change func(*Importer, *model.Config, *apps)
