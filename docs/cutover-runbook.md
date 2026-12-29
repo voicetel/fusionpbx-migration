@@ -24,8 +24,10 @@ pg_dump -U fusionpbx -h 127.0.0.1 fusionpbx > pbx.sql
 # or, for a SQLite install: copy the .db file
 ```
 
-or point the tool at the live database with a `postgres://` DSN (read-only
-credentials are sufficient).
+or point the tool at the live database with a `postgres://` DSN. A login
+that can only read is sufficient, but it needs `SELECT` on the tables
+(`GRANT SELECT ON ALL TABLES IN SCHEMA public TO <login>`, again after a
+FusionPBX upgrade that adds tables); `ingest` names those it may not read.
 
 The dump contains SIP passwords, password hashes and PINs. Treat the dump,
 the snapshot JSON (it also holds the extracted voicemail/recording audio), the

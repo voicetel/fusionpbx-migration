@@ -1,6 +1,9 @@
 package ingest
 
 import (
+	"errors"
+	"fmt"
+	"slices"
 	"sort"
 	"strings"
 )
@@ -82,6 +85,25 @@ func (p Policy) Captures(table string) bool {
 		}
 	}
 	return true
+}
+
+// errNoAccess is the Count of a table that the database login may not read.
+var errNoAccess = errors.New("ingest: no permission to read the table")
+
+// checkAccess refuses a login that may not read a table the policy captures.
+// One that is only counted may stay closed to it.
+func (p Policy) checkAccess(denied map[string]bool) error {
+	var tables []string
+	for t := range denied {
+		if p.Captures(t) {
+			tables = append(tables, t)
+		}
+	}
+	if len(tables) == 0 {
+		return nil
+	}
+	slices.Sort(tables)
+	return fmt.Errorf("ingest: the database login may not read %s: grant it SELECT on them, or leave them out with --exclude-table", strings.Join(tables, ", "))
 }
 
 // mediaColumns returns the base64 columns of table that must be extracted

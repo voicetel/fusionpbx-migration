@@ -2,6 +2,7 @@ package ingest
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -27,6 +28,10 @@ func Snapshot(src Source, sourceDesc, outDir string) (*Meta, error) {
 	if err := os.Chmod(outDir, 0o700); err != nil { // #nosec G302 -- directory: 0700 intended, files inside are 0600
 		return nil, fmt.Errorf("ingest: chmod %s: %w", outDir, err)
 	}
+	// Written last: without it, model refuses what a stopped run leaves.
+	if err := os.Remove(filepath.Join(outDir, "meta.json")); err != nil && !os.IsNotExist(err) {
+		return nil, fmt.Errorf("ingest: %w", err)
+	}
 	meta := &Meta{
 		Backend:    src.Backend(),
 		CapturedAt: time.Now().UTC(),
@@ -35,13 +40,17 @@ func Snapshot(src Source, sourceDesc, outDir string) (*Meta, error) {
 	for _, t := range tables {
 		if !src.Captures(t) {
 			n, err := src.Count(t)
-			if err != nil {
+			switch {
+			case errors.Is(err, errNoAccess):
+				meta.Unreadable = append(meta.Unreadable, t)
+			case err != nil:
 				return nil, err
+			default:
+				if meta.Skipped == nil {
+					meta.Skipped = map[string]int{}
+				}
+				meta.Skipped[t] = n
 			}
-			if meta.Skipped == nil {
-				meta.Skipped = map[string]int{}
-			}
-			meta.Skipped[t] = n
 			// A stale capture from an earlier run with a wider policy must
 			// not be read back as current.
 			_ = os.Remove(filepath.Join(outDir, t+".json"))

@@ -221,6 +221,9 @@ func cmdIngest(args []string) error {
 		sort.Strings(skipped)
 		fmt.Printf("ingest: counted but not captured (policy): %s\n", strings.Join(skipped, ", "))
 	}
+	if len(meta.Unreadable) > 0 {
+		fmt.Printf("ingest: not captured (policy) and not counted, the database login may not read them: %s\n", strings.Join(meta.Unreadable, ", "))
+	}
 	for _, m := range meta.DamagedMedia {
 		fmt.Printf("ingest: WARNING: audio left out, it is not valid base64: %s\n", m)
 	}
