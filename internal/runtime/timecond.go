@@ -3,11 +3,14 @@ package runtime
 import (
 	"log"
 	"math"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/ncruces/go-strftime"
+
+	"fusionpbx-migration/internal/model"
 )
 
 // Time-condition evaluation, ported from FreeSWITCH v1.11.4
@@ -38,6 +41,14 @@ func isTimeField(field string) bool { return timeFields[field] }
 // switch_xml_std_datetime_check's per-attribute branches exactly (including
 // its quirks: minute-of-day adds 1 to the minute; week is yday/7+1).
 func timeFieldMatch(field, data string, now time.Time) bool {
+	return timeFieldMatchAt(field, data, now, now)
+}
+
+// timeFieldMatchAt is timeFieldMatch with the call's zone (now, already in
+// the call's time zone) and the switch server's zone (serverNow) apart:
+// FreeSWITCH's switch_str_time reads date-time strings and dst in the
+// server's zone while the other attributes follow the call's.
+func timeFieldMatchAt(field, data string, now, serverNow time.Time) bool {
 	switch field {
 	case "year":
 		return numberCmp(data, now.Year())
@@ -71,7 +82,7 @@ func timeFieldMatch(field, data string, now time.Time) bool {
 		// FS: seconds since midnight, compared by switch_tod_cmp.
 		return todCmp(data, now.Hour()*3600+now.Minute()*60+now.Second())
 	case "date-time":
-		return fulldateCmp(data, now)
+		return fulldateCmp(data, serverNow)
 	case "tz-offset":
 		// Only tz-offset and dst are guarded by zstr() in switch_xml_std_datetime_check;
 		// an empty tz-offset sets loffset = eoffset and passes.
@@ -91,9 +102,9 @@ func timeFieldMatch(field, data string, now time.Time) bool {
 			return true // ignored by zstr() in switch_xml_std_datetime_check
 		}
 		// FS: tm_isdst > 0 && switch_true(attr), so dst="false" never matches.
-		// FS reads tm_isdst in the switch's own zone; this host's zone says
-		// nothing about the old switch, so the call's zone decides here.
-		return now.IsDST() && fsTrue(data)
+		// FS reads tm_isdst in the switch's server zone (--default-tz guesses
+		// it; without it the call's zone is used, as before).
+		return serverNow.IsDST() && fsTrue(data)
 	}
 	// Every other attribute reaches its comparator even when data is "" (the C
 	// check tests only that the attribute is non-NULL, not !zstr()).
@@ -334,6 +345,43 @@ func parseFSDate(s string, loc *time.Location) (time.Time, bool) {
 		}
 	}
 	return time.Time{}, false
+}
+
+// ServerZoneDialplans returns the names of enabled dialplans that have a
+// date-time or dst condition, sorted. FreeSWITCH reads those in the switch
+// server's zone, which --default-tz stands in for; the runtime warns and the
+// report names them when the zone was not given.
+func ServerZoneDialplans(cfg *model.Config) []string {
+	seen := map[string]bool{}
+	var names []string
+	for _, dp := range cfg.Dialplans {
+		if !dp.Enabled {
+			continue
+		}
+		has := false
+		for _, d := range dp.Details {
+			if !d.Enabled || d.Tag != "condition" {
+				continue
+			}
+			switch strings.ToLower(strings.TrimSpace(d.Type)) {
+			case "date-time", "dst":
+				has = true
+			}
+		}
+		if !has {
+			continue
+		}
+		name := dp.Name
+		if name == "" {
+			name = dp.UUID
+		}
+		if !seen[name] {
+			seen[name] = true
+			names = append(names, name)
+		}
+	}
+	sort.Strings(names)
+	return names
 }
 
 // apiStrftime is the strftime API: "[<epoch>|]<format>". Like the switch it

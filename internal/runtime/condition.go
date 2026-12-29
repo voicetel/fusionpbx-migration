@@ -102,7 +102,7 @@ func groupDetails(details []model.DialplanDetail) []condGroup {
 // condition row (time rows carry no captures and do not clear them). For
 // regex="any"/"xor" the deciding row's captures are used when it is a '('
 // regex. regex="any" needs one row, "xor" exactly one, "all"/"" every row.
-func (cg condGroup) matches(c *Call, v *Vars, loc *time.Location) (bool, []string) {
+func (cg condGroup) matches(c *Call, v *Vars, loc, serverLoc *time.Location) (bool, []string) {
 	if len(cg.conditions) == 0 {
 		return true, nil
 	}
@@ -110,7 +110,7 @@ func (cg condGroup) matches(c *Call, v *Vars, loc *time.Location) (bool, []strin
 	switch cg.regexMode {
 	case "any":
 		for _, cond := range cg.conditions {
-			ok, cc := matchCondition(cond.Type, cond.Data, c, v, loc)
+			ok, cc := matchCondition(cond.Type, cond.Data, c, v, loc, serverLoc)
 			if ok {
 				return true, substitutableCaps(cond, cc, v)
 			}
@@ -119,7 +119,7 @@ func (cg condGroup) matches(c *Call, v *Vars, loc *time.Location) (bool, []strin
 	case "xor":
 		hits := 0
 		for _, cond := range cg.conditions {
-			ok, cc := matchCondition(cond.Type, cond.Data, c, v, loc)
+			ok, cc := matchCondition(cond.Type, cond.Data, c, v, loc, serverLoc)
 			if ok {
 				hits++
 				caps = substitutableCaps(cond, cc, v)
@@ -131,7 +131,7 @@ func (cg condGroup) matches(c *Call, v *Vars, loc *time.Location) (bool, []strin
 		return false, nil
 	default: // "", "all"
 		for _, cond := range cg.conditions {
-			ok, cc := matchCondition(cond.Type, cond.Data, c, v, loc)
+			ok, cc := matchCondition(cond.Type, cond.Data, c, v, loc, serverLoc)
 			if !ok {
 				return false, nil
 			}
@@ -187,20 +187,24 @@ func compileRegex(expr string) *regexp.Regexp {
 // (search semantics; most FusionPBX patterns are anchored with ^…$). An empty
 // expression matches. The returned captures are the regex submatches
 // ($0 = whole match), nil when no regex ran.
-func matchCondition(field, expression string, c *Call, v *Vars, loc *time.Location) (bool, []string) {
-	now := c.Now
-	if now.IsZero() {
-		now = time.Now()
+func matchCondition(field, expression string, c *Call, v *Vars, loc, serverLoc *time.Location) (bool, []string) {
+	base := c.Now
+	if base.IsZero() {
+		base = time.Now()
 	}
+	now, serverNow := base, base
 	if loc != nil {
-		now = now.In(loc)
+		now = base.In(loc)
+	}
+	if serverLoc != nil {
+		serverNow = base.In(serverLoc)
 	}
 
 	// FreeSWITCH datetime attributes (year, mon, wday, hour, minute-of-day,
 	// …) are evaluated by switch_xml_std_datetime_check semantics, not as
 	// regexes — FusionPBX time conditions store them as condition types.
 	if isTimeField(field) {
-		return timeFieldMatch(field, expression, now), nil
+		return timeFieldMatchAt(field, expression, now, serverNow), nil
 	}
 
 	subject := ""

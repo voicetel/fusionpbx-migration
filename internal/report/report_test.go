@@ -705,6 +705,24 @@ func TestTablesWithoutEffectOnCalls(t *testing.T) {
 	}
 }
 
+func TestServerZoneConditionsReported(t *testing.T) {
+	cfg := testConfig()
+	cfg.Dialplans = append(cfg.Dialplans, model.Dialplan{UUID: "holiday", Name: "Christmas", Context: "public", Enabled: true,
+		Details: []model.DialplanDetail{
+			{Group: "0", Tag: "condition", Type: "destination_number", Data: "^500$", Enabled: true},
+			{Group: "0", Tag: "condition", Type: "date-time", Data: "2026-12-25 05:00:00~2026-12-26 05:00:00", Enabled: true},
+		}})
+	got := find(t, Build(cfg, nil, now), "time_conditions", StatusManualFollowUp)
+	if len(got) != 1 || !strings.Contains(got[0].Detail, "--default-tz") || !strings.Contains(got[0].Detail, "Christmas") {
+		t.Fatalf("server-zone follow-up = %+v", got)
+	}
+	// A disabled dialplan (or a disabled condition) is not reported.
+	cfg.Dialplans[len(cfg.Dialplans)-1].Enabled = false
+	if got := find(t, Build(cfg, nil, now), "time_conditions", StatusManualFollowUp); len(got) != 0 {
+		t.Fatalf("disabled dialplan reported: %+v", got)
+	}
+}
+
 func TestSiteCountry(t *testing.T) {
 	for _, tc := range []struct {
 		prefix, country string
