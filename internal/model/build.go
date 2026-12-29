@@ -1716,6 +1716,20 @@ func (b *builder) validateRegexes() {
 			}
 		}
 	}
+	for _, box := range b.cfg.Voicemails {
+		for _, o := range box.Options {
+			if o.Digits == "" || isDigits(o.Digits) {
+				continue
+			}
+			if _, err := CompileExpression(o.Digits); err != nil {
+				b.cfg.Warnings = append(b.cfg.Warnings, Warning{
+					Feature:  "voicemail",
+					ObjectID: box.UUID,
+					Detail:   fmt.Sprintf("voicemail %q option digits %q are not valid RE2 (%v); the option can never be selected", box.Extension, o.Digits, err),
+				})
+			}
+		}
+	}
 }
 
 func isDigits(v string) bool {

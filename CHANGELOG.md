@@ -87,6 +87,9 @@ attached by the Release workflow.
   as an outside caller with the number of the one who called it, so it could not
   be sent to an outside number. The phone that transferred rings no further
   destination of its dialplan (#321).
+- The report also checks the options of voicemail boxes: applications and scripts
+  that `fusion-runtime` skips, recordings that were not uploaded, and patterns
+  that never match (#322).
 
 ## v0.4.2 — 2026-12-28
 

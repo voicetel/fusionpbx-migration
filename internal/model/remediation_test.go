@@ -327,3 +327,27 @@ func TestBuild_VoicemailOptionsSortedByOrder(t *testing.T) {
 		t.Errorf("options order = %v, want %v", got, want)
 	}
 }
+
+func TestBuildWarnsOfAnInvalidVoicemailOptionPattern(t *testing.T) {
+	option := func(digits string) map[string]string {
+		return map[string]string{"voicemail_uuid": "v1", "voicemail_option_digits": digits,
+			"voicemail_option_action": "menu-exec-app", "voicemail_option_param": "transfer 1001 XML example.com"}
+	}
+	cfg, err := Build(snapshot(t, "5.0", map[string][]map[string]string{
+		"v_domains":           {{"domain_uuid": "d1", "domain_name": "example.com"}},
+		"v_voicemails":        {{"voicemail_uuid": "v1", "domain_uuid": "d1", "voicemail_id": "1000"}},
+		"v_voicemail_options": {option("1"), option(`^(\d+)$`), option(`^(\d+$`)},
+	}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, w := range cfg.Warnings {
+		if w.Feature == "voicemail" {
+			got = append(got, w.Detail)
+		}
+	}
+	if len(got) != 1 || !strings.Contains(got[0], `voicemail "1000" option digits "^(\\d+$"`) {
+		t.Errorf("warnings: %q", got)
+	}
+}
