@@ -226,7 +226,12 @@ tenant and expect a restart to drop calls in progress, or use
 `--store=postgres` ([runtime-deployment.md](runtime-deployment.md)). After `map` writes a new `runtime.json`, reload the config
 in place with `SIGHUP`. The runtime refuses a config that still carries
 passwords; use the `runtime.json` that `map` wrote (`--allow-credentials-in-config`
-is lab-only). Optional: `--default-tz <IANA zone>`, `--max-sessions`, `--log-pii`.
+is lab-only). Optional: `--default-tz <IANA zone>`, `--max-sessions`, `--log-pii`. Set
+`--default-tz` to the FusionPBX server's zone (`date +%Z` or `timedatectl` on
+it) whenever time conditions use `date-time` (holidays) or `dst` conditions:
+FreeSWITCH reads those in its server's zone and FusionPBX saved them
+converted to it; without the flag fusion-runtime warns at start and evaluates
+them in each call's zone. The report names those dialplans.
 
 ## 5. Report
 

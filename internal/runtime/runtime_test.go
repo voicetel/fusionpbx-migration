@@ -90,7 +90,7 @@ func TestMatchCondition(t *testing.T) {
 		{"no_such_var_anywhere", "^x$", false},
 	}
 	for _, tc := range cases {
-		if got, _ := matchCondition(tc.field, tc.expr, c, v, time.UTC); got != tc.want {
+		if got, _ := matchCondition(tc.field, tc.expr, c, v, time.UTC, time.UTC); got != tc.want {
 			t.Errorf("matchCondition(%q,%q)=%v want %v", tc.field, tc.expr, got, tc.want)
 		}
 	}
