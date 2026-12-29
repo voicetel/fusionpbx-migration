@@ -11,6 +11,9 @@ attached by the Release workflow.
 - `map` records what a phone number did before it changes the number. When the answer
   to that change was lost, the next run took the number for one that had always
   pointed at `fusion-runtime`, and `teardown` could not restore it (#370).
+- `devices` records the phones of a batch before it imports them. When the answer was
+  lost, the next run took them for phones that the account had before the migration,
+  and `teardown` left them in VoiceML Apps (#372).
 
 ## v0.4.4 — 2026-12-29
 
