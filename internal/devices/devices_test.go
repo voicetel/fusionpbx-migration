@@ -167,7 +167,7 @@ func TestTranslateFixtureGolden(t *testing.T) {
 
 // assertTargetSchemaCompatible decodes payload using DisallowUnknownFields
 // against mirrors of target machineDeviceInput / machineLineInput / machineKeyInput
-// from apps-voiceml-org's provisioning_api.go, proving no internal field leaks.
+// from VoiceML Apps' provisioning_api.go, proving no internal field leaks.
 func assertTargetSchemaCompatible(t *testing.T, payload ImportPayload) {
 	t.Helper()
 	type mirrorLine struct {
