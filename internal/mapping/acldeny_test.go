@@ -23,6 +23,8 @@ func TestPlanACLDenyWithinAllow(t *testing.T) {
 		"elsewhere":          {[]string{"allow 203.0.113.0/24", "deny 198.51.100.9"}, []string{"203.0.113.0/24"}, "deny node"},
 		"IPv6":               {[]string{"allow 2001:db8::/32", "deny 2001:db8::9"}, nil, "denies 2001:db8::9"},
 		"other family":       {[]string{"allow 203.0.113.0/24", "deny ::/0"}, []string{"203.0.113.0/24"}, "deny node"},
+		"everyone":           {[]string{"allow 0.0.0.0/0", "allow 203.0.113.9"}, []string{"203.0.113.9/32"}, "every address"},
+		"everyone, IPv6":     {[]string{"allow ::/0"}, nil, "every address"},
 		"no type":            {[]string{"203.0.113.9"}, nil, "not of the type allow"},
 	} {
 		t.Run(name, func(t *testing.T) {

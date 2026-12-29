@@ -97,6 +97,11 @@ attached by the Release workflow.
   group, queue or menu, the name of the calling extension, or the one that a
   dialplan sets. The runtime worked these names out and then left them out of
   the `<Dial>` (#328).
+- `map` leaves out an ACL's allow node for every address (`0.0.0.0/0`) and says
+  so. VoiceML would have admitted nobody by it (#330).
+- `devices` no longer says that phones only need the new address when FusionPBX
+  has a provisioning password but does not ask phones for it: it has to be
+  entered on them (#329).
 
 ## v0.4.2 — 2026-12-28
 
