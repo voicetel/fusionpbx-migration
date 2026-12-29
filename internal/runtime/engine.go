@@ -593,13 +593,13 @@ func (e *exec) resumeDial(seq, status, sipCode string, rec RecordResult) {
 		e.run()
 		return
 	}
-	if cause == "NO_ANSWER" && sipCode == "480" { // not registered
+	if (cause == "NO_ANSWER" || cause == "NO_USER_RESPONSE") && sipCode == "480" { // not registered
 		if st := &job.Steps[job.Step]; len(st.Offline) > 0 {
 			st.Legs, st.Offline = st.Offline, nil
 			e.startDial(job)
 			return
 		}
-	} else if cause == "NO_ANSWER" {
+	} else if cause == "NO_ANSWER" || cause == "NO_USER_RESPONSE" {
 		job.Rung += job.Each
 	}
 	// index.lua compares for equality: a sum that steps over the limit goes on.
@@ -643,7 +643,10 @@ func (e *exec) dialExhausted(job *dialJob) {
 		e.run()
 	case "ringgroup":
 		rg := e.sn.findRingGroup(e.call.DomainUUID, job.Ref)
-		if rg != nil && strings.TrimSpace(rg.TimeoutApp) != "" {
+		cause, _ := e.vars.Get("originate_disposition")
+		// index.lua runs the timeout destination only for these causes (or
+		// when nobody could be dialled at all, leaving no cause).
+		if rg != nil && strings.TrimSpace(rg.TimeoutApp) != "" && (cause == "" || ringGroupTimeoutCause(cause)) {
 			e.runApp(strings.ToLower(rg.TimeoutApp), rg.TimeoutData)
 		}
 		if !e.halted() {
@@ -656,35 +659,157 @@ func (e *exec) dialExhausted(job *dialJob) {
 	}
 }
 
+// ringGroupTimeoutCause reports whether app/ring_groups/index.lua runs
+// ring_group_timeout_app for the dial's originate_disposition. It leaves out
+// UNALLOCATED_NUMBER and ORIGINATOR_CANCEL, which the script's list omits;
+// OUTGOING_CALL_BARRED is the runtime's own pre-dial refusal (a DISA call's
+// outside member without a caller ID), where the group is over all the same.
+func ringGroupTimeoutCause(cause string) bool {
+	switch cause {
+	case "ALLOTTED_TIMEOUT", "NO_ANSWER", "NO_USER_RESPONSE", "USER_NOT_REGISTERED",
+		"NORMAL_TEMPORARY_FAILURE", "NO_ROUTE_DESTINATION", "USER_BUSY",
+		"RECOVERY_ON_TIMER_EXPIRE", "failure", "CALL_REJECTED", "OUTGOING_CALL_BARRED":
+		return true
+	}
+	return false
+}
+
 // dialCause maps a Twilio DialCallStatus and the phone's SIP status to the FreeSWITCH hangup cause a
-// FusionPBX dialplan would test (originate_disposition).
+// FusionPBX dialplan would test (originate_disposition). A <Sip> leg's final
+// SIP response (DialSipResponseCode) becomes its cause as sofia does; a
+// <Number> leg carries no SIP response, so its status alone decides.
 func dialCause(status, sipCode string) string {
 	switch status {
 	case "completed", "answered":
 		return "SUCCESS"
 	case "busy":
-		if sipCode == "603" { // declined; VoiceML reports that as busy too
-			return "CALL_REJECTED"
+		// 486/600 are USER_BUSY, 603 and the authentication refusals are
+		// CALL_REJECTED, which VoiceML also reports as busy.
+		if cause := sipCause(sipCode); cause != "" {
+			return cause
 		}
 		return "USER_BUSY"
 	case "no-answer":
+		// 480 is what an unanswered phone and an unregistered one both
+		// report; FreeSWITCH names it NO_USER_RESPONSE (sip:480 still
+		// tells failure_handler the phone is not registered).
+		if strings.TrimSpace(sipCode) == "480" {
+			return "NO_USER_RESPONSE"
+		}
 		return "NO_ANSWER"
 	case "canceled":
 		return "ORIGINATOR_CANCEL"
 	default:
+		if cause := sipCause(sipCode); cause != "" {
+			return cause
+		}
 		return "NORMAL_TEMPORARY_FAILURE"
 	}
 }
 
+// sipCause ports sofia_glue_sip_cause_to_freeswitch
+// (src/mod/endpoints/mod_sofia/sofia_glue.c on v1.11.4): the FreeSWITCH
+// hangup cause of a called leg's final SIP response. "" for no code.
+func sipCause(code string) string {
+	n, err := strconv.Atoi(strings.TrimSpace(code))
+	if err != nil || n <= 0 {
+		return ""
+	}
+	switch n {
+	case 200:
+		return "NORMAL_CLEARING"
+	case 401, 402, 403, 407, 603, 608:
+		return "CALL_REJECTED"
+	case 607:
+		return "UNWANTED"
+	case 404:
+		return "UNALLOCATED_NUMBER"
+	case 485, 604:
+		return "NO_ROUTE_DESTINATION"
+	case 408, 504:
+		return "RECOVERY_ON_TIMER_EXPIRE"
+	case 410:
+		return "NUMBER_CHANGED"
+	case 413, 414, 416, 420, 421, 423, 505, 513:
+		return "INTERWORKING"
+	case 480:
+		return "NO_USER_RESPONSE"
+	case 400, 481, 500, 503:
+		return "NORMAL_TEMPORARY_FAILURE"
+	case 486, 600:
+		return "USER_BUSY"
+	case 484:
+		return "INVALID_NUMBER_FORMAT"
+	case 488, 606:
+		return "INCOMPATIBLE_DESTINATION"
+	case 502:
+		return "NETWORK_OUT_OF_ORDER"
+	case 405:
+		return "SERVICE_UNAVAILABLE"
+	case 406, 415, 501:
+		return "SERVICE_NOT_IMPLEMENTED"
+	case 482, 483:
+		return "EXCHANGE_ROUTING_ERROR"
+	case 487:
+		return "ORIGINATOR_CANCEL"
+	case 428:
+		return "NO_IDENTITY"
+	case 429:
+		return "BAD_IDENTITY_INFO"
+	case 437:
+		return "UNSUPPORTED_CERTIFICATE"
+	case 438:
+		return "INVALID_IDENTITY"
+	default:
+		return "NORMAL_UNSPECIFIED"
+	}
+}
+
 // causeNumbers are the numbers of the causes a dial can end with here
-// (dialCause, bridge), by which dialplans may name them too.
+// (dialCause, bridge), by which dialplans may name them too: FreeSWITCH's
+// switch_call_cause_t values (src/include/switch_types.h).
 var causeNumbers = map[string]string{
-	"NO_ROUTE_DESTINATION":     "3",
-	"USER_BUSY":                "17",
-	"NO_ANSWER":                "19",
-	"CALL_REJECTED":            "21",
-	"NORMAL_TEMPORARY_FAILURE": "41",
-	"ORIGINATOR_CANCEL":        "487",
+	"UNALLOCATED_NUMBER":             "1",
+	"NO_ROUTE_TRANSIT_NET":           "2",
+	"NO_ROUTE_DESTINATION":           "3",
+	"CHANNEL_UNACCEPTABLE":           "6",
+	"NORMAL_CLEARING":                "16",
+	"USER_BUSY":                      "17",
+	"NO_USER_RESPONSE":               "18",
+	"NO_ANSWER":                      "19",
+	"SUBSCRIBER_ABSENT":              "20",
+	"CALL_REJECTED":                  "21",
+	"NUMBER_CHANGED":                 "22",
+	"REDIRECTION_TO_NEW_DESTINATION": "23",
+	"EXCHANGE_ROUTING_ERROR":         "25",
+	"DESTINATION_OUT_OF_ORDER":       "27",
+	"INVALID_NUMBER_FORMAT":          "28",
+	"NORMAL_UNSPECIFIED":             "31",
+	"NORMAL_CIRCUIT_CONGESTION":      "34",
+	"NETWORK_OUT_OF_ORDER":           "38",
+	"NORMAL_TEMPORARY_FAILURE":       "41",
+	"SWITCH_CONGESTION":              "42",
+	"REQUESTED_CHAN_UNAVAIL":         "44",
+	"OUTGOING_CALL_BARRED":           "52",
+	"INCOMING_CALL_BARRED":           "54",
+	"BEARERCAPABILITY_NOTAVAIL":      "58",
+	"SERVICE_UNAVAILABLE":            "63",
+	"SERVICE_NOT_IMPLEMENTED":        "79",
+	"INCOMPATIBLE_DESTINATION":       "88",
+	"RECOVERY_ON_TIMER_EXPIRE":       "102",
+	"PROTOCOL_ERROR":                 "111",
+	"INTERWORKING":                   "127",
+	"SUCCESS":                        "142",
+	"ORIGINATOR_CANCEL":              "487",
+	"ALLOTTED_TIMEOUT":               "802",
+	"USER_NOT_REGISTERED":            "806",
+	"PROGRESS_TIMEOUT":               "807",
+	"GATEWAY_DOWN":                   "809",
+	"UNWANTED":                       "819",
+	"NO_IDENTITY":                    "820",
+	"BAD_IDENTITY_INFO":              "821",
+	"UNSUPPORTED_CERTIFICATE":        "822",
+	"INVALID_IDENTITY":               "823",
 }
 
 // continuesAfter reports whether the dialplan goes on after a bridge failed
@@ -700,7 +825,7 @@ func (e *exec) continuesAfter(cause string) bool {
 	goOn, _ := e.vars.Get("continue_on_fail")
 	failures, _ := e.vars.Get("failure_causes")
 	if goOn == "" && failures == "" {
-		return cause == "NO_ANSWER" || cause == "ORIGINATOR_CANCEL"
+		return cause == "NO_ANSWER" || cause == "NO_USER_RESPONSE" || cause == "ORIGINATOR_CANCEL"
 	}
 	return failures != "" && !listed(failures) || isTrue(goOn) || listed(goOn)
 }

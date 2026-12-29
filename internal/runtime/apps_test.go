@@ -182,6 +182,7 @@ func TestFailureHandlerForwards(t *testing.T) {
 		{"busy without a destination", "forward_busy_enabled=true", "busy", "486", "<Hangup"},
 		{"busy, forwarding off", "forward_busy_destination=1001", "busy", "486", "after.wav"},
 		{"declined", "forward_busy_enabled=true forward_busy_destination=1001", "busy", "603", "after.wav"},
+		{"forbidden with call reject hangup", "hangup_on_call_reject=true", "busy", "403", "<Hangup"},
 		{"no answer", "forward_no_answer_enabled=true forward_no_answer_destination=1001", "no-answer", "", "transfer_to=1001<"},
 		{"not registered", "forward_user_not_registered_enabled=true forward_user_not_registered_destination=1001", "no-answer", "480", "transfer_to=1001<"},
 		{"not registered, forwarding off", "forward_no_answer_enabled=true forward_no_answer_destination=1001", "no-answer", "480", "after.wav"},
