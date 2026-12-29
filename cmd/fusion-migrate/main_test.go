@@ -243,6 +243,29 @@ func TestIngestIncludeTableMustExist(t *testing.T) {
 	}
 }
 
+func TestIngestExcludeTableMustExist(t *testing.T) {
+	dir := t.TempDir()
+	for _, name := range []string{"v_extensions", "v_ext*"} {
+		snap := filepath.Join(dir, "snapshot")
+		if err := cmdIngest([]string{"--source", fixtureDB(t), "--out", snap, "--exclude-table", name}); err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		if _, err := os.Stat(filepath.Join(snap, "v_extensions.json")); !os.IsNotExist(err) {
+			t.Errorf("%s: the table was captured", name)
+		}
+	}
+	for _, name := range []string{"v_extension", "v_extn*"} {
+		snap := filepath.Join(dir, "typo")
+		if err := cmdIngest([]string{"--source", fixtureDB(t), "--out", snap, "--exclude-table", "v_xml_cdr," + name}); err == nil ||
+			!strings.Contains(err.Error(), "--exclude-table") || !strings.Contains(err.Error(), `"`+name+`"`) {
+			t.Errorf("%s: %v", name, err)
+		}
+		if _, err := os.Stat(snap); !os.IsNotExist(err) {
+			t.Errorf("%s: a snapshot was written", name)
+		}
+	}
+}
+
 func TestIngestRefusesSourceWithoutDomains(t *testing.T) {
 	dir := t.TempDir()
 	dump := filepath.Join(dir, "schema.sql")
