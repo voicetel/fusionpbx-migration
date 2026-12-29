@@ -27,6 +27,9 @@ func cmdDevices(args []string) error {
 	if *ir == "" {
 		return fmt.Errorf("devices: --ir is required\n\n%s", usage)
 	}
+	if err := keepInputs("devices", "--state", *statePath, map[string]string{"--ir": *ir}); err != nil {
+		return err
+	}
 	mode, err := devices.ParseAccessMode(*access)
 	if err != nil {
 		return fmt.Errorf("devices: --provisioning-access: %w", err)
