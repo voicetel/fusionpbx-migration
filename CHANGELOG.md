@@ -82,6 +82,11 @@ attached by the Release workflow.
   bare IPs become `/32` or `/128`, prefixes are masked and deduplicated, and at
   most 16 networks are accepted. Invalid or over-long lists used to reach the
   import API after the domain's provisioning credential had changed (#317).
+- A phone can transfer a call it has placed, also to an outside number. VoiceML
+  refused the transfer of an outside call, and a transferred extension went on
+  as an outside caller with the number of the one who called it, so it could not
+  be sent to an outside number. The phone that transferred rings no further
+  destination of its dialplan (#321).
 
 ## v0.4.2 — 2026-12-28
 

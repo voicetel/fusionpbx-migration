@@ -13,7 +13,7 @@
 //	/domain/{uuid}/read       read application <Gather> callback (?seq=)
 //	/domain/{uuid}/vm         voicemail retrieval <Gather> callback (*97) (?seq=)
 //	/domain/{uuid}/vmtrans    voicemail <Record> transcribeCallback (?seq=)
-//	/domain/{uuid}/refer      <Dial referUrl>: the called phone transfers the caller (?context=)
+//	/domain/{uuid}/refer      <Dial referUrl>: a phone transfers the other party (?context=)
 //	/domain/{uuid}/confirm    url of a <Dial> target: asks the called party
 //	/domain/{uuid}/hangup     status callback: drops per-call state
 //	/healthz                  liveness (GET)

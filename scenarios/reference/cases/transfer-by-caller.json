@@ -1,0 +1,38 @@
+{
+  "description": "Blind transfer by the calling phone: extension 1000 has called an outside number and transfers it to 1001. VoiceML requests the referUrl for the called party's leg, so the dialplan runs for that party. The dial's action, without a duration, ends the call of 1000.",
+  "call": {
+    "domain_uuid": "d1",
+    "destination": "62165550101",
+    "caller_extension": "1000"
+  },
+  "steps": [
+    {
+      "endpoint": "voice",
+      "expect": "\u003c?xml version=\"1.0\" encoding=\"UTF-8\"?\u003e\u003cResponse\u003e\u003cDial timeout=\"55\" action=\"https://runtime.invalid/domain/d1/dial?seq=1\" method=\"POST\" referUrl=\"https://runtime.invalid/domain/d1/refer?context=pbx.example.com\" referMethod=\"POST\"\u003e\u003cNumber\u003e+12165550101\u003c/Number\u003e\u003c/Dial\u003e\u003c/Response\u003e"
+    },
+    {
+      "endpoint": "dial",
+      "query": {
+        "seq": "1"
+      },
+      "dial_call_status": "completed",
+      "dial_bridged": "true",
+      "expect": "\u003c?xml version=\"1.0\" encoding=\"UTF-8\"?\u003e\u003cResponse\u003e\u003cHangup/\u003e\u003c/Response\u003e"
+    },
+    {
+      "endpoint": "refer",
+      "query": {
+        "context": "pbx.example.com"
+      },
+      "parent_call_sid": "verify-transfer-by-caller",
+      "refer_transfer_target": "\u003csip:1001@pbx-example-com.vml.voice.tel\u003e",
+      "call": {
+        "domain_uuid": "",
+        "destination": "+12165550101",
+        "call_status": "in-progress",
+        "direction": "outbound-dial"
+      },
+      "expect": "\u003c?xml version=\"1.0\" encoding=\"UTF-8\"?\u003e\u003cResponse\u003e\u003cDial timeout=\"25\" action=\"https://runtime.invalid/domain/d1/dial?seq=1\" method=\"POST\" referUrl=\"https://runtime.invalid/domain/d1/refer?context=pbx.example.com\" referMethod=\"POST\"\u003e\u003cSip\u003esip:1001@pbx.example.com\u003c/Sip\u003e\u003c/Dial\u003e\u003c/Response\u003e"
+    }
+  ]
+}

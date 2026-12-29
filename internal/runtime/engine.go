@@ -449,8 +449,9 @@ func (e *exec) startDial(job *dialJob) {
 		return
 	}
 	d.Action(action).Method("POST")
-	if job.canRefer() {
-		// The caller goes on in the context it is in now (see transfer.go).
+	if job.canRefer() || job.Kind != "conference" && e.call.Caller != nil {
+		// The transferred party goes on in the context the caller is in now
+		// (see transfer.go).
 		d.ReferURL(fmt.Sprintf("%s/domain/%s/%s?%s", e.in.baseURL(), e.call.DomainUUID, EndpointRefer,
 			url.Values{"context": {e.call.Context}}.Encode()))
 	}
@@ -532,6 +533,10 @@ func (e *exec) resumeDial(seq, status, sipCode string, rec RecordResult) {
 	}
 	job := p.Job
 	status = strings.ToLower(strings.TrimSpace(status))
+	transferred := status == dialTransferred
+	if transferred {
+		status = "completed"
+	}
 	answered := status == "completed" || status == "answered"
 	cause := dialCause(status, sipCode)
 	if cause == "NO_ANSWER" && p.Rejected {
@@ -562,7 +567,9 @@ func (e *exec) resumeDial(seq, status, sipCode string, rec RecordResult) {
 		// ring groups, call centers and follow-me set
 		// hangup_after_bridge=true themselves.
 		hab, _ := e.vars.Get("hangup_after_bridge")
-		if job.Kind != "bridge" || isTrue(hab) {
+		// A phone that transferred the called party ends its call when it hears
+		// that this is done. It must not ring the next destination before that.
+		if job.Kind != "bridge" || isTrue(hab) || transferred {
 			e.hangup()
 			return
 		}
