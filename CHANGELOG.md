@@ -6,6 +6,24 @@ attached by the Release workflow.
 
 ## Unreleased
 
+## v0.4.3 — 2026-12-29
+
+**Upgrading from v0.4.2:** install both binaries, run `model`, `media` (if you
+uploaded audio) and `map` again and restart `fusion-runtime` with the new
+`runtime.json`. A new IR has no audio URLs, so without `media` greetings and
+messages stop playing.
+
+- Give `fusion-runtime` the zone of the old FusionPBX server with
+  `--default-tz` (the `Time zone` line of `timedatectl` there). Opening hours,
+  holidays and conference room times depend on it.
+- If you mapped an ACL with deny entries, look at what `map` lists as left over:
+  those networks are still admitted until `--prune` or a deletion by hand.
+- `map --assign-destinations` leaves out numbers that it took before: those of
+  two or more domains, and those in another context than `public`. Read the plan
+  before `--execute`.
+- Run `ingest` again first if it read a live PostgreSQL with a restricted login,
+  if a plain dump may have been cut off, or if an earlier `ingest` was stopped.
+
 ### Fixed
 
 - `date-time` conditions accept FreeSWITCH's datetime forms, including unpadded hyphenated dates, compact 14-digit values and time-only ranges based on the server date, and reject slash dates that FreeSWITCH does not accept (#349).
@@ -171,6 +189,12 @@ attached by the Release workflow.
   left since the cutover, and PINs, forwarding and agent logins set by phone
   were gone. The deployment guide describes the move, and what to do when a
   second `--config` is added (#354).
+- A setting that FusionPBX keeps as a list, such as several provisioning
+  passwords, gives its first value, and default settings apply in their order,
+  as in FusionPBX. `devices` could take over another password than the one that
+  FusionPBX writes for the phones (#353).
+- The report says that an IVR menu's separate inter-digit timeout is not
+  reproduced (#336).
 
 ## v0.4.2 — 2026-12-28
 
