@@ -92,6 +92,9 @@ func NormalizeAllowedCIDRs(list []string) ([]string, error) {
 		}
 		seen[p.Masked().String()] = true
 	}
+	if len(seen) == 0 {
+		return nil, nil // no list given: leave the phones' existing restrictions alone
+	}
 	out := make([]string, 0, len(seen))
 	for cidr := range seen {
 		out = append(out, cidr)

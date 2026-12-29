@@ -35,9 +35,12 @@ func cmdDevices(args []string) error {
 	if err != nil {
 		return err
 	}
-	allowedCIDRs, err := devices.NormalizeAllowedCIDRs(splitList(*cidrs))
-	if err != nil {
-		return fmt.Errorf("devices: --allowed-cidr: %w", err)
+	var allowedCIDRs []string
+	if list := splitList(*cidrs); len(list) > 0 {
+		allowedCIDRs, err = devices.NormalizeAllowedCIDRs(list)
+		if err != nil {
+			return fmt.Errorf("devices: --allowed-cidr: %w", err)
+		}
 	}
 	cfg, err := model.Load(*ir)
 	if err != nil {

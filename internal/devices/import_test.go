@@ -190,8 +190,11 @@ func TestNormalizeAllowedCIDRs(t *testing.T) {
 	if err != nil || !slices.Equal(got, []string{"198.51.100.0/24", "203.0.113.9/32"}) {
 		t.Fatalf("NormalizeAllowedCIDRs = %v, %v", got, err)
 	}
-	if got, err := NormalizeAllowedCIDRs(nil); err != nil || len(got) != 0 {
+	if got, err := NormalizeAllowedCIDRs(nil); err != nil || got != nil {
 		t.Errorf("nil = %v, %v", got, err)
+	}
+	if got, err := NormalizeAllowedCIDRs([]string{"", "  "}); err != nil || got != nil {
+		t.Errorf("blank = %v, %v", got, err)
 	}
 	if _, err := NormalizeAllowedCIDRs([]string{"not-a-cidr"}); err == nil || !strings.Contains(err.Error(), "not an IP address or CIDR") {
 		t.Errorf("invalid CIDR: %v", err)
@@ -214,6 +217,30 @@ func TestImportRejectsInvalidAllowedCIDRsBeforeRequests(t *testing.T) {
 	}
 	if _, err := im.Run(site(mac1), doc); err == nil || !strings.Contains(err.Error(), "--allowed-cidr") {
 		t.Fatalf("invalid allowed CIDRs accepted: %v", err)
+	}
+}
+
+// A run without --allowed-cidr omits the field, so restrictions set on an
+// earlier run or in VoiceML Apps stay: nil is not the same as [].
+func TestImportWithoutAllowedCIDRsOmitsTheField(t *testing.T) {
+	a, c := newApps(t)
+	state, cfg := mapped(), site(mac1)
+	im := importer(c, state)
+	if got, want := run(t, im, cfg), "access pbx.example.com=created "+mac1+"=created"; got != want {
+		t.Fatalf("results = %s, want %s", got, want)
+	}
+	if d := a.phones[mac1]; len(d.AllowedCIDRs) != 0 {
+		t.Errorf("allowed_cidrs sent as %s, want the field left out", d.AllowedCIDRs)
+	}
+	// An explicit empty list is still sent as [] to clear a restriction.
+	a2, c2 := newApps(t)
+	im2 := importer(c2, mapped())
+	im2.AllowedCIDRs = []string{}
+	if got, want := run(t, im2, site(mac1)), "access pbx.example.com=created "+mac1+"=created"; got != want {
+		t.Fatalf("results = %s, want %s", got, want)
+	}
+	if d := a2.phones[mac1]; string(d.AllowedCIDRs) != "[]" {
+		t.Errorf("explicit empty allowed_cidrs sent as %s, want []", d.AllowedCIDRs)
 	}
 }
 
