@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"net/url"
 	"regexp"
 	"sort"
 	"strings"
@@ -179,14 +180,18 @@ func (p *postgresSource) Close() error {
 	return p.db.Close()
 }
 
-// kvPassword matches password=… in a libpq key=value DSN (quoted or bare).
-var kvPassword = regexp.MustCompile(`(?i)(password\s*=\s*)('(?:[^'\\]|\\.)*'|\S+)`)
+// kvPassword matches password=… and sslpassword=… in a libpq key=value DSN
+// (quoted or bare, where a backslash escapes a space).
+var kvPassword = regexp.MustCompile(`(?i)(password\s*=\s*)('(?:[^'\\]|\\.)*'|(?:\\.|\S)+)`)
 
-// RedactDSN strips the password from a postgres DSN (URL or key=value) for
+// queryParam matches one parameter in the query of a URL.
+var queryParam = regexp.MustCompile(`([?&])([^=&#]*)=[^&#]*`)
+
+// RedactDSN strips the passwords from a postgres DSN (URL or key=value) for
 // meta.json and logs.
 func RedactDSN(dsn string) string {
 	schemeEnd := strings.Index(dsn, "://")
-	if schemeEnd < 0 {
+	if s := strings.TrimSpace(dsn); !strings.HasPrefix(s, "postgres://") && !strings.HasPrefix(s, "postgresql://") {
 		return kvPassword.ReplaceAllString(dsn, "${1}***")
 	}
 	authority := dsn[schemeEnd+3:]
@@ -206,6 +211,13 @@ func RedactDSN(dsn string) string {
 			out = dsn[:schemeEnd+3] + name + ":***@" + authority[at+1:]
 		}
 	}
-	// A password may also ride in the query string (?password=…).
-	return regexp.MustCompile(`(?i)([?&]password=)[^&#]*`).ReplaceAllString(out, "${1}***")
+	// A password may also ride in the query string (?password=…, ?sslpassword=…),
+	// where the name can be percent-encoded.
+	return queryParam.ReplaceAllStringFunc(out, func(param string) string {
+		name, _, _ := strings.Cut(param, "=")
+		if plain, err := url.QueryUnescape(name[1:]); err == nil && strings.Contains(strings.ToLower(plain), "password") {
+			return name + "=***"
+		}
+		return param
+	})
 }
