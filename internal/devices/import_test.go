@@ -3,6 +3,7 @@ package devices
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -107,7 +108,7 @@ func newApps(t *testing.T) (*apps, *Client) {
 func site(macs ...string) *model.Config {
 	cfg := &model.Config{
 		Domains: []model.Domain{{UUID: "dom-1", Name: "pbx.example.com", Settings: map[string]string{
-			"global.provision/http_auth_username/text": "phones", "provision/http_auth_password/array": "Phones-Pass-1"}}},
+			"global.provision/http_auth_username/text": "phones", "global.provision/http_auth_enabled/boolean": "true", "provision/http_auth_password/array": "Phones-Pass-1"}}},
 		Extensions: []model.Extension{{UUID: "ext-1", DomainUUID: "dom-1", Extension: "1001", Enabled: true},
 			{UUID: "ext-2", DomainUUID: "dom-1", Extension: "1002", Enabled: true}},
 	}
@@ -234,6 +235,41 @@ func TestImportStopsWithoutAccessCredential(t *testing.T) {
 	doc, _ := Translate(cfg, Options{})
 	if _, err := importer(c, mapped()).Run(cfg, doc); err == nil || len(a.phones) != 0 {
 		t.Errorf("err = %v, phones = %v", err, a.phones)
+	}
+}
+
+// Phones that FusionPBX never asked for the password do not have it.
+func TestAccessThatPhonesDoNotHave(t *testing.T) {
+	const known, unknown = "only need the new address", "to be entered on the phones"
+	for name, tc := range map[string]struct {
+		set  map[string]string
+		want string
+	}{
+		"asked":             {nil, known},
+		"basic":             {map[string]string{"provision/http_auth_type/text": "basic"}, known},
+		"off in the domain": {map[string]string{"provision/http_auth_enabled/boolean": "false"}, unknown},
+		"off":               {map[string]string{"global.provision/http_auth_enabled/boolean": "false"}, unknown},
+		"another type":      {map[string]string{"provision/http_auth_type/text": "none"}, unknown},
+	} {
+		t.Run(name, func(t *testing.T) {
+			a, c := newApps(t)
+			cfg := site(mac1)
+			maps.Copy(cfg.Domains[0].Settings, tc.set)
+			doc, err := Translate(cfg, Options{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			res, err := importer(c, mapped()).Run(cfg, doc)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if i := slices.IndexFunc(res, func(r Result) bool { return strings.HasPrefix(r.Subject, "access ") }); i < 0 || !strings.Contains(res[i].Detail, tc.want) {
+				t.Errorf("results = %+v, want %q", res, tc.want)
+			}
+			if got := a.access["SD1"]["password"]; got != "Phones-Pass-1" {
+				t.Errorf("password = %q", got)
+			}
+		})
 	}
 }
 
