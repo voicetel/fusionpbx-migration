@@ -689,6 +689,22 @@ func storeTakesOverStateFile(t *testing.T, st Store) {
 	check("the store wins over the file", start(true), "2222")
 	write("3333")
 	check("the file is not read again", start(true), "2222")
+
+	// Once everything the store took over is deleted or pruned, the old file
+	// must still not be copied again.
+	if err := first.change(func(s *toggleState) {
+		delete(s.Mailboxes, "box")
+		delete(s.VoicemailIndex, "RE1")
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if !first.empty() {
+		t.Fatalf("state should be empty: %+v", first)
+	}
+	write("4444")
+	if s := start(true); !s.empty() {
+		t.Errorf("an emptied store took the old state file over again: mailboxes %v, index %v", s.Mailboxes, s.VoicemailIndex)
+	}
 }
 
 func TestStoreAwayAtTakeover(t *testing.T) {
