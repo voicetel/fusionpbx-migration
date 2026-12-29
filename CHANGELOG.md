@@ -120,6 +120,9 @@ attached by the Release workflow.
 - After an `ingest` that was stopped, by a full disk for example, the next one
   replaces an audio file that was cut off, and `model` refuses the unfinished
   snapshot. The cut-off audio was kept and uploaded (#338).
+- The report names the SIP headers that dialplans set for the called phone and
+  `fusion-runtime` does not send, among them `Alert-Info`, an inbound
+  destination's distinctive ring (#340).
 
 ## v0.4.2 — 2026-12-28
 

@@ -1130,3 +1130,19 @@ func TestDisabledMailboxesAreNotCounted(t *testing.T) {
 		}
 	}
 }
+
+// An inbound destination's distinctive ring is a SIP header that VoiceML does
+// not take, so the report has to say that it is gone.
+func TestReportNamesLostSIPHeaders(t *testing.T) {
+	cfg := testConfig()
+	cfg.Dialplans = append(cfg.Dialplans, model.Dialplan{
+		UUID: "p3", Name: "+12085550103", Context: "public", Enabled: true,
+		Details: []model.DialplanDetail{{Tag: "action", Type: "export", Data: "sip_h_Alert-Info=ring3", Enabled: true}},
+	})
+	for _, e := range find(t, Build(cfg, nil, now), "dialplans", StatusNotMigratable) {
+		if e.ObjectID == "SIP header Alert-Info" && strings.Contains(e.Detail, "distinctive ring") && strings.Contains(e.Detail, `dialplan "+12085550103"`) {
+			return
+		}
+	}
+	t.Error("the report does not name the Alert-Info header")
+}
