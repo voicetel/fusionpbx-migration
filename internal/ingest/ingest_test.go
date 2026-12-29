@@ -295,6 +295,18 @@ func TestRedactDSN(t *testing.T) {
 	if got != "postgres://fusion:***@db.example.com/fusionpbx?sslmode=require" {
 		t.Fatalf("unexpected redaction: %s", got)
 	}
+	for dsn, want := range map[string]string{
+		"postgres://u@h/db?sslkey=/k&sslpassword=s3cret&sslmode=require": "postgres://u@h/db?sslkey=/k&sslpassword=***&sslmode=require",
+		"postgres://u@h/db?pass%77ord=s3cret":                            "postgres://u@h/db?pass%77ord=***",
+		"postgresql://u:s3cret@h/db?password=s3cret":                     "postgresql://u:***@h/db?password=***",
+		"host=h password=s3://cret dbname=d":                             "host=h password=*** dbname=d",
+		`host=h password=s3\ cret dbname=d`:                              "host=h password=*** dbname=d",
+		"host=h sslkey=/k sslpassword='s3 cret'":                         "host=h sslkey=/k sslpassword=***",
+	} {
+		if got := RedactDSN(dsn); got != want {
+			t.Errorf("RedactDSN(%q) = %q, want %q", dsn, got, want)
+		}
+	}
 	// No password: unchanged.
 	if got := RedactDSN("postgres://fusion@db.example.com/fusionpbx"); got != "postgres://fusion@db.example.com/fusionpbx" {
 		t.Fatalf("unexpected redaction: %s", got)

@@ -21,6 +21,10 @@ attached by the Release workflow.
   needs; `report --out` and `status --json` could replace the ledger or the IR (#374).
 - `model` reads the settings of a domain in their order, as FusionPBX does. With two
   provisioning passwords, or a setting saved twice, it could take the wrong one (#375).
+- `ingest` keeps no password of the database connection in the snapshot. `sslpassword`
+  in a `postgres://` URL stayed in clear and also reached the configuration, as did a
+  password with `://` or an escaped space in a `key=value` string. If you used one of
+  these, delete the old snapshot and configuration files or change the password (#376).
 
 ## v0.4.4 — 2026-12-29
 
