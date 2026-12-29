@@ -155,6 +155,50 @@ func TestBuildDomainSettings(t *testing.T) {
 	}
 }
 
+func TestBuildSettingsOrderAndArrays(t *testing.T) {
+	sd := snapshot(t, "5.0", map[string][]map[string]string{
+		"v_domains": {{"domain_uuid": "d1", "domain_name": "example.com"}},
+		"v_domain_settings": {
+			// Two domain array rows (no order column): FusionPBX's settings
+			// class keeps both and provision.php uses [0], the first one.
+			{"domain_uuid": "d1", "domain_setting_category": "provision",
+				"domain_setting_subcategory": "http_auth_password", "domain_setting_name": "array",
+				"domain_setting_value": "Domain-First-1", "domain_setting_enabled": "true"},
+			{"domain_uuid": "d1", "domain_setting_category": "provision",
+				"domain_setting_subcategory": "http_auth_password", "domain_setting_name": "array",
+				"domain_setting_value": "Domain-Second-2", "domain_setting_enabled": "true"},
+		},
+		"v_default_settings": {
+			// Out of order in the snapshot: default_setting_order asc applies
+			// order 10 before order 20.
+			{"default_setting_category": "provision", "default_setting_subcategory": "http_auth_password",
+				"default_setting_name": "array", "default_setting_value": "Default-Order20",
+				"default_setting_order": "20", "default_setting_enabled": "true"},
+			{"default_setting_category": "provision", "default_setting_subcategory": "http_auth_password",
+				"default_setting_name": "array", "default_setting_value": "Default-Order10",
+				"default_setting_order": "10", "default_setting_enabled": "true"},
+			// A scalar applied in order: the later row wins.
+			{"default_setting_category": "voicemail", "default_setting_subcategory": "message_order",
+				"default_setting_name": "text", "default_setting_value": "desc",
+				"default_setting_order": "20", "default_setting_enabled": "true"},
+			{"default_setting_category": "voicemail", "default_setting_subcategory": "message_order",
+				"default_setting_name": "text", "default_setting_value": "asc",
+				"default_setting_order": "10", "default_setting_enabled": "true"},
+		},
+	})
+	cfg, _ := Build(sd)
+	settings := cfg.Domains[0].Settings
+	if got := settings["provision/http_auth_password/array"]; got != "Domain-First-1" {
+		t.Errorf("domain array setting = %q, want Domain-First-1", got)
+	}
+	if got := settings["global.provision/http_auth_password/array"]; got != "Default-Order10" {
+		t.Errorf("default array setting = %q, want Default-Order10", got)
+	}
+	if got := settings["global.voicemail/message_order/text"]; got != "desc" {
+		t.Errorf("default scalar setting = %q, want desc (later order wins)", got)
+	}
+}
+
 func TestBuildHasVoicemail(t *testing.T) {
 	cfg, err := Build(snapshot(t, "5.0", map[string][]map[string]string{
 		"v_domains": {{"domain_uuid": "d1", "domain_name": "example.com"}},
