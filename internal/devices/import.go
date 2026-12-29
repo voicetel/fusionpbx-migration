@@ -2,7 +2,9 @@ package devices
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
+	"net/http"
 	"net/netip"
 	"regexp"
 	"slices"
@@ -183,8 +185,19 @@ func (im *Importer) Run(cfg *model.Config, doc Document) ([]Result, error) {
 			}
 			continue
 		}
+		added, err := im.record(batch, uuids, existing)
+		if err != nil {
+			return out, err
+		}
 		results, warning, err := im.Client.importDevices(batch)
 		if err != nil {
+			var answer *apiFailure
+			if errors.As(err, &answer) && answer.status < 500 && answer.status != http.StatusTooManyRequests {
+				for mac := range added { // refused: none was made
+					delete(im.State.Devices, mac)
+				}
+				err = errors.Join(err, im.persist())
+			}
 			return out, err
 		}
 		if warning != "" {
@@ -220,15 +233,13 @@ func (im *Importer) Run(cfg *model.Config, doc Document) ([]Result, error) {
 			}
 			detail := strings.Join(append([]string{d.TemplateID}, r.Warnings...), "; ")
 			if r.Result != "created" && r.Result != "updated" {
+				if added[d.MAC] {
+					delete(im.State.Devices, d.MAC)
+				}
 				out = append(out, Result{d.MAC, "failed", r.Reason})
 				continue
 			}
-			if im.State.Devices == nil {
-				im.State.Devices = map[string]mapping.ImportedDevice{}
-			}
-			before, known := im.State.Devices[d.MAC]
-			im.State.Devices[d.MAC] = mapping.ImportedDevice{DeviceUUID: uuids[d.MAC],
-				Adopted: known && before.Adopted || !known && existing[d.MAC]}
+			im.State.Devices[d.MAC] = mapping.ImportedDevice{DeviceUUID: uuids[d.MAC], Adopted: im.State.Devices[d.MAC].Adopted}
 			out = append(out, Result{d.MAC, r.Result, detail})
 		}
 		if err := im.persist(); err != nil {
@@ -236,6 +247,26 @@ func (im *Importer) Run(cfg *model.Config, doc Document) ([]Result, error) {
 		}
 	}
 	return out, nil
+}
+
+// record puts the phones of a batch that the ledger does not have into it, and
+// returns their MACs. That comes before the request: when its answer is lost, the
+// next run finds the phones on the account and cannot tell who made them.
+func (im *Importer) record(batch []ImportDevice, uuids map[string]string, existing map[string]bool) (map[string]bool, error) {
+	if im.State.Devices == nil {
+		im.State.Devices = map[string]mapping.ImportedDevice{}
+	}
+	added := map[string]bool{}
+	for _, d := range batch {
+		if _, known := im.State.Devices[d.MAC]; !known {
+			added[d.MAC] = true
+			im.State.Devices[d.MAC] = mapping.ImportedDevice{DeviceUUID: uuids[d.MAC], Adopted: existing[d.MAC]}
+		}
+	}
+	if len(added) == 0 {
+		return added, nil
+	}
+	return added, im.persist()
 }
 
 // resolve finds the SIP domain and credential map made for an extension.
