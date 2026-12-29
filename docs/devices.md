@@ -13,10 +13,10 @@ The catalogue is **vendored** as `internal/devices/catalogue.json` (embedded via
 
 Why vendored:
 - `Translate` and golden tests must be deterministic and runnable offline/CI without credentials or a reachable dashboard.
-- `apps-voiceml-org/internal/...` cannot be imported across module boundaries because of Go's `internal/` package visibility rule.
+- The packages of VoiceML Apps cannot be imported across module boundaries because of Go's `internal/` package visibility rule.
 
 What `catalogue.json` pins, and provenance recorded inside it:
-- `source_repo`: `voicetel/apps-voiceml-org`
+- `source_repo`: `VoiceML Apps`
 - `source_commit`: `fc7635dc8b699e7e4ef471d8f2a24590720767c1`
 - `manifest_path`: `internal/deskprovision/fusionpbx/manifest.json`
 - `manifest_sha256`: SHA-256 of that exact manifest file
