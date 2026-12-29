@@ -122,13 +122,37 @@ func (e *exec) menuDigits(menu *model.IVRMenu, digits string) {
 	}
 }
 
-// optionVars are the variables ivr.conf.lua lets an option use. It drops every
-// other $ of the parameter, so users write them without.
+// optionVars are the variables ivr.conf.lua lets an option use. Every other $
+// of the parameter is dropped before these are substituted, as xml.sanitize
+// does, so users write them without.
 var optionVars = strings.NewReplacer(
-	"${accountcode}", "${accountcode}", "{accountcode}", "${accountcode}",
-	"${uuid}", "${uuid}", "{uuid}", "${uuid}",
-	"${caller_id_name}", "${caller_id_name}", "{caller_id_name}", "${caller_id_name}",
-	"${caller_id_number}", "${caller_id_number}", "{caller_id_number}", "${caller_id_number}")
+	"{group.1}", "$1",
+	"{group.2}", "$2",
+	"{group.3}", "$3",
+	"{accountcode}", "${accountcode}",
+	"{uuid}", "${uuid}",
+	"{caller_id_name}", "${caller_id_name}",
+	"{caller_id_number}", "${caller_id_number}")
+
+// optionParam applies ivr.conf.lua's transformation to an option's param:
+// xml.sanitize removes every $, after $1..$3 (the regex captures it restores
+// as {group.N}) were set aside; then the four {name} placeholders gain their $.
+// XML escaping is skipped because the XML parser decoded it back.
+func optionParam(param string) string {
+	var b strings.Builder
+	for i := 0; i < len(param); i++ {
+		if param[i] == '$' {
+			if i+1 < len(param) && param[i+1] >= '1' && param[i+1] <= '3' {
+				b.WriteString(param[i : i+2])
+				i++
+				continue
+			}
+			continue
+		}
+		b.WriteByte(param[i])
+	}
+	return optionVars.Replace(b.String())
+}
 
 // menuItems are the actions of every option the digits match.
 func (e *exec) menuItems(menu *model.IVRMenu, digits string) []planItem {
@@ -151,7 +175,7 @@ func (e *exec) menuItems(menu *model.IVRMenu, digits string) []planItem {
 		} else if o.Action != "" {
 			chosen = true
 		}
-		o.Param = optionVars.Replace(o.Param)
+		o.Param = optionParam(o.Param)
 		app := strings.ToLower(strings.TrimSpace(o.Action))
 		if app != "menu-back" {
 			app, data = resolveIVROption(o)

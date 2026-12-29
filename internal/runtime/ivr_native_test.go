@@ -146,6 +146,32 @@ func TestIVROptionPlaceholders(t *testing.T) {
 	}
 }
 
+// optionParam is ivr.conf.lua's transform: xml.sanitize strips every $ except
+// the protected $1..$3 captures, then only the four placeholders gain one.
+func TestIVROptionParamSanitize(t *testing.T) {
+	for in, want := range map[string]string{
+		"transfer 1{caller_id_number} XML pbx.example.com":                "transfer 1${caller_id_number} XML pbx.example.com",
+		"transfer 1${caller_id_number} XML pbx.example.com":               "transfer 1${caller_id_number} XML pbx.example.com",
+		"playback http://cdn/${domain_name}/x-$5-$-$1-{group.2}.wav":      "playback http://cdn/{domain_name}/x-5--$1-$2.wav",
+		"say {accountcode} ${unknown} $9 $3 $12 ${uuid} {caller_id_name}": "say ${accountcode} {unknown} 9 $3 $12 ${uuid} ${caller_id_name}",
+	} {
+		if got := optionParam(in); got != want {
+			t.Errorf("optionParam(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+// A reference that is not one of the four placeholders stays literal after
+// its $ is dropped; it must not expand through the runtime's variable table.
+func TestIVROptionSanitizeInMenu(t *testing.T) {
+	cfg := nativeCfg()
+	cfg.IVRMenus[0].Options = []model.IVRMenuOption{{Digits: "5", Action: "menu-exec-app", Param: "playback http://cdn/${domain_name}-$5.wav"}}
+	got := menuCall(t, rinterp(cfg), "5")
+	if !strings.Contains(got, "<Play>http://cdn/{domain_name}-5.wav</Play>") {
+		t.Errorf("got %s, want the literal {domain_name} and no $", got)
+	}
+}
+
 func TestIVRDirectDialLength(t *testing.T) {
 	const minimum, maximum = "ivr_menu/direct_dial_digits_min/numeric", "ivr_menu/direct_dial_digits_max/numeric"
 	for _, tc := range []struct {
