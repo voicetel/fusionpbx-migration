@@ -93,9 +93,10 @@ A device with the MAC `000000000000` is no phone but only lent to others; it is 
 
 ## Profile flattening and keys/settings precedence
 
-Profiles do not exist on the target, so same-domain profiles are flattened into each referencing device (device rows win):
+Profiles do not exist on the target, so a profile is flattened into each referencing device (device rows win):
 
-- A missing or cross-domain profile is reported (`profile_missing` / `profile_domain_mismatch`) and not applied.
+- A missing profile is reported (`profile_missing`) and not applied.
+- A profile of another domain is applied, because FusionPBX looks a phone's profile up by its uuid alone; `profile_domain_mismatch` (`info`) names it. `model --domain` keeps such a profile when a phone of the selected domains uses it.
 - A disabled profile is applied, because FusionPBX does not look at that switch when it serves a phone; `profile_disabled` (`info`) names it.
 - **Keys**: merged by `(category, id)`, device key replacing profile key of the same category and ID. Before that, keys are validated and filtered:
   - Category must be one of target's 10 categories (`line`, `memory`, `programmable`, `expansion`, `expansion-1`…`expansion-6`); `id` non-empty and no control characters (`key_dropped` otherwise — never let one bad key fail the device's whole `keys` object on target).

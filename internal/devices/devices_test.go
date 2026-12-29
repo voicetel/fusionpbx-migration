@@ -708,7 +708,7 @@ func TestProfileKeyAndSettingRules(t *testing.T) {
 		t.Fatal("depth-9 nested value accepted, want rejected")
 	}
 
-	// Profile missing and domain mismatch and Disabled profile.
+	// A missing profile; the golden file has those of another domain and disabled ones.
 	for _, profID := range []string{"missing-prof"} {
 		dm := baseDevice("001565aabb04", "fanvil/x7c")
 		dm.ProfileUUID = profID
