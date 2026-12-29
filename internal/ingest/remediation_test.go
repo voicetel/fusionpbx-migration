@@ -437,3 +437,49 @@ e2	d1	1001	t	t	f	Bob
 		t.Errorf("text columns untouched: %q", ext[0]["caller_id_name"])
 	}
 }
+
+// failingSource stops a snapshot at its last table.
+type failingSource struct{ Source }
+
+func (f failingSource) Rows(table string) ([]map[string]string, error) {
+	if table == "v_recordings" {
+		return nil, os.ErrDeadlineExceeded
+	}
+	return f.Source.Rows(table)
+}
+
+func TestSnapshotAfterStoppedRun(t *testing.T) {
+	audio := "RIFF" + strings.Repeat("a", 500)
+	src, err := Open(writeDump(t, strings.Replace(policyDump, "BIGBLOB", base64.StdEncoding.EncodeToString([]byte(audio)), 1)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = src.Close() }()
+	out := t.TempDir()
+	if _, err := Snapshot(src, "dump.sql", out); err != nil {
+		t.Fatal(err)
+	}
+	files, err := filepath.Glob(filepath.Join(out, mediaDir, "v_recordings", "*"))
+	if err != nil || len(files) != 1 {
+		t.Fatalf("audio files = %v, %v", files, err)
+	}
+	if err := os.Truncate(files[0], 100); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Snapshot(failingSource{src}, "dump.sql", out); err == nil {
+		t.Fatal("the source did not fail")
+	}
+	if _, err := LoadSnapshot(out); err == nil {
+		t.Error("an unfinished snapshot was loaded")
+	}
+
+	if src, err = Open(writeDump(t, strings.Replace(policyDump, "BIGBLOB", base64.StdEncoding.EncodeToString([]byte(audio)), 1))); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Snapshot(src, "dump.sql", out); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := os.ReadFile(files[0]); err != nil || string(got) != audio {
+		t.Errorf("audio has %d bytes, want %d (%v)", len(got), len(audio), err)
+	}
+}

@@ -28,6 +28,10 @@ func Snapshot(src Source, sourceDesc, outDir string) (*Meta, error) {
 	if err := os.Chmod(outDir, 0o700); err != nil { // #nosec G302 -- directory: 0700 intended, files inside are 0600
 		return nil, fmt.Errorf("ingest: chmod %s: %w", outDir, err)
 	}
+	// Written last: without it, model refuses what a stopped run leaves.
+	if err := os.Remove(filepath.Join(outDir, "meta.json")); err != nil && !os.IsNotExist(err) {
+		return nil, fmt.Errorf("ingest: %w", err)
+	}
 	meta := &Meta{
 		Backend:    src.Backend(),
 		CapturedAt: time.Now().UTC(),

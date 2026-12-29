@@ -117,6 +117,9 @@ attached by the Release workflow.
 - `ingest` from a live PostgreSQL refuses a login that may not read some of the
   tables, and names them. They were missing from the snapshot without a word
   (#337).
+- After an `ingest` that was stopped, by a full disk for example, the next one
+  replaces an audio file that was cut off, and `model` refuses the unfinished
+  snapshot. The cut-off audio was kept and uploaded (#338).
 
 ## v0.4.2 — 2026-12-28
 
