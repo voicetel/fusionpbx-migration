@@ -381,10 +381,15 @@ type DialplanDetail struct {
 	BreakOn string `json:"break_on,omitempty"` // on-true, on-false, always, never
 	// Regex is a <condition regex="all|any|xor"> group mode; the group's
 	// condition rows are then its <regex> children. Empty = AND (the plain
-	// field/expression form).
+	// field/expression form). FieldOrTime marks the rows of a condition that
+	// has a field and datetime attributes.
 	Regex   string `json:"regex,omitempty"`
 	Enabled bool   `json:"enabled"`
 }
+
+// FieldOrTime is the DialplanDetail.Regex of a <condition> with a field and
+// datetime attributes: it matches when the field does or all the times do.
+const FieldOrTime = "field-or-time"
 
 // IVRMenu (v_ivr_menus) with its options (v_ivr_menu_options).
 type IVRMenu struct {

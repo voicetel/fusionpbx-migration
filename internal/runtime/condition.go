@@ -2,6 +2,7 @@ package runtime
 
 import (
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -24,7 +25,7 @@ type condGroup struct {
 	actions     []model.DialplanDetail
 	antiActions []model.DialplanDetail
 	breakOn     string // on-false (default), on-true, always, never
-	regexMode   string // "" (AND of rows), all, any, xor (<condition regex=…>)
+	regexMode   string // "" (AND of rows), all, any, xor (<condition regex=…>), model.FieldOrTime
 }
 
 // groupDetails orders a dialplan's details into condition groups. Details are
@@ -103,7 +104,27 @@ func groupDetails(details []model.DialplanDetail) []condGroup {
 // condition row (time rows carry no captures and do not clear them). For
 // regex="any"/"xor" the deciding row's captures are used when it is a '('
 // regex. regex="any" needs one row, "xor" exactly one, "all"/"" every row.
-func (cg condGroup) matches(c *Call, v *Vars, loc, serverLoc *time.Location) (bool, []string) {
+//
+// timeOnly tells that a field failed and the times next to it matched: the
+// actions run, but the condition does not count as a match that ends the hunt.
+func (cg condGroup) matches(c *Call, v *Vars, loc, serverLoc *time.Location) (ok bool, caps []string, timeOnly bool) {
+	if cg.regexMode != model.FieldOrTime {
+		ok, caps = cg.rowsMatch(c, v, loc, serverLoc)
+		return ok, caps, false
+	}
+	field, times := cg, cg
+	field.regexMode, times.regexMode = "", ""
+	isTime := func(d model.DialplanDetail) bool { return isTimeField(d.Type) }
+	field.conditions = slices.DeleteFunc(slices.Clone(cg.conditions), isTime)
+	times.conditions = slices.DeleteFunc(slices.Clone(cg.conditions), func(d model.DialplanDetail) bool { return !isTime(d) })
+	if ok, caps = field.rowsMatch(c, v, loc, serverLoc); ok {
+		return true, caps, false
+	}
+	ok, _ = times.rowsMatch(c, v, loc, serverLoc)
+	return ok, nil, ok
+}
+
+func (cg condGroup) rowsMatch(c *Call, v *Vars, loc, serverLoc *time.Location) (bool, []string) {
 	if len(cg.conditions) == 0 {
 		return true, nil
 	}
