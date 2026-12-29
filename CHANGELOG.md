@@ -56,6 +56,10 @@ attached by the Release workflow.
 - `report` counts the unexpired app codes that no longer work: those of a disabled
   extension, or of a login or a SIP domain that has been replaced. It did not mention
   them (#388).
+- A dialplan condition typed in the XML editor with both a field and a time, such as
+  `destination_number` and `hour`, runs when either of them matches, as in FreeSWITCH.
+  The runtime wanted both. `model` warns about such a condition, because its author
+  most likely meant both as well (#391). Run `model` and `map` again to see it.
 
 ## v0.4.4 — 2026-12-29
 

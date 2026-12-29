@@ -1715,6 +1715,10 @@ func (b *builder) validateRegexes() {
 		if !dp.Enabled {
 			continue
 		}
+		if slices.ContainsFunc(dp.Details, func(d DialplanDetail) bool { return d.Regex == FieldOrTime }) {
+			b.cfg.Warnings = append(b.cfg.Warnings, Warning{Feature: "dialplans", ObjectID: dp.UUID,
+				Detail: fmt.Sprintf("dialplan %q has a condition with both a field and a time; FreeSWITCH, and so the runtime, runs its actions when either of them matches — if both should have to match, make two conditions of it", dp.Name)})
+		}
 		for _, d := range dp.Details {
 			if !d.Enabled || d.Tag != "condition" || d.Data == "" || timeFieldTypes[d.Type] {
 				continue

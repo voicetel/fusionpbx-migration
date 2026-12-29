@@ -30,8 +30,10 @@ const blankField = "${_blank}"
 //     expression ("Absolute Condition"); field="" tests an empty string.
 //
 //   - Every FreeSWITCH datetime attribute on the element (wday, hour,
-//     time-of-day, date-time, …) becomes its own condition row of that type;
-//     mod_dialplan_xml ANDs them with the field test, as the group does.
+//     time-of-day, date-time, …) becomes its own condition row of that type.
+//     All of them must match. Next to a field they are an alternative to it
+//     (FieldOrTime): parse_exten lets a failed time be overruled by the field,
+//     and a failed field does not take back a matching time.
 //
 //   - A <condition regex="all|any|xor"> carries its tests as <regex
 //     field=… expression=…/> children; each child becomes a condition row
@@ -89,6 +91,7 @@ type openCondition struct {
 	group, order int
 	regexMode    string
 	stops        bool // its failure ends the extension: break="on-false"
+	fieldOrTime  bool // has a field and datetime attributes
 }
 
 type dialplanParser struct {
@@ -187,14 +190,14 @@ func (p *dialplanParser) regex(list []xml.Attr, attrs map[string]string) error {
 	return nil
 }
 
-var errNested = errors.New("a <condition> within a <condition> goes on after a failure (break, anti-action or require-nested), which is not supported")
+var errNested = errors.New("a <condition> within a <condition> goes on after a failure (break, anti-action, require-nested or a time next to a field), which is not supported")
 
 func (p *dialplanParser) condition(list []xml.Attr, attrs map[string]string) error {
 	brk := attrs["break"]
 	c := &openCondition{group: p.groups, regexMode: strings.ToLower(strings.TrimSpace(attrs["regex"])),
 		stops: brk == "" || strings.EqualFold(brk, "on-false")}
 	if n := len(p.open); n > 0 {
-		if _, set := attrs["require-nested"]; set || !c.stops || !p.open[n-1].stops {
+		if _, set := attrs["require-nested"]; set || !c.stops || !p.open[n-1].stops || p.open[n-1].fieldOrTime {
 			return errNested
 		}
 	}
@@ -209,6 +212,7 @@ func (p *dialplanParser) condition(list []xml.Attr, attrs map[string]string) err
 			times = append(times, a)
 		}
 	}
+	mode := ""
 	switch {
 	case c.regexMode != "":
 		// Tests come from <regex> children; the break rule rides on a bare
@@ -219,7 +223,13 @@ func (p *dialplanParser) condition(list []xml.Attr, attrs map[string]string) err
 		if strings.TrimSpace(field) == "" {
 			field = blankField
 		}
-		p.emit(DialplanDetail{Tag: "condition", Type: field, Data: attrs["expression"], BreakOn: brk})
+		if len(times) > 0 {
+			if len(p.open) > 1 {
+				return errNested
+			}
+			c.fieldOrTime, mode = true, FieldOrTime
+		}
+		p.emit(DialplanDetail{Tag: "condition", Type: field, Data: attrs["expression"], BreakOn: brk, Regex: mode})
 		p.test = len(p.details) - 1
 		p.testDepth = p.depth
 		brk = ""
@@ -228,7 +238,7 @@ func (p *dialplanParser) condition(list []xml.Attr, attrs map[string]string) err
 		brk = ""
 	}
 	for _, a := range times {
-		p.emit(DialplanDetail{Tag: "condition", Type: a.Name.Local, Data: a.Value, BreakOn: brk})
+		p.emit(DialplanDetail{Tag: "condition", Type: a.Name.Local, Data: a.Value, BreakOn: brk, Regex: mode})
 		brk = ""
 	}
 	return nil
