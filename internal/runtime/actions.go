@@ -343,6 +343,7 @@ func stripVars(s, open string) (string, map[string]string) {
 }
 
 // splitOutside splits s on sep where sep is not inside {…}, […] or quotes.
+// An apostrophe that no other one follows is no quote, as in FreeSWITCH.
 func splitOutside(s, sep string) []string {
 	var out []string
 	depth := 0
@@ -351,7 +352,7 @@ func splitOutside(s, sep string) []string {
 	for i := 0; i < len(s); i++ {
 		switch s[i] {
 		case '\'':
-			quote = !quote
+			quote = !quote && strings.IndexByte(s[i+1:], '\'') >= 0
 		case '{', '[':
 			depth++
 		case '}', ']':
