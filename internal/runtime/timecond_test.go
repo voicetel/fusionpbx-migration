@@ -220,6 +220,17 @@ func TestFulldateCmp(t *testing.T) {
 		{"2026-12-08 12:00:00~2026-12-09 00:00:00", true},  // start == ts
 		{"2026-12-07 00:00:00~2026-12-08 12:00:00", false}, // end == ts (exclusive)
 		{"2027-01-01 00:00:00~2027-12-31 00:00:00", false},
+		// Unpadded hyphenated dates, compact dates and time-only ranges.
+		{"2026-12-8 11:59~2026-12-8 12:01", true},
+		{"2026-12-7 0:00~2026-12-8 0:00", false},
+		{"20261208000000~20261209000000", true},
+		{"20261207000000~20261208000000", false},
+		{"11:00~13:00", true},
+		{"11:00~12:00", false},
+		{"12:00~12:01", true},
+		{"9~10", false},
+		{"2026/12/01~2026/12/31", false},
+		{"2026/12/08 00:00:00~2026/12/09 00:00:00", false},
 		// Comma-separated pairs; malformed skipped.
 		{"junk~junk,2026-12-08 00:00:00~2026-12-09 00:00:00", true},
 		{"junk", false},
@@ -228,6 +239,49 @@ func TestFulldateCmp(t *testing.T) {
 		if got := fulldateCmp(c.exp, now); got != c.want {
 			t.Errorf("fulldateCmp(%q) = %v, want %v", c.exp, got, c.want)
 		}
+	}
+}
+
+func TestParseFSDateForms(t *testing.T) {
+	base := at(2026, time.December, 8, 12, 0, 0)
+	cases := []struct {
+		name string
+		in   string
+		want time.Time
+		ok   bool
+	}{
+		{"hyphen full", "2026-07-01 12:30:45", at(2026, time.July, 1, 12, 30, 45), true},
+		{"hyphen unpadded", "2026-7-1 8:05", at(2026, time.July, 1, 8, 5, 0), true},
+		{"hyphen date only", "2026-07-01", at(2026, time.July, 1, 0, 0, 0), true},
+		{"compact", "20260701123045", at(2026, time.July, 1, 12, 30, 45), true},
+		{"time with minutes", "12:30", at(2026, time.December, 8, 12, 30, 0), true},
+		{"time hour only", "9", at(2026, time.December, 8, 9, 0, 0), true},
+		{"time leading colon", ":30", at(2026, time.December, 8, 0, 30, 0), true},
+		{"time full", "12:30:45", at(2026, time.December, 8, 12, 30, 45), true},
+		{"slash date rejected", "2026/07/01", time.Time{}, false},
+		{"slash date time rejected", "2026/07/01 12:00:00", time.Time{}, false},
+		{"fourteen non-digits rejected", "2026/07/011200", time.Time{}, false},
+		{"overflow date rejected", "9999999999999999999999-1-1", time.Time{}, false},
+		{"overflow time rejected", "9999999999999999999999", time.Time{}, false},
+		{"unparseable rejected", "junk", time.Time{}, false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got, ok := parseFSDateAt(tc.in, base)
+			if ok != tc.ok {
+				t.Fatalf("parseFSDateAt(%q) ok=%v, want %v (got %v)", tc.in, ok, tc.ok, got)
+			}
+			if ok && !got.Equal(tc.want) {
+				t.Errorf("parseFSDateAt(%q) = %v, want %v", tc.in, got, tc.want)
+			}
+		})
+	}
+
+	if got, ok := parseFSDate("2026-07-01", time.UTC); !ok || !got.Equal(time.Date(2026, time.July, 1, 0, 0, 0, 0, time.UTC)) {
+		t.Errorf("parseFSDate valid = %v, %v", got, ok)
+	}
+	if _, ok := parseFSDate("2026/07/01", time.UTC); ok {
+		t.Error("parseFSDate accepted a slash date")
 	}
 }
 
