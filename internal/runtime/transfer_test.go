@@ -242,3 +242,114 @@ func TestTransferBudgetVariableSemantics(t *testing.T) {
 		})
 	}
 }
+
+// referLeg is VoiceML's request after the calling phone transferred the called
+// party (callBroadcast #870): the call is that party's leg.
+func referLeg(t *testing.T, in *Interpreter, from, to, target string) (string, url.Values) {
+	t.Helper()
+	form := url.Values{
+		"CallSid": {"CAleg"}, "ParentCallSid": {"CAcaller"}, "Direction": {"outbound-dial"}, "CallStatus": {"in-progress"},
+		"From": {from}, "To": {to}, "ReferTransferTarget": {target},
+	}
+	out, err := in.Handle(in.Webhook("d1", EndpointRefer, url.Values{"context": {"pbx.example.com"}}, form))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return body(out), form
+}
+
+func callerTransferConfig() *model.Config {
+	cfg := transferConfig()
+	const ctx = "pbx.example.com"
+	cfg.Dialplans = append(cfg.Dialplans, dp("who", ctx, "5",
+		detail("0", "condition", "destination_number", "^8400$", ""),
+		detail("0", "action", "playback", "http://cdn/${caller_id_number}-${call_direction}-${toll_allow}.wav", "")))
+	cfg.Provisioned.SIPDomains = map[string]string{ctx: "acme.vml.voice.tel"}
+	for i := range cfg.Extensions {
+		if x := &cfg.Extensions[i]; x.Extension == "1001" {
+			x.UserContext = ctx
+			x.Vars = map[string]string{"outbound_caller_id_number": "2165550105", "toll_allow": "domestic"}
+		}
+	}
+	return cfg
+}
+
+func TestCallingPhoneCanTransferAnOutsideCall(t *testing.T) {
+	in := rinterp(callerTransferConfig())
+	form := url.Values{"CallSid": {"CAcaller"}, "From": {"sip:1001@acme.vml.voice.tel"}, "To": {"sip:2165550101@acme.vml.voice.tel"}}
+	out, err := in.Handle(in.Webhook("d1", EndpointVoice, nil, form))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := body(out); !strings.Contains(got, "<Number>+12165550101") || !strings.Contains(got, `referUrl="`+rt+`/domain/d1/refer?context=pbx.example.com"`) {
+		t.Errorf("a phone's call to an outside number: %s", got)
+	}
+}
+
+func TestPartyTransferredByTheCallerIsTheCalledOne(t *testing.T) {
+	in := rinterp(callerTransferConfig())
+
+	// An outside party: its own number, no rights of an extension.
+	if got, _ := referLeg(t, in, "+12165550105", "+12165550101", "<sip:8400@x>"); !strings.Contains(got, "/12165550101-outbound-.wav") {
+		t.Errorf("outside party: %s", got)
+	}
+	// An extension: called by 1000, it is 1001 that goes on, with its variables.
+	if got, _ := referLeg(t, in, "1000", "sip:1001@acme.vml.voice.tel", "<sip:8400@x>"); !strings.Contains(got, "/1001--domestic.wav") {
+		t.Errorf("extension: %s", got)
+	}
+	got, form := referLeg(t, in, "1000", "sip:1001@acme.vml.voice.tel", "<sip:2165550101@x>")
+	if !strings.Contains(got, `callerId="+12165550105"`) || !strings.Contains(got, "<Number>+12165550101") {
+		t.Errorf("extension to an outside number: %s", got)
+	}
+	// The leg's later requests are about the same party.
+	form.Set("DialCallStatus", "no-answer")
+	c := in.Webhook("d1", EndpointDial, nil, form).Call
+	if c.Caller == nil || c.Caller.Extension != "1001" || c.CallerIDNumber != "1001" {
+		t.Errorf("later request: %+v", c)
+	}
+}
+
+func TestCallerThatTransferredRingsNobodyElse(t *testing.T) {
+	cfg := rcfg(dp("out", "pbx.example.com", "10",
+		detail("0", "condition", "destination_number", `^(\d{10})$`, ""),
+		detail("0", "action", "bridge", "sofia/gateway/a/$1", ""),
+		detail("0", "action", "bridge", "sofia/gateway/b/$1", "")))
+	for _, tc := range []struct {
+		bridged, duration string
+		hangup            bool
+	}{
+		{"true", "", true},
+		{"true", "7", false},
+		{"", "", false},
+	} {
+		in := rinterp(cfg)
+		c := destCall("2165550101")
+		c.Context = "pbx.example.com"
+		in.RunVoice(c, "")
+		out, err := in.Handle(Request{Endpoint: EndpointDial, Call: c, Query: url.Values{"seq": {"1"}},
+			DialCallStatus: "completed", DialBridged: tc.bridged, DialCallDuration: tc.duration})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := body(out); strings.Contains(got, "<Hangup/>") != tc.hangup {
+			t.Errorf("%+v: %s", tc, got)
+		}
+	}
+}
+
+func TestConferenceActionWithoutDurationGoesOn(t *testing.T) {
+	in := rinterp(rcfg(dp("room", "pbx.example.com", "10",
+		detail("0", "condition", "destination_number", "^8300$", ""),
+		detail("0", "action", "conference", "room@default", ""),
+		detail("0", "action", "playback", "http://cdn/after.wav", ""))))
+	c := destCall("8300")
+	c.Context = "pbx.example.com"
+	in.RunVoice(c, "")
+	out, err := in.Handle(Request{Endpoint: EndpointDial, Call: c, Query: url.Values{"seq": {"1"}}, DialCallStatus: "completed", DialBridged: "true"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := body(out); !strings.Contains(got, "after.wav") {
+		t.Errorf("after a conference: %s", got)
+	}
+}
