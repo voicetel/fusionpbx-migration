@@ -12,6 +12,23 @@ jobs:
   test:
     name: Build, vet, test, lint
     runs-on: ubuntu-latest
+    env:
+      FUSION_MIGRATE_TEST_PG_DSN: postgres://postgres@127.0.0.1:5432/postgres?sslmode=disable
+      FUSION_RUNTIME_TEST_PG_DSN: postgres://postgres@127.0.0.1:5432/postgres?sslmode=disable
+    services:
+      # For the tests that skip without a PostgreSQL: the runtime's store and
+      # the live ingest, which logs in without a password.
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - 127.0.0.1:5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 2s
+          --health-timeout 5s
+          --health-retries 30
     steps:
       - uses: actions/checkout@v7
 
@@ -31,6 +48,12 @@ jobs:
 
       - name: Test (race)
         run: make test-race
+
+      - name: PostgreSQL tests ran
+        run: |
+          go test -count=1 -v -run '^(TestPostgresLogin|TestPostgresStore_Live)$' ./internal/ingest ./internal/runtime | tee pg.log
+          test "$(grep -c '^--- PASS' pg.log)" = 2
+          rm pg.log
 
       - name: Verify reference suite
         run: make verify
