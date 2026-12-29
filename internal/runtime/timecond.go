@@ -4,6 +4,7 @@ import (
 	"log"
 	"math"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -432,8 +433,8 @@ func fsDateParts(match []string, loc *time.Location) (time.Time, bool) {
 
 // ServerZoneDialplans returns the names of enabled dialplans, sorted, whose
 // time conditions FreeSWITCH reads in the switch server's zone, which
-// --default-tz stands in for: date-time and dst always, the others when no
-// dialplan gives the call a zone. The runtime warns and the report names them
+// --default-tz stands in for: date-time, dst and ${strftime} always, the
+// others when no dialplan gives the call a zone. The runtime warns and the report names them
 // when the zone was not given.
 func ServerZoneDialplans(cfg *model.Config) []string {
 	seen := map[string]bool{}
@@ -456,11 +457,30 @@ func ServerZoneDialplans(cfg *model.Config) []string {
 	return names
 }
 
+// ServerZoneConferences returns the names of enabled conference centers,
+// sorted, with a room that opens or closes at a set time, which FusionPBX
+// compares with the server's clock.
+func ServerZoneConferences(cfg *model.Config) []string {
+	var names []string
+	for _, c := range cfg.Conferences {
+		if c.Enabled && slices.ContainsFunc(c.Rooms, func(r model.ConferenceRoom) bool {
+			return r.Enabled && (r.StartDateTime != "" || r.StopDateTime != "")
+		}) {
+			names = append(names, c.Name)
+		}
+	}
+	slices.Sort(names)
+	return slices.Compact(names)
+}
+
 func needsServerZone(cfg *model.Config, dp *model.Dialplan) bool {
 	timed := false
 	for _, d := range dp.Details {
 		if !d.Enabled || d.Tag != "condition" {
 			continue
+		}
+		if strings.Contains(d.Type, "${strftime(") || strings.Contains(d.Type, "${strftime ") {
+			return true
 		}
 		switch field := strings.ToLower(strings.TrimSpace(d.Type)); field {
 		case "date-time", "dst":

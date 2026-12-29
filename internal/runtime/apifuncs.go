@@ -127,9 +127,11 @@ func condNumber(s string, text bool) float64 {
 	return n
 }
 
-// apiStrftimeTZ is strftime_tz: "<zone> [<epoch>|]<format>".
+// apiStrftimeTZ is strftime_tz: "<zone> [<epoch>|]<format>". Without a zone
+// it is GMT.
 func apiStrftimeTZ(args string, now time.Time) string {
 	zone, format, _ := strings.Cut(args, " ")
+	now = now.UTC()
 	if zone != "" {
 		loc := loadLocation(zone)
 		if loc == nil {
