@@ -98,6 +98,8 @@ func TestMissingSoundsOfOptionsAndDestinations(t *testing.T) {
 		FirstDestApp: "playback", FirstDestData: "${recordings_dir}/${domain_name}/flow1.wav",
 		AltDestApp: "lua", AltDestData: "streamfile.lua flow2.wav"}}
 	cfg.RingGroups = []model.RingGroup{{UUID: "rg1", DomainUUID: "d1", Name: "sales", TimeoutApp: "lua", TimeoutData: "streamfile.lua later.wav"}}
+	cfg.Voicemails = []model.Voicemail{{UUID: "vm1", DomainUUID: "d1", Extension: "1000", Enabled: true,
+		Options: []model.VoicemailOption{{Digits: "1", Action: "menu-exec-app", Param: "lua streamfile.lua box.wav"}}}}
 	closed := dp("closed", "public", "20", detail("0", "anti-action", "lua", "streamfile.lua closed.wav", ""))
 	closed.Name = "closed"
 	cfg.Dialplans = []model.Dialplan{closed}
@@ -107,6 +109,7 @@ func TestMissingSoundsOfOptionsAndDestinations(t *testing.T) {
 	}
 	want := []string{
 		`/recordings/pbx.example.com/flow1.wav: call flow "night" destination`,
+		`box.wav: voicemail "1000" option "1"`,
 		`closed.wav: dialplan "closed"`,
 		`flow2.wav: call flow "night" destination`,
 		`later.wav: ring group "sales" timeout destination`,
