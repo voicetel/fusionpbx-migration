@@ -77,6 +77,7 @@ func (e *exec) queueSteps(q *model.Queue) (steps []dialStep, available bool) {
 		if len(legs) == 0 {
 			continue
 		}
+		legs = e.confirmAgent(contact, legVars, legs)
 		to := atoiOr(ag.CallTimeoutSec, 0)
 		if t := atoiOr(legVars["call_timeout"], 0); t > 0 {
 			to = t
@@ -99,6 +100,27 @@ func (e *exec) queueSteps(q *model.Queue) (steps []dialStep, available bool) {
 		steps = append(steps, all)
 	}
 	return steps, available
+}
+
+// confirmAgent adds the press-1 question to an agent's legs when FusionPBX
+// does: callcenter.conf.lua gives a contact that goes through sofia/gateway
+// group_confirm_file=ivr/ivr-accept_reject_voicemail.wav and
+// group_confirm_key=1, so a mobile's voicemail cannot take the caller. A
+// contact with its own group_confirm_key is asked too; a site phone
+// (user/…, loopback/…) is not.
+func (e *exec) confirmAgent(contact string, legVars map[string]string, legs []leg) []leg {
+	if strings.Contains(strings.ToLower(contact), "sofia/gateway") {
+		if legVars["group_confirm_key"] == "" {
+			legVars["group_confirm_key"] = "1"
+		}
+		if legVars["group_confirm_file"] == "" {
+			legVars["group_confirm_file"] = "ivr/ivr-accept_reject_voicemail.wav"
+		}
+	}
+	if q := e.confirmFor(func(name string) string { return legVars[name] }); q != nil {
+		return ask(legs, q)
+	}
+	return legs
 }
 
 // queueRoundOver runs when no agent answered.
