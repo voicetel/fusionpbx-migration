@@ -422,7 +422,8 @@ func TestBuildIVROptionOrdering(t *testing.T) {
 	sd := snapshot(t, "5.0", map[string][]map[string]string{
 		"v_ivr_menus": {
 			{"ivr_menu_uuid": "m1", "domain_uuid": "d1", "ivr_menu_name": "Main",
-				"ivr_menu_extension": "7100", "ivr_menu_enabled": "true", "ivr_menu_pin_number": "4321"},
+				"ivr_menu_extension": "7100", "ivr_menu_enabled": "true", "ivr_menu_pin_number": "4321",
+				"ivr_menu_language": "fr", "ivr_menu_dialect": "fr", "ivr_menu_voice": "amelie"},
 		},
 		"v_ivr_menu_options": {
 			{"ivr_menu_option_uuid": "o2", "ivr_menu_uuid": "m1", "ivr_menu_option_digits": "2",
@@ -440,8 +441,8 @@ func TestBuildIVROptionOrdering(t *testing.T) {
 	if len(cfg.IVRMenus) != 1 {
 		t.Fatalf("want 1 IVR menu, got %d", len(cfg.IVRMenus))
 	}
-	if cfg.IVRMenus[0].PIN != "4321" {
-		t.Errorf("IVR PIN: %q", cfg.IVRMenus[0].PIN)
+	if cfg.IVRMenus[0].PIN != "4321" || cfg.IVRMenus[0].Language != "fr" || cfg.IVRMenus[0].Dialect != "fr" || cfg.IVRMenus[0].Voice != "amelie" {
+		t.Errorf("IVR fields: %+v", cfg.IVRMenus[0])
 	}
 	opts := cfg.IVRMenus[0].Options
 	if len(opts) != 2 || opts[0].Digits != "1" || opts[1].Digits != "2" {
