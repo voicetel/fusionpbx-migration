@@ -19,6 +19,8 @@ attached by the Release workflow.
 - `map`, `report` and `status` refuse to write over a file they read. A `--runtime-out`
   that was the ledger replaced it, with the generated passwords and what `teardown`
   needs; `report --out` and `status --json` could replace the ledger or the IR (#374).
+- `model` reads the settings of a domain in their order, as FusionPBX does. With two
+  provisioning passwords, or a setting saved twice, it could take the wrong one (#375).
 
 ## v0.4.4 — 2026-12-29
 
