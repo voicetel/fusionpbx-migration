@@ -2,6 +2,7 @@ package runtime
 
 import (
 	"fmt"
+	"net/textproto"
 	"slices"
 	"strings"
 
@@ -168,6 +169,48 @@ func SkippedActions(cfg *model.Config) []Skipped {
 			if name, missing, skipped := skippedAction(app, data); skipped {
 				out.add(name, missing, usedBy)
 			}
+		}
+	})
+	return out.sorted()
+}
+
+// sipHeader is what FreeSWITCH calls the variables that become headers of the
+// INVITE to the called party.
+const sipHeader = "sip_h_"
+
+// lostHeaders say what a phone does with a header. An empty text
+// means that nothing is lost: the runtime carries the header out, VoiceML
+// writes its own, or it only serves FusionPBX's billing.
+var lostHeaders = map[string]string{
+	"Alert-Info":          "the distinctive ring: phones ring as for any other call",
+	"Call-Info":           "phones do not answer by themselves (intercom)",
+	"Privacy":             "",
+	"P-Asserted-Identity": "",
+	"Accountcode":         "",
+	"X-Accountcode":       "",
+}
+
+// LostHeaders lists the SIP headers that the same places set for the called
+// party and the runtime does not send, sorted by name. VoiceML takes no
+// Alert-Info or Call-Info in a <Sip>.
+func LostHeaders(cfg *model.Config) []Skipped {
+	var out skippedList
+	eachAction(cfg, func(app, data, usedBy string) {
+		if app = strings.ToLower(strings.TrimSpace(app)); app != "set" && app != "export" {
+			return
+		}
+		name, value, _ := strings.Cut(strings.TrimSpace(data), "=")
+		name = calledLegName(strings.TrimSpace(name))
+		if len(name) <= len(sipHeader) || !strings.EqualFold(name[:len(sipHeader)], sipHeader) || strings.TrimSpace(value) == "" {
+			return // an empty value removes the header
+		}
+		header := textproto.CanonicalMIMEHeaderKey(name[len(sipHeader):]) // one row for all spellings
+		missing, known := lostHeaders[header]
+		if !known {
+			missing = "whatever reads the header at the phone does not get it"
+		}
+		if missing != "" {
+			out.add(header, missing, usedBy)
 		}
 	})
 	return out.sorted()

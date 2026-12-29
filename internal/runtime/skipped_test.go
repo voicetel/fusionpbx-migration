@@ -148,3 +148,43 @@ func TestDisabledCallFlowDestinationsAreNotReportedAsUsed(t *testing.T) {
 		t.Errorf("StreamedRecordings = %q, want %q (only the enabled flow plays its prompt)", streamUsed, wantStream)
 	}
 }
+
+// FusionPBX writes an inbound destination's distinctive ring into its dialplan
+// as sip_h_Alert-Info (destination_edit.php).
+func TestLostHeaders(t *testing.T) {
+	disabled := dp("off", "public", "110", detail("0", "action", "set", "sip_h_X-Off=1", ""))
+	disabled.Enabled = false
+	cfg := &model.Config{Dialplans: []model.Dialplan{
+		dp("did", "public", "100",
+			detail("0", "action", "export", "sip_h_Alert-Info=<http://127.0.0.1>;info=ring3", ""),
+			detail("0", "action", "export", "nolocal:sip_h_X-Dept=sales", ""),
+			detail("0", "action", "set", "SIP_H_Call-Info=answer-after=0", "")),
+		dp("local ring", "global", "130",
+			detail("0", "anti-action", "set", "sip_h_alert-info=3", ""),
+			detail("0", "action", "set", "sip_h_Alert-Info=3", "")),
+		dp("nothing lost", "pbx.example.com", "140",
+			detail("0", "condition", "${sip_h_X-Seen}", "^1$", ""),
+			detail("0", "action", "export", "sip_h_Call-Info=", ""),
+			detail("0", "action", "unset", "sip_h_Identity", ""),
+			detail("0", "action", "set", "sip_h_Privacy=id", ""),
+			detail("0", "action", "set", "sip_h_accountcode=${accountcode}", ""),
+			detail("0", "action", "set", "sip_h_=x", ""),
+			detail("0", "action", "set", "ringback=${us-ring}", "")),
+		disabled,
+	}}
+	for i := range cfg.Dialplans {
+		cfg.Dialplans[i].Name = cfg.Dialplans[i].UUID
+	}
+	var got []string
+	for _, h := range LostHeaders(cfg) {
+		got = append(got, h.Name+": "+strings.Join(h.UsedBy, ", "))
+	}
+	want := []string{
+		`Alert-Info: dialplan "did", dialplan "local ring"`,
+		`Call-Info: dialplan "did"`,
+		`X-Dept: dialplan "did"`,
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("got  %q\nwant %q", got, want)
+	}
+}

@@ -516,6 +516,10 @@ func (b *builder) dialplans() {
 		b.add("dialplans", skipped.Name, StatusNotMigratable,
 			fmt.Sprintf("not carried out by fusion-runtime: %s (used in %s)", skipped.Missing, strings.Join(skipped.UsedBy, ", ")))
 	}
+	for _, h := range runtime.LostHeaders(b.cfg) {
+		b.add("dialplans", "SIP header "+h.Name, StatusNotMigratable,
+			fmt.Sprintf("not sent by fusion-runtime: %s (used in %s)", h.Missing, strings.Join(h.UsedBy, ", ")))
+	}
 	if places := runtime.WithheldCallerID(b.cfg); len(places) > 0 {
 		b.add("dialplans", "privacy", StatusApproximated,
 			fmt.Sprintf("a call with a hidden number goes to phones of the site and over a gateway mapped with --map-gateway <name>=byoc; VoiceML's own carrier takes no such call, so the caller hears that it was not placed and the number is not shown; an emergency call always shows it (used in %s)", strings.Join(places, ", ")))
