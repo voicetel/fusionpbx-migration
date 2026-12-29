@@ -1717,6 +1717,9 @@ func (b *builder) validateRegexes() {
 		}
 	}
 	for _, box := range b.cfg.Voicemails {
+		if !box.Enabled {
+			continue // takes no message
+		}
 		for _, o := range box.Options {
 			if o.Digits == "" || isDigits(o.Digits) {
 				continue
