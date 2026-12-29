@@ -22,7 +22,8 @@ func TestRespondEmptyDataDoesNotPanic(t *testing.T) {
 		{"busy-600", "600", `reason="busy"`},
 		{"rejected-404", "404", `reason="rejected"`},
 		{"rejected-503", "503 Service Unavailable", `reason="rejected"`},
-		{"unmapped-180", "180 Ringing", "<Hangup"},
+		{"no-code", "Decline", "<Hangup"},
+		{"unmapped-500", "500", "<Hangup"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -47,5 +48,19 @@ func TestRespondEmptyDataDoesNotPanic(t *testing.T) {
 				t.Fatalf("respond data %q: expected output to contain %s, got %s", tc.data, tc.want, out)
 			}
 		})
+	}
+}
+
+// FreeSWITCH sends a code below 300 and goes on with the next action.
+func TestRespondProvisionalGoesOn(t *testing.T) {
+	for _, data := range []string{"100", "180 Ringing", "183"} {
+		in := rinterp(rcfg(dp("a", "public", "1",
+			detail("0", "condition", "destination_number", "^1$", ""),
+			detail("0", "action", "respond", data, ""),
+			detail("0", "action", "playback", "http://cdn/next.wav", ""),
+		)))
+		if got := body(in.RunVoice(destCall("1"), "")); !strings.Contains(got, "next.wav") || strings.Contains(got, "Reject") {
+			t.Errorf("respond %q: %s", data, got)
+		}
 	}
 }
