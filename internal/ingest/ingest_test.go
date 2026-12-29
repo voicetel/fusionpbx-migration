@@ -160,6 +160,10 @@ s-1	5.6.4
 COPY public.users (username) FROM stdin;
 admin
 \.
+
+--
+-- PostgreSQL database dump complete
+--
 `
 
 func TestPGDumpParse(t *testing.T) {
