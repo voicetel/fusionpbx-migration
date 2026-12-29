@@ -284,10 +284,19 @@ func speechSetting(language, dialect, voice string) string {
 // the hand-over list.
 func (b *builder) codes(now time.Time) {
 	list := b.ledger.Handovers(b.cfg, now)
-	expired := 0
-	for _, c := range b.ledger.Codes {
-		if !c.ExpiresAt.After(now) {
+	enabled := map[string]bool{}
+	for _, x := range b.cfg.Extensions {
+		enabled[x.UUID] = x.Enabled
+	}
+	expired, current, disabled := 0, 0, 0
+	for uuid, c := range b.ledger.Codes {
+		switch over := !c.ExpiresAt.After(now); {
+		case enabled[uuid] && over:
 			expired++
+		case enabled[uuid]:
+			current++
+		case !over && c.CredentialSid == b.ledger.Created["credential:"+uuid].Sid:
+			disabled++ // the login is on VoiceML until it is pruned
 		}
 	}
 	if len(list) > 0 {
@@ -299,9 +308,13 @@ func (b *builder) codes(now time.Time) {
 		b.add("softphone activation", "", StatusManualFollowUp,
 			fmt.Sprintf("%d app provision code(s) have expired; run fusion-migrate codes again for the apps that were not signed in", expired))
 	}
-	if unusable := len(b.ledger.Codes) - expired - len(list); unusable > 0 {
+	if unusable := current - len(list); unusable > 0 {
 		b.add("softphone activation", "", StatusManualFollowUp,
-			fmt.Sprintf("%d app provision code(s) are no longer usable (the extension is disabled, or its credential or SIP domain was replaced); run fusion-migrate codes --execute again for them", unusable))
+			fmt.Sprintf("%d app provision code(s) no longer work, because the login or the SIP domain was replaced; run fusion-migrate codes --execute again for them", unusable))
+	}
+	if disabled > 0 {
+		b.add("softphone activation", "", StatusManualFollowUp,
+			fmt.Sprintf("%d app provision code(s) of extensions that are disabled or gone may still sign an app in; map --prune --execute removes such logins with their codes", disabled))
 	}
 }
 

@@ -373,10 +373,10 @@ func TestProvisionCodesAreSummarized(t *testing.T) {
 	ledger := &mapping.State{Created: map[string]mapping.Created{"credential:e1": {Sid: "CR1"}}, Codes: map[string]mapping.ProvisionCode{
 		"e1": {Code: "AAAA-BBBB", ExpiresAt: now.AddDate(0, 0, 9), CredentialSid: "CR1"},
 		"e2": {Code: "CCCC-DDDD", ExpiresAt: now.AddDate(0, 0, -1)},
-		"e3": {Code: "EEEE-FFFF", ExpiresAt: now.AddDate(0, 0, 9), CredentialSid: "CRold"}, // neither
+		"e4": {Code: "EEEE-FFFF", ExpiresAt: now.AddDate(0, 0, 9), CredentialSid: "CRold"}, // neither
 	}}
 	txt := Build(testConfig(), ledger, now).Text()
-	for _, want := range []string{"1 app provision code(s) to hand out", "2027-01-04", "1 app provision code(s) have expired", "1 app provision code(s) are no longer usable"} {
+	for _, want := range []string{"1 app provision code(s) to hand out", "2027-01-04", "1 app provision code(s) have expired", "1 app provision code(s) no longer work"} {
 		if !strings.Contains(txt, want) {
 			t.Errorf("report lacks %q", want)
 		}
@@ -389,11 +389,29 @@ func TestProvisionCodesAreSummarized(t *testing.T) {
 		"e1": {Code: "AAAA-BBBB", ExpiresAt: now.AddDate(0, 0, 9), CredentialSid: "CRold"},
 	}}
 	txt = Build(testConfig(), only, now).Text()
-	if !strings.Contains(txt, "1 app provision code(s) are no longer usable") {
+	if !strings.Contains(txt, "1 app provision code(s) no longer work") {
 		t.Errorf("report lacks unusable-code notice:\n%s", txt)
 	}
 	if strings.Contains(txt, "have expired") || strings.Contains(txt, "to hand out") {
 		t.Errorf("unusable code reported as valid or expired:\n%s", txt)
+	}
+	// Running codes again does nothing for an extension that is disabled or gone.
+	cfg := testConfig()
+	for i := range cfg.Extensions {
+		cfg.Extensions[i].Enabled = cfg.Extensions[i].UUID != "e1"
+	}
+	off := &mapping.State{Created: map[string]mapping.Created{"credential:e1": {Sid: "CR1"}, "credential:gone": {Sid: "CR2"}}, Codes: map[string]mapping.ProvisionCode{
+		"e1":     {ExpiresAt: now.AddDate(0, 0, 9), CredentialSid: "CR1"},
+		"gone":   {ExpiresAt: now.AddDate(0, 0, 9), CredentialSid: "CR2"},
+		"gone-2": {ExpiresAt: now.AddDate(0, 0, -1)},
+		"gone-3": {ExpiresAt: now.AddDate(0, 0, 9), CredentialSid: "CR3"}, // its login is deleted
+	}}
+	txt = Build(cfg, off, now).Text()
+	if !strings.Contains(txt, "2 app provision code(s) of extensions that are disabled or gone") {
+		t.Errorf("report lacks the codes of disabled extensions:\n%s", txt)
+	}
+	if strings.Contains(txt, "fusion-migrate codes") {
+		t.Errorf("report advises codes for a disabled extension:\n%s", txt)
 	}
 }
 
