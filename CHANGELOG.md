@@ -34,6 +34,8 @@ attached by the Release workflow.
 - A second `devices --execute` leaves the provisioning credential alone on a SIP domain
   that served phones before the migration. The first run did, but the next one replaced
   it, which locked those phones out (#395).
+- The dialplan goes on after `respond` with a code below 300, such as `180 Ringing`, as
+  on FreeSWITCH. The call was ended (#396).
 - An IVR option that matches digits with a regular expression fills in `{group.1}` to
   `{group.3}` like `$1` to `$3`, and keeps only the digit of `$0`, `$4` and higher, as
   in FusionPBX. `transfer 100$0` went to another extension than there (#393).
