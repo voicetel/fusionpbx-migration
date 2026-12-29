@@ -132,18 +132,27 @@ func vmOption(o model.VoicemailOption, digits string) (app, data string, ok bool
 		expr = "^" + expr + "$"
 	}
 	re := compileRegex(expr)
-	if expr == "" || re == nil || o.Action != "menu-exec-app" {
+	app, data = vmOptionAction(o)
+	if expr == "" || re == nil || app == "" {
 		return "", "", false
 	}
 	m := re.FindStringSubmatch(digits)
 	if m == nil {
 		return "", "", false
 	}
-	app, data, _ = strings.Cut(strings.TrimSpace(o.Param), " ")
 	if len(m) > 1 {
 		data = strings.ReplaceAll(data, "$1", m[1])
 	}
-	return app, data, app != ""
+	return app, data, true
+}
+
+// vmOptionAction is the application a mailbox option runs, "" for none.
+func vmOptionAction(o model.VoicemailOption) (app, data string) {
+	if o.Action != "menu-exec-app" {
+		return "", ""
+	}
+	app, data, _ = strings.Cut(strings.TrimSpace(o.Param), " ")
+	return app, data
 }
 
 // vmRecord emits the <Record> for a voicemail with FusionPBX's limits, a
