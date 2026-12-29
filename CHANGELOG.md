@@ -90,6 +90,9 @@ attached by the Release workflow.
 - The report also checks the options of voicemail boxes: applications and scripts
   that `fusion-runtime` skips, recordings that were not uploaded, and patterns
   that never match (#322).
+- `ingest` refuses a name in `--include-table` or `--exclude-table` that matches
+  no table of the source. With a misspelled one, the table was missing from the
+  snapshot, or was captured although it was to be left out (#323, #326).
 
 ## v0.4.2 — 2026-12-28
 
