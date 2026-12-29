@@ -11,6 +11,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"fusionpbx-migration/internal/mapping"
 )
 
 // Client talks to the desk-phone provisioning API of VoiceML Apps
@@ -83,7 +85,7 @@ func (c *Client) once(method, path string, body []byte, out any) error {
 	if client == nil {
 		client = &http.Client{Timeout: 2 * time.Minute}
 	}
-	resp, err := client.Do(req)
+	resp, err := mapping.KeepMethod(client).Do(req)
 	if err != nil {
 		return err
 	}
@@ -102,6 +104,9 @@ func (c *Client) once(method, path string, body []byte, out any) error {
 		}
 		if len(f.message) > 200 {
 			f.message = f.message[:200] + "…"
+		}
+		if problem := mapping.RedirectProblem(resp); problem != "" {
+			f.message = problem
 		}
 		if n, err := strconv.Atoi(resp.Header.Get("Retry-After")); err == nil && n > 0 {
 			f.retryAfter = time.Duration(n) * time.Second
