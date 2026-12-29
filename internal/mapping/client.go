@@ -77,9 +77,40 @@ func (c *Client) nextPage(resp map[string]any) (string, error) {
 
 func (c *Client) http() *http.Client {
 	if c.HTTP != nil {
-		return c.HTTP
+		return KeepMethod(c.HTTP)
 	}
-	return &http.Client{Timeout: 30 * time.Second}
+	return KeepMethod(&http.Client{Timeout: 30 * time.Second})
+}
+
+// KeepMethod is client without the redirects that change the method. Go
+// repeats a POST or DELETE as a GET after a 301, 302 or 303, and the answer to
+// that read would pass for a change that was never made. Such a redirect is
+// the response instead; RedirectProblem describes it.
+func KeepMethod(client *http.Client) *http.Client {
+	out := *client
+	out.CheckRedirect = func(req *http.Request, via []*http.Request) error {
+		if req.Method != via[0].Method {
+			return http.ErrUseLastResponse
+		}
+		if len(via) >= 10 {
+			return errors.New("stopped after 10 redirects")
+		}
+		return nil
+	}
+	return &out
+}
+
+// RedirectProblem says where a redirect that was not followed leads, "" for
+// any other response.
+func RedirectProblem(resp *http.Response) string {
+	if resp.StatusCode/100 != 3 {
+		return ""
+	}
+	to, err := resp.Location()
+	if err != nil {
+		return ""
+	}
+	return fmt.Sprintf("redirected to %s; nothing was changed, use the address of the server itself", to.Redacted())
 }
 
 // Create makes a resource. It is retried only on 429 (the request was
@@ -234,6 +265,9 @@ func (c *Client) once(method, path string, form url.Values, idempotent bool, key
 	}
 
 	if resp.StatusCode >= 300 {
+		if problem := RedirectProblem(resp); problem != "" {
+			return nil, &APIError{Method: method, Path: path, Status: resp.StatusCode, Message: problem}
+		}
 		apiErr := apiError(method, path, resp.StatusCode, raw)
 		if resp.StatusCode == http.StatusTooManyRequests || (idempotent && resp.StatusCode >= 500) {
 			return nil, &retryable{err: apiErr, after: retryAfter(resp.Header.Get("Retry-After"))}

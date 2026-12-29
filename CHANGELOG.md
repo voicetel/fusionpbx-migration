@@ -11,6 +11,9 @@ attached by the Release workflow.
 - A phone keeps the keys and settings of a device profile that belongs to another
   domain, as when FusionPBX moved the phone there with its profile. They were left
   out, and `model --domain` dropped the profile itself (#359).
+- When the address given for the API redirects elsewhere, `map`, `teardown`,
+  `devices` and the message-waiting lamps report an error that names the new
+  address. A change became a read on the way and was reported as done (#366).
 
 ### Documentation
 
