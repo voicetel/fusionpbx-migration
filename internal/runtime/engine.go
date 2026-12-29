@@ -353,8 +353,10 @@ type leg struct {
 type dialStep struct {
 	Legs    []leg `json:"legs"`
 	Timeout int   `json:"timeout,omitempty"`
-	// CallerID is the step's own caller ID, "" for the job's.
-	CallerID string `json:"caller_id,omitempty"`
+	// CallerID is the step's own caller ID, "" for the job's, and CallerName
+	// its own name.
+	CallerID   string `json:"caller_id,omitempty"`
+	CallerName string `json:"caller_name,omitempty"`
 	// Offline ring in place of Legs when that phone is not registered.
 	Offline []leg `json:"offline,omitempty"`
 	// Record starts the call's recording with this step (agent_record).
@@ -370,6 +372,9 @@ type dialJob struct {
 	Steps    []dialStep // empty for conference jobs
 	Step     int
 	CallerID string
+	// CallerName is the name that the called phones show, OutsideName the one
+	// for telephone numbers when a ring group has it (callername.go).
+	CallerName, OutsideName string
 	// Rollover ring groups: every member who does not answer adds Each seconds
 	// to Rung, and the group is over when Rung is Limit.
 	Each, Limit, Rung int
@@ -420,6 +425,7 @@ func (e *exec) startDial(job *dialJob) {
 	} else {
 		st := job.Steps[job.Step]
 		callerID = e.stepCallerID(job, st)
+		d.CallerName(e.stepCallerName(job, st, callerID))
 		if st.Timeout > 0 {
 			d.Timeout(st.Timeout)
 		}
@@ -495,7 +501,7 @@ func (e *exec) chunkSteps(steps []dialStep) []dialStep {
 		st := out[i]
 		var chunks []dialStep
 		for len(st.Legs) > maxDialTargets {
-			chunks = append(chunks, dialStep{Legs: st.Legs[:maxDialTargets:maxDialTargets], Timeout: st.Timeout, CallerID: st.CallerID, Record: st.Record})
+			chunks = append(chunks, dialStep{Legs: st.Legs[:maxDialTargets:maxDialTargets], Timeout: st.Timeout, CallerID: st.CallerID, CallerName: st.CallerName, Record: st.Record})
 			st.Legs = st.Legs[maxDialTargets:]
 		}
 		chunks = append(chunks, st)

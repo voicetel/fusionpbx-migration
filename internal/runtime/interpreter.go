@@ -778,7 +778,7 @@ func (in *Interpreter) buildVars(sn *snapshot, c *Call, sess *Session, fresh boo
 	seeds := map[string]string{
 		"destination_number": c.DestinationNumber,
 		"caller_id_number":   c.CallerIDNumber,
-		"caller_id_name":     c.CallerIDName,
+		"caller_id_name":     c.callerName(),
 		"context":            c.Context,
 		"domain_name":        c.DomainName,
 		"domain_uuid":        c.DomainUUID,

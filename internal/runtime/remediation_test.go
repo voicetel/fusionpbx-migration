@@ -784,7 +784,7 @@ func TestIVRMenuCIDPrefix(t *testing.T) {
 		t.Errorf("effective_caller_id_name = %q, want 9#Alice", got)
 	}
 
-	// An unnamed caller is left alone, as ivr_menu.lua's #caller_id_name > 0 check does.
+	// An unnamed caller's name is the number in FreeSWITCH.
 	unnamed := destCall("8200")
 	unnamed.CallerIDName = ""
 	in = rinterp(cfg)
@@ -793,10 +793,10 @@ func TestIVRMenuCIDPrefix(t *testing.T) {
 	if sess == nil {
 		t.Fatal("no session for the unnamed IVR call")
 	}
-	if got := sess.Vars["caller_id_name"]; got != "" {
-		t.Errorf("caller_id_name = %q, want empty", got)
+	if got := sess.Vars["caller_id_name"]; got != "9#"+unnamed.CallerIDNumber {
+		t.Errorf("caller_id_name = %q, want the prefixed number", got)
 	}
-	if got := sess.Vars["effective_caller_id_name"]; got != "" {
-		t.Errorf("effective_caller_id_name = %q, want empty", got)
+	if got := sess.Vars["effective_caller_id_name"]; got != "9#"+unnamed.CallerIDNumber {
+		t.Errorf("effective_caller_id_name = %q, want the prefixed number", got)
 	}
 }
