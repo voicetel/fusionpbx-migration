@@ -6,6 +6,13 @@ attached by the Release workflow.
 
 ## Unreleased
 
+## v0.4.4 — 2026-12-29
+
+**Upgrading from v0.4.3:** replace both binaries. The configuration does not have to
+be made again, unless phones lack the keys of a device profile from another domain
+(#359): then run `model` with the new `fusion-migrate`, `media` if you uploaded
+audio, and `devices` again.
+
 ### Fixed
 
 - A phone keeps the keys and settings of a device profile that belongs to another
