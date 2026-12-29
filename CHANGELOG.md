@@ -53,6 +53,9 @@ attached by the Release workflow.
   name are refused, because VoiceML does not rename a domain (#385).
 - `codes` hands out no codes of disabled extensions, nor those of a login or a SIP
   domain that has been replaced, which no longer work (#386).
+- `report` counts the unexpired app codes that no longer work: those of a disabled
+  extension, or of a login or a SIP domain that has been replaced. It did not mention
+  them (#388).
 
 ## v0.4.4 — 2026-12-29
 
