@@ -110,14 +110,14 @@ func TestReferenceSuiteMatchesRealHTTPServer(t *testing.T) {
 		for i := range sc.Steps {
 			st := &sc.Steps[i]
 			spec := mergeRefSpec(base, st.Call, name, i+1)
-			in.DefaultLocation = time.UTC
+			in.ServerLocation = nil
 			if spec.TimeZone != "" {
 				loc, err := time.LoadLocation(spec.TimeZone)
 				if err != nil {
 					httpSrv.Close()
 					t.Fatal(err)
 				}
-				in.DefaultLocation = loc
+				in.ServerLocation = loc
 			}
 			if spec.Now != "" {
 				ts, err := time.Parse(time.RFC3339, spec.Now)

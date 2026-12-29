@@ -90,9 +90,15 @@ type Interpreter struct {
 	// refuses to start without it).
 	BaseURL string
 
-	// DefaultLocation is the time zone for time conditions when neither the
-	// channel (timezone / tod_tz_offset) nor the domain settings name one.
-	// nil means the host's local zone.
+	// ServerLocation is the old FreeSWITCH server's time zone (--default-tz).
+	// FreeSWITCH uses it for every time condition of a call whose dialplan set
+	// neither timezone nor tod_tz_offset; it knows nothing of the domain's
+	// time_zone setting. nil means unknown: the setting is used then.
+	ServerLocation *time.Location
+
+	// DefaultLocation is the time zone for time conditions when
+	// ServerLocation is unknown and neither the channel nor the domain
+	// settings name one. nil means the host's local zone.
 	DefaultLocation *time.Location
 
 	// Now is overridable for time-condition tests.
@@ -865,26 +871,31 @@ func (in *Interpreter) buildVars(sn *snapshot, c *Call, sess *Session, fresh boo
 }
 
 // location resolves the time zone time conditions are evaluated in:
-// FreeSWITCH's channel variables first (timezone, then tod_tz_offset in
-// hours), then the domain's time_zone setting, then the global default
-// setting, then the runtime default.
+// FreeSWITCH's channel variables first (tod_tz_offset in hours, then
+// timezone), then its server's zone. Only when that is not known, the domain's
+// time_zone setting, the default setting and the runtime default stand in:
+// FusionPBX ships the default setting as UTC, and FreeSWITCH never sees it
+// until somebody saves it, which writes timezone into the dialplan.
 func (e *exec) location() *time.Location {
-	if tz, ok := e.vars.Get("timezone"); ok {
-		if loc := loadLocation(tz); loc != nil {
-			return loc
-		}
-	}
 	if off, ok := e.vars.Get("tod_tz_offset"); ok {
 		if h, err := strconv.Atoi(strings.TrimSpace(off)); err == nil {
 			return time.FixedZone(fmt.Sprintf("UTC%+d", h), h*3600)
 		}
 	}
-	if d := e.sn.domainsByUUID[e.call.DomainUUID]; d != nil {
-		if loc := loadLocation(d.Settings["domain/time_zone/name"]); loc != nil {
+	if tz, ok := e.vars.Get("timezone"); ok {
+		if loc := loadLocation(tz); loc != nil {
 			return loc
 		}
 	}
-	if loc := loadLocation(e.sn.global["domain/time_zone/name"]); loc != nil {
+	if e.in.ServerLocation != nil {
+		return e.in.ServerLocation
+	}
+	if d := e.sn.domainsByUUID[e.call.DomainUUID]; d != nil {
+		if loc := settingLocation(d.Settings); loc != nil {
+			return loc
+		}
+	}
+	if loc := settingLocation(e.sn.global); loc != nil {
 		return loc
 	}
 	if e.in.DefaultLocation != nil {
@@ -893,12 +904,21 @@ func (e *exec) location() *time.Location {
 	return time.Local
 }
 
+// settingLocation is the zone of the setting domain > time_zone, whose type is
+// "text" since June 2026 and was "name" before.
+func settingLocation(settings map[string]string) *time.Location {
+	if loc := loadLocation(settings["domain/time_zone/text"]); loc != nil {
+		return loc
+	}
+	return loadLocation(settings["domain/time_zone/name"])
+}
+
 // serverLocation is the time zone in which date-time and dst conditions were
 // written: the FreeSWITCH server's zone, for which --default-tz stands when
 // it is given. Without it the call's zone is used, as the runtime always did.
 func (e *exec) serverLocation() *time.Location {
-	if e.in.DefaultLocation != nil {
-		return e.in.DefaultLocation
+	if e.in.ServerLocation != nil {
+		return e.in.ServerLocation
 	}
 	return e.location()
 }

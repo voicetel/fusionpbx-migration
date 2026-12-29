@@ -144,6 +144,14 @@ attached by the Release workflow.
 - The commands carry the time zone data themselves: on Debian 13, or a host
   without `tzdata`, a domain zone such as `US/Eastern` was unknown and its time
   conditions ran in the host's zone (#346).
+- Opening hours follow `fusion-runtime --default-tz` when the dialplan sets no
+  `timezone`, as they followed the server's clock in FreeSWITCH. FusionPBX's time
+  zone setting came first until now, and that is `UTC` on a site where nobody
+  saved it, so such a site opened and closed hours off. Without the flag the
+  setting still counts, also in the spelling of FusionPBX versions since June
+  2026; the warning at start and the report now name dialplans with ordinary
+  hours too. `tod_tz_offset` goes before `timezone`, as in FreeSWITCH. In
+  `verify` scenarios `time_zone` works like the flag (#347).
 
 ## v0.4.2 — 2026-12-28
 
