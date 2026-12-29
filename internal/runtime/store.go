@@ -75,6 +75,9 @@ type sessionState struct {
 	Private bool `json:"private,omitempty"`
 	// Nameless is set while the caller hides the name only.
 	Nameless bool `json:"nameless,omitempty"`
+	// CallerName is the name that the caller sent, which dialplans copy into
+	// other variables (callertext.go).
+	CallerName string `json:"caller_name,omitempty"`
 	// Answered is set when the dialplan ran the answer application.
 	Answered bool `json:"answered,omitempty"`
 	// Ended marks a call that was told to hang up: only a transfer that

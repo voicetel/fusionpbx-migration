@@ -45,7 +45,7 @@ func (e *exec) loopback(number, context string) *exec {
 	for _, name := range []string{"call_direction", "toll_allow", "accountcode"} {
 		vars[name], _ = e.vars.Get(name)
 	}
-	in := e.in.newExec(e.sn, &Session{sessionState: sessionState{CallSid: e.sess.CallSid, Vars: vars}}, &c, true)
+	in := e.in.newExec(e.sn, &Session{sessionState: sessionState{CallSid: e.sess.CallSid, CallerName: e.sess.CallerName, Vars: vars}}, &c, true)
 	if e.ringing == nil {
 		e.ringing = map[string]bool{}
 	}
@@ -58,7 +58,7 @@ func (e *exec) loopback(number, context string) *exec {
 // neither.
 func (e *exec) planLegs(plan []planItem) (legs []leg, answered bool) {
 	for _, it := range plan {
-		data := e.vars.Expand(it.Data)
+		data := e.expandDialString(it.Data)
 		switch {
 		case inlineApps[it.App]:
 			e.runApp(it.App, it.Data)

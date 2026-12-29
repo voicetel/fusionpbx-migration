@@ -279,7 +279,13 @@ func (e *exec) huntOne(dp model.Dialplan, plan *[]planItem) (matched bool) {
 			// (never <anti-action>), and only when the condition matched a
 			// regex containing '(' (caps != nil). Without it $N stays literal.
 			if ok && caps != nil {
-				data = substituteCaptures(a.Data, caps)
+				own := slices.Clone(caps)
+				for i := range own {
+					if app == "bridge" {
+						own[i] = inDialString(own[i], e.sess.CallerName)
+					}
+				}
+				data = substituteCaptures(a.Data, own)
 			}
 			if a.Inline && inlineApps[app] {
 				e.runApp(app, data)
@@ -330,7 +336,12 @@ func (e *exec) resume() {
 // runApp executes one dialplan application with its data (captures already
 // substituted; variables are expanded here).
 func (e *exec) runApp(app, rawData string) {
-	data := e.vars.Expand(rawData)
+	var data string
+	if app == "bridge" {
+		data = e.expandDialString(rawData)
+	} else {
+		data = e.vars.Expand(rawData)
+	}
 	e.runAction(model.DialplanDetail{Tag: "action", Type: app, Data: data, Enabled: true})
 }
 

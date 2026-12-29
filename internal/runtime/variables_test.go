@@ -107,7 +107,7 @@ func TestCallerCannotPassReferences(t *testing.T) {
 	if got := run("+12083790911", self); !strings.Contains(got, "x"+strings.Repeat("%{caller_id_name}", 3)+"x") {
 		t.Errorf("name: %s", got)
 	}
-	if got := run("sip:${domain_name}@carrier.example.net", "A"); !strings.Contains(got, "xAx%{domain_name}x") {
+	if got := run("sip:${domain_name}@carrier.example.net", "A"); !strings.Contains(got, "xAxdomain_namex") {
 		t.Errorf("address: %s", got)
 	}
 	c := destCall("1")
