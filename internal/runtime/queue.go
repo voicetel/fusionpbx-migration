@@ -37,7 +37,7 @@ func (e *exec) actCallCenter(data string) {
 		e.sess.Recording = true
 	}
 	e.note("call-center queue %q (strategy %q): agents rung directly — VoiceML has no ACD; the order of callers, hold music, announcements and wrap-up are not reproduced", q.Name, q.Strategy)
-	e.offerToAgents(q, &dialJob{Kind: "callcenter", Ref: q.UUID, CallerID: e.dialCallerID(), Since: e.call.Now.Unix()})
+	e.offerToAgents(q, &dialJob{Kind: "callcenter", Ref: q.UUID, CallerID: e.dialCallerID(), CallerName: e.dialCallerName(), Since: e.call.Now.Unix()})
 }
 
 // offerToAgents starts a round with the agents available now.
