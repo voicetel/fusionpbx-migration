@@ -89,6 +89,14 @@ fusion-runtime \
 - `--store-tenant` scopes the rows when several runtimes share one database;
   the default is `fusion-runtime`. Sessions expire after
   5 idle hours and are swept every minute by every running instance.
+- Moving from `--state-file`: keep the flag when you add `--store=postgres`. A
+  store without state takes the file over at the start, voicemail index and
+  PINs included, and the log says so; from then on the file is no longer used and
+  the flag can go. Stop the old process first, so that nothing is
+  written to the file afterwards. Without the flag the store starts empty:
+  `*97` no longer lists the messages left since the cutover, and what users
+  changed by phone is back to the migrated values. A store that has state is
+  never overwritten; the log then says that the file is not used.
 - Availability: run a second instance (another host or another port behind a
   load balancer) against the same store and tenant; both serve the same
   calls. A call's webhooks are handled one at a time, also across instances
@@ -132,6 +140,15 @@ domain is refused and logged. Build a document for each account with
 `fusion-migrate model --domain`. To move a domain between tenants, change both
 files and send `SIGHUP`, twice if the log says the first one was refused.
 `SIGHUP` reloads every tenant, configs and keys.
+
+The state in the store is found by the label. Adding a second `--config` to a
+runtime that used the store, or changing `--store-tenant` or a file's name,
+therefore starts with an empty state. Stop the runtime and rename the rows
+first, for example:
+
+```sql
+UPDATE fusion_runtime_state SET tenant = 'fusion-runtime.site-a' WHERE tenant = 'fusion-runtime';
+```
 
 ## systemd unit
 
