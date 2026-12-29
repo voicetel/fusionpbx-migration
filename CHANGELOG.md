@@ -109,6 +109,11 @@ attached by the Release workflow.
   dialplan that puts the caller's name in a `bridge`, a name with brackets,
   quotes or commas made the runtime dial a number of the caller's choice
   (#332; FusionPBX fixed the same in its scripts on 2026-12-28).
+- The report names IVR menus that are set to another language or voice than
+  FusionPBX's English default as a manual follow-up, because `fusion-runtime`
+  speaks its prompts in English (#333).
+- `ingest` refuses a plain dump that was cut off between two tables. It read the
+  tables after the cut as empty, so the migration went on without them (#334).
 
 ## v0.4.2 — 2026-12-28
 

@@ -31,6 +31,12 @@ var (
 	ctblSuffix = " ("
 )
 
+// pg_dump puts these comments at the start and the end of a plain dump.
+const (
+	dumpStart = "-- PostgreSQL database dump"
+	dumpEnd   = "-- PostgreSQL database dump complete"
+)
+
 // parseCopyLine parses "COPY [public.]table [(col, …)] FROM stdin;".
 // ok is false for lines that are not a table COPY in this form.
 func parseCopyLine(line string) (table string, cols []string, ok bool) {
@@ -119,6 +125,7 @@ func (p *pgdumpSource) parse() error {
 	var activeCols []string // columns of the COPY block being read
 	var curTable string     // inside CREATE TABLE
 	lineNo := 0
+	unfinished := false // dumpStart was read, and no dumpEnd since
 
 	for {
 		line, err := readLine(rd)
@@ -162,6 +169,10 @@ func (p *pgdumpSource) parse() error {
 				}
 			}
 			p.data[copyTable] = append(p.data[copyTable], pruneColumns(p.policy.mediaColumns(copyTable), row))
+		case line == dumpStart:
+			unfinished = true
+		case line == dumpEnd:
+			unfinished = false
 		case strings.HasPrefix(line, "COPY "):
 			table, cols, ok := parseCopyLine(line)
 			if !ok {
@@ -252,6 +263,9 @@ func (p *pgdumpSource) parse() error {
 			table = "(non-v_ block)"
 		}
 		return fmt.Errorf("ingest: %s: COPY %s is truncated (no terminating \\.) — the dump file is incomplete", p.path, table)
+	}
+	if unfinished {
+		return fmt.Errorf("ingest: %s is truncated (no %q at its end): the tables after the cut would be missing; copy or dump it again", p.path, dumpEnd)
 	}
 	return nil
 }
