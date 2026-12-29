@@ -14,6 +14,8 @@ attached by the Release workflow.
 - `devices` records the phones of a batch before it imports them. When the answer was
   lost, the next run took them for phones that the account had before the migration,
   and `teardown` left them in VoiceML Apps (#372).
+- A mailbox that forwards its messages without keeping them keeps a message when all
+  the mailboxes it forwards to were deleted. The message was in no mailbox (#373).
 
 ## v0.4.4 — 2026-12-29
 
