@@ -48,8 +48,9 @@ type CallSpec struct {
 	// CallerExtension marks the call as placed by this migrated extension
 	// from its authenticated VoiceML SIP device (feature codes like *21).
 	CallerExtension string `json:"caller_extension,omitempty"`
-	// TimeZone is the runtime's default zone for time conditions
-	// (default UTC, so goldens do not depend on the host).
+	// TimeZone is the old server's zone, as fusion-runtime --default-tz.
+	// Without it the time zone setting counts, then UTC, so goldens do not
+	// depend on the host.
 	TimeZone string `json:"time_zone,omitempty"`
 	// CallStatus is the webhook's CallStatus form value (e.g. "ringing" on the
 	// initial VoiceUrl request, "in-progress" on action callbacks). Left unset
@@ -327,13 +328,13 @@ func mergeCallSpec(base, ov CallSpec) CallSpec {
 // way the HTTP server does (runtime.Webhook).
 func request(in *runtime.Interpreter, cfg *model.Config, spec CallSpec, st *Step, q url.Values) (runtime.Request, error) {
 	var none runtime.Request
-	in.DefaultLocation = time.UTC
+	in.DefaultLocation, in.ServerLocation = time.UTC, nil
 	if spec.TimeZone != "" {
 		loc, err := time.LoadLocation(spec.TimeZone)
 		if err != nil {
 			return none, fmt.Errorf("call.time_zone: %w", err)
 		}
-		in.DefaultLocation = loc
+		in.ServerLocation = loc
 	}
 
 	from, to := spec.CallerIDNumber, spec.Destination

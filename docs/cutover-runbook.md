@@ -229,10 +229,12 @@ passwords; use the `runtime.json` that `map` wrote (`--allow-credentials-in-conf
 is lab-only). Optional: `--default-tz <IANA zone>`, `--max-sessions`, `--log-pii`. Set
 `--default-tz` to the FusionPBX server's zone (the `Time zone` line of
 `timedatectl` on it, for example `America/New_York`; an abbreviation such as
-`EST` is refused or has no summer time) whenever time conditions use `date-time` (holidays) or `dst` conditions:
-FreeSWITCH reads those in its server's zone and FusionPBX saved them
-converted to it; without the flag fusion-runtime warns at start and evaluates
-them in each call's zone. The report names those dialplans.
+`EST` is refused or has no summer time) whenever the site has time conditions:
+FreeSWITCH reads holidays (`date-time`) and `dst` in its server's zone, and
+opening hours too unless the dialplan sets `timezone`. Without the flag
+fusion-runtime warns at start and uses each call's zone or FusionPBX's time
+zone setting, which is `UTC` unless somebody changed it. The report names the
+dialplans that need the flag.
 
 ## 5. Report
 

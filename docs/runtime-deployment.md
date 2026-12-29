@@ -30,15 +30,19 @@ fusion-runtime \
   use only. After rotating the key, write the new one to the file and send
   `SIGHUP`: webhooks are refused (403) until then, so do both at once. A key
   from the environment needs a restart.
-- `--default-tz <IANA zone>` is the zone of the old FreeSWITCH server. It
-  matters for time conditions with `date-time` (holidays) or `dst` attributes:
-  FreeSWITCH reads those in the server's own zone, and FusionPBX converts them
-  to it when saving, so the zone is not in the database. Find it on the
+- `--default-tz <IANA zone>` is the zone of the old FreeSWITCH server. Pass it
+  whenever the site has time conditions. FreeSWITCH reads `date-time`
+  (holidays) and `dst` attributes in the server's own zone, and FusionPBX
+  converts them to it when saving. Opening hours follow the `timezone` that the
+  dialplan sets, which FusionPBX writes when somebody saves the time zone
+  setting; otherwise they follow the server's zone too. The setting itself is
+  no guide: it is `UTC` on a new install and FreeSWITCH never reads it. The
+  server's zone is not in the database. Find it on the
   FusionPBX host in the `Time zone` line of `timedatectl`, for example
   `America/New_York`; an abbreviation such as `EST` is refused or has no
   summer time. Without the flag the
-  runtime uses each call's zone as before and warns at start when a dialplan
-  has such conditions; the migration report lists those dialplans.
+  runtime uses each call's zone, or the time zone setting, and warns at start
+  when a dialplan needs the server's zone; the migration report lists those dialplans.
 - `--state-file` persists live operator state across restarts: call-flow
   (`*70`-style) and follow-me (`*21`) toggles, call forwarding and do not
   disturb set by phone, agents logged in and out, `*97` message status flags,
