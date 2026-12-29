@@ -717,7 +717,7 @@ func TestRunVoice_QueueGolden(t *testing.T) {
 	}
 	got = string(in.RunDialResult(destCall("8200"), "no-answer"))
 	want = xmlHeader + `<Response><Dial timeout="20" action="https://rt.example.com/domain/d1/dial?seq=2" method="POST">` +
-		`<Number>+18029886911</Number></Dial></Response>`
+		`<Number url="https://rt.example.com/domain/d1/confirm?key=1&amp;sound=ivr%2Fivr-accept_reject_voicemail.wav">+18029886911</Number></Dial></Response>`
 	if got != want {
 		t.Fatalf("queue second agent:\n got %s\nwant %s", got, want)
 	}
