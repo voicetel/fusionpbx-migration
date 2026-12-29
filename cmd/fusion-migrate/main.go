@@ -189,6 +189,21 @@ func cmdIngest(args []string) error {
 		return err
 	}
 	defer func() { _ = src.Close() }()
+	if len(policy.Include) > 0 {
+		tables, err := src.Tables()
+		if err != nil {
+			return err
+		}
+		present := make(map[string]bool, len(tables))
+		for _, t := range tables {
+			present[t] = true
+		}
+		for _, t := range policy.Include {
+			if !present[t] {
+				return fmt.Errorf("ingest: --include-table: no table %q in the source", t)
+			}
+		}
+	}
 
 	desc := *source
 	if ingest.IsPostgresDSN(desc) {
