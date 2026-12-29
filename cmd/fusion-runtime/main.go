@@ -101,7 +101,7 @@ func parseFlags(args []string) (*options, error) {
 	fs.StringVar(&o.storeTenant, "store-tenant", "", "label isolating co-hosted runtimes sharing one store database (default: fusion-runtime; with several --config files each adds its file name)")
 	fs.StringVar(&o.tlsCert, "tls-cert", "", "serve TLS with this certificate (otherwise terminate TLS at a reverse proxy)")
 	fs.StringVar(&o.tlsKey, "tls-key", "", "TLS private key")
-	fs.StringVar(&o.defaultTZ, "default-tz", "", "IANA zone of the old FreeSWITCH server, such as America/New_York: for date-time and dst conditions, and all time conditions of a domain that sets no zone (default: host zone)")
+	fs.StringVar(&o.defaultTZ, "default-tz", "", "IANA zone of the old FreeSWITCH server, such as America/New_York: for date-time and dst conditions, and all time conditions of calls whose dialplan sets no timezone (default: the time zone setting of FusionPBX, then the host zone)")
 	fs.IntVar(&o.maxSessions, "max-sessions", runtime.DefaultMaxSessions, "live call-session limit")
 	fs.BoolVar(&o.insecureSkipSignature, "insecure-skip-signature", false, "accept unsigned webhooks (lab use only)")
 	fs.BoolVar(&o.allowHTTP, "allow-insecure-http", false, "permit an http:// --base-url (lab use only)")
@@ -303,14 +303,14 @@ func reload(o *options, tenants []*tenant) {
 	}
 }
 
-// warnServerZone tells the operator that date-time and dst conditions need
-// the old FreeSWITCH server's zone, which --default-tz supplies.
+// warnServerZone tells the operator which time conditions need the old
+// FreeSWITCH server's zone, which --default-tz supplies.
 func warnServerZone(path, defaultTZ string, cfg *model.Config) {
 	if defaultTZ != "" {
 		return
 	}
 	if names := runtime.ServerZoneDialplans(cfg); len(names) > 0 {
-		log.Printf("fusion-runtime: WARNING: %s has date-time/dst conditions in dialplan(s) %s; FreeSWITCH reads them in its server's time zone, and without --default-tz the runtime uses each call's zone (pass --default-tz <IANA zone of the FusionPBX server, such as America/New_York, from timedatectl on it>)", // #nosec G706 -- values are CR/LF-escaped via logSafe
+		log.Printf("fusion-runtime: WARNING: %s has time conditions in dialplan(s) %s that FreeSWITCH reads in its server's time zone (date-time and dst, or no dialplan sets timezone); without --default-tz the runtime uses each call's zone or the time zone setting, which is UTC unless changed (pass --default-tz <IANA zone of the FusionPBX server, such as America/New_York, from timedatectl on it>)", // #nosec G706 -- values are CR/LF-escaped via logSafe
 			logSafe(path), logSafe(strings.Join(names, ", ")))
 	}
 }
@@ -340,7 +340,7 @@ func buildTenants(o *options, tokens []string, storeDSN string) (tenants []*tena
 			if err != nil {
 				return nil, nil, fmt.Errorf("--default-tz: %w", err)
 			}
-			in.DefaultLocation = loc
+			in.ServerLocation = loc
 		}
 		warnServerZone(path, o.defaultTZ, cfg)
 		label := labels[i]
