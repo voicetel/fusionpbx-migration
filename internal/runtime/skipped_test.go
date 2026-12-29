@@ -37,6 +37,14 @@ func TestSkippedActionsOfOptionsAndDestinations(t *testing.T) {
 		}}},
 		CallFlows: []model.CallFlow{{Name: "night", Enabled: true, FirstDestApp: "lua", FirstDestData: "own.lua x",
 			AltDestApp: "bridge", AltDestData: "group/sales"}},
+		Voicemails: []model.Voicemail{
+			{Extension: "1000", Enabled: true, Options: []model.VoicemailOption{
+				{Digits: "0", Action: "menu-exec-app", Param: "transfer 1001 XML d"},
+				{Digits: "1", Action: "menu-exec-app", Param: "fifo sales in"},
+				{Digits: "2", Action: "phrase", Param: "x"}, // record_message.lua does nothing with it
+			}},
+			{Extension: "1002", Options: []model.VoicemailOption{{Digits: "1", Action: "menu-exec-app", Param: "park"}}},
+		},
 		RingGroups: []model.RingGroup{{Name: "all"}, {Name: "sales", TimeoutApp: "fifo", TimeoutData: "x in"}},
 	}
 	var got []string
@@ -44,7 +52,7 @@ func TestSkippedActionsOfOptionsAndDestinations(t *testing.T) {
 		got = append(got, s.Name+": "+strings.Join(s.UsedBy, ", "))
 	}
 	want := []string{
-		`fifo: IVR menu "main" option "1", ring group "sales" timeout destination`,
+		`fifo: IVR menu "main" option "1", ring group "sales" timeout destination, voicemail "1000" option "1"`,
 		`lua own.lua: call flow "night" destination`,
 		`menu-say-phrase: IVR menu "main" option "4"`,
 	}

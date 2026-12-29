@@ -223,7 +223,7 @@ func playedFiles(app, data string) []string {
 // MissingSounds lists the sounds of menus, ring groups, enabled conferences
 // and enabled call flows and enabled dialplans that the runtime leaves out,
 // sorted by name. The sounds
-// of menu options and destinations are among them; hold music and what
+// of menu and mailbox options and destinations are among them; hold music and what
 // depends on a variable of the call are not.
 func MissingSounds(cfg *model.Config) []MissingSound {
 	var out []MissingSound
@@ -261,6 +261,15 @@ func MissingSounds(cfg *model.Config) []MissingSound {
 		for _, opt := range m.Options {
 			app, data := resolveIVROption(opt)
 			checkApp(m.DomainUUID, fmt.Sprintf("IVR menu %q option %q", m.Name, opt.Digits), app, data)
+		}
+	}
+	for _, box := range cfg.Voicemails {
+		if !box.Enabled {
+			continue
+		}
+		for _, o := range box.Options {
+			app, data := vmOptionAction(o)
+			checkApp(box.DomainUUID, mailboxOption(box, o), app, data)
 		}
 	}
 	for _, g := range cfg.RingGroups {
