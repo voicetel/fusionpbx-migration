@@ -123,6 +123,9 @@ attached by the Release workflow.
 - The report names the SIP headers that dialplans set for the called phone and
   `fusion-runtime` does not send, among them `Alert-Info`, an inbound
   destination's distinctive ring (#340).
+- The report names the agents of each queue who start logged out or on break
+  and so get no calls. Their status is the one of the edit form in FusionPBX;
+  who is logged in today is not in the database (#344).
 
 ## v0.4.2 — 2026-12-28
 
