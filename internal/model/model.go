@@ -389,6 +389,9 @@ type IVRMenu struct {
 	DomainUUID   string          `json:"domain_uuid"`
 	Name         string          `json:"name"`
 	Extension    string          `json:"extension"`
+	Language     string          `json:"language,omitempty"`          // ivr_menu_language
+	Dialect      string          `json:"dialect,omitempty"`           // ivr_menu_dialect
+	Voice        string          `json:"voice,omitempty"`             // ivr_menu_voice
 	Greeting     string          `json:"greet_sound,omitempty"`       // ivr_menu_greet_long (first pass)
 	GreetShort   string          `json:"greet_short_sound,omitempty"` // ivr_menu_greet_short (re-prompts)
 	InvalidSound string          `json:"invalid_sound,omitempty"`
