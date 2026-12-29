@@ -1,6 +1,7 @@
 package runtime
 
 import (
+	"cmp"
 	"fmt"
 	"maps"
 	"net/url"
@@ -126,23 +127,26 @@ func (e *exec) actSetGlobal(data string) {
 
 const (
 	originationNumber = "origination_caller_id_number"
-	// exportedNumber marks an exported originationNumber. FreeSWITCH records
-	// the variable's name in its export list and reads the current value when
-	// the leg is dialed, so later set/unset actions take effect too.
-	exportedNumber = "exported:" + originationNumber
+	originationName   = "origination_caller_id_name"
+	// exportedVar + one of these lists the exported variables that give the
+	// called leg it. FreeSWITCH records the variable's name in its export list
+	// and reads the current value when the leg is dialed, so later set/unset
+	// actions take effect too.
+	exportedVar = "exported:"
 )
 
-// actExport is set for a variable that the called legs get too. The one
-// that matters there is the caller ID, which a mere set does not change.
+// actExport is set for a variable that the called legs get too. The ones
+// that matter there are the caller ID's, which a mere set does not change.
 func (e *exec) actExport(data string) {
 	e.putSet(data, false)
 	name, value, _ := strings.Cut(data, "=")
 	name = strings.TrimSpace(name)
-	if value == "" || calledLegName(name) != originationNumber {
+	called := calledLegName(name)
+	if value == "" || called != originationNumber && called != originationName {
 		return
 	}
-	list, _ := e.vars.Get(exportedNumber)
-	e.vars.Set(exportedNumber, strings.TrimPrefix(list+","+name, ","))
+	list, _ := e.vars.Get(exportedVar + called)
+	e.vars.Set(exportedVar+called, strings.TrimPrefix(list+","+name, ","))
 }
 
 // calledLegName is the name an exported variable has on the called leg:
@@ -156,11 +160,11 @@ func calledLegName(name string) string {
 	return name
 }
 
-// exportedCallerID is the origination_caller_id_number the called leg gets
-// from the exported variables. FreeSWITCH reads each one when it dials, and a
-// later one replaces an earlier one; one without a value is passed over.
-func (e *exec) exportedCallerID() string {
-	list, _ := e.vars.Get(exportedNumber)
+// exported is the value of originationNumber or originationName that the called
+// leg gets from the exported variables. FreeSWITCH reads each one when it dials,
+// and a later one replaces an earlier one; one without a value is passed over.
+func (e *exec) exported(called string) string {
+	list, _ := e.vars.Get(exportedVar + called)
 	names := strings.Split(list, ",")
 	for i := len(names) - 1; i >= 0; i-- {
 		if n, _ := e.vars.Get(names[i]); strings.TrimSpace(n) != "" {
@@ -223,11 +227,12 @@ func (e *exec) actPlayback(data string) {
 func (e *exec) actBridge(data string) {
 	data = strings.TrimSpace(data)
 	data, all := stripVars(data, "{")
-	job := &dialJob{Kind: "bridge", CallerID: e.dialCallerID()}
+	job := &dialJob{Kind: "bridge", CallerID: e.dialCallerID(), CallerName: e.dialCallerName()}
 	e.busy = false
 	for _, stepStr := range splitOutside(data, "|") {
 		var st dialStep
 		var numbers []string // the caller IDs that legs of the step have of their own
+		name := ""           // and the first of their names
 		timeout := 0
 		e.followMeTimeout = 0
 		for _, legStr := range splitLegs(stepStr) {
@@ -250,6 +255,7 @@ func (e *exec) actBridge(data string) {
 			if len(legs) > 0 {
 				timeout = max(timeout, ring)
 				numbers = append(numbers, vars[originationNumber])
+				name = cmp.Or(name, vars[originationName])
 			}
 			st.Legs = append(st.Legs, legs...)
 		}
@@ -263,7 +269,7 @@ func (e *exec) actBridge(data string) {
 			timeout = e.followMeTimeout
 		}
 		st.Timeout = clampTimeout(timeout)
-		st.CallerID = e.legCallerID(numbers)
+		st.CallerID, st.CallerName = e.legCallerID(numbers), name
 		job.Steps = append(job.Steps, st)
 	}
 	if len(job.Steps) == 0 {
@@ -604,7 +610,7 @@ func clampTimeout(n int) int {
 // outbound_caller_id_number). VoiceML only presents owned or verified
 // numbers; anything else is the platform's call to refuse.
 func (e *exec) dialCallerID() string {
-	if n := e.exportedCallerID(); n != "" {
+	if n := e.exported(originationNumber); n != "" {
 		return e.vars.normalizeNumber(n)
 	}
 	if cid, ok := e.vars.Get("effective_caller_id_number"); ok && strings.TrimSpace(cid) != "" {

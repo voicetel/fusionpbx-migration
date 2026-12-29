@@ -11,14 +11,15 @@ import (
 // sends it to phones and over a BYOC trunk without the number.
 const withheld = "anonymous"
 
-// actPrivacy is the privacy application. Hiding the name alone leaves the
-// number, which is all VoiceML presents.
+// actPrivacy is the privacy application, which can hide the name alone.
 func (e *exec) actPrivacy(data string) {
 	switch data = strings.ToLower(strings.TrimSpace(data)); {
 	case data == "full" || data == "number" || isTrue(data):
 		e.sess.Private = true
+	case data == "name":
+		e.sess.Nameless = true
 	case data == "no" || data == "false" || data == "off" || data == "0":
-		e.sess.Private = false
+		e.sess.Private, e.sess.Nameless = false, false
 	}
 }
 

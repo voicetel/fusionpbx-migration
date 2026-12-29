@@ -155,6 +155,12 @@ func (d *DialBuilder) CallerID(cid string) *DialBuilder {
 	return d
 }
 
+// CallerName sets the name that the called phones show.
+func (d *DialBuilder) CallerName(name string) *DialBuilder {
+	d.set("callerDisplayName", name)
+	return d
+}
+
 // Record sets the recording mode.
 func (d *DialBuilder) Record(mode string) *DialBuilder {
 	d.set("record", mode)
