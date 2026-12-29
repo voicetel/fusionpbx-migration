@@ -54,6 +54,10 @@ type Options struct {
 	// DomainLabels overrides the derived SIP domain label for a FusionPBX
 	// domain name (key: FusionPBX domain name).
 	DomainLabels map[string]string
+	// SIPDomainNames are the names of the SIP domains made already, by
+	// FusionPBX domain uuid (State.SIPDomainNames). VoiceML does not rename a
+	// domain, so these stay, whatever label a run would derive.
+	SIPDomainNames map[string]string
 	// ClientDomain is the FusionPBX domain whose SIP domain is created first
 	// (default: the first in the IR). VoiceML sends calls for a Voice SDK
 	// client to the account's oldest domain with registration.
@@ -114,6 +118,10 @@ func Plan(cfg *model.Config, opts Options) (*PlanResult, error) {
 	if cfg.Meta.SecretsStripped {
 		return nil, fmt.Errorf("mapping: this document is a stripped runtime config (no credentials); run map on the IR written by the model phase")
 	}
+	sipNames, nameProblems, err := planSIPNames(cfg, opts)
+	if err != nil {
+		return nil, err
+	}
 	opts.withDefaults()
 
 	res := &PlanResult{SIPDomains: map[string]string{}, Phones: map[string]string{}}
@@ -139,24 +147,22 @@ func Plan(cfg *model.Config, opts Options) (*PlanResult, error) {
 	if err != nil {
 		return nil, err
 	}
-	labels, labelProblems := DomainLabels(cfg, opts.DomainLabels)
 	checks := CheckCredentials(cfg)
 
 	for i := range domains {
 		d := &domains[i]
-		label, ok := labels[d.UUID]
+		sipName, ok := sipNames[d.UUID]
 		if !ok {
 			// No SIP domain means no credentials either; the application and
 			// the phone numbers only need the runtime and are still planned.
 			res.Ops = append(res.Ops, Op{
 				Kind: "sip_domain",
 				SkipReason: fmt.Sprintf("domain %s and the credentials of its extensions: %s",
-					d.Name, labelProblems[d.UUID]),
+					d.Name, nameProblems[d.UUID]),
 				Note: "FusionPBX domain " + d.Name,
 			}, applicationOp(d, opts.RuntimeBaseURL))
 			continue
 		}
-		sipName := label + "." + opts.SIPDomainSuffix
 		res.SIPDomains[d.Name] = sipName
 		voiceURL := runtimeVoiceURL(opts.RuntimeBaseURL, d.UUID)
 		hangupURL := runtimeURL(opts.RuntimeBaseURL, d.UUID, "hangup")

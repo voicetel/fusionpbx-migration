@@ -147,7 +147,9 @@ Add `--check-tenant` (with the same credentials) to the dry run to list what
 would be adopted. SIP domain names are shared by all VoiceML accounts, and a
 name held by another account only shows when the domain is created: that domain
 then fails before anything else of it is created, and needs another
-`--domain-label`. `--max-rps` paces a large site.
+`--domain-label`. A SIP domain keeps its name: later runs take it from the
+ledger, need no `--domain-label`, and refuse another one. `--max-rps` paces a
+large site.
 
 Extensions without a password, or with one VoiceML refuses, get no credential.
 `--generate-passwords=weak` chooses new ones for both (`missing` for the first

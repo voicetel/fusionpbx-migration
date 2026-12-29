@@ -45,6 +45,14 @@ attached by the Release workflow.
   whoever knew a phone's MAC address could download its SIP passwords. The first run
   with a ledger from an older version sets those of the ledger once more; if you
   changed them in VoiceML Apps since, change them there again afterwards (#384).
+- `map` keeps the name of a SIP domain it has made. Run again without the first run's
+  `--domain-label`, it reported success, but wrote a name that VoiceML does not have to
+  the ledger and `runtime.json`: calls from phones were then handled as calls from
+  outside, and calls to phones failed. If that happened, run `map --execute` once
+  without `--domain-label` and reload `fusion-runtime`. Options that ask for another
+  name are refused, because VoiceML does not rename a domain (#385).
+- `codes` hands out no codes of disabled extensions, nor those of a login or a SIP
+  domain that has been replaced, which no longer work (#386).
 
 ## v0.4.4 — 2026-12-29
 

@@ -149,3 +149,48 @@ func DomainLabels(cfg *model.Config, overrides map[string]string) (labels, probl
 	}
 	return labels, problems
 }
+
+// planSIPNames is the full SIP domain name of every FusionPBX domain, by uuid:
+// the one it has already, else its label with the suffix. A domain that can
+// get none is in problems. Options that ask for another name than a domain has
+// are an error.
+func planSIPNames(cfg *model.Config, opts Options) (names, problems map[string]string, err error) {
+	suffix := opts.SIPDomainSuffix
+	opts.withDefaults()
+	names = map[string]string{}
+	owner := map[string]string{} // SIP domain name → FusionPBX domain name
+	fresh := &model.Config{}
+	for _, d := range cfg.Domains {
+		have := strings.ToLower(opts.SIPDomainNames[d.UUID])
+		if have == "" {
+			fresh.Domains = append(fresh.Domains, d)
+			continue
+		}
+		label, haveSuffix, _ := strings.Cut(have, ".")
+		if l := strings.ToLower(strings.TrimSpace(opts.DomainLabels[d.Name])); l != "" {
+			label = l
+		}
+		if suffix != "" {
+			haveSuffix = strings.ToLower(suffix)
+		}
+		if want := label + "." + haveSuffix; want != have {
+			return nil, nil, fmt.Errorf("mapping: %s has the SIP domain %s already, and VoiceML cannot rename it to %s: leave out --domain-label and --sip-domain-suffix for it, "+
+				"or remove the migration with teardown and run map again; its phones and apps then need the new name", d.Name, have, want)
+		}
+		names[d.UUID], owner[have] = have, d.Name
+	}
+	labels, problems := DomainLabels(fresh, opts.DomainLabels)
+	for _, d := range fresh.Domains {
+		label, ok := labels[d.UUID]
+		if !ok {
+			continue
+		}
+		name := label + "." + opts.SIPDomainSuffix
+		if other, taken := owner[strings.ToLower(name)]; taken {
+			problems[d.UUID] = fmt.Sprintf("%s is already the SIP domain of %s; choose another label with --domain-label %s=<label>", name, other, d.Name)
+			continue
+		}
+		names[d.UUID] = name
+	}
+	return names, problems, nil
+}
