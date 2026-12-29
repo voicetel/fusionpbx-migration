@@ -577,3 +577,73 @@ func TestServerZoneDialplans(t *testing.T) {
 	last.DomainUUID = "another"
 	check("zone of another domain", "holiday hours legacy-dst")
 }
+
+// Room schedules and ${strftime} follow the server's clock, whatever zone the
+// dialplan gives the call.
+func TestRoomsAndStrftimeUseServerZone(t *testing.T) {
+	ny, err := time.LoadLocation("America/New_York")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		name, zone string
+		server     *time.Location
+		open       bool // at 09:30 in New York, 14:30 UTC
+	}{
+		{"server's zone", "", ny, true},
+		{"server's zone, not the call's", "UTC", ny, true},
+		{"server in UTC, not the call's", "America/New_York", time.UTC, false},
+		{"server unknown", "America/New_York", nil, true},
+	} {
+		vars := dp("variables", "public", "10")
+		vars.Continue = true
+		if tc.zone != "" {
+			set := detail("0", "action", "set", "timezone="+tc.zone, "")
+			set.Inline = true
+			vars.Details = append(vars.Details, set)
+		}
+		cfg := rcfg(vars, dp("nine", "public", "20",
+			detail("0", "condition", "${strftime(%H)}", "^09$", ""),
+			detail("0", "action", "playback", "http://cdn/nine.wav", "")))
+		in := rinterp(cfg)
+		in.ServerLocation = tc.server
+		c := destCall("500")
+		c.Now = time.Date(2026, time.December, 29, 9, 30, 0, 0, ny)
+		if got := strings.Contains(body(in.RunVoice(c, "")), "nine.wav"); got != tc.open {
+			t.Errorf("%s: strftime matches = %v, want %v", tc.name, got, tc.open)
+		}
+
+		cfg = rcfg(vars, dp("rooms", "public", "20",
+			detail("0", "condition", "destination_number", "^(500)$", ""),
+			detail("0", "action", "set", "destination_number=$1", ""),
+			detail("0", "action", "set", "pin_number=4321", ""),
+			detail("0", "action", "lua", "app.lua conference_center", "")))
+		cfg.Conferences = []model.Conference{{UUID: "cc", DomainUUID: cfg.Domains[0].UUID, Name: "rooms", Extension: "500", Enabled: true,
+			Rooms: []model.ConferenceRoom{{UUID: "r1", ParticipantPIN: "4321", Enabled: true,
+				StartDateTime: "2026-12-29 09:00:00", StopDateTime: "2026-12-29 10:00:00"}}}}
+		in = rinterp(cfg)
+		in.ServerLocation = tc.server
+		if got := strings.Contains(body(in.RunVoice(c, "")), "<Conference"); got != tc.open {
+			t.Errorf("%s: room open = %v, want %v", tc.name, got, tc.open)
+		}
+	}
+}
+
+func TestServerZoneConferences(t *testing.T) {
+	room := model.ConferenceRoom{Enabled: true, StopDateTime: "2026-12-29 10:00:00"}
+	off := room
+	off.Enabled = false
+	cfg := rcfg(dp("nine", "public", "20", detail("0", "condition", "${strftime(%H)}", "^09$", "")),
+		dp("zoned", "public", "30", detail("0", "condition", "${strftime_tz(UTC %H)}", "^09$", "")))
+	cfg.Conferences = []model.Conference{
+		{Name: "timed", Enabled: true, Rooms: []model.ConferenceRoom{{Enabled: true}, room}},
+		{Name: "always", Enabled: true, Rooms: []model.ConferenceRoom{{Enabled: true}, off}},
+		{Name: "disabled", Rooms: []model.ConferenceRoom{room}},
+	}
+	if got := strings.Join(ServerZoneConferences(cfg), " "); got != "timed" {
+		t.Errorf("conferences: %s", got)
+	}
+	if got := strings.Join(ServerZoneDialplans(cfg), " "); got != "nine" {
+		t.Errorf("dialplans: %s", got)
+	}
+}
