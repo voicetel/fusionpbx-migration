@@ -303,6 +303,11 @@ type toggleState struct {
 	revision string // of the Store's state in the maps
 	// unsent are the changes the Store has not taken yet.
 	unsent []func(*toggleState)
+	// FileTakenOver records in the store that a state file was copied into
+	// it by useStore. A store whose changes are later all deleted or pruned
+	// stays non-empty for that purpose, so the old file is never copied a
+	// second time.
+	FileTakenOver bool `json:"file_taken_over,omitempty"`
 
 	CallFlow map[string]string `json:"call_flow_status"`  // call-flow uuid → "true"/"false"
 	FollowMe map[string]bool   `json:"follow_me_enabled"` // domainUUID|extension → enabled
@@ -389,6 +394,7 @@ func (t *toggleState) load(path string) error {
 // adoptLocked takes over the maps of from; t.mu must be held. Maps from
 // before a field existed stay empty.
 func (t *toggleState) adoptLocked(from *toggleState) {
+	t.FileTakenOver = from.FileTakenOver
 	if from.CallFlow != nil {
 		t.CallFlow = from.CallFlow
 	}
@@ -444,9 +450,11 @@ func (t *toggleState) useStore(s Store) error {
 	if t.path != "" && !t.empty() {
 		copied := false
 		saved, revision, err = s.UpdateToggles(func(stored *toggleState) {
-			// Another instance may have been first.
-			if copied = stored.empty(); copied {
+			// Another instance may have been first, or this store already
+			// took over the file before its changes were emptied or pruned.
+			if copied = stored.empty() && !stored.FileTakenOver; copied {
 				stored.adoptLocked(t)
+				stored.FileTakenOver = true
 			}
 		})
 		switch {
