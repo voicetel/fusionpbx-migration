@@ -18,15 +18,22 @@ func TestCallerNameAddsNoTarget(t *testing.T) {
 		"x'],sofia/gateway/g1/12165550105,[a='",
 		"x|12165550105",
 		"],12165550105,[",
+		"x],sofia/gateway/g1/12165550105,[a=b and more",
+		"Zoë], sofia/gateway/g1/12165550105, [a=b",
 	}
+	short := detail("0", "condition", "caller_id_name", "^(.{1,40})", "")
 	name := detail("0", "condition", "caller_id_name", "^(.*)$", "")
 	for title, app := range map[string][]model.DialplanDetail{
-		"bracket":     actions("bridge [origination_caller_id_name=${caller_id_name}]" + ring),
-		"quoted":      actions("bridge {origination_caller_id_name='${caller_id_name}'}" + ring),
-		"copy":        actions("set shown=Sales ${caller_id_name}", "bridge [origination_caller_id_name=${shown}]"+ring),
-		"part":        actions("bridge [origination_caller_id_name=${caller_id_name:0:16}]" + ring),
-		"copied part": actions("set shown=${caller_id_name:0:16}", "bridge [origination_caller_id_name=${shown}]"+ring),
-		"capture":     {name, detail("0", "action", "bridge", "[origination_caller_id_name=$1]"+ring, "")},
+		"bracket":      actions("bridge [origination_caller_id_name=${caller_id_name}]" + ring),
+		"quoted":       actions("bridge {origination_caller_id_name='${caller_id_name}'}" + ring),
+		"copy":         actions("set shown=Sales ${caller_id_name}", "bridge [origination_caller_id_name=${shown}]"+ring),
+		"part":         actions("bridge [origination_caller_id_name=${caller_id_name:0:16}]" + ring),
+		"copied part":  actions("set shown=${caller_id_name:0:16}", "bridge [origination_caller_id_name=${shown}]"+ring),
+		"labeled part": actions("set shown=Sales ${caller_id_name:0:40} (1)", "bridge [origination_caller_id_name=${shown}]"+ring),
+		"labeled capture": {short, detail("0", "action", "set", "shown=Sales $1", ""),
+			detail("0", "action", "bridge", "[origination_caller_id_name=${shown}]"+ring, "")},
+		"labeled regex": actions("set shown=Sales ${regex(${caller_id_name}|^(.{1,40})|%1)}", "bridge [origination_caller_id_name=${shown}]"+ring),
+		"capture":       {name, detail("0", "action", "bridge", "[origination_caller_id_name=$1]"+ring, "")},
 		"after a prompt": actions("set shown=${caller_id_name}", "read 1 1 http://cdn/ask.wav key 5000 #",
 			"bridge [origination_caller_id_name=${shown}]"+ring),
 	} {
@@ -73,6 +80,9 @@ func TestCallerTextInDialStrings(t *testing.T) {
 	// What a name shares with the dialplan by chance stays.
 	if got := inDialString("[a=b]user/1001,user/1000", ","); got != "[a=b]user/1001,user/1000" {
 		t.Errorf("a short name changed the dial string: %q", got)
+	}
+	if got := inDialString("[a=b]user/1001,user/1000", "SMITH, JOHN"); got != "[a=b]user/1001,user/1000" {
+		t.Errorf("a name changed the dial string: %q", got)
 	}
 	// Outside a dial string the name is as it was sent.
 	in := rinterp(rcfg(dp("p", "pbx.example.com", "10", actions("set effective_caller_id_name=${caller_id_name}", "bridge user/1001@pbx.example.com")...)))

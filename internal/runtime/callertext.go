@@ -3,6 +3,7 @@ package runtime
 import (
 	"strings"
 	"unicode"
+	"unicode/utf8"
 )
 
 // Callers choose their own name, and over SIP their number too. A dial string
@@ -29,19 +30,46 @@ func callerNumber(number string) string {
 	return strings.Join(strings.Fields(dialStringName(number)), "")
 }
 
+// minNamePart is the length from which text that a value shares with the
+// caller's name counts as a part of it. Less is too short to add a target, and
+// may be the dialplan's own.
+const minNamePart = 4
+
 // inDialString makes a value fit for a dial string where it has the caller's
-// name in it or is a part of that name.
+// name or a part of that name in it.
 func inDialString(value, callerName string) string {
-	safe := dialStringName(callerName)
 	switch {
-	case safe == callerName || value == "":
+	case dialStringName(callerName) == callerName:
 		return value
 	case strings.Contains(callerName, value):
 		return dialStringName(value)
-	case len(callerName) < 4: // too short to add a target
-		return value
 	}
-	return strings.ReplaceAll(value, callerName, safe)
+	var b strings.Builder
+	for value != "" {
+		n := sharedStart(value, callerName)
+		if n < minNamePart {
+			_, n = utf8.DecodeRuneInString(value)
+			b.WriteString(value[:n])
+		} else {
+			b.WriteString(dialStringName(value[:n]))
+		}
+		value = value[n:]
+	}
+	return b.String()
+}
+
+// sharedStart is the length of the longest start of value that is in name.
+func sharedStart(value, name string) (n int) {
+	for n < len(value) {
+		_, size := utf8.DecodeRuneInString(value[n:])
+		at := strings.Index(name, value[:n+size])
+		if at < 0 {
+			break
+		}
+		name = name[at:] // a longer start is not found before a shorter one
+		n += size
+	}
+	return n
 }
 
 // expandDialString is Expand for data that is parsed as a dial string next.
