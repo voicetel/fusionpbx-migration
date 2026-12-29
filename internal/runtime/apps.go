@@ -324,7 +324,7 @@ func (e *exec) actFailureHandler() {
 		}
 		e.vars.Set("last_busy_dialed_extension", dialed)
 		forward("busy")
-	case "NO_ANSWER":
+	case "NO_ANSWER", "NO_USER_RESPONSE", "ALLOTTED_TIMEOUT":
 		kind := "no_answer"
 		if get("last_bridge_proto_specific_hangup_cause") == "sip:480" {
 			kind = "user_not_registered"
