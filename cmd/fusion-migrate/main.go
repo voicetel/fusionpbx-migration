@@ -429,6 +429,12 @@ func cmdMap(args []string) error {
 	if *ir == "" {
 		return fmt.Errorf("map: --ir is required\n\n%s", usage)
 	}
+	if err := errors.Join(
+		keepInputs("map", "--state", *statePath, map[string]string{"--ir": *ir}),
+		keepInputs("map", "--runtime-out", *runtimeOut, map[string]string{"--ir": *ir, "--state": *statePath}),
+	); err != nil {
+		return err
+	}
 
 	cfg, err := model.Load(*ir)
 	if err != nil {
@@ -485,9 +491,6 @@ func cmdMap(args []string) error {
 		}
 		if err := checkURL("--runtime-base-url", *runtimeBase, *tenant.allowHTTP); err != nil {
 			return fmt.Errorf("map: %w", err)
-		}
-		if samePath(*runtimeOut, *ir) {
-			return fmt.Errorf("map: --runtime-out must differ from --ir: the runtime document has no passwords and cannot drive later map runs")
 		}
 	}
 
@@ -613,6 +616,17 @@ func checkURL(flagName, raw string, allowHTTP bool) error {
 	return fmt.Errorf("%s %q: unsupported scheme %q", flagName, raw, u.Scheme)
 }
 
+// keepInputs refuses to write path, the value of flag, over a file the command
+// reads. inputs are the paths of those files by flag.
+func keepInputs(cmd, flag, path string, inputs map[string]string) error {
+	for name, input := range inputs {
+		if path != "" && input != "" && samePath(path, input) {
+			return fmt.Errorf("%s: %s must not be the %s file, %s: it would be overwritten", cmd, flag, name, input)
+		}
+	}
+	return nil
+}
+
 func samePath(a, b string) bool {
 	aa, err1 := filepath.Abs(a)
 	bb, err2 := filepath.Abs(b)
@@ -639,6 +653,9 @@ func cmdReport(args []string) error {
 	}
 	if *ir == "" {
 		return fmt.Errorf("report: --ir is required\n\n%s", usage)
+	}
+	if err := keepInputs("report", "--out", *out, map[string]string{"--ir": *ir, "--state": *statePath}); err != nil {
+		return err
 	}
 
 	cfg, err := model.Load(*ir)

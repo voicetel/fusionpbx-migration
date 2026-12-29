@@ -27,6 +27,9 @@ func cmdStatus(args []string) error {
 	if *ir == "" {
 		return fmt.Errorf("status: --ir is required\n\n%s", usage)
 	}
+	if err := keepInputs("status", "--json", *out, map[string]string{"--ir": *ir, "--state": *statePath, "--source-registrations": *source}); err != nil {
+		return err
+	}
 	if *watch != 0 && *watch < 5*time.Second {
 		return fmt.Errorf("status: --watch must be at least 5s")
 	}

@@ -32,8 +32,8 @@ func cmdCodes(args []string) error {
 	if *tenant.execute && ext != ".csv" && ext != ".json" {
 		return fmt.Errorf("codes: --execute requires --out with a .csv or .json file")
 	}
-	if samePath(*out, *ir) || samePath(*out, *statePath) {
-		return fmt.Errorf("codes: --out must not be the IR or the ledger")
+	if err := keepInputs("codes", "--out", *out, map[string]string{"--ir": *ir, "--state": *statePath}); err != nil {
+		return err
 	}
 	cfg, err := model.Load(*ir)
 	if err != nil {
