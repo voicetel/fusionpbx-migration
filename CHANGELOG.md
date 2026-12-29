@@ -39,6 +39,11 @@ attached by the Release workflow.
   domain. `devices` looked its user up in the phone's domain, so the line got the same
   number there, somebody else's extension, or was left out. If you have such phones,
   run `model`, `map` and `devices` again (#381).
+- `devices` sets the provisioning username and password again for a SIP domain that
+  `map` had to make again. It called them "in force", but the new domain had none, and
+  whoever knew a phone's MAC address could download its SIP passwords. The first run
+  with a ledger from an older version sets those of the ledger once more; if you
+  changed them in VoiceML Apps since, change them there again afterwards (#384).
 
 ## v0.4.4 — 2026-12-29
 

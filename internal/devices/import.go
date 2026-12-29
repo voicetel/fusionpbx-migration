@@ -312,7 +312,8 @@ var (
 )
 
 // setAccess gives every SIP domain that gets phones a provisioning
-// credential, once: a later run keeps the one in the ledger.
+// credential, once: a later run keeps the one in the ledger. VoiceML Apps has
+// it by the domain's sid, so a domain that was made again gets it again.
 func (im *Importer) setAccess(cfg *model.Config, phones []ImportDevice, foreign map[string]bool) ([]Result, error) {
 	if im.Access == AccessNone {
 		return []Result{{"access", "skipped", "WARNING: --provisioning-access=none: unless the domain already has a credential, anyone who knows a phone's MAC address can download its SIP password"}}, nil
@@ -325,7 +326,8 @@ func (im *Importer) setAccess(cfg *model.Config, phones []ImportDevice, foreign 
 			continue
 		}
 		subject := "access " + d.Name
-		if _, done := im.State.ProvisioningAccess[d.UUID]; done {
+		known, have := im.State.ProvisioningAccess[d.UUID]
+		if have && known.DomainSid == sid {
 			out = append(out, Result{subject, "unchanged", "the credential in the ledger stays in force"})
 			continue
 		}
@@ -338,7 +340,10 @@ func (im *Importer) setAccess(cfg *model.Config, phones []ImportDevice, foreign 
 		if !asksPhones(settings[d.UUID]) {
 			how = "username and password from FusionPBX, which does not ask phones for them: they have to be entered on the phones"
 		}
-		if im.Access == AccessGenerate || password == "" {
+		if have {
+			username, password = known.Username, known.Password
+			how = "username and password from the ledger, set again because they were not on record for this SIP domain"
+		} else if im.Access == AccessGenerate || password == "" {
 			password = ""
 			how = "generated password, in the state ledger: it has to be entered on the phones"
 		}
@@ -357,7 +362,7 @@ func (im *Importer) setAccess(cfg *model.Config, phones []ImportDevice, foreign 
 		if im.State.ProvisioningAccess == nil {
 			im.State.ProvisioningAccess = map[string]mapping.AccessCredential{}
 		}
-		im.State.ProvisioningAccess[d.UUID] = mapping.AccessCredential{Domain: d.Name, Username: username, Password: password}
+		im.State.ProvisioningAccess[d.UUID] = mapping.AccessCredential{Domain: d.Name, DomainSid: sid, Username: username, Password: password}
 		if err := im.persist(); err != nil {
 			return out, err
 		}
