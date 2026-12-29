@@ -303,8 +303,36 @@ func TestTimeFieldTZAndDST(t *testing.T) {
 	if !timeFieldMatch("tz-offset", "-5", winter) {
 		t.Error("tz-offset -5 should match NY in January")
 	}
-	if timeFieldMatch("tz-offset", "bogus", summer) {
-		t.Error("non-numeric tz-offset should not match")
+	for _, tc := range []struct {
+		data string
+		want bool
+	}{
+		// switch_is_number rejects these, so switch_xml_std_datetime_check
+		// leaves loffset at eoffset and the attribute passes.
+		{"bogus", true},
+		{" 1", true},
+		{"1 ", true},
+		{"-4x", true},
+		// Valid switch_is_number tokens are truncated by atoi.
+		{"-4.5", true},
+		{"-4.9", true},
+		{"-.5", false}, // 0 != -4
+		{"-0", false},
+		{"+-4", true}, // not a number -> ignored
+	} {
+		if got := timeFieldMatch("tz-offset", tc.data, summer); got != tc.want {
+			t.Errorf("tz-offset %q in NY summer = %v, want %v", tc.data, got, tc.want)
+		}
+	}
+	// atoi reads a sign or dot without digits as 0, which matches UTC.
+	utc := time.Date(2026, time.July, 1, 12, 0, 0, 0, time.UTC)
+	for _, data := range []string{".", "+", "-", ".5", "+0", "0.9"} {
+		if !timeFieldMatch("tz-offset", data, utc) {
+			t.Errorf("tz-offset %q in UTC should match (atoi -> 0)", data)
+		}
+	}
+	if timeFieldMatch("tz-offset", "1.5", utc) {
+		t.Error("tz-offset 1.5 in UTC should be atoi 1, not match")
 	}
 }
 
