@@ -224,6 +224,12 @@ func (b *builder) extensions() {
 				"per-extension param setting(s) from v_extension_settings are not applied by fusion-runtime (review SIP registration / voicemail parameters on the endpoint or platform): "+
 					strings.Join(e.ParamNames, ", "))
 		}
+		if strings.EqualFold(extensionVar(&e, "missed_call_app"), "email") {
+			if to := strings.TrimSpace(extensionVar(&e, "missed_call_data")); to != "" {
+				b.add("extensions", e.Extension, StatusManualFollowUp,
+					fmt.Sprintf("sends missed-call e-mail to %q on FusionPBX; fusion-runtime does not send mail, so wire an alert from the recording or call-status callback instead", to))
+			}
+		}
 		switch c := checks[e.UUID]; {
 		case e.Virtual: // counted above
 		case c.Refused != "":
