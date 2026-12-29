@@ -990,6 +990,20 @@ func TestMailboxTutorialFollowUp(t *testing.T) {
 	}
 }
 
+func TestIVRLanguageReported(t *testing.T) {
+	cfg := testConfig()
+	cfg.IVRMenus = []model.IVRMenu{
+		{UUID: "i-fr", Name: "French menu", Language: "fr", Dialect: "fr", Voice: "amelie"},
+		{UUID: "i-en", Name: "English menu", Language: "en", Dialect: "us", Voice: "callie"},
+		{UUID: "i-empty", Name: "Empty menu"},
+	}
+	r := Build(cfg, nil, now)
+	got := find(t, r, "ivr_menus", StatusManualFollowUp)
+	if len(got) != 1 || got[0].ObjectID != "French menu" || !strings.Contains(got[0].Detail, "fr/fr amelie") {
+		t.Fatalf("IVR language follow-ups = %+v", got)
+	}
+}
+
 func TestExtensionMissedCallEmailReported(t *testing.T) {
 	cfg := testConfig()
 	cfg.Extensions[0].Vars = map[string]string{"missed_call_app": "email", "missed_call_data": "alerts@example.com"}
