@@ -152,6 +152,10 @@ attached by the Release workflow.
   2026; the warning at start and the report now name dialplans with ordinary
   hours too. `tod_tz_offset` goes before `timezone`, as in FreeSWITCH. In
   `verify` scenarios `time_zone` works like the flag (#347).
+- A `tz-offset` time condition whose value is not a number matches, as in
+  FreeSWITCH, which ignores the value and compares the current offset with
+  itself; a fractional number is truncated like `atoi` (`-4.5` means `-4`).
+  The runtime rejected both and never matched (#348).
 
 ## v0.4.2 — 2026-12-28
 
