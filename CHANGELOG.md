@@ -8,6 +8,7 @@ attached by the Release workflow.
 
 ### Fixed
 
+- `date-time` conditions accept FreeSWITCH's datetime forms, including unpadded hyphenated dates, compact 14-digit values and time-only ranges based on the server date, and reject slash dates that FreeSWITCH does not accept (#349).
 - `model` warns when the IR it replaces had the URLs of uploaded audio. The new
   IR has none, so greetings, recordings and migrated voicemail messages stop
   playing unless `media` runs again before `map`. The upgrade notes of v0.4.1
