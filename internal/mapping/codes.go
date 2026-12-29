@@ -105,7 +105,7 @@ func (e *Executor) mintCode(x *model.Extension, check CredentialCheck, o CodeOpt
 	}
 
 	old, have := e.State.Codes[x.UUID]
-	current := have && old.CredentialSid == cred && old.Domain == domain && old.ExpiresAt.After(o.Now())
+	current := have && e.State.usable(x, old, o.Now())
 	if current && !o.Renew {
 		return result("valid", "code already created, valid until "+old.ExpiresAt.Format(time.DateOnly)), nil
 	}
@@ -164,17 +164,25 @@ type Handover struct {
 	ExpiresAt time.Time `json:"expires_at"`
 }
 
-// Handovers lists the ledger's codes that are valid at now, in extension
-// order.
+// usable reports whether a code signs an app in as the extension at now: not
+// when it was made for a credential or a SIP domain that has been replaced.
+func (s *State) usable(x *model.Extension, c ProvisionCode, now time.Time) bool {
+	return c.ExpiresAt.After(now) && c.CredentialSid == s.Created["credential:"+x.UUID].Sid &&
+		c.Domain == s.Created["sip_domain:"+x.DomainUUID].Name
+}
+
+// Handovers lists the ledger's codes that are usable at now, in extension
+// order. A disabled extension's is not handed out, though it may still work.
 func (s *State) Handovers(cfg *model.Config, now time.Time) []Handover {
 	mail := map[string]string{}
 	for _, v := range cfg.Voicemails {
 		mail[v.DomainUUID+"\x00"+v.Extension] = v.MailTo
 	}
 	var out []Handover
-	for _, x := range cfg.Extensions {
+	for i := range cfg.Extensions {
+		x := &cfg.Extensions[i]
 		c, ok := s.Codes[x.UUID]
-		if !ok || !c.ExpiresAt.After(now) {
+		if !ok || !x.Enabled || !s.usable(x, c, now) {
 			continue
 		}
 		out = append(out, Handover{Extension: x.Extension, Name: x.EffectiveCIDName,

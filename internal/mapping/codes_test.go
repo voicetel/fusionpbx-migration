@@ -104,6 +104,9 @@ func TestMintCodes(t *testing.T) {
 	}
 	// A replaced credential invalidates its code.
 	state.Created["credential:b"] = Created{Sid: "CRb2"}
+	if list := state.Handovers(codeConfig(), codeNow); len(list) != 1 || list[0].Extension != "1001" {
+		t.Errorf("handovers with a replaced credential = %+v", list)
+	}
 	if got, _ = mint(t, srv, state, CodeOptions{}); got["b"] != "minted" || got["a"] != "valid" {
 		t.Errorf("after a new credential = %v", got)
 	}
@@ -166,5 +169,25 @@ func TestMintCodesRefusesAnUnknownExtension(t *testing.T) {
 	_, err := mint(t, srv, codeState(), CodeOptions{Extensions: []string{"1001", " 1O2 "}})
 	if err == nil || !strings.Contains(err.Error(), `"1O2"`) || len(srv.minted) != 0 {
 		t.Errorf("err = %v, created %v", err, srv.minted)
+	}
+}
+
+func TestHandoversLeaveOutUnusableCodes(t *testing.T) {
+	for name, change := range map[string]func(*model.Config, *State){
+		"extension disabled": func(cfg *model.Config, _ *State) { cfg.Extensions[1].Enabled = false },
+		"domain replaced": func(_ *model.Config, s *State) {
+			s.Created["sip_domain:d"] = Created{Sid: "SD2", Name: "new.vml.voice.tel"}
+		},
+		"credential gone": func(_ *model.Config, s *State) { delete(s.Created, "credential:a") },
+	} {
+		cfg, state := codeConfig(), codeState()
+		state.Codes = map[string]ProvisionCode{"a": {Code: "AAAA-0001", ExpiresAt: codeNow.AddDate(0, 0, 1), Domain: "site.vml.voice.tel", CredentialSid: "CRa"}}
+		if list := state.Handovers(cfg, codeNow); len(list) != 1 {
+			t.Fatalf("handovers = %+v", list)
+		}
+		change(cfg, state)
+		if list := state.Handovers(cfg, codeNow); len(list) != 0 {
+			t.Errorf("%s: handovers = %+v", name, list)
+		}
 	}
 }
