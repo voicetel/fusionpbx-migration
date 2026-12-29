@@ -301,6 +301,9 @@ func (im *Importer) setAccess(cfg *model.Config, phones []ImportDevice, foreign 
 		}
 		username, password := sourceAccess(d, cfg.Domains, settings[d.UUID])
 		how := "same username and password as on FusionPBX: the phones only need the new address"
+		if !asksPhones(settings[d.UUID]) {
+			how = "username and password from FusionPBX, which does not ask phones for them: they have to be entered on the phones"
+		}
 		if im.Access == AccessGenerate || password == "" {
 			password = ""
 			how = "generated password, in the state ledger: it has to be entered on the phones"
@@ -330,6 +333,16 @@ func (im *Importer) setAccess(cfg *model.Config, phones []ImportDevice, foreign 
 		}
 	}
 	return out, nil
+}
+
+// asksPhones tells whether FusionPBX's provision/index.php asks phones for the
+// username and password, given a username.
+func asksPhones(settings map[string]string) bool {
+	switch settings["http_auth_type"] {
+	case "", "digest", "basic":
+		return settings["http_auth_enabled"] == "true"
+	}
+	return false
 }
 
 // sourceAccess returns the credential FusionPBX asks phones for, as far as
