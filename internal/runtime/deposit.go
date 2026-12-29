@@ -320,7 +320,8 @@ func (e *exec) vmRecorded(box *model.Voicemail, digits string) {
 // into those of the mailboxes that get a copy: the audio and its metadata
 // live in the platform's Recording resource; the runtime keeps only pointers.
 // A mailbox that forwards without keeping, and has no email address, does not
-// list its own.
+// list its own once another one has it. A copy can name a mailbox that was
+// deleted: FusionPBX kept such entries until May 2025.
 func (e *exec) vmFileNewMessage(box *model.Voicemail, rec RecordResult) {
 	caller := e.call.CallerIDNumber
 	if v, _ := e.vars.Get("effective_caller_id_number"); v != "" {
@@ -331,6 +332,7 @@ func (e *exec) vmFileNewMessage(box *model.Voicemail, rec RecordResult) {
 		CallerNumber: strings.TrimSpace(caller), Created: e.call.Now,
 		Duration: strings.TrimSpace(rec.Duration), Transcription: rec.Transcription,
 	}
+	copied := false
 	for _, id := range box.Copies {
 		to := e.findVoicemail(box.DomainUUID, id)
 		if to == nil {
@@ -340,8 +342,9 @@ func (e *exec) vmFileNewMessage(box *model.Voicemail, rec RecordResult) {
 		c := entry
 		c.BoxUUID = to.UUID
 		e.vmFile(rec.SID+"@"+to.UUID, &c)
+		copied = true
 	}
-	if box.DropAfterForward && len(box.Copies) > 0 && len(box.MailTo) <= 2 {
+	if box.DropAfterForward && copied && len(box.MailTo) <= 2 {
 		return
 	}
 	entry.BoxUUID = box.UUID

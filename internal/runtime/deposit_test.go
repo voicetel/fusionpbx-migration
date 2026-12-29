@@ -230,11 +230,13 @@ func TestVoicemailCopies(t *testing.T) {
 		change func(*model.Voicemail)
 		want   []string
 	}{
-		"kept":              {func(b *model.Voicemail) {}, []string{"RE1", "RE1@v2", "RE1@v3"}},
-		"not kept":          {func(b *model.Voicemail) { b.DropAfterForward = true }, []string{"RE1@v2", "RE1@v3"}},
-		"kept for its mail": {func(b *model.Voicemail) { b.DropAfterForward, b.MailTo = true, "a@example.com" }, []string{"RE1", "RE1@v2", "RE1@v3"}},
-		"no copies":         {func(b *model.Voicemail) { b.DropAfterForward, b.Copies = true, nil }, []string{"RE1"}},
-		"unknown mailbox":   {func(b *model.Voicemail) { b.Copies = []string{"nope"} }, []string{"RE1"}},
+		"kept":                  {func(b *model.Voicemail) {}, []string{"RE1", "RE1@v2", "RE1@v3"}},
+		"not kept":              {func(b *model.Voicemail) { b.DropAfterForward = true }, []string{"RE1@v2", "RE1@v3"}},
+		"kept for its mail":     {func(b *model.Voicemail) { b.DropAfterForward, b.MailTo = true, "a@example.com" }, []string{"RE1", "RE1@v2", "RE1@v3"}},
+		"no copies":             {func(b *model.Voicemail) { b.DropAfterForward, b.Copies = true, nil }, []string{"RE1"}},
+		"unknown mailbox":       {func(b *model.Voicemail) { b.Copies = []string{"nope"} }, []string{"RE1"}},
+		"not kept, one unknown": {func(b *model.Voicemail) { b.DropAfterForward, b.Copies = true, []string{"nope", "v2"} }, []string{"RE1@v2"}},
+		"not kept, all unknown": {func(b *model.Voicemail) { b.DropAfterForward, b.Copies = true, []string{"nope"} }, []string{"RE1"}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			in := vmInterp(t, vmDepositConfig(func(c *model.Config) {
