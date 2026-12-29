@@ -403,6 +403,11 @@ func TestWarnServerZone(t *testing.T) {
 		t.Errorf("warning = %q", got)
 	}
 	buf.Reset()
+	cfg.Conferences = []model.Conference{{Name: "board", Enabled: true, Rooms: []model.ConferenceRoom{{Enabled: true, StopDateTime: "2026-12-29 10:00:00"}}}}
+	if warnServerZone("rt.json", "", cfg); !strings.Contains(buf.String(), "board") {
+		t.Errorf("warning for a timed room = %q", buf.String())
+	}
+	buf.Reset()
 	warnServerZone("rt.json", "UTC", cfg)
 	if buf.Len() != 0 {
 		t.Errorf("warning with --default-tz = %q", buf.String())
