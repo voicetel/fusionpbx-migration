@@ -5,7 +5,7 @@ calls — with a report of everything that moved.**
 
 `fusionpbx-migration` reads a FusionPBX installation's full configuration and
 recreates the same features and functionality on the VoiceML platform
-(Twilio-compatible voice on FreeSWITCH/OpenSIPS). It is two tools:
+(Twilio-compatible voice). It is two tools:
 
 - **`fusion-migrate`** — the migration assistant CLI: `ingest`, `model`,
   `map`, `codes`, `devices`, `media`, `report`, `status`, `teardown`,
@@ -190,8 +190,7 @@ Headlines:
   not disturb, parking, agent status) have no VoiceML counterpart. **BLF of
   extension calls** is provided by VoiceML's SIP servers (`Event: dialog`),
   but has been proven in a lab only and not yet tried with a migrated phone;
-  BLF between phones on different SIP servers waits for rollout
-  (callBroadcast-opensips #29). `fusion-migrate devices` imports BLF keys;
+  BLF between phones on different SIP servers waits for rollout. `fusion-migrate devices` imports BLF keys;
   check each migrated phone's BLF keys before cutover.
 - **Gateways / BYO trunks** — `map --map-gateway <name>=byoc` sends calls
   through a FusionPBX gateway to its own carrier over a VoiceML BYOC trunk;

@@ -270,7 +270,7 @@ configuration again.
   5 (#290).
 - The report and docs describe VoiceML's BLF support for extension calls (SIP
   `Event: dialog`, lab-proven only; cross-server BLF awaits
-  callBroadcast-opensips #29) and list online presence, the operator panel and
+  the cross-server rollout) and list online presence, the operator panel and
   feature lamps as the remaining gaps; the cutover runbook has a BLF check
   (#288).
 - The report names enabled mailboxes with a `voicemail_sms_to` address as a
