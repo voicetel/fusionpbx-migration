@@ -1118,7 +1118,39 @@ func (b *builder) queues() {
 		}
 		b.add("queues", name, StatusApproximated,
 			fmt.Sprintf("call-center queue (strategy %q, %d agent(s)): VoiceML has no ACD, so fusion-runtime rings the available agents directly in tier order (ring-all together), round after round, until the queue's maximum wait is over, and then runs the timeout action; callers are not kept in order, and hold music, announcements, exit keys, wrap-up and the agents' delays and maximum of unanswered calls are not reproduced", q.Strategy, len(q.Agents)))
+		b.queueAgents(name, q)
 	}
+}
+
+// queueAgents names the agents a queue does not ring after the cutover.
+// v_call_center_agents.agent_status is the choice in the agent's edit form:
+// logging in and out changes mod_callcenter's own database, which no export
+// has.
+func (b *builder) queueAgents(name string, q model.Queue) {
+	var away, noPIN []string
+	for _, a := range q.Agents {
+		switch strings.ToLower(strings.TrimSpace(a.Status)) {
+		case "", "available", "available (on demand)": // as fusion-runtime takes them
+			continue
+		}
+		away = append(away, fmt.Sprintf("%s (%s)", a.Name, strings.TrimSpace(a.Status)))
+		if a.PIN == "" {
+			noPIN = append(noPIN, a.Name)
+		}
+	}
+	if len(away) == 0 {
+		return
+	}
+	detail := "not available at the start, so the queue does not ring them: " + strings.Join(away, ", ")
+	if len(away) == len(q.Agents) {
+		detail = "nobody is available at the start, so callers reach no agent: " + strings.Join(away, ", ")
+	}
+	detail += ". This is the status of the agent's edit form in FusionPBX; the database does not have who is logged in today. " +
+		"Each logs in by phone after the cutover (*22, or *23 to enter the agent's id; there is no web page for it), or set the status in the form before the export"
+	if len(noPIN) > 0 {
+		detail += "; without a PIN an agent cannot log in by phone, unless the dialplan sets agent_authorized=true: " + strings.Join(noPIN, ", ")
+	}
+	b.add("queues", name, StatusManualFollowUp, detail)
 }
 
 func (b *builder) accessControls() {
