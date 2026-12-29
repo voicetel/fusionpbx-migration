@@ -2,6 +2,7 @@ package ingest
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -35,13 +36,17 @@ func Snapshot(src Source, sourceDesc, outDir string) (*Meta, error) {
 	for _, t := range tables {
 		if !src.Captures(t) {
 			n, err := src.Count(t)
-			if err != nil {
+			switch {
+			case errors.Is(err, errNoAccess):
+				meta.Unreadable = append(meta.Unreadable, t)
+			case err != nil:
 				return nil, err
+			default:
+				if meta.Skipped == nil {
+					meta.Skipped = map[string]int{}
+				}
+				meta.Skipped[t] = n
 			}
-			if meta.Skipped == nil {
-				meta.Skipped = map[string]int{}
-			}
-			meta.Skipped[t] = n
 			// A stale capture from an earlier run with a wider policy must
 			// not be read back as current.
 			_ = os.Remove(filepath.Join(outDir, t+".json"))

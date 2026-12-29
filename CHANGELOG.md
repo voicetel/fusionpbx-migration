@@ -114,6 +114,9 @@ attached by the Release workflow.
   speaks its prompts in English (#333).
 - `ingest` refuses a plain dump that was cut off between two tables. It read the
   tables after the cut as empty, so the migration went on without them (#334).
+- `ingest` from a live PostgreSQL refuses a login that may not read some of the
+  tables, and names them. They were missing from the snapshot without a word
+  (#337).
 
 ## v0.4.2 — 2026-12-28
 
