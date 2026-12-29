@@ -49,7 +49,8 @@ func extractMedia(outDir, table string, media []string, rows []map[string]string
 			sum := sha256.Sum256(b)
 			name := hex.EncodeToString(sum[:16]) + audioExt(b)
 			path := filepath.Join(dir, name)
-			if _, err := os.Stat(path); os.IsNotExist(err) {
+			// A run that was stopped may have left a shorter file.
+			if info, err := os.Stat(path); err != nil || info.Size() != int64(len(b)) {
 				if err := writePrivate(path, b); err != nil {
 					return nil, fmt.Errorf("ingest: write media %s: %w", name, err)
 				}

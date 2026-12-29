@@ -29,6 +29,9 @@ type Meta struct {
 	// Skipped are v_* tables the policy excluded (row data never read),
 	// with their row counts so the report can still list them.
 	Skipped map[string]int `json:"skipped,omitempty"`
+	// Unreadable are excluded tables that could not be counted either,
+	// because the database login may not read them.
+	Unreadable []string `json:"unreadable,omitempty"`
 	// DamagedMedia names the audio that could not be decoded; it is missing.
 	DamagedMedia []string `json:"damaged_media,omitempty"`
 
