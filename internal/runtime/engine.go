@@ -266,7 +266,7 @@ func (e *exec) huntOne(dp model.Dialplan, plan *[]planItem) (matched bool) {
 	for _, g := range groupDetails(dp.Details) {
 		// Resolved per group: an inline "set timezone=…" earlier in the hunt
 		// changes the zone FreeSWITCH evaluates later datetime conditions in.
-		ok, caps := g.matches(e.call, e.vars, e.location())
+		ok, caps := g.matches(e.call, e.vars, e.location(), e.serverLocation())
 		list := g.antiActions
 		if ok {
 			list = g.actions
