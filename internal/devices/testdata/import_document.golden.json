@@ -68,7 +68,18 @@
       "template_id": "fanvil/x7c",
       "enabled": false,
       "additional_lines": [],
-      "keys": {},
+      "keys": {
+        "memory": [
+          {
+            "id": "4",
+            "category": "memory",
+            "type": "blf",
+            "value": "1001",
+            "protected": "false",
+            "label": "Key of the old domain"
+          }
+        ]
+      },
       "settings": {
         "admin_password": "Domain-Admin-1",
         "device_label": "Branch Label Used",
@@ -204,8 +215,8 @@
       "scope": "profile",
       "kind": "profile_domain_mismatch",
       "ref": "prof-other-domain",
-      "level": "warning",
-      "message": "profile prof-other-domain belongs to domain dom-2, not device domain dom-1; profile not applied"
+      "level": "info",
+      "message": "profile prof-other-domain belongs to domain dom-2, not device domain dom-1; its keys and settings are applied all the same, as in FusionPBX"
     },
     {
       "device_uuid": "dev-escene",

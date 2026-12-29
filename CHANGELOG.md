@@ -6,6 +6,12 @@ attached by the Release workflow.
 
 ## Unreleased
 
+### Fixed
+
+- A phone keeps the keys and settings of a device profile that belongs to another
+  domain, as when FusionPBX moved the phone there with its profile. They were left
+  out, and `model --domain` dropped the profile itself (#359).
+
 ### Documentation
 
 - The deployment guide says how to reset a forgotten voicemail PIN and bring back

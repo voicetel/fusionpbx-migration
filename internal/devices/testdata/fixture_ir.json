@@ -135,7 +135,17 @@
       "uuid": "prof-other-domain",
       "domain_uuid": "dom-2",
       "name": "Other domain profile",
-      "enabled": true
+      "enabled": true,
+      "keys": [
+        {
+          "uuid": "pk-other-1",
+          "id": "4",
+          "category": "memory",
+          "type": "blf",
+          "value": "1001",
+          "label": "Key of the old domain"
+        }
+      ]
     }
   ],
   "devices": [
