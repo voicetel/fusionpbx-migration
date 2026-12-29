@@ -6,6 +6,12 @@ attached by the Release workflow.
 
 ## Unreleased
 
+### Fixed
+
+- `map` records what a phone number did before it changes the number. When the answer
+  to that change was lost, the next run took the number for one that had always
+  pointed at `fusion-runtime`, and `teardown` could not restore it (#370).
+
 ## v0.4.4 — 2026-12-29
 
 **Upgrading from v0.4.3:** replace both binaries. The configuration does not have to
