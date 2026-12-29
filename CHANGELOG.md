@@ -141,6 +141,9 @@ attached by the Release workflow.
   conditions, which FreeSWITCH reads in the server's time zone; without it the
   runtime warns at start and the report names the dialplans, and the runbook
   says how to find the server's zone (#342).
+- The commands carry the time zone data themselves: on Debian 13, or a host
+  without `tzdata`, a domain zone such as `US/Eastern` was unknown and its time
+  conditions ran in the host's zone (#346).
 
 ## v0.4.2 — 2026-12-28
 
