@@ -6,16 +6,32 @@ import (
 	"strings"
 )
 
-// A phone that was dialed transfers the caller with a SIP REFER. FreeSWITCH
-// answers a blind one by transferring the caller's channel to the user part
-// of the Refer-To (sofia_handle_sip_i_refer → switch_ivr_session_transfer):
-// the dialplan runs for the CALLER, in the context the caller is in and with
-// the variables it has. The transferring extension plays no part.
+// A phone transfers the other party with a SIP REFER. FreeSWITCH answers a
+// blind one by transferring that party's channel to the user part of the
+// Refer-To (sofia_handle_sip_i_refer → switch_ivr_session_transfer): the
+// dialplan runs for the party that is TRANSFERRED, in the context it is in and
+// with the variables it has. The transferring extension plays no part.
 //
-// VoiceML does the same with <Dial referUrl>. It requests the dial's action
-// first, as for any call that ended, and discards that document; nothing in
-// the request tells a transfer from a hang-up. Then it requests the referUrl
-// and runs its document on the caller.
+// VoiceML does the same with <Dial referUrl>:
+//
+//   - The called phone transfers the caller. The dial's action is requested
+//     first, as for any call that ended, and its document discarded; nothing in
+//     the request tells a transfer from a hang-up. Then the referUrl is
+//     requested and its document runs on the caller.
+//   - The calling phone transfers the called party. The referUrl is requested
+//     for the called party's leg, which has a CallSid of its own, and its
+//     document runs there (see webhookCall). The caller goes on with the dial's
+//     action, which has no DialCallDuration then.
+
+// dialTransferred is the status resumeDial gets for such an action.
+const dialTransferred = "transferred"
+
+// callerTransferred reports whether a dial's action follows a transfer by the
+// calling phone. Any other bridge that ended has a duration; a conference has
+// none either, and resumeDial treats it as it does any conference.
+func (r *Request) callerTransferred() bool {
+	return r.DialCallStatus == "completed" && r.DialBridged == "true" && r.DialCallDuration == ""
+}
 
 // canRefer reports whether the current step rings a phone: a telephone number
 // cannot send a REFER, and VoiceML refuses one from a conference.
@@ -43,6 +59,9 @@ func (in *Interpreter) refer(sn *snapshot, sess *Session, c *Call, target, conte
 		sess.Vars = map[string]string{}
 	}
 	sess.Vars["hangup_after_bridge"] = "false" // switch_ivr_session_transfer
+	if c.Called && c.Caller != nil {
+		context = c.Context // user_outgoing_channel puts a user's leg in its own context
+	}
 	return in.voice(sn, sess, c, dest, context)
 }
 

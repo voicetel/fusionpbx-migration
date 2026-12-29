@@ -55,6 +55,10 @@ type CallSpec struct {
 	// initial VoiceUrl request, "in-progress" on action callbacks). Left unset
 	// when omitted, so existing scenarios keep their goldens.
 	CallStatus string `json:"call_status,omitempty"`
+	// Direction is the webhook's Direction form value. "outbound-dial" is a
+	// leg that a <Dial> called: destination is then the party on it, and
+	// caller_extension is not inherited from the scenario call.
+	Direction string `json:"direction,omitempty"`
 }
 
 // Step is one webhook invocation against the scenario's shared session.
@@ -64,8 +68,8 @@ type Step struct {
 	// dial (a <Dial action> callback), pin (call-flow PIN), confpin
 	// (conference-center PIN), pinnumber (pin_number.lua), read (the read
 	// application's digits callback), vm (*97 retrieval), vmtrans (voicemail
-	// <Record> transcribeCallback), refer (a called phone transfers the
-	// caller), confirm (the called party is asked before being connected) or
+	// <Record> transcribeCallback), refer (a phone transfers the other
+	// party), confirm (the called party is asked before being connected) or
 	// hangup.
 	Endpoint string `json:"endpoint"`
 	// Query carries the route's query parameters as the runtime put them on
@@ -80,6 +84,8 @@ type Step struct {
 	DialCallStatus string `json:"dial_call_status,omitempty"`
 	// DialBridged is the posted DialBridged.
 	DialBridged string `json:"dial_bridged,omitempty"`
+	// DialCallDuration is the posted DialCallDuration.
+	DialCallDuration string `json:"dial_call_duration,omitempty"`
 	// DialSipResponseCode is the posted DialSipResponseCode.
 	DialSipResponseCode string `json:"dial_sip_response_code,omitempty"`
 	// ParentCallSid is the caller's call, posted for the called party's leg
@@ -281,6 +287,9 @@ func runScenario(cfg *model.Config, name string, sc *Scenario, update bool) ([]S
 // field the override sets wins, the rest inherit.
 func mergeCallSpec(base, ov CallSpec) CallSpec {
 	out := base
+	if ov.Direction != "" {
+		out.Direction, out.CallerExtension = ov.Direction, ""
+	}
 	if ov.CallSid != "" {
 		out.CallSid = ov.CallSid
 	}
@@ -349,6 +358,7 @@ func request(in *runtime.Interpreter, cfg *model.Config, spec CallSpec, st *Step
 		"RecordingSid":  st.RecordingSid, "RecordingUrl": st.RecordingURL, "RecordingDuration": st.RecordingDuration,
 		"TranscriptionText": st.TranscriptionText, "TranscriptionStatus": st.TranscriptionStatus,
 		"ReferTransferTarget": st.ReferTransferTarget, "CallStatus": spec.CallStatus,
+		"Direction": spec.Direction, "DialCallDuration": st.DialCallDuration,
 	} {
 		if v != "" {
 			form.Set(k, v)

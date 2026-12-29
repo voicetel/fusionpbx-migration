@@ -62,6 +62,7 @@ type Call struct {
 	CallerIDName      string
 	To                string // raw To
 	From              string // raw From
+	Called            bool   // a <Dial> called this party; From is then the party's own address
 	Status            string // CallStatus: "ringing" until something answers the call
 
 	// Caller is the migrated extension that placed the call when it came
@@ -408,7 +409,7 @@ const (
 	EndpointRead      = "read"      // read application <Gather> callback
 	EndpointVM        = "vm"        // voicemail retrieval <Gather> callback (*97)
 	EndpointVMTrans   = "vmtrans"   // voicemail <Record> transcribeCallback
-	EndpointRefer     = "refer"     // <Dial referUrl>: the called phone transfers the caller
+	EndpointRefer     = "refer"     // <Dial referUrl>: a phone transfers the other party
 	EndpointConfirm   = "confirm"   // url of a <Dial> target: asks the called party (confirm.go)
 	EndpointHangup    = "hangup"    // status callback: call ended
 )
@@ -430,6 +431,9 @@ type Request struct {
 	// DialBridged is "false" when the called party hung up before the
 	// caller was connected; DialCallStatus may be completed all the same.
 	DialBridged string
+	// DialCallDuration is how long the parties talked. A dial that ended
+	// because the calling phone transferred the called party has none.
+	DialCallDuration string
 	// ParentCallSid is the caller's call, on a request for a <Dial> target.
 	ParentCallSid string
 	// DialSipResponseCode is the called phone's final SIP status.
@@ -534,6 +538,9 @@ func (in *Interpreter) Handle(r Request) ([]byte, error) {
 				e.note("the dial ended after a conversation and the call's state is lost; hanging up")
 				e.hangup()
 			}, false), nil
+		}
+		if r.callerTransferred() {
+			status = dialTransferred
 		}
 		return in.callback(sn, sess, c, func(e *exec) { e.resumeDial(q.Get("seq"), status, r.DialSipResponseCode, rec) }, true), nil
 	case EndpointPIN:
@@ -814,9 +821,13 @@ func (in *Interpreter) buildVars(sn *snapshot, c *Call, sess *Session, fresh boo
 	}
 	// Dialplans set call_direction and test before that whether it is empty.
 	// Only a call from outside that is already in a domain's context has it:
-	// the public dialplan that sent it there exported it.
+	// the public dialplan that sent it there exported it. A party outside that a
+	// phone called has what the outbound route exported.
 	if _, ok := channel["call_direction"]; !ok && c.Caller == nil && !isPublicContext(c.Context) {
 		channel["call_direction"] = "inbound"
+		if c.Called {
+			channel["call_direction"] = "outbound"
+		}
 	}
 	// The caller profile's username is the From user, authenticated or not.
 	if _, ok := channel["username"]; !ok {
