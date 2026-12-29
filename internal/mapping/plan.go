@@ -540,6 +540,14 @@ func planACLs(cfg *model.Config, opts Options, domainByName map[string]*model.Do
 				})
 				continue
 			}
+			if prefix == "0" {
+				res.Ops = append(res.Ops, Op{
+					Kind: "ip_address",
+					SkipReason: fmt.Sprintf("allow node %s: every address, and VoiceML has no such entry: it takes the prefix length 0 as none given and admits %s only; "+
+						"calls need a password instead", cidr, ip),
+				})
+				continue
+			}
 			if denied := deniedWithin(acl.Nodes, cidr); denied != "" {
 				res.Ops = append(res.Ops, Op{
 					Kind: "ip_address",
