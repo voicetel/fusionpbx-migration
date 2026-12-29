@@ -2900,6 +2900,7 @@
       "name": "support-ring",
       "extension": "8300",
       "strategy": "simultaneous",
+      "cid_name_prefix": "Support",
       "destinations": [
         {
           "number": "1001",

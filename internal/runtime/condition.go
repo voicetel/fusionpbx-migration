@@ -254,7 +254,7 @@ func profileFieldValue(lowerName string, c *Call, v *Vars) string {
 	case "caller_id_number", "ani":
 		return c.CallerIDNumber
 	case "caller_id_name":
-		return c.CallerIDName
+		return c.callerName()
 	case "context":
 		return c.Context
 	case "uuid":
