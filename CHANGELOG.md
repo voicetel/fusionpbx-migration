@@ -31,6 +31,9 @@ attached by the Release workflow.
 - An IVR option can use `{caller_id_number}`, `{caller_id_name}`, `{accountcode}` and
   `{uuid}`, as in FusionPBX. They were passed on as text (#378). Other variables, such
   as `${domain_name}`, are not filled in there, as FusionPBX drops the `$` (#382).
+- An IVR option that matches digits with a regular expression fills in `{group.1}` to
+  `{group.3}` like `$1` to `$3`, and keeps only the digit of `$0`, `$4` and higher, as
+  in FusionPBX. `transfer 100$0` went to another extension than there (#393).
 - `model --out` refuses to write over the snapshot's `meta.json` and tables, and
   `verify --json` over the suite's `ir.json` and anything in `cases/` (#379). `codes`
   and `devices` refuse a `--state` that is the IR.
