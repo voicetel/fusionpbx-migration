@@ -91,7 +91,7 @@ func (r *Report) Text() string {
 	fmt.Fprintf(&out, "FusionPBX %s → VoiceML migration report (%s)\n",
 		r.Meta.FusionVersion, r.GeneratedAt.Format(time.RFC3339))
 	if !r.Meta.BaselineOK {
-		out.WriteString("WARNING: source version is outside the supported range 4.4.0-baseline..master\n")
+		out.WriteString("WARNING: source version is outside the supported range, 4.5.11 to master\n")
 	}
 	fmt.Fprintf(&out, "  migrated=%d approximated=%d not-migratable=%d manual-follow-up=%d\n",
 		r.Summary[StatusMigrated], r.Summary[StatusApproximated],

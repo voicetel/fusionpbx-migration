@@ -54,12 +54,15 @@ func snapshot(t *testing.T, version string, tables map[string][]map[string]strin
 
 func TestVersionInRange(t *testing.T) {
 	cases := map[string]bool{
-		"4.4.0":     true, // the 4.4.0-baseline "git describe"
+		"4.4.0":     false, // the release of 2018, not the 4.4.0-baseline
+		"4.4.1":     false,
+		"4.5.10":    false,
 		"4.5.11":    true, // what the baseline software class reports
 		"5.6.4-dev": true, // master
-		"4.4":       true,
+		"4.5.12":    true,
+		"4.5":       false,
 		"5.0":       true,
-		"4.3.9":     false, // below floor
+		"4.3.9":     false,
 		"3.9":       false,
 		"":          false, // never guess when the version is absent
 		"garbage":   false,
