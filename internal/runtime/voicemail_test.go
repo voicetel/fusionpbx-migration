@@ -147,7 +147,7 @@ func TestVoicemailRetrieval_DeleteHidesMessage(t *testing.T) {
 
 	// Delete the first message → advance to the second (not back to menu).
 	got := string(in.RunVoicemailDigits(vmCallerCall("*97", "1000"), "7"))
-	if !strings.Contains(got, "Message deleted.") || !strings.Contains(got, "1 2 1 6 5 2 8 0 9 1 1") {
+	if !strings.Contains(got, "Message deleted.") || !strings.Contains(got, "1 2 1 6 5 5 5 0 1 0 5") {
 		t.Fatalf("after delete, should play the second message:\n%s", got)
 	}
 
