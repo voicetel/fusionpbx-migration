@@ -95,7 +95,7 @@ func parseFlags(args []string) (*options, error) {
 	fs.Var(&o.configs, "config", "path to runtime.json (written by fusion-migrate map --execute); repeat to serve several tenants from one process")
 	fs.StringVar(&o.baseURL, "base-url", "", "public https base URL of this runtime as VoiceML calls it (required)")
 	fs.Var(&o.authTokenFiles, "auth-token-file", "file holding a tenant API key used to verify X-Twilio-Signature (or $FUSION_RUNTIME_AUTH_TOKEN); repeat once per --config, paired by order")
-	fs.StringVar(&o.stateFile, "state-file", "", "persist the voicemail index and what users change by phone (call flows, follow-me, forwarding, do not disturb, agent logins, voicemail PINs) here (single tenant; recommended)")
+	fs.StringVar(&o.stateFile, "state-file", "", "persist the voicemail index and what users change by phone (call flows, follow-me, forwarding, do not disturb, agent logins, voicemail PINs) here (single tenant; recommended). With --store, an empty store takes over this file once")
 	fs.StringVar(&o.storeMode, "store", "", `shared state store: "postgres" keeps sessions and toggles in PostgreSQL (--store-dsn), so a restart or a second instance keeps calls alive`)
 	fs.StringVar(&o.storeDSN, "store-dsn", "", "PostgreSQL DSN for --store=postgres (or $FUSION_RUNTIME_STORE_DSN)")
 	fs.StringVar(&o.storeTenant, "store-tenant", "", "label isolating co-hosted runtimes sharing one store database (default: fusion-runtime; with several --config files each adds its file name)")
@@ -358,6 +358,11 @@ func buildTenants(o *options, tokens []string, storeDSN string) (tenants []*tena
 				return nil, nil, err
 			}
 			closers = append(closers, tenStore)
+			if o.stateFile != "" { // a store without state takes it over
+				if err := in.UseStateFile(o.stateFile); err != nil {
+					return nil, nil, err
+				}
+			}
 			if err := in.UseStore(tenStore); err != nil {
 				return nil, nil, err
 			}

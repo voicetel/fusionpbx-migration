@@ -280,8 +280,9 @@ func (in *Interpreter) LiveSessions() int { return in.sessions.len() }
 func (in *Interpreter) UseStateFile(path string) error { return in.toggles.load(path) }
 
 // UseStore makes sessions and toggles live in a shared Store (a restart or a
-// second instance keeps serving calls mid-flow). Errors from the Store degrade to the in-memory path; see the
-// Store contract.
+// second instance keeps serving calls mid-flow). After UseStateFile, a Store
+// without toggles takes over the file's. Later errors from the Store degrade to
+// the in-memory path; see the Store contract.
 func (in *Interpreter) UseStore(s Store) error {
 	if err := in.toggles.useStore(s); err != nil {
 		return fmt.Errorf("runtime: load state from store: %w", err)

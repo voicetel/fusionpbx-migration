@@ -327,6 +327,7 @@ func TestPostgresStore_Live(t *testing.T) {
 	if tg, _, err := other.LoadToggles(""); err != nil || tg != nil {
 		t.Errorf("another tenant's toggles: %v, %v", tg, err)
 	}
+	storeTakesOverStateFile(t, other)
 }
 
 func TestMemStoreContract(t *testing.T) {
@@ -634,6 +635,72 @@ func TestLostStateAfterDial(t *testing.T) {
 }
 
 // The ledger of fusion-migrate must not become the runtime's state file.
+func TestStoreTakesOverStateFile(t *testing.T) { storeTakesOverStateFile(t, newMemStore()) }
+
+// storeTakesOverStateFile moves a site from a state file to st, which must
+// have no toggles.
+func storeTakesOverStateFile(t *testing.T, st Store) {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "state.json")
+	write := func(pin string) {
+		t.Helper()
+		old := newToggleState()
+		if err := old.load(path); err != nil {
+			t.Fatal(err)
+		}
+		if err := old.change(func(s *toggleState) {
+			s.Mailboxes["box"] = MailboxSettings{Password: pin}
+			s.VoicemailIndex["RE1"] = &VMIndexEntry{SID: "RE1", BoxUUID: "box"}
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	start := func(file bool) *toggleState {
+		t.Helper()
+		s := newToggleState()
+		if file {
+			if err := s.load(path); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if err := s.useStore(st); err != nil {
+			t.Fatal(err)
+		}
+		return s
+	}
+	check := func(why string, s *toggleState, pin string) {
+		t.Helper()
+		if s.Mailboxes["box"].Password != pin || s.VoicemailIndex["RE1"] == nil {
+			t.Errorf("%s: mailboxes %v, index %v", why, s.Mailboxes, s.VoicemailIndex)
+		}
+	}
+	if s := start(true); !s.empty() { // a file that is not there yet
+		t.Errorf("state out of nowhere: %+v", s.Mailboxes)
+	}
+	write("1111")
+	first := start(true)
+	check("the file is copied", first, "1111")
+	check("without the file", start(false), "1111")
+
+	// The store's state is the later one.
+	if err := first.change(func(s *toggleState) { s.Mailboxes["box"] = MailboxSettings{Password: "2222"} }); err != nil {
+		t.Fatal(err)
+	}
+	check("the store wins over the file", start(true), "2222")
+	write("3333")
+	check("the file is not read again", start(true), "2222")
+}
+
+func TestStoreAwayAtTakeover(t *testing.T) {
+	s, st := newToggleState(), newMemStore()
+	s.path = filepath.Join(t.TempDir(), "state.json")
+	s.CallFlow["cf"] = "true"
+	st.setFails(true)
+	if err := s.useStore(st); err == nil {
+		t.Error("started without copying the state file")
+	}
+}
+
 func TestStateFileRefusesMigrationLedger(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "state.json")
 	ledger := `{"account_sid":"AC1","created":{},"passwords":{"x1":{"password":"p"}}}`
