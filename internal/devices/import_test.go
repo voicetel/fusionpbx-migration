@@ -300,6 +300,42 @@ func TestAccessThatPhonesDoNotHave(t *testing.T) {
 	}
 }
 
+// VoiceML Apps has the credential by the sid of the SIP domain, and serves the
+// phones of a domain without one to anybody.
+func TestAccessOfADomainMadeAgain(t *testing.T) {
+	for name, change := range map[string]func(*mapping.State){
+		"another sid": func(s *mapping.State) {
+			s.Created["sip_domain:dom-1"] = mapping.Created{Sid: "SD2", Kind: "sip_domain"}
+		},
+		"older ledger": func(s *mapping.State) {
+			s.ProvisioningAccess["dom-1"] = mapping.AccessCredential{Username: "phones", Password: "Phones-Pass-1"}
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			a, c := newApps(t)
+			state, cfg := mapped(), site(mac1)
+			run(t, importer(c, state), cfg)
+			change(state)
+			clear(a.access)
+			a.requests = nil
+			cfg.Domains[0].Settings = nil // the phones keep what they have, whatever the source says now
+			if got, want := run(t, importer(c, state), cfg), "access pbx.example.com=created "+mac1+"=updated"; got != want {
+				t.Errorf("results = %s, want %s", got, want)
+			}
+			sid := state.Created["sip_domain:dom-1"].Sid
+			if acc := a.access[sid]; acc["username"] != "phones" || acc["password"] != "Phones-Pass-1" {
+				t.Errorf("access of %s = %v", sid, acc)
+			}
+			if i, j := slices.Index(a.requests, "PUT access/"+sid), slices.Index(a.requests, "POST desk-phones/import"); i < 0 || i > j {
+				t.Errorf("the credential must come before the phones: %v", a.requests)
+			}
+			if got, want := run(t, importer(c, state), cfg), "access pbx.example.com=unchanged "+mac1+"=updated"; got != want {
+				t.Errorf("next run = %s, want %s", got, want)
+			}
+		})
+	}
+}
+
 func TestAccessModes(t *testing.T) {
 	for name, tc := range map[string]struct {
 		change func(*Importer, *model.Config, *apps)

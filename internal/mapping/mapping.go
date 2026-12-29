@@ -53,9 +53,12 @@ type ImportedDevice struct {
 
 // AccessCredential protects the configuration files of a domain's phones.
 type AccessCredential struct {
-	Domain   string `json:"domain"`
-	Username string `json:"username"`
-	Password string `json:"password"`
+	Domain string `json:"domain"`
+	// DomainSid is the SIP domain it was set for. One that was made again
+	// has another sid, and no credential.
+	DomainSid string `json:"domain_sid,omitempty"`
+	Username  string `json:"username"`
+	Password  string `json:"password"`
 }
 
 // Created records one provisioned VoiceML resource.
