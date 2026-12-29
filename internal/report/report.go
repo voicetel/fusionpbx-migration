@@ -299,6 +299,10 @@ func (b *builder) codes(now time.Time) {
 		b.add("softphone activation", "", StatusManualFollowUp,
 			fmt.Sprintf("%d app provision code(s) have expired; run fusion-migrate codes again for the apps that were not signed in", expired))
 	}
+	if unusable := len(b.ledger.Codes) - expired - len(list); unusable > 0 {
+		b.add("softphone activation", "", StatusManualFollowUp,
+			fmt.Sprintf("%d app provision code(s) are no longer usable (the extension is disabled, or its credential or SIP domain was replaced); run fusion-migrate codes --execute again for them", unusable))
+	}
 }
 
 // devices reports the desk phones: how many can be imported, what is lost on

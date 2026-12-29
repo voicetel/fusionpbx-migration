@@ -376,13 +376,24 @@ func TestProvisionCodesAreSummarized(t *testing.T) {
 		"e3": {Code: "EEEE-FFFF", ExpiresAt: now.AddDate(0, 0, 9), CredentialSid: "CRold"}, // neither
 	}}
 	txt := Build(testConfig(), ledger, now).Text()
-	for _, want := range []string{"1 app provision code(s) to hand out", "2027-01-04", "1 app provision code(s) have expired"} {
+	for _, want := range []string{"1 app provision code(s) to hand out", "2027-01-04", "1 app provision code(s) have expired", "1 app provision code(s) are no longer usable"} {
 		if !strings.Contains(txt, want) {
 			t.Errorf("report lacks %q", want)
 		}
 	}
 	if strings.Contains(txt, "AAAA") {
 		t.Error("the report contains a code")
+	}
+	// An unexpired unusable code alone is reported, and not as expired.
+	only := &mapping.State{Created: map[string]mapping.Created{"credential:e1": {Sid: "CR1"}}, Codes: map[string]mapping.ProvisionCode{
+		"e1": {Code: "AAAA-BBBB", ExpiresAt: now.AddDate(0, 0, 9), CredentialSid: "CRold"},
+	}}
+	txt = Build(testConfig(), only, now).Text()
+	if !strings.Contains(txt, "1 app provision code(s) are no longer usable") {
+		t.Errorf("report lacks unusable-code notice:\n%s", txt)
+	}
+	if strings.Contains(txt, "have expired") || strings.Contains(txt, "to hand out") {
+		t.Errorf("unusable code reported as valid or expired:\n%s", txt)
 	}
 }
 
