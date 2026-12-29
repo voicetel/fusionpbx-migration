@@ -16,6 +16,9 @@ attached by the Release workflow.
   and `teardown` left them in VoiceML Apps (#372).
 - A mailbox that forwards its messages without keeping them keeps a message when all
   the mailboxes it forwards to were deleted. The message was in no mailbox (#373).
+- `map`, `report` and `status` refuse to write over a file they read. A `--runtime-out`
+  that was the ledger replaced it, with the generated passwords and what `teardown`
+  needs; `report --out` and `status --json` could replace the ledger or the IR (#374).
 
 ## v0.4.4 — 2026-12-29
 

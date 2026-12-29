@@ -319,3 +319,38 @@ func TestModelWarnsAboutLostAudioURLs(t *testing.T) {
 		t.Errorf("want a warning about 5 files: %s", out)
 	}
 }
+
+func TestOutputsDoNotReplaceInputs(t *testing.T) {
+	dir := t.TempDir()
+	ir, state := filepath.Join(dir, "ir.json"), filepath.Join(dir, "state.json")
+	content := map[string]string{ir: `{"domains":[{"uuid":"d1","name":"x"}]}`, state: `{"account_sid":"AC1","created":{}}`}
+	for path, text := range content {
+		if err := os.WriteFile(path, []byte(text), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	tenant := []string{"--ir", ir, "--execute", "--base-url", "https://127.0.0.1:1", "--account-sid", "AC1", "--runtime-base-url", "https://rt"}
+	t.Setenv("VOICEML_API_KEY", "k")
+	for name, tc := range map[string]struct {
+		run  func([]string) error
+		args []string
+	}{
+		"runtime document over the ledger": {cmdMap, append(tenant[:len(tenant):len(tenant)], "--state", state, "--runtime-out", dir+"/./state.json")},
+		"runtime document over the IR":     {cmdMap, append(tenant[:len(tenant):len(tenant)], "--state", state, "--runtime-out", ir)},
+		"ledger over the IR":               {cmdMap, append(tenant[:len(tenant):len(tenant)], "--state", ir)},
+		"report over the IR":               {cmdReport, []string{"--ir", ir, "--out", ir}},
+		"report over the ledger":           {cmdReport, []string{"--ir", ir, "--state", state, "--out", state}},
+		"status over the IR":               {cmdStatus, []string{"--ir", ir, "--state", state, "--json", ir}},
+		"status over the ledger":           {cmdStatus, []string{"--ir", ir, "--state", state, "--json", state}},
+		"codes over the ledger":            {cmdCodes, []string{"--ir", ir, "--state", state, "--out", state}},
+	} {
+		if err := tc.run(tc.args); err == nil || !strings.Contains(err.Error(), "would be overwritten") {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	for path, text := range content {
+		if got, err := os.ReadFile(path); err != nil || string(got) != text {
+			t.Errorf("%s changed: %s %v", path, got, err)
+		}
+	}
+}
