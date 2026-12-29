@@ -19,6 +19,7 @@ func (in *Interpreter) Webhook(domainUUID, endpoint string, query, form url.Valu
 		FinishedOnKey:       form.Get("FinishedOnKey"),
 		DialCallStatus:      form.Get("DialCallStatus"),
 		DialBridged:         form.Get("DialBridged"),
+		DialCallDuration:    form.Get("DialCallDuration"),
 		ParentCallSid:       form.Get("ParentCallSid"),
 		DialSipResponseCode: form.Get("DialSipResponseCode"),
 		RecordingSid:        form.Get("RecordingSid"),
@@ -35,8 +36,18 @@ func (in *Interpreter) Webhook(domainUUID, endpoint string, query, form url.Valu
 // Voice SDK client named after an extension (From client:<ext>) is an internal
 // call; every other call is an inbound call in the public context. That includes
 // a carrier's call to the SIP domain, which has SIP addresses for both parties.
+//
+// A leg that a <Dial> called has a dialplan of its own after the calling phone
+// transferred it. The party at the other end of it is then the one in To:
+// FreeSWITCH turns the caller ID around (switch_channel_sort_cid), and an
+// extension's leg has the extension's directory variables like a call it placed
+// (user_outgoing_channel).
 func (in *Interpreter) webhookCall(domainUUID string, form url.Values) *Call {
 	from, to := withoutReferences(form.Get("From")), withoutReferences(form.Get("To"))
+	called := strings.EqualFold(form.Get("Direction"), "outbound-dial")
+	if called {
+		from, to = to, from
+	}
 	c := &Call{
 		CallSid:           form.Get("CallSid"),
 		DomainUUID:        domainUUID,
@@ -47,6 +58,7 @@ func (in *Interpreter) webhookCall(domainUUID string, form url.Values) *Call {
 		CallerIDName:      withoutReferences(form.Get("CallerName")),
 		To:                to,
 		From:              from,
+		Called:            called,
 		Status:            strings.ToLower(form.Get("CallStatus")),
 	}
 	if x, dialed, ok := in.ResolveSIPCaller(domainUUID, from, to); ok {
