@@ -7,8 +7,10 @@ package mapping
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"maps"
+	"net/http"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -340,7 +342,8 @@ func (e *Executor) executePhone(op Op) OpResult {
 	number := op.Form.Get("PhoneNumber")
 
 	entry, note := e.State.Created[op.Key], ""
-	if entry.Sid == "" {
+	known := entry.Sid != ""
+	if !known {
 		q := url.Values{"PhoneNumber": {number}}
 		resp, err := e.Client.Get("/IncomingPhoneNumbers", q)
 		if err != nil {
@@ -361,6 +364,12 @@ func (e *Executor) executePhone(op Op) OpResult {
 		if fallback, _ := row["voice_fallback_url"].(string); fallback != "" {
 			note = fmt.Sprintf("%s keeps its VoiceFallbackUrl %s, which gets its calls when fusion-runtime fails; remove it by hand if it belongs to the former setup", number, fallback)
 		}
+		// Before the change: when its answer is lost, the next run finds the
+		// number pointing at the runtime and cannot tell what it did before.
+		e.State.Created[op.Key] = entry
+		if err := e.persist(); err != nil {
+			return OpResult{Op: op, Status: "failed", Sid: entry.Sid, Error: err.Error()}
+		}
 	}
 
 	form := url.Values{}
@@ -373,13 +382,20 @@ func (e *Executor) executePhone(op Op) OpResult {
 	form.Set("VoiceApplicationSid", "")
 
 	_, err := e.Client.Update("/IncomingPhoneNumbers/"+entry.Sid, form)
-	if isNotFound(err) && e.State.Created[op.Key].Sid != "" {
+	if isNotFound(err) && known {
 		// Released since the last run, and possibly claimed again.
 		delete(e.State.Created, op.Key)
 		return e.executePhone(op)
 	}
 	if err != nil {
-		return OpResult{Op: op, Status: "failed", Sid: entry.Sid, Error: err.Error()}
+		res := OpResult{Op: op, Status: "failed", Sid: entry.Sid, Error: err.Error()}
+		if !known && refused(err) {
+			delete(e.State.Created, op.Key)
+			if err := e.persist(); err != nil {
+				res.Error += "; " + err.Error()
+			}
+		}
+		return res
 	}
 	if entry.Previous != nil {
 		previous := *entry.Previous
@@ -388,6 +404,13 @@ func (e *Executor) executePhone(op Op) OpResult {
 	}
 	e.State.Created[op.Key] = entry
 	return OpResult{Op: op, Status: "updated", Sid: entry.Sid, Note: note}
+}
+
+// refused reports whether VoiceML answered that it did not make a change. After
+// any other failure the change may have been made.
+func refused(err error) bool {
+	var answer *APIError
+	return errors.As(err, &answer) && answer.Status < 500 && answer.Status != http.StatusTooManyRequests
 }
 
 // resolveRefs substitutes every {state:<key>} with the recorded sid. An
