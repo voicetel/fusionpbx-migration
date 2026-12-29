@@ -160,22 +160,27 @@ func (e *exec) menuItems(menu *model.IVRMenu, digits string) []planItem {
 	chosen := false // an option of exactly these digits is no direct dial
 	for _, o := range menu.Options {
 		data := ""
+		var caps []string
 		if strings.HasPrefix(o.Digits, "/") {
 			re := compileRegex(o.Digits)
 			if re == nil {
 				continue
 			}
-			caps := re.FindStringSubmatch(digits)
-			if caps == nil {
+			if caps = re.FindStringSubmatch(digits); caps == nil {
 				continue
 			}
-			o.Param = substituteCaptures(o.Param, caps)
 		} else if o.Digits != digits {
 			continue
 		} else if o.Action != "" {
 			chosen = true
 		}
+		// ivr.conf.lua transforms the param before FreeSWITCH substitutes
+		// regex captures: only $1..$3 survive the sanitize, and {group.N}
+		// becomes $N for that substitution.
 		o.Param = optionParam(o.Param)
+		if caps != nil {
+			o.Param = substituteCaptures(o.Param, caps)
+		}
 		app := strings.ToLower(strings.TrimSpace(o.Action))
 		if app != "menu-back" {
 			app, data = resolveIVROption(o)

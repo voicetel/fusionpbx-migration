@@ -161,6 +161,17 @@ func TestIVROptionParamSanitize(t *testing.T) {
 	}
 }
 
+// ivr.conf.lua transforms the param before FreeSWITCH substitutes captures:
+// $0 and $4 lose their $, while {group.1} becomes $1 and substitutes.
+func TestIVROptionCaptureOrder(t *testing.T) {
+	cfg := nativeCfg()
+	cfg.IVRMenus[0].Options = []model.IVRMenuOption{{Digits: `/^(5)$/`, Action: "menu-exec-app", Param: "playback http://cdn/x-$0-$4-{group.1}-$1.wav"}}
+	got := menuCall(t, rinterp(cfg), "5")
+	if !strings.Contains(got, "<Play>http://cdn/x-0-4-5-5.wav</Play>") {
+		t.Errorf("got %s, want 0-4-5-5", got)
+	}
+}
+
 // A reference that is not one of the four placeholders stays literal after
 // its $ is dropped; it must not expand through the runtime's variable table.
 func TestIVROptionSanitizeInMenu(t *testing.T) {
