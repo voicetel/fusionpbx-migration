@@ -187,9 +187,10 @@ fixtures and the reference suite.
   the platform (VoiceML Apps provisions desk phones from the FusionPBX
   template corpus, and `fusion-migrate devices` imports the inventory as
   shipped in #1–#3). BLF of extension calls is provided by VoiceML's SIP
-  servers (`Event: dialog`; lab-proven only, cross-server BLF awaits rollout), so migrated BLF keys need a check rather than
-  being a pure gap (#288); the operator panel, online/offline presence and
-  feature lamps remain unimplemented.
+  servers (`Event: dialog`, also between phones on different SIP servers; tested
+  with test phones, not yet with a migrated phone), so migrated BLF keys need a
+  check rather than being a pure gap (#288); the operator panel, online/offline
+  presence and feature lamps remain unimplemented.
 - VoiceML platform changes — if gaps justify new platform features
   (voicemail being the obvious candidate), those become separate VoiceML
   MCP tasks. Platform capabilities that already exist (BYOC trunks, per-domain

@@ -41,7 +41,7 @@ func testConfig() *model.Config {
 		},
 		Destinations: []model.Destination{
 			{UUID: "ds1", Number: "8025550102", Type: "inbound", Enabled: true},
-			{UUID: "ds2", Number: `^\+?1?(21652859\d\d)$`, Type: "inbound", Enabled: true},
+			{UUID: "ds2", Number: `^\+?1?(21655501\d\d)$`, Type: "inbound", Enabled: true},
 		},
 		Warnings: []model.Warning{{Feature: "dialplans", ObjectID: "p1", Detail: "not valid RE2"}},
 		Unmapped: []model.UnmappedRow{

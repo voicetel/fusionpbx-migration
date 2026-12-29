@@ -8,7 +8,7 @@ import (
 	"fusionpbx-migration/internal/model"
 )
 
-// IVR menus as ivr_menu.lua runs them at the 4.4.0-baseline baseline; those of the
+// IVR menus as ivr_menu.lua runs them at the 4.4.0-baseline; those of the
 // ivr application are in ivr_native.go. The script:
 //
 //	menu():  tries++ (give up once tries reach max_failures);

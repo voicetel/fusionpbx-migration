@@ -244,7 +244,7 @@ func TestTransferBudgetVariableSemantics(t *testing.T) {
 }
 
 // referLeg is VoiceML's request after the calling phone transferred the called
-// party (a VoiceML change (live 2026-12-28)): the call is that party's leg.
+// party (live since 2026-12-28): the call is that party's leg.
 func referLeg(t *testing.T, in *Interpreter, from, to, target string) (string, url.Values) {
 	t.Helper()
 	form := url.Values{

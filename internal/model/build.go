@@ -60,7 +60,7 @@ func Build(sd *ingest.SnapshotDir) (*Config, error) {
 	return cfg, nil
 }
 
-// floorVersion is the 4.4.0-baseline baseline ("git describe" 4.4.0; its
+// floorVersion is the 4.4.0-baseline ("git describe" 4.4.0; its
 // software class reports 4.5.11). Anything at or above 4.4 is in range; the
 // ceiling is master, which we cannot bound by number, so no upper check.
 var floorVersion = []int{4, 4}
@@ -86,7 +86,7 @@ func versionInRange(v string) bool {
 }
 
 // parseVersion extracts leading dotted numeric components ("5.6.4-dev" →
-// [5 6 4]; "4.4.0" → [4 4 0 5098]).
+// [5 6 4]; "4.4.0" → [4 4 0]).
 func parseVersion(v string) []int {
 	v = strings.TrimSpace(v)
 	var out []int
@@ -1080,7 +1080,7 @@ func (b *builder) queues() {
 // ---------------------------------------------------------------------------
 
 func (b *builder) conferences() {
-	// Installs at the 4.4.0-baseline baseline keep room PINs on v_meetings
+	// Installs at the 4.4.0-baseline keep room PINs on v_meetings
 	// (joined via meeting_uuid); later versions carry them on the room row.
 	meetings := map[string]map[string]string{}
 	for _, row := range b.rows("v_meetings") {

@@ -68,7 +68,7 @@ func parseCreateTableLine(line string) (table string, ok bool) {
 
 // booleanTypeToken reports whether a CREATE TABLE column line declares a
 // boolean column: the type is the second field of "\tname type …," and
-// FusionPBX master declares its flags as `boolean` (the 4.4.0-baseline baseline
+// FusionPBX master declares its flags as `boolean` (the 4.4.0-baseline
 // had them as text, where pg_dump already writes true/false verbatim).
 func booleanTypeToken(columnLine string) bool {
 	fields := strings.Fields(strings.TrimSpace(columnLine))
