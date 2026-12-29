@@ -260,13 +260,19 @@ func enabledCount[T any](items []T, enabled func(T) bool) int {
 // extensionSpeech is the effective language/dialect voice an extension asks
 // for when it differs from the defaults (en/us callie); "" when it does not.
 func extensionSpeech(e model.Extension) string {
+	return speechSetting(e.Language, e.Dialect, e.Voice)
+}
+
+// speechSetting describes a non-default language/dialect and voice, "" for
+// the stock en/us callie defaults.
+func speechSetting(language, dialect, voice string) string {
 	or := func(v, def string) string {
 		if v == "" {
 			return def
 		}
 		return v
 	}
-	language, dialect, voice := or(e.Language, "en"), or(e.Dialect, "us"), or(e.Voice, "callie")
+	language, dialect, voice = or(language, "en"), or(dialect, "us"), or(voice, "callie")
 	if language == "en" && dialect == "us" && voice == "callie" {
 		return ""
 	}
@@ -963,6 +969,16 @@ func (b *builder) simpleFeatures() {
 	if n := len(b.cfg.IVRMenus); n > 0 {
 		b.add("ivr_menus", "", StatusApproximated,
 			fmt.Sprintf("%d IVR menu(s) follow what their dialplan runs, the ivr application or ivr_menu.lua: long/short greetings, digit length, timeouts and failures, regex options with $1, direct dial, exit action, and with the ivr application the PIN and sub-menus; confirm macros, TTS and ringback are not reproduced", n))
+		for _, m := range b.cfg.IVRMenus {
+			if speech := speechSetting(m.Language, m.Dialect, m.Voice); speech != "" {
+				id := m.Name
+				if id == "" {
+					id = m.UUID
+				}
+				b.add("ivr_menus", id, StatusManualFollowUp,
+					"uses language/voice "+speech+" (ivr_menu_language/dialect/voice); fusion-runtime speaks its Say prompts in English and plays the configured menu sounds, so review what callers hear")
+			}
+		}
 	}
 	if n := len(b.cfg.RingGroups); n > 0 {
 		b.add("ring_groups", "", StatusApproximated,
