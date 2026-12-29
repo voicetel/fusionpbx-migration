@@ -329,14 +329,15 @@ func TestBuild_VoicemailOptionsSortedByOrder(t *testing.T) {
 }
 
 func TestBuildWarnsOfAnInvalidVoicemailOptionPattern(t *testing.T) {
-	option := func(digits string) map[string]string {
-		return map[string]string{"voicemail_uuid": "v1", "voicemail_option_digits": digits,
+	option := func(box, digits string) map[string]string {
+		return map[string]string{"voicemail_uuid": box, "voicemail_option_digits": digits,
 			"voicemail_option_action": "menu-exec-app", "voicemail_option_param": "transfer 1001 XML example.com"}
 	}
 	cfg, err := Build(snapshot(t, "5.0", map[string][]map[string]string{
-		"v_domains":           {{"domain_uuid": "d1", "domain_name": "example.com"}},
-		"v_voicemails":        {{"voicemail_uuid": "v1", "domain_uuid": "d1", "voicemail_id": "1000"}},
-		"v_voicemail_options": {option("1"), option(`^(\d+)$`), option(`^(\d+$`)},
+		"v_domains": {{"domain_uuid": "d1", "domain_name": "example.com"}},
+		"v_voicemails": {{"voicemail_uuid": "v1", "domain_uuid": "d1", "voicemail_id": "1000"},
+			{"voicemail_uuid": "v2", "domain_uuid": "d1", "voicemail_id": "1002", "voicemail_enabled": "false"}},
+		"v_voicemail_options": {option("v1", "1"), option("v1", `^(\d+)$`), option("v1", `^(\d+$`), option("v2", `^(\d+$`)},
 	}))
 	if err != nil {
 		t.Fatal(err)
