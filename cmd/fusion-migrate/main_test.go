@@ -225,6 +225,24 @@ func TestMapPruneDryRun(t *testing.T) {
 	}
 }
 
+func TestIngestIncludeTableMustExist(t *testing.T) {
+	dir := t.TempDir()
+	snap := filepath.Join(dir, "snapshot")
+	if err := cmdIngest([]string{"--source", fixtureDB(t), "--out", snap, "--include-table", "v_xml_cdr"}); err != nil {
+		t.Fatalf("existing include table refused: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(snap, "v_xml_cdr.json")); err != nil {
+		t.Fatalf("included table not captured: %v", err)
+	}
+	if err := cmdIngest([]string{"--source", fixtureDB(t), "--out", filepath.Join(dir, "typo"), "--include-table", "v_xml_crd"}); err == nil ||
+		!strings.Contains(err.Error(), "--include-table") || !strings.Contains(err.Error(), "v_xml_crd") {
+		t.Fatalf("unknown include table accepted: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "typo", "meta.json")); !os.IsNotExist(err) {
+		t.Error("snapshot was written despite a bad include table")
+	}
+}
+
 func TestIngestRefusesSourceWithoutDomains(t *testing.T) {
 	dir := t.TempDir()
 	dump := filepath.Join(dir, "schema.sql")
