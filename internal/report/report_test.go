@@ -1146,3 +1146,32 @@ func TestReportNamesLostSIPHeaders(t *testing.T) {
 	}
 	t.Error("the report does not name the Alert-Info header")
 }
+
+// The status in v_call_center_agents is the edit form's, not today's.
+func TestReportNamesAgentsNotAvailable(t *testing.T) {
+	cfg := testConfig()
+	cfg.Queues = []model.Queue{
+		{UUID: "q1", Name: "support", Extension: "7300", Agents: []model.QueueAgent{
+			{UUID: "a1", Name: "zoe", Status: "Available"},
+			{UUID: "a2", Name: "bob", Status: "Logged Out", PIN: "1234"},
+			{UUID: "a3", Name: "cas", Status: "On Break"},
+		}},
+		{UUID: "q2", Name: "sales", Agents: []model.QueueAgent{{UUID: "a2", Name: "bob", Status: "Logged Out", PIN: "1234"}}},
+		{UUID: "q3", Name: "ready", Agents: []model.QueueAgent{{UUID: "a4", Name: "dee"}, {UUID: "a5", Name: "eve", Status: "Available (On Demand)"}}},
+		{UUID: "q4", Name: "empty"},
+	}
+	got := map[string]string{}
+	for _, e := range find(t, Build(cfg, nil, now), "queues", StatusManualFollowUp) {
+		got[e.ObjectID] = e.Detail
+	}
+	if len(got) != 2 {
+		t.Errorf("rows for %d queues, want 2: %v", len(got), got)
+	}
+	support, sales := got["7300-support"], got["sales"]
+	if !strings.Contains(support, "does not ring them: bob (Logged Out), cas (On Break).") || !strings.HasSuffix(support, "agent_authorized=true: cas") || strings.Contains(support, "zoe") {
+		t.Errorf("support: %q", support)
+	}
+	if !strings.HasPrefix(sales, "nobody is available") || strings.Contains(sales, "PIN") {
+		t.Errorf("sales: %q", sales)
+	}
+}
