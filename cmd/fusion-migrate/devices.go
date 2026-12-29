@@ -15,7 +15,7 @@ func cmdDevices(args []string) error {
 	statePath := fs.String("state", "state.json", "the map phase's state ledger; the phones are recorded in it")
 	appsURL := fs.String("apps-url", "", "base URL of VoiceML Apps, which serves the phones")
 	access := fs.String("provisioning-access", "auto", "credential that phones download their configuration with: auto (the one FusionPBX uses, else a generated one), generate, none")
-	cidrs := fs.String("allowed-cidr", "", "comma-separated networks the phones may fetch their configuration from (at most 16; default: unrestricted)")
+	cidrs := fs.String("allowed-cidr", "", "comma-separated networks the phones may fetch their configuration from (at most 16; without it a new phone is unrestricted and one already imported keeps its networks; 0.0.0.0/0,::/0 admits everybody again)")
 	models := fs.String("model-override", "", "comma-separated source/model=target/model template choices")
 	noDefaults := fs.Bool("no-default-models", false, "do not replace templates that VoiceML cannot render with a similar model")
 	transport := fs.String("line-transport", "", "SIP transport of lines 2 and up: udp, tcp or tls (default tcp)")
