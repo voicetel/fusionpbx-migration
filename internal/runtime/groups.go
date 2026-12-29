@@ -432,7 +432,8 @@ func (e *exec) actFollowMe() {
 // that was declined returns to the dialplan.
 func (e *exec) followMeUnanswered() {
 	switch cause, _ := e.vars.Get("originate_disposition"); cause {
-	case "NO_ANSWER", "USER_BUSY", "NORMAL_TEMPORARY_FAILURE":
+	case "ALLOTTED_TIMEOUT", "NO_ANSWER", "NO_USER_RESPONSE", "USER_NOT_REGISTERED",
+		"NORMAL_TEMPORARY_FAILURE", "NO_ROUTE_DESTINATION", "USER_BUSY", "RECOVERY_ON_TIMER_EXPIRE":
 	default:
 		e.run()
 		return
