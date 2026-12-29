@@ -449,6 +449,8 @@ func TestFollowMeUnanswered(t *testing.T) {
 		"failed":                  {"failed", "", false, "context=pbx.example.com" + context + "%2A991000<"},
 		"no-answer forward":       {"no-answer", "", true, "context=pbx.example.com" + context + "1001<"},
 		"declined":                {"busy", "603", false, "<Response><Hangup/></Response>"},
+		"unallocated":             {"failed", "404", false, "<Response><Hangup/></Response>"},
+		"no user response":        {"no-answer", "480", false, "context=pbx.example.com" + context + "%2A991000<"},
 		"answered and hung up":    {"completed", "", true, "<Response><Hangup/></Response>"},
 		"the caller has given up": {"canceled", "", true, "<Response><Hangup/></Response>"},
 	} {
