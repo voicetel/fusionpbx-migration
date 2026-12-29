@@ -347,28 +347,17 @@ func parseFSDate(s string, loc *time.Location) (time.Time, bool) {
 	return time.Time{}, false
 }
 
-// ServerZoneDialplans returns the names of enabled dialplans that have a
-// date-time or dst condition, sorted. FreeSWITCH reads those in the switch
-// server's zone, which --default-tz stands in for; the runtime warns and the
-// report names them when the zone was not given.
+// ServerZoneDialplans returns the names of enabled dialplans, sorted, whose
+// time conditions FreeSWITCH reads in the switch server's zone, which
+// --default-tz stands in for: date-time and dst always, the others when no
+// dialplan gives the call a zone. The runtime warns and the report names them
+// when the zone was not given.
 func ServerZoneDialplans(cfg *model.Config) []string {
 	seen := map[string]bool{}
 	var names []string
-	for _, dp := range cfg.Dialplans {
-		if !dp.Enabled {
-			continue
-		}
-		has := false
-		for _, d := range dp.Details {
-			if !d.Enabled || d.Tag != "condition" {
-				continue
-			}
-			switch strings.ToLower(strings.TrimSpace(d.Type)) {
-			case "date-time", "dst":
-				has = true
-			}
-		}
-		if !has {
+	for i := range cfg.Dialplans {
+		dp := &cfg.Dialplans[i]
+		if !dp.Enabled || !needsServerZone(cfg, dp) {
 			continue
 		}
 		name := dp.Name
@@ -382,6 +371,47 @@ func ServerZoneDialplans(cfg *model.Config) []string {
 	}
 	sort.Strings(names)
 	return names
+}
+
+func needsServerZone(cfg *model.Config, dp *model.Dialplan) bool {
+	timed := false
+	for _, d := range dp.Details {
+		if !d.Enabled || d.Tag != "condition" {
+			continue
+		}
+		switch field := strings.ToLower(strings.TrimSpace(d.Type)); field {
+		case "date-time", "dst":
+			return true
+		default:
+			timed = timed || isTimeField(field)
+		}
+	}
+	return timed && !zoneSet(cfg, dp)
+}
+
+// zoneSet reports whether a dialplan gives calls that reach dp a time zone, as
+// FusionPBX writes it when the time zone setting is saved: an inline set in
+// dp's own context or in one that is served with it.
+func zoneSet(cfg *model.Config, dp *model.Dialplan) bool {
+	for i := range cfg.Dialplans {
+		by := &cfg.Dialplans[i]
+		if !by.Enabled || (by.DomainUUID != "" && by.DomainUUID != dp.DomainUUID) || !servedIn(by.Context, dp.Context) {
+			continue
+		}
+		for _, d := range by.Details {
+			if !d.Enabled || !d.Inline || d.Tag != "action" || (d.Type != "set" && d.Type != "export") {
+				continue
+			}
+			name, value, _ := strings.Cut(d.Data, "=")
+			switch strings.TrimSpace(name) {
+			case "timezone", "tod_tz_offset":
+				if strings.TrimSpace(value) != "" {
+					return true
+				}
+			}
+		}
+	}
+	return false
 }
 
 // apiStrftime is the strftime API: "[<epoch>|]<format>". Like the switch it

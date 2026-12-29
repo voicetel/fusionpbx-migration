@@ -536,11 +536,11 @@ func (b *builder) dialplans() {
 	}
 	if timeConds > 0 {
 		b.add("time_conditions", "", StatusApproximated,
-			fmt.Sprintf("%d time condition(s) evaluated server-side per call with FreeSWITCH datetime semantics in the domain's time zone (timezone variable, then domain/time_zone/name)", timeConds))
+			fmt.Sprintf("%d time condition(s) evaluated server-side per call with FreeSWITCH datetime semantics in the zone that the dialplan sets (timezone), else the old server's (--default-tz)", timeConds))
 	}
 	if names := runtime.ServerZoneDialplans(b.cfg); len(names) > 0 {
 		b.add("time_conditions", "", StatusManualFollowUp,
-			fmt.Sprintf("date-time/dst conditions are read in the FreeSWITCH server's time zone; fusion-runtime uses each call's zone unless it is started with --default-tz <IANA zone of the old server, such as America/New_York, from timedatectl on it>; holidays and DST conditions run at the wrong hour without it (dialplan(s): %s)", strings.Join(names, ", ")))
+			fmt.Sprintf("FreeSWITCH reads these time conditions in its server's time zone (date-time and dst always, the others because no dialplan sets timezone); fusion-runtime uses each call's zone or the time zone setting, which is UTC unless changed, unless it is started with --default-tz <IANA zone of the old server, such as America/New_York, from timedatectl on it>; opening hours and holidays can run at the wrong hour without it (dialplan(s): %s)", strings.Join(names, ", ")))
 	}
 }
 

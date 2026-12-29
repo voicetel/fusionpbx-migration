@@ -4,6 +4,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"fusionpbx-migration/internal/model"
 )
 
 // at builds a fixed local time for the semantic checks below.
@@ -350,7 +352,7 @@ func TestDateTimeUsesServerZone(t *testing.T) {
 	cfg.Domains[0].Settings = map[string]string{"domain/time_zone/name": "America/New_York"}
 	run := func(now time.Time, server *time.Location) bool {
 		in := rinterp(cfg)
-		in.DefaultLocation = server
+		in.ServerLocation = server
 		c := destCall("500")
 		c.Now = now
 		return strings.Contains(body(in.RunVoice(c, "")), "holiday.wav")
@@ -387,14 +389,82 @@ func TestDSTUsesServerZone(t *testing.T) {
 	in := rinterp(cfg)
 	// New York is on DST in July; UTC is not. With --default-tz UTC the
 	// server's zone says no DST.
-	in.DefaultLocation = time.UTC
+	in.ServerLocation = time.UTC
 	if strings.Contains(body(in.RunVoice(c, "")), "dst.wav") {
 		t.Error("--default-tz UTC: New York's July DST must not match")
 	}
 	in2 := rinterp(cfg)
-	in2.DefaultLocation = nil
+	in2.ServerLocation = nil
 	if !strings.Contains(body(in2.RunVoice(c, "")), "dst.wav") {
 		t.Error("without --default-tz the call's New York zone should match")
+	}
+}
+
+// FreeSWITCH never sees the time zone setting, which FusionPBX ships as UTC:
+// a call whose dialplan sets no timezone follows the server's clock.
+func TestHoursUseServerZone(t *testing.T) {
+	ny, err := time.LoadLocation("America/New_York")
+	if err != nil {
+		t.Fatal(err)
+	}
+	set := func(data string) *model.DialplanDetail {
+		d := detail("0", "action", "set", data, "")
+		d.Inline = true
+		return &d
+	}
+	for _, tc := range []struct {
+		name    string
+		setting string
+		value   string
+		set     *model.DialplanDetail
+		server  *time.Location
+		open    string // of 07:00, 10:00 and 15:00 in New York
+	}{
+		{"shipped setting, server zone known", "name", "UTC", nil, ny, "-++"},
+		{"shipped setting, server zone unknown", "name", "UTC", nil, nil, "++-"},
+		{"setting of the new type, server zone unknown", "text", "America/New_York", nil, nil, "-++"},
+		{"dialplan zone wins over the server's", "name", "UTC", set("timezone=America/New_York"), time.UTC, "-++"},
+		{"offset wins over the server's", "name", "UTC", set("tod_tz_offset=-5"), time.UTC, "-++"},
+	} {
+		vars := dp("variables", "public", "10")
+		vars.Continue = true
+		if tc.set != nil {
+			vars.Details = append(vars.Details, *tc.set)
+		}
+		cfg := rcfg(vars, dp("hours", "public", "20",
+			detail("0", "condition", "destination_number", "^500$", ""),
+			detail("0", "condition", "hour", "9-16", ""),
+			detail("0", "action", "playback", "http://cdn/open.wav", "")))
+		cfg.Domains[0].Settings = map[string]string{"global.domain/time_zone/" + tc.setting: tc.value}
+		in := rinterp(cfg)
+		in.ServerLocation = tc.server
+		got := ""
+		for _, hour := range []int{7, 10, 15} {
+			c := destCall("500")
+			c.Now = time.Date(2026, time.December, 29, hour, 0, 0, 0, ny)
+			if strings.Contains(body(in.RunVoice(c, "")), "open.wav") {
+				got += "+"
+			} else {
+				got += "-"
+			}
+		}
+		if got != tc.open {
+			t.Errorf("%s: open at 7, 10, 15 = %s, want %s", tc.name, got, tc.open)
+		}
+	}
+}
+
+// mod_dialplan_xml tests tod_tz_offset before timezone.
+func TestOffsetBeforeTimezone(t *testing.T) {
+	both := dp("variables", "public", "10", detail("0", "action", "set", "timezone=UTC", ""), detail("0", "action", "set", "tod_tz_offset=-5", ""))
+	both.Continue = true
+	both.Details[0].Inline, both.Details[1].Inline = true, true
+	cfg := rcfg(both, dp("hours", "public", "20",
+		detail("0", "condition", "hour", "7", ""), detail("0", "action", "playback", "http://cdn/seven.wav", "")))
+	c := destCall("500")
+	c.Now = time.Date(2026, time.December, 29, 12, 0, 0, 0, time.UTC)
+	if got := body(rinterp(cfg).RunVoice(c, "")); !strings.Contains(got, "seven.wav") {
+		t.Errorf("12:00Z with offset -5 is not hour 7: %s", got)
 	}
 }
 
@@ -402,10 +472,26 @@ func TestServerZoneDialplans(t *testing.T) {
 	cfg := rcfg(
 		dp("holiday", "public", "10", detail("0", "condition", "date-time", "x", "")),
 		dp("legacy-dst", "public", "20", detail("0", "condition", "dst", "true", "")),
-		dp("hours", "public", "30", detail("0", "condition", "hour", "9-17", "")),
-		dp("off", "public", "40", detail("0", "condition", "date-time", "x", "")))
+		dp("hours", "pbx.example.com", "30", detail("0", "condition", "hour", "9-17", "")),
+		dp("off", "public", "40", detail("0", "condition", "date-time", "x", "")),
+		dp("plain", "public", "50", detail("0", "condition", "destination_number", "x", "")))
 	cfg.Dialplans[3].Enabled = false
-	if got := ServerZoneDialplans(cfg); len(got) != 2 || got[0] != "holiday" || got[1] != "legacy-dst" {
-		t.Errorf("ServerZoneDialplans = %v", got)
+	check := func(why, want string) {
+		t.Helper()
+		if got := strings.Join(ServerZoneDialplans(cfg), " "); got != want {
+			t.Errorf("%s: %s, want %s", why, got, want)
+		}
 	}
+	check("no dialplan sets a zone", "holiday hours legacy-dst")
+	zone := dp("variables", "${domain_name}", "5", detail("0", "action", "set", "timezone=America/New_York", ""))
+	cfg.Dialplans = append(cfg.Dialplans, zone)
+	last := &cfg.Dialplans[len(cfg.Dialplans)-1]
+	check("set only when the actions run", "holiday hours legacy-dst")
+	last.Details[0].Inline = true
+	check("zone set", "holiday legacy-dst")
+	last.Details[0].Data = "timezone="
+	check("empty zone", "holiday hours legacy-dst")
+	last.Details[0].Data = "timezone=America/New_York"
+	last.DomainUUID = "another"
+	check("zone of another domain", "holiday hours legacy-dst")
 }
