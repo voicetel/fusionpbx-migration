@@ -30,6 +30,13 @@ fusion-runtime \
   use only. After rotating the key, write the new one to the file and send
   `SIGHUP`: webhooks are refused (403) until then, so do both at once. A key
   from the environment needs a restart.
+- `--default-tz <IANA zone>` is the zone of the old FreeSWITCH server. It
+  matters for time conditions with `date-time` (holidays) or `dst` attributes:
+  FreeSWITCH reads those in the server's own zone, and FusionPBX converts them
+  to it when saving, so the zone is not in the database. Find it on the
+  FusionPBX host with `date +%Z` (or `timedatectl`). Without the flag the
+  runtime uses each call's zone as before and warns at start when a dialplan
+  has such conditions; the migration report lists those dialplans.
 - `--state-file` persists live operator state across restarts: call-flow
   (`*70`-style) and follow-me (`*21`) toggles, call forwarding and do not
   disturb set by phone, agents logged in and out, `*97` message status flags,

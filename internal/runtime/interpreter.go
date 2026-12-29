@@ -893,6 +893,16 @@ func (e *exec) location() *time.Location {
 	return time.Local
 }
 
+// serverLocation is the time zone in which date-time and dst conditions were
+// written: the FreeSWITCH server's zone, for which --default-tz stands when
+// it is given. Without it the call's zone is used, as the runtime always did.
+func (e *exec) serverLocation() *time.Location {
+	if e.in.DefaultLocation != nil {
+		return e.in.DefaultLocation
+	}
+	return e.location()
+}
+
 // ---------------------------------------------------------------------------
 // Config lookups
 // ---------------------------------------------------------------------------
