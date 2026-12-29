@@ -968,7 +968,7 @@ func (b *builder) insideMembers() {
 func (b *builder) simpleFeatures() {
 	if n := len(b.cfg.IVRMenus); n > 0 {
 		b.add("ivr_menus", "", StatusApproximated,
-			fmt.Sprintf("%d IVR menu(s) follow what their dialplan runs, the ivr application or ivr_menu.lua: long/short greetings, digit length, timeouts and failures, regex options with $1, direct dial, exit action, and with the ivr application the PIN and sub-menus; confirm macros, TTS and ringback are not reproduced", n))
+			fmt.Sprintf("%d IVR menu(s) follow what their dialplan runs, the ivr application or ivr_menu.lua: long/short greetings, digit length, timeouts and failures, regex options with $1, direct dial, exit action, and with the ivr application the PIN and sub-menus; confirm macros, the separate inter-digit timeout, TTS and ringback are not reproduced", n))
 		for _, m := range b.cfg.IVRMenus {
 			if speech := speechSetting(m.Language, m.Dialect, m.Voice); speech != "" {
 				id := m.Name
