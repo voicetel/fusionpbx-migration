@@ -75,7 +75,18 @@
         "credential_sid": "CR-1002",
         "enabled": false,
         "additional_lines": [],
-        "keys": {},
+        "keys": {
+          "memory": [
+            {
+              "id": "4",
+              "category": "memory",
+              "type": "blf",
+              "value": "1001",
+              "protected": "false",
+              "label": "Key of the old domain"
+            }
+          ]
+        },
         "settings": {
           "admin_password": "Domain-Admin-1",
           "device_label": "Branch Label Used",

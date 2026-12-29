@@ -11,8 +11,8 @@ import (
 // SelectDomains returns the part of cfg that concerns the named FusionPBX
 // domains, for an installation whose domains go to different VoiceML
 // accounts. What belongs to no domain (global dialplans, access controls,
-// shared gateways) stays, and so does another domain's gateway that something
-// selected dials. cfg is not changed.
+// shared gateways) stays, and so does what something selected uses of another
+// domain: a gateway it dials, the profile of a phone. cfg is not changed.
 func SelectDomains(cfg *Config, names []string) (*Config, error) {
 	selected := map[string]bool{"": true} // by uuid; "" = global
 	for _, name := range names {
@@ -43,7 +43,9 @@ func SelectDomains(cfg *Config, names []string) (*Config, error) {
 	}
 	out.Extensions = pick(s, cfg.Extensions, func(x Extension) (string, string) { return x.DomainUUID, x.UUID })
 	out.Devices = pick(s, cfg.Devices, func(x Device) (string, string) { return x.DomainUUID, x.UUID })
-	out.DeviceProfiles = pick(s, cfg.DeviceProfiles, func(x DeviceProfile) (string, string) { return x.DomainUUID, x.UUID })
+	out.DeviceProfiles = pick(s, cfg.DeviceProfiles, func(x DeviceProfile) (string, string) { return x.DomainUUID, x.UUID }, func(x *DeviceProfile) bool {
+		return x.UUID != "" && slices.ContainsFunc(out.Devices, func(d Device) bool { return d.ProfileUUID == x.UUID })
+	})
 	out.Destinations = pick(s, cfg.Destinations, func(x Destination) (string, string) { return x.DomainUUID, x.UUID })
 	out.Dialplans = pick(s, cfg.Dialplans, func(x Dialplan) (string, string) { return x.DomainUUID, x.UUID })
 	out.IVRMenus = pick(s, cfg.IVRMenus, func(x IVRMenu) (string, string) { return x.DomainUUID, x.UUID })
