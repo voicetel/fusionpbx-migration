@@ -710,6 +710,9 @@ func (in *Interpreter) callback(sn *snapshot, sess *Session, c *Call, fn func(e 
 
 func (in *Interpreter) newExec(sn *snapshot, sess *Session, c *Call, fresh bool) *exec {
 	e := &exec{in: in, sn: sn, sess: sess, call: c}
+	if c.CallerIDName != "" {
+		sess.CallerName = c.CallerIDName
+	}
 	e.vars = in.buildVars(sn, c, sess, fresh)
 	e.vars.uuidRecord, e.vars.hash = e.uuidRecord, e.hash
 	e.vars.strepoch = func() string { return strconv.FormatInt(c.Now.Unix(), 10) }
@@ -805,7 +808,7 @@ func (in *Interpreter) buildVars(sn *snapshot, c *Call, sess *Session, fresh boo
 	}
 	// Set once per call: they describe the INVITE and survive a transfer.
 	fromUser, fromHost, isSIP := splitSIPURI(c.From)
-	if !isSIP {
+	if fromUser = callerNumber(fromUser); !isSIP {
 		fromUser = c.CallerIDNumber // PSTN: a user of no domain of ours
 	}
 	for _, d := range [][2]string{

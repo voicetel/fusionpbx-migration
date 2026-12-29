@@ -54,7 +54,7 @@ func (in *Interpreter) webhookCall(domainUUID string, form url.Values) *Call {
 		DomainName:        in.DomainName(domainUUID),
 		Context:           "public",
 		DestinationNumber: partyNumber(to),
-		CallerIDNumber:    partyNumber(from),
+		CallerIDNumber:    callerNumber(partyNumber(from)),
 		CallerIDName:      withoutReferences(form.Get("CallerName")),
 		To:                to,
 		From:              from,

@@ -105,6 +105,10 @@ attached by the Release workflow.
 - `devices` no longer says that phones only need the new address when FusionPBX
   has a provisioning password but does not ask phones for it: it has to be
   entered on them (#329).
+- Security: a caller's name can no longer add targets to a dial string. With a
+  dialplan that puts the caller's name in a `bridge`, a name with brackets,
+  quotes or commas made the runtime dial a number of the caller's choice
+  (#332; FusionPBX fixed the same in its scripts on 2026-12-28).
 
 ## v0.4.2 — 2026-12-28
 

@@ -29,6 +29,9 @@ type Vars struct {
 	strftimeTZ func(args string) string
 	strepoch   func() string // the current time
 	hash       func(args string) string
+	// dialString, while set, changes the value of each variable that goes into
+	// a dial string.
+	dialString func(string) string
 	// refs counts the references of the running Expand, nested ones included.
 	refs, nested int
 	// translations are the number translation profiles by name.
@@ -199,6 +202,9 @@ func (v *Vars) variable(ref string, depth int) string {
 	name, part, cut := strings.Cut(ref, ":")
 	val, _ := v.Get(name)
 	val = v.expand(val, depth+1)
+	if v.dialString != nil {
+		val = v.dialString(val)
+	}
 	if !cut {
 		return val
 	}
