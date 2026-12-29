@@ -108,7 +108,7 @@ attached by the Release workflow.
 - Security: a caller's name can no longer add targets to a dial string. With a
   dialplan that puts the caller's name in a `bridge`, a name with brackets,
   quotes or commas made the runtime dial a number of the caller's choice
-  (#332; FusionPBX fixed the same in its scripts on 2026-12-28).
+  (#332, #335; FusionPBX fixed the same in its scripts on 2026-12-28).
 - The report names IVR menus that are set to another language or voice than
   FusionPBX's English default as a manual follow-up, because `fusion-runtime`
   speaks its prompts in English (#333).
