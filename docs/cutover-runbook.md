@@ -227,8 +227,9 @@ tenant and expect a restart to drop calls in progress, or use
 in place with `SIGHUP`. The runtime refuses a config that still carries
 passwords; use the `runtime.json` that `map` wrote (`--allow-credentials-in-config`
 is lab-only). Optional: `--default-tz <IANA zone>`, `--max-sessions`, `--log-pii`. Set
-`--default-tz` to the FusionPBX server's zone (`date +%Z` or `timedatectl` on
-it) whenever time conditions use `date-time` (holidays) or `dst` conditions:
+`--default-tz` to the FusionPBX server's zone (the `Time zone` line of
+`timedatectl` on it, for example `America/New_York`; an abbreviation such as
+`EST` is refused or has no summer time) whenever time conditions use `date-time` (holidays) or `dst` conditions:
 FreeSWITCH reads those in its server's zone and FusionPBX saved them
 converted to it; without the flag fusion-runtime warns at start and evaluates
 them in each call's zone. The report names those dialplans.

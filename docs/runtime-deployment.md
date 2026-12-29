@@ -34,7 +34,9 @@ fusion-runtime \
   matters for time conditions with `date-time` (holidays) or `dst` attributes:
   FreeSWITCH reads those in the server's own zone, and FusionPBX converts them
   to it when saving, so the zone is not in the database. Find it on the
-  FusionPBX host with `date +%Z` (or `timedatectl`). Without the flag the
+  FusionPBX host in the `Time zone` line of `timedatectl`, for example
+  `America/New_York`; an abbreviation such as `EST` is refused or has no
+  summer time. Without the flag the
   runtime uses each call's zone as before and warns at start when a dialplan
   has such conditions; the migration report lists those dialplans.
 - `--state-file` persists live operator state across restarts: call-flow
