@@ -990,6 +990,40 @@ func TestMailboxTutorialFollowUp(t *testing.T) {
 	}
 }
 
+func TestExtensionMissedCallEmailReported(t *testing.T) {
+	cfg := testConfig()
+	cfg.Extensions[0].Vars = map[string]string{"missed_call_app": "email", "missed_call_data": "alerts@example.com"}
+	cfg.Extensions[2].Vars = map[string]string{"missed_call_app": "email", "missed_call_data": "alerts2@example.com"}
+	cfg.Destinations = nil
+	cfg.Voicemails = nil
+	cfg.Queues = nil
+	cfg.Gateways = nil
+	cfg.Dialplans = nil
+	cfg.TimeConds = nil
+	cfg.IVRMenus = nil
+	cfg.Recordings = nil
+	cfg.ACLs = nil
+	cfg.Unmapped = nil
+	cfg.Warnings = nil
+	r := Build(cfg, nil, now)
+	got := find(t, r, "extensions", StatusManualFollowUp)
+	var found []Entry
+	for _, e := range got {
+		if strings.Contains(e.Detail, "missed-call e-mail") {
+			found = append(found, e)
+		}
+	}
+	if len(found) != 1 || found[0].ObjectID != "1000" || !strings.Contains(found[0].Detail, "alerts@example.com") {
+		t.Fatalf("missed-call follow-ups = %+v", found)
+	}
+	cfg.Extensions[0].Enabled = false
+	if got := find(t, Build(cfg, nil, now), "extensions", StatusManualFollowUp); slices.ContainsFunc(got, func(e Entry) bool {
+		return strings.Contains(e.Detail, "missed-call e-mail")
+	}) {
+		t.Errorf("disabled extension missed-call email reported: %+v", got)
+	}
+}
+
 func TestDestinationContextReported(t *testing.T) {
 	cfg := testConfig()
 	cfg.Destinations = []model.Destination{
