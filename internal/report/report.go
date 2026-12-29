@@ -540,7 +540,7 @@ func (b *builder) dialplans() {
 	}
 	if names := runtime.ServerZoneDialplans(b.cfg); len(names) > 0 {
 		b.add("time_conditions", "", StatusManualFollowUp,
-			fmt.Sprintf("date-time/dst conditions are read in the FreeSWITCH server's time zone; fusion-runtime uses each call's zone unless it is started with --default-tz <IANA zone of the old server, e.g. from date +%%Z on it>; holidays and DST conditions run at the wrong hour without it (dialplan(s): %s)", strings.Join(names, ", ")))
+			fmt.Sprintf("date-time/dst conditions are read in the FreeSWITCH server's time zone; fusion-runtime uses each call's zone unless it is started with --default-tz <IANA zone of the old server, such as America/New_York, from timedatectl on it>; holidays and DST conditions run at the wrong hour without it (dialplan(s): %s)", strings.Join(names, ", ")))
 	}
 }
 
