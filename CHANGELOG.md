@@ -165,6 +165,12 @@ attached by the Release workflow.
 - The report names conference centers whose moderators FusionPBX asks for an
   account code (`conference_center/account_code_enabled`); `fusion-runtime` does
   not ask (#352).
+- `fusion-runtime` started with `--state-file` and `--store=postgres` copies the
+  file into a store that has no state yet, and says so. Until now it ignored the
+  file without a word, so after the move `*97` no longer listed the messages
+  left since the cutover, and PINs, forwarding and agent logins set by phone
+  were gone. The deployment guide describes the move, and what to do when a
+  second `--config` is added (#354).
 
 ## v0.4.2 — 2026-12-28
 
