@@ -3,6 +3,7 @@ package runtime
 import (
 	"log"
 	"math"
+	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -321,12 +322,12 @@ func fulldateCmp(exp string, ts time.Time) bool {
 		if !ok {
 			continue
 		}
-		start, ok := parseFSDate(startS, ts.Location())
+		start, ok := parseFSDateAt(startS, ts)
 		if !ok {
 			log.Printf("[fusion-runtime] parse error for date time range start %q", startS)
 			continue
 		}
-		end, ok := parseFSDate(endS, ts.Location())
+		end, ok := parseFSDateAt(endS, ts)
 		if !ok {
 			log.Printf("[fusion-runtime] parse error for date time range end %q", endS)
 			continue
@@ -339,24 +340,94 @@ func fulldateCmp(exp string, ts time.Time) bool {
 	return false
 }
 
-// fsDateLayouts are the datetime string forms switch_str_time accepts in
-// practice (FusionPBX stores "YYYY-MM-DD HH:MM:SS").
-var fsDateLayouts = []string{
-	"2006-01-02 15:04:05",
-	"2006-01-02 15:04",
-	"2006-01-02",
-	"2006/01/02 15:04:05",
-	"2006/01/02",
+// switch_str_time's three patterns (src/switch_utils.c in FreeSWITCH
+// v1.11.4): a hyphenated date with optional time, the compact
+// YYYYMMDDHHMMSS form, and a time-only form based on the current server date.
+var (
+	fsHyphenDatePattern  = regexp.MustCompile(`^(\d+)-(\d+)-(\d+)\s*(\d*):?(\d*):?(\d*)`)
+	fsCompactDatePattern = regexp.MustCompile(`^(\d{4})(\d{2})(\d{2})(\d{2})(\d{2})(\d{2})`)
+	fsTimeOnlyPattern    = regexp.MustCompile(`^(\d*):?(\d*):?(\d*)$`)
+)
+
+// parseFSDate parses a date-time condition value against the current server
+// date, for callers that have only a location.
+func parseFSDate(s string, loc *time.Location) (time.Time, bool) {
+	if loc == nil {
+		loc = time.Local
+	}
+	return parseFSDateAt(s, time.Now().In(loc))
 }
 
-func parseFSDate(s string, loc *time.Location) (time.Time, bool) {
+// parseFSDateAt parses a date-time condition value using base's date for the
+// time-only form. It reproduces switch_str_time: hyphenated dates use any
+// digit width and optional time, compact values are 14 digits, and a bare
+// time (including "9" and ":30") takes the current server date and midnight by
+// default. Slash dates are not accepted.
+func parseFSDateAt(s string, base time.Time) (time.Time, bool) {
 	s = strings.TrimSpace(s)
-	for _, layout := range fsDateLayouts {
-		if t, err := time.ParseInLocation(layout, s, loc); err == nil {
-			return t, true
+	loc := base.Location()
+
+	// A bare 14-digit run also matches the time-only pattern; in this
+	// runtime it is the compact date form, not an enormous hour.
+	if len(s) == 14 && allDigits(s) {
+		if match := fsCompactDatePattern.FindStringSubmatch(s); match != nil {
+			return fsDateParts(match, loc)
 		}
 	}
+
+	if match := fsTimeOnlyPattern.FindStringSubmatch(s); match != nil {
+		hour, okHour := fsAtoi(match[1])
+		minute, okMinute := fsAtoi(match[2])
+		second, okSecond := fsAtoi(match[3])
+		if !okHour || !okMinute || !okSecond {
+			return time.Time{}, false
+		}
+		year, month, day := base.Date()
+
+		return time.Date(year, month, day, hour, minute, second, 0, loc), true
+	}
+
+	if match := fsHyphenDatePattern.FindStringSubmatch(s); match != nil {
+		return fsDateParts(match, loc)
+	}
+	if match := fsCompactDatePattern.FindStringSubmatch(s); match != nil {
+		return fsDateParts(match, loc)
+	}
+
 	return time.Time{}, false
+}
+
+func allDigits(s string) bool {
+	for i := 0; i < len(s); i++ {
+		if s[i] < '0' || s[i] > '9' {
+			return false
+		}
+	}
+	return true
+}
+
+func fsAtoi(s string) (int, bool) {
+	if s == "" {
+		return 0, true
+	}
+	n, err := strconv.Atoi(s)
+	return n, err == nil
+}
+
+// fsDateParts builds a date from the six capture groups year, month, day,
+// hour, minute and second, in the server's time zone (like switch_str_time's
+// tm conversion).
+func fsDateParts(match []string, loc *time.Location) (time.Time, bool) {
+	parts := make([]int, 6)
+	for i := range parts {
+		n, ok := fsAtoi(match[i+1])
+		if !ok {
+			return time.Time{}, false
+		}
+		parts[i] = n
+	}
+
+	return time.Date(parts[0], time.Month(parts[1]), parts[2], parts[3], parts[4], parts[5], 0, loc), true
 }
 
 // ServerZoneDialplans returns the names of enabled dialplans, sorted, whose
