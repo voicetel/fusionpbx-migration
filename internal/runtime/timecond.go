@@ -84,17 +84,14 @@ func timeFieldMatchAt(field, data string, now, serverNow time.Time) bool {
 	case "date-time":
 		return fulldateCmp(data, serverNow)
 	case "tz-offset":
-		// Only tz-offset and dst are guarded by zstr() in switch_xml_std_datetime_check;
-		// an empty tz-offset sets loffset = eoffset and passes.
-		if data == "" {
+		// Only tz-offset and dst are guarded by zstr() in switch_xml_std_datetime_check.
+		// An empty or unparsable value leaves loffset at eoffset and therefore
+		// passes; a number is truncated by atoi and compared with the call's
+		// current offset in whole hours.
+		if data == "" || !fsIsNumber(data) {
 			return true
 		}
-		// FS: attribute matches when tz-offset == the current gmtoff in hours.
-		n, err := strconv.Atoi(strings.TrimSpace(data))
-		if err != nil {
-			log.Printf("[fusion-runtime] tz-offset %q is not a number; treating as no-match", data)
-			return false
-		}
+		n, _ := strtolPrefix(data)
 		_, off := now.Zone()
 		return n == off/3600
 	case "dst":
@@ -110,6 +107,21 @@ func timeFieldMatchAt(field, data string, now, serverNow time.Time) bool {
 	// check tests only that the attribute is non-NULL, not !zstr()).
 	log.Printf("[fusion-runtime] unhandled time field %q; treating as no-match", field)
 	return false
+}
+
+// fsIsNumber ports switch_is_number: an optional leading sign followed only
+// by digits and dots. (A sign or dot with no digits still counts as a number
+// there; atoi reads it as 0.)
+func fsIsNumber(s string) bool {
+	if s != "" && (s[0] == '-' || s[0] == '+') {
+		s = s[1:]
+	}
+	for i := 0; i < len(s); i++ {
+		if s[i] != '.' && (s[i] < '0' || s[i] > '9') {
+			return false
+		}
+	}
+	return true
 }
 
 // fsTrue is FreeSWITCH's switch_true.
