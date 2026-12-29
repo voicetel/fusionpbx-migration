@@ -119,6 +119,39 @@ func TestPGDumpRejectsInsertsAndTruncation(t *testing.T) {
 	}
 }
 
+// A dump that ends between two COPY blocks, or in the header of one, has
+// lost tables too. pg_dump's closing comment tells.
+func TestPGDumpRejectsCutBetweenTables(t *testing.T) {
+	const start, end = "--\n-- PostgreSQL database dump\n--\n\n", "--\n-- PostgreSQL database dump complete\n--\n\n"
+	// The comments mean nothing in a row.
+	body := strings.Replace(policyDump, "d-1\tpbx", "-- PostgreSQL database dump complete\tpbx", 1)
+	last := strings.Index(body, "COPY public.v_recordings")
+
+	for name, dump := range map[string]string{
+		"whole":            start + body + end,
+		"CRLF":             strings.ReplaceAll(start+body+end, "\n", "\r\n"),
+		"two databases":    start + end + start + body + end,
+		"without comments": body,
+	} {
+		src, err := Open(writeDump(t, dump))
+		if err != nil {
+			t.Errorf("%s: %v", name, err)
+			continue
+		}
+		_ = src.Close()
+	}
+	for name, dump := range map[string]string{
+		"between tables":     start + body[:last],
+		"in a COPY header":   start + body[:last+30],
+		"in the second dump": start + end + start + body[:last],
+		"comment in a row":   start + "COPY public.audit_log (msg) FROM stdin;\n-- PostgreSQL database dump complete\n\\.\n" + body[:last],
+	} {
+		if _, err := Open(writeDump(t, dump)); err == nil || !strings.Contains(err.Error(), "truncated") {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+}
+
 func TestSQLiteOpenedReadOnly(t *testing.T) {
 	dbPath := buildSQLiteFixture(t)
 	src, err := Open(dbPath)
