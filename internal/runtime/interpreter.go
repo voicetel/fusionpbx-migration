@@ -722,8 +722,8 @@ func (in *Interpreter) newExec(sn *snapshot, sess *Session, c *Call, fresh bool)
 	e.vars = in.buildVars(sn, c, sess, fresh)
 	e.vars.uuidRecord, e.vars.hash = e.uuidRecord, e.hash
 	e.vars.strepoch = func() string { return strconv.FormatInt(c.Now.Unix(), 10) }
-	e.vars.strftimeTZ = func(args string) string { return apiStrftimeTZ(args, c.Now.In(e.location())) }
-	e.vars.strftime = func(format string) string { return apiStrftime(format, c.Now.In(e.location())) }
+	e.vars.strftimeTZ = func(args string) string { return apiStrftimeTZ(args, c.Now) }
+	e.vars.strftime = func(format string) string { return apiStrftime(format, c.Now.In(e.serverLocation())) }
 	return e
 }
 
@@ -913,9 +913,9 @@ func settingLocation(settings map[string]string) *time.Location {
 	return loadLocation(settings["domain/time_zone/name"])
 }
 
-// serverLocation is the time zone in which date-time and dst conditions were
-// written: the FreeSWITCH server's zone, for which --default-tz stands when
-// it is given. Without it the call's zone is used, as the runtime always did.
+// serverLocation is the FreeSWITCH server's time zone, which date-time and dst
+// conditions, ${strftime} and conference room schedules follow whatever the
+// call's zone is. --default-tz stands for it when it is given. Without it the call's zone is used, as the runtime always did.
 func (e *exec) serverLocation() *time.Location {
 	if e.in.ServerLocation != nil {
 		return e.in.ServerLocation

@@ -111,14 +111,14 @@ func (e *exec) joinRoom(center *model.Conference, pin string) bool {
 	if len(pin) < 2 {
 		return false
 	}
-	now := e.call.Now.In(e.location()).Format("2006-01-02 15:04:05")
+	now := e.call.Now.In(e.serverLocation()).Format("2006-01-02 15:04:05")
 	for i := range center.Rooms {
 		r := &center.Rooms[i]
 		if !r.Enabled || (pin != r.ModeratorPIN && pin != r.ParticipantPIN) {
 			continue
 		}
 		// The script compares the schedule columns as strings against
-		// os.date("%Y-%m-%d %X").
+		// os.date("%Y-%m-%d %X"), the server's clock.
 		if r.StartDateTime != "" && r.StartDateTime > now {
 			continue
 		}
