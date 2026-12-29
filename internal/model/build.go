@@ -311,7 +311,9 @@ func (b *builder) domains() {
 	}
 
 	// Domain settings are keyed "category/subcategory/name" (the FusionPBX
-	// $_SESSION lookup form); only enabled rows with a value are kept.
+	// $_SESSION lookup form); only enabled rows with a value are kept. An
+	// array setting keeps its first row: FusionPBX appends every row and
+	// reads element [0] (e.g. provision.php's http_auth_password[0]).
 	for _, row := range b.rows("v_domain_settings") {
 		if !flag(row, "domain_setting_enabled", true) {
 			continue
@@ -324,19 +326,37 @@ func (b *builder) domains() {
 		if val == "" {
 			continue
 		}
+		name := s(row, "domain_setting_name")
 		key := strings.Join([]string{
 			s(row, "domain_setting_category"),
 			s(row, "domain_setting_subcategory"),
-			s(row, "domain_setting_name"),
+			name,
 		}, "/")
+		if name == "array" {
+			if _, set := d.Settings[key]; set {
+				continue
+			}
+		}
 		d.Settings[key] = val
 	}
 
 	// Global (default) settings ride on the first domain under the "global."
 	// prefix — the convention runtime.Interpreter.globalSettings() reads.
+	// FusionPBX reads them ordered by default_setting_order, so a later
+	// scalar row wins and an array's first ordered row is element [0].
 	if len(b.cfg.Domains) > 0 {
 		first := &b.cfg.Domains[0]
-		for _, row := range b.sd.Table("v_default_settings") {
+		rows := slices.Clone(b.sd.Table("v_default_settings"))
+		slices.SortStableFunc(rows, func(a, c map[string]string) int {
+			if numLess(s(a, "default_setting_order"), s(c, "default_setting_order")) {
+				return -1
+			}
+			if numLess(s(c, "default_setting_order"), s(a, "default_setting_order")) {
+				return 1
+			}
+			return 0
+		})
+		for _, row := range rows {
 			if !flag(row, "default_setting_enabled", true) {
 				continue
 			}
@@ -344,12 +364,18 @@ func (b *builder) domains() {
 			if val == "" {
 				continue
 			}
-			key := strings.Join([]string{
+			name := s(row, "default_setting_name")
+			key := "global." + strings.Join([]string{
 				s(row, "default_setting_category"),
 				s(row, "default_setting_subcategory"),
-				s(row, "default_setting_name"),
+				name,
 			}, "/")
-			first.Settings["global."+key] = val
+			if name == "array" {
+				if _, set := first.Settings[key]; set {
+					continue
+				}
+			}
+			first.Settings[key] = val
 		}
 	}
 }
