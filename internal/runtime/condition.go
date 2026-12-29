@@ -7,6 +7,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	_ "time/tzdata" // zones the host lacks: Debian 13 has no US/Eastern
 
 	"fusionpbx-migration/internal/model"
 )
