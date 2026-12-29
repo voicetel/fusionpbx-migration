@@ -13,11 +13,10 @@ Status legend:
 
 VoiceML side re-verified against the platform of 2026-12-26: the platform
 `331c71d0` (OpenAPI 0.9.21) and apps.voiceml.org `fc7635dc` (desk provisioning
-and provisioning codes); route registration in `internal/httpapi/handler.go`,
-TwiML dispatch in `internal/twiml/twiml.go`. Platform capabilities added after
+and provisioning codes). Platform capabilities added after
 the original 2026-12-08 review are listed in the last section. FusionPBX side
 verified against the reference baseline `4.4.0-baseline` (2020-02-10, the install at
-pbx.example.com) and tags 5.0.1/5.6.5/master of `~/Sync/fusionpbx` (table
+pbx.example.com) and tags 5.0.1/5.6.5/master of FusionPBX (table
 drift baseline→master: 6 removed, 7 added; core call-handling tables unchanged).
 
 ## Identity & endpoints
@@ -105,7 +104,7 @@ drift baseline→master: 6 removed, 7 added; core call-handling tables unchanged
 
 | FusionPBX | VoiceML | Status |
 |---|---|---|
-| BLF of extension calls (`v_device_keys` memory keys; `v_presentity`/watchers are runtime state) | VoiceML's SIP servers publish call state (`dialoginfo_set`) and answer `Event: dialog` subscriptions; `fusion-migrate devices` imports BLF keys | PARTIAL — works between SIP servers too; tested with test phones, not yet with a migrated phone. Check each migrated BLF key after cutover |
+| BLF of extension calls (`v_device_keys` memory keys; `v_presentity`/watchers are runtime state) | VoiceML's SIP servers publish call state and answer `Event: dialog` subscriptions; `fusion-migrate devices` imports BLF keys | PARTIAL — works between SIP servers too; tested with test phones, not yet with a migrated phone. Check each migrated BLF key after cutover |
 | Operator panel, online/offline presence, feature lamps (`v_presentity`/`v_watchers`) | None; FusionPBX itself publishes call-flow, do-not-disturb, parking and agent-status lamps | GAP |
 | Call recording browser | Portal recordings view | FULL |
 | Active calls / active conferences views | Calls/Conferences resources | FULL |

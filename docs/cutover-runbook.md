@@ -32,7 +32,8 @@ FusionPBX upgrade that adds tables); `ingest` names those it may not read.
 The dump contains SIP passwords, password hashes and PINs. Treat the dump,
 the snapshot JSON (it also holds the extracted voicemail/recording audio), the
 IR (`ir.json`) and the state ledger (`state.json`) as credential-bearing: keep
-them `0600`, never commit or share them, and delete them after cutover.
+them `0600`, never commit or share them, and clean up after the cutover as the
+end of step 11 says.
 `runtime.json` (written by `map --execute`) has no SIP, gateway or device
 passwords and no settings that hold one, but it keeps the PINs that callers
 enter (voicemail, conference, call flow, PIN lists), so it is confidential too
@@ -494,6 +495,9 @@ that were on the tenant before the migration are kept (`--include-adopted`
 deletes those too), with the settings `map` gave them. A teardown that fails
 part-way can be repeated.
 
-After burn-in, take the
-final dump for the archive, decommission the source, and delete the dump and
-`state.json`/`key.txt`/`codes.csv` working copies.
+After burn-in, take the final dump for the archive, decommission the source, and
+delete the working copies that hold passwords or voicemail: the dump, `snapshot/`,
+the copied audio in `media/`, `ir.json`, `codes.csv` and `key.txt`. `fusion-runtime`
+goes on with its own `runtime.json`, API key and state file. Keep `state.json` with
+the archive: it holds passwords too, but `teardown`, `status` and any later `map`
+need it, and it is the only record of the passwords this tool generated.

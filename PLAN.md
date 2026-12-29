@@ -4,9 +4,8 @@ Status (reviewed 2026-12-29, after v0.4.4; see CHANGELOG.md):
 Phases 0–4 and the offline half of Phase 6 are shipped; Phase 5 covers
 database-held audio and leaves filesystem media to the runbook; the live
 reference-install run (Phase 1 input and Phase 6 live A/B) is still pending
-task #19. Open follow-ups are tracked in the projectMCP `fusionpbx-migration`
-project; the phase sections below keep the original design and mark what
-shipped.
+task #19. Open follow-ups are tracked as tasks (`#n` here and in the changelog);
+the phase sections below keep the original design and mark what shipped.
 
 ## Phase 0 — Scaffold (done with initial commit)
 
