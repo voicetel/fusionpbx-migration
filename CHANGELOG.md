@@ -6,6 +6,12 @@ attached by the Release workflow.
 
 ## Unreleased
 
+### Documentation
+
+- The deployment guide says how to reset a forgotten voicemail PIN and bring back
+  a deleted message in the PostgreSQL store; it did so for the state file only.
+  Its example commands and systemd unit pass `--default-tz` (#357).
+
 ## v0.4.3 — 2026-12-29
 
 **Upgrading from v0.4.2:** install both binaries, run `model`, `media` (if you
