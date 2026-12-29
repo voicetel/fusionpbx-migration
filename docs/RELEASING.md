@@ -43,6 +43,11 @@ and attaches them to a GitHub release with a `SHA256SUMS` file.
 - Re-releasing an existing tag is possible with the workflow's
   `workflow_dispatch` (`tag` input), but is for rebuilding a broken release,
   not for changing its contents.
+- A correction to a published release's notes goes into `CHANGELOG.md` on `master`
+  first and then onto the page (`gh release edit vX.Y.Z --notes-file`). The
+  workflow takes the notes from the tag's own changelog, so after deleting and
+  publishing a release again, put the notes from `master` back, and check with
+  `gh release list` that the newest version is still marked Latest.
 
 ## What a release does *not* do
 

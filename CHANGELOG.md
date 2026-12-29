@@ -17,8 +17,15 @@ attached by the Release workflow.
 - The deployment guide says how to reset a forgotten voicemail PIN and bring back
   a deleted message in the PostgreSQL store; it did so for the state file only.
   Its example commands and systemd unit pass `--default-tz` (#357).
+- The report and the guides say that BLF works between phones on different SIP
+  servers, which the platform now supports (#364).
 
 ## v0.4.3 — 2026-12-29
+
+**Security:** in v0.4.2 and earlier, a caller's name could add targets to a dial
+string when a dialplan puts the name in a `bridge`, so a caller could make the
+runtime dial a number of their choice. Upgrade `fusion-runtime` on every site that
+is already running it (#332, #335).
 
 **Upgrading from v0.4.2:** install both binaries, run `model`, `media` (if you
 uploaded audio) and `map` again and restart `fusion-runtime` with the new

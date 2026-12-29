@@ -167,7 +167,7 @@ func Plan(cfg *model.Config, opts Options) (*PlanResult, error) {
 		}
 
 		// SIP Domain — registrations enabled so extensions can REGISTER
-		// through OpenSIPS (Auth/Registrations mapping below). VoiceUrl on
+		// (Auth/Registrations mapping below). VoiceUrl on
 		// the domain catches calls from registered devices.
 		res.Ops = append(res.Ops, Op{
 			Key:    "sip_domain:" + d.UUID,

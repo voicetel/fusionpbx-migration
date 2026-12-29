@@ -189,8 +189,8 @@ Headlines:
   online/offline **presence**, and the **lamps of features** (call flow, do
   not disturb, parking, agent status) have no VoiceML counterpart. **BLF of
   extension calls** is provided by VoiceML's SIP servers (`Event: dialog`),
-  but has been proven in a lab only and not yet tried with a migrated phone;
-  BLF between phones on different SIP servers waits for rollout. `fusion-migrate devices` imports BLF keys;
+  also between phones on different SIP servers. It was tested with test phones
+  and not yet with a migrated phone. `fusion-migrate devices` imports BLF keys;
   check each migrated phone's BLF keys before cutover.
 - **Gateways / BYO trunks** — `map --map-gateway <name>=byoc` sends calls
   through a FusionPBX gateway to its own carrier over a VoiceML BYOC trunk;

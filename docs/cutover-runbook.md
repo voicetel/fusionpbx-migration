@@ -248,14 +248,14 @@ Walk the report with the operator: `migrated` rows need no action;
 without an ACD); `not-migratable` rows are gaps (fax, online/offline
 presence, operator panel, feature lamps); `manual-follow-up` rows are tasks
 (device re-provisioning, media uploads, emergency addresses). BLF of
-extension calls is provided by VoiceML's SIP servers (`Event: dialog`, proven
-in a lab only and not yet tried with a migrated phone; BLF between phones on
-different SIP servers waits for rollout); the
+extension calls is provided by VoiceML's SIP servers (`Event: dialog`, also
+between phones on different SIP servers; tested with test phones, not yet with
+a migrated phone); the
 report notes that migrated BLF keys need a check. Voicemail appears as approximated/migrated
 for deposit, migrated messages and `*97` retrieval; post-cutover messages are
 filed into the mailbox index by the `<Record>` action and listed by `*97`
-(#12; the platform plays an account's own Recording URLs since the platform
-#832, which nobody has heard on a live call yet: leave a message and listen
+(#12; the platform plays an account's own Recording URLs, which
+nobody has heard on a live call yet: leave a message and listen
 to it with `*97` before the cutover, and watch the phone's waiting lamp go on
 and off: `fusion-runtime` reports the counts and VoiceML notifies phones that
 subscribe to `message-summary`, so set the phone to subscribe).
@@ -352,9 +352,9 @@ re-provisioned devices (SIP credentials come from the map step), call-block
 behavior for a known blocked number, one time-condition branch on each side
 of its boundary, and a **BLF key**: watch an extension from a desk phone, call
 it from another phone, and confirm the lamp changes to busy and back to idle.
-BLF is proven in a lab only and not yet tried with a migrated phone; also
-watch an extension on another SIP server once cross-server BLF has
-rolled out. Feature lamps (call flow, do not disturb, parking, agent status)
+BLF was tested with test phones and not yet with a migrated phone. If the
+site's phones register at different SIP servers, watch an extension at another
+server too. A phone must be registered to watch a key. Feature lamps (call flow, do not disturb, parking, agent status)
 have no counterpart.
 
 ## 9. Cutover

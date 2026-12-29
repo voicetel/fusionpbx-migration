@@ -667,7 +667,7 @@ func TestPresenceDescriptionsMentionBLF(t *testing.T) {
 		if len(got) != 1 {
 			t.Fatalf("%s entry = %+v", table, got)
 		}
-		for _, want := range []string{"Event: dialog", "BLF", "lab only", "operator panel", "feature lamps", "check"} {
+		for _, want := range []string{"Event: dialog", "BLF", "not yet with a migrated phone", "operator panel", "feature lamps", "check"} {
 			if !strings.Contains(got[0].Detail, want) {
 				t.Errorf("%s detail lacks %q: %q", table, want, got[0].Detail)
 			}
