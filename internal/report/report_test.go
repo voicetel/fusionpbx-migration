@@ -736,6 +736,27 @@ func TestTimedConferenceRoomsReported(t *testing.T) {
 	}
 }
 
+func TestConferenceAccountCodeReported(t *testing.T) {
+	const key = "conference_center/account_code_enabled/boolean"
+	for _, tc := range []struct {
+		global, domain string
+		want           bool
+	}{{"false", "", false}, {"true", "", true}, {"true", "false", false}, {"false", "true", true}} {
+		cfg := testConfig()
+		cfg.Domains[0].Settings = map[string]string{"global." + key: tc.global, key: tc.domain}
+		cfg.Conferences = []model.Conference{
+			{UUID: "c1", DomainUUID: cfg.Domains[0].UUID, Name: "board", Enabled: true},
+			{UUID: "c2", DomainUUID: cfg.Domains[0].UUID, Name: "retired"},
+		}
+		got := find(t, Build(cfg, nil, now), "conferences", StatusManualFollowUp)
+		if (len(got) == 1) != tc.want {
+			t.Errorf("%+v: %+v", tc, got)
+		} else if tc.want && (!strings.Contains(got[0].Detail, "board") || strings.Contains(got[0].Detail, "retired")) {
+			t.Errorf("%+v: %s", tc, got[0].Detail)
+		}
+	}
+}
+
 func TestSiteCountry(t *testing.T) {
 	for _, tc := range []struct {
 		prefix, country string

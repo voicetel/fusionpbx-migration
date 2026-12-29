@@ -10,6 +10,7 @@
 package report
 
 import (
+	"cmp"
 	"fmt"
 	"maps"
 	"slices"
@@ -544,6 +545,27 @@ func (b *builder) dialplans() {
 	}
 }
 
+// accountCodeCenters names the enabled conference centers whose moderators
+// FusionPBX asks for an account code: the domain's setting, else the default.
+func (b *builder) accountCodeCenters() []string {
+	const key = "conference_center/account_code_enabled/boolean"
+	fallback, set := "", map[string]string{}
+	for _, d := range b.cfg.Domains {
+		if v, ok := d.Settings["global."+key]; ok {
+			fallback = v
+		}
+		set[d.UUID] = d.Settings[key]
+	}
+	var names []string
+	for _, c := range b.cfg.Conferences {
+		if c.Enabled && strings.EqualFold(strings.TrimSpace(cmp.Or(set[c.DomainUUID], fallback)), "true") {
+			names = append(names, c.Name)
+		}
+	}
+	slices.Sort(names)
+	return slices.Compact(names)
+}
+
 // callRecording reports what is recorded, since it needs consent and storage.
 func (b *builder) callRecording() {
 	var exts, directional, queues, agents int
@@ -1022,6 +1044,10 @@ func (b *builder) simpleFeatures() {
 			b.add("conferences", "", StatusManualFollowUp,
 				fmt.Sprintf("rooms with a start or stop time open and close by the FusionPBX server's clock; start fusion-runtime with --default-tz <IANA zone of the old server, such as America/New_York, from timedatectl on it>, or they can do so at the wrong hour (conference center(s): %s)", strings.Join(names, ", ")))
 		}
+	}
+	if names := b.accountCodeCenters(); len(names) > 0 {
+		b.add("conferences", "", StatusManualFollowUp,
+			fmt.Sprintf("the setting conference_center/account_code_enabled asks a moderator for an account code after the PIN and stores it with the center's rooms; fusion-runtime does not ask, and the moderator joins at once (conference center(s): %s)", strings.Join(names, ", ")))
 	}
 	if n := len(b.cfg.MusicOnHold); n > 0 {
 		b.add("music_on_hold", "", StatusManualFollowUp,
