@@ -157,6 +157,11 @@ attached by the Release workflow.
   FreeSWITCH, which ignores the value and compares the current offset with
   itself; a fractional number is truncated like `atoi` (`-4.5` means `-4`).
   The runtime rejected both and never matched (#348).
+- Conference rooms with a start or stop time and `${strftime}` follow
+  `--default-tz` whatever `timezone` the dialplan sets, as they followed the
+  server's clock on FusionPBX, and `strftime_tz` without a zone is GMT. The
+  warning at start and the report name such rooms, and conditions on
+  `${strftime}` (#351).
 
 ## v0.4.2 — 2026-12-28
 
