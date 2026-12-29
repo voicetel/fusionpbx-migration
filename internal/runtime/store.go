@@ -432,20 +432,47 @@ func (t *toggleState) pruneDeletedIndex(now time.Time) {
 	}
 }
 
-// useStore loads the persisted state from s and keeps later changes there
-// (the state file, if any, stops being written).
+// useStore loads the persisted state from s and keeps later changes there. If
+// a state file was loaded before, a store without state takes it over; the
+// file stops being written.
 func (t *toggleState) useStore(s Store) error {
-	saved, revision, err := s.LoadToggles("")
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	var saved *toggleState
+	var revision string
+	var err error
+	if t.path != "" && !t.empty() {
+		copied := false
+		saved, revision, err = s.UpdateToggles(func(stored *toggleState) {
+			// Another instance may have been first.
+			if copied = stored.empty(); copied {
+				stored.adoptLocked(t)
+			}
+		})
+		switch {
+		case err != nil:
+		case copied:
+			logf("the state file %s was copied into the store; it is no longer written", t.path)
+		default:
+			logf("the state file %s is not used: the store has state already", t.path)
+		}
+	} else {
+		saved, revision, err = s.LoadToggles("")
+	}
 	if err != nil {
 		return err
 	}
-	t.mu.Lock()
-	defer t.mu.Unlock()
 	if saved != nil {
 		t.adoptLocked(saved)
 	}
 	t.path, t.store, t.revision = "", s, revision
 	return nil
+}
+
+// empty reports whether nothing was changed by phone and no message left.
+func (t *toggleState) empty() bool {
+	return len(t.CallFlow)+len(t.FollowMe)+len(t.Agents)+len(t.Extensions)+len(t.Hash)+
+		len(t.Voicemail)+len(t.VoicemailIndex)+len(t.Mailboxes) == 0
 }
 
 // refresh takes over what other instances changed. Without a Store there is
