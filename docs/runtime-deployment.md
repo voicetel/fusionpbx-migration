@@ -13,6 +13,7 @@ fusion-runtime \
   --config /srv/fusion/runtime.json \
   --base-url https://fusion-rt.example.com \
   --auth-token-file /srv/fusion/secrets/api-key \
+  --default-tz America/New_York \
   --state-file /srv/fusion/runtime-state.json
 ```
 
@@ -53,7 +54,8 @@ fusion-runtime \
   restart reverts all of this and forgets new voicemail messages. It holds
   PINs: keep it private, as `runtime.json`. To reset a forgotten PIN, stop
   `fusion-runtime` and take `password` out of the mailbox's entry under
-  `mailboxes`; the migrated PIN is valid again.
+  `mailboxes`; the migrated PIN is valid again. With the PostgreSQL store, see
+  [Repairs in the store](#repairs-in-the-store).
 - A voicemail message deleted in `*97` can no longer be reached by phone. For 30
   days its entry under `voicemail_index` still names the caller, the time and
   the recording, with the time of deletion in `deleted`. To bring it back, stop
@@ -78,6 +80,7 @@ fusion-runtime \
   --config /srv/fusion/runtime.json \
   --base-url https://fusion-rt.example.com \
   --auth-token-file /srv/fusion/secrets/api-key \
+  --default-tz America/New_York \
   --store=postgres \
   --store-dsn "postgres://fusion_runtime:@127.0.0.1:5432/fusionpbx" \
   --store-tenant production
@@ -113,6 +116,39 @@ fusion-runtime \
   instance then has only its own state; it tries the database again after
   10 seconds and sends the settings changed in between. Changes made during
   the outage are lost if the instance stops before that.
+
+### Repairs in the store
+
+With the store, the settings changed by phone and the voicemail index are one
+`jsonb` row for each label. `fusion-runtime` can keep running: it reads a changed
+row at the next webhook. Use your `--store-tenant` for `production`; with several
+`--config` files the label is `<--store-tenant>.<config stem>`. A statement that
+answers `UPDATE 0` found no such label; a wrong mailbox or key changes nothing and
+still answers `UPDATE 1`.
+
+Reset a forgotten PIN, so that the migrated one is valid again. The mailbox is the
+`voicemail_uuid` of FusionPBX's `v_voicemails`, which `runtime.json` has as the
+`uuid` of the entry in `voicemails`:
+
+```sql
+UPDATE fusion_runtime_state
+SET state = state #- '{mailboxes,<mailbox uuid>,password}', updated_at = now()
+WHERE tenant = 'production' AND scope = 'toggles';
+```
+
+Find a message deleted in the last 30 days, and bring it back as a new one:
+
+```sql
+SELECT m.key, m.value->>'box_uuid' AS mailbox, m.value->>'caller_number' AS caller,
+       m.value->>'created' AS created, m.value->>'deleted' AS deleted
+FROM fusion_runtime_state, jsonb_each(state->'voicemail_index') AS m
+WHERE tenant = 'production' AND scope = 'toggles' AND m.value ? 'deleted';
+
+UPDATE fusion_runtime_state
+SET state = state #- '{voicemail_index,<key>,deleted}' #- '{voicemail_messages,<key>}',
+    updated_at = now()
+WHERE tenant = 'production' AND scope = 'toggles';
+```
 
 ## Several tenants on one process
 
@@ -164,6 +200,7 @@ ExecStart=/usr/local/bin/fusion-runtime \
   --config /srv/fusion/runtime.json \
   --base-url https://fusion-rt.example.com \
   --auth-token-file /srv/fusion/secrets/api-key \
+  --default-tz America/New_York \
   --store=postgres
 EnvironmentFile=/srv/fusion/secrets/store.env
 ExecReload=/bin/kill -HUP $MAINPID
@@ -180,7 +217,8 @@ WantedBy=multi-user.target
 ```
 
 with `/srv/fusion/secrets/store.env` (0600) holding
-`FUSION_RUNTIME_STORE_DSN=postgres://...`.
+`FUSION_RUNTIME_STORE_DSN=postgres://...`. Put the zone of the old FusionPBX
+server in `--default-tz`.
 
 ## Operating notes
 
