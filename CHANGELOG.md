@@ -93,6 +93,9 @@ attached by the Release workflow.
 - `ingest` refuses a name in `--include-table` or `--exclude-table` that matches
   no table of the source. With a misspelled one, the table was missing from the
   snapshot, or was captured although it was to be left out (#323, #326).
+- The report names extensions that send an e-mail for a missed call as a manual
+  follow-up, because `fusion-runtime` sends none. It named ring groups only
+  (#327).
 - Called phones show the name that FusionPBX gives a call: the prefix of a ring
   group, queue or menu, the name of the calling extension, or the one that a
   dialplan sets. The runtime worked these names out and then left them out of
