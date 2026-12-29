@@ -60,10 +60,11 @@ func Build(sd *ingest.SnapshotDir) (*Config, error) {
 	return cfg, nil
 }
 
-// floorVersion is the 4.4.0-baseline ("git describe" 4.4.0; its
-// software class reports 4.5.11). Anything at or above 4.4 is in range; the
-// ceiling is master, which we cannot bound by number, so no upper check.
-var floorVersion = []int{4, 4}
+// floorVersion is what the software class of the 4.4.0-baseline reports, which
+// is what v_software has. The releases 4.4.0 and 4.4.1 are two years older and
+// have another schema. The ceiling is master, which we cannot bound by number,
+// so no upper check.
+var floorVersion = []int{4, 5, 11}
 
 // versionInRange reports whether a v_software version string is at or above
 // the baseline floor. An empty version (never recorded) is NOT in range — we

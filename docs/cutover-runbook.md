@@ -69,14 +69,18 @@ chooses the one that Voice SDK clients are called on, which is the first SIP
 domain the account ever had.
 
 Check the model log for the version line: the supported version window starts
-at the reference install's commit (`4.4.0-baseline`, 4.5-era development, "git
-describe" `4.4.0`), and `model` prints `OUT OF RANGE — verify the install
+at the reference install's commit (`4.4.0-baseline`, which reports 4.5.11), and `model` prints `OUT OF RANGE — verify the install
 before trusting this IR` when the source's `v_software` version is older or
 absent (it never guesses from the schema shape). Nothing fails at this point:
 `model` and `report` (which repeats the warning at the top) both complete, so
 read that line and the report warning and compare a few rows against the
 source before trusting the IR — an out-of-range install may have missing or
 renamed columns.
+
+The releases 4.4.0 and 4.4.1 are out of range. Upgrade such an install before the
+export. Then open and save each rule under Apps > Call Block and choose its action
+again: older versions keep the action in another column, which the upgrade does not
+carry over, and a rule without one blocks nobody, in FusionPBX or after the migration.
 
 For a site outside North America, check the switch variable
 `default_countrycode` (Advanced > Variables in FusionPBX). FusionPBX's installer

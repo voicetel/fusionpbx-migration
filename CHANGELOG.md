@@ -25,6 +25,9 @@ attached by the Release workflow.
   in a `postgres://` URL stayed in clear and also reached the configuration, as did a
   password with `://` or an escaped space in a `key=value` string. If you used one of
   these, delete the old snapshot and configuration files or change the password (#376).
+- `model` and `report` say that FusionPBX versions before 4.5.11, such as 4.4.0 and
+  4.4.1, are outside the supported range. They counted as supported, though their call
+  block rules, for one, do not migrate (#377).
 
 ## v0.4.4 — 2026-12-29
 

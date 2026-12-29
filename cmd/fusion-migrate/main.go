@@ -296,7 +296,7 @@ func cmdModel(args []string) error {
 	}
 	baseline := "OUT OF RANGE — verify the install before trusting this IR"
 	if cfg.Meta.BaselineOK {
-		baseline = "within 4.4.0-baseline..master"
+		baseline = "within the supported range, 4.5.11 to master"
 	}
 	fmt.Printf("model: FusionPBX %s (%s)\n", ver, baseline)
 	fmt.Printf("model: %d domains, %d extensions, %d dialplans (%d time conditions)\n",

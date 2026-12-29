@@ -149,7 +149,8 @@ sequence, is the [`docs/cutover-runbook.md`](docs/cutover-runbook.md).
 ## Supported FusionPBX versions
 
 The supported range starts at FusionPBX's development code of 2020-02-10 (the
-"4.5" era, called `4.4.0-baseline` here; it is not a tag of FusionPBX) and goes
+"4.5" era, called `4.4.0-baseline` here; it reports the version 4.5.11 and is not
+a tag of FusionPBX; the releases 4.4.0 and 4.4.1 are older) and goes
 through 5.6+ to its master branch. Across that whole range the `v_`-prefixed
 schema drifts only additively (98 → 99 declared tables; 6 removed, 7 added;
 every core call-handling table unchanged) on PostgreSQL or SQLite, so one

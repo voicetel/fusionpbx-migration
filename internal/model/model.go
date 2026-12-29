@@ -94,7 +94,7 @@ type Provisioned struct {
 // Meta records provenance from the ingest snapshot.
 type Meta struct {
 	FusionVersion string `json:"fusion_version"`
-	BaselineOK    bool   `json:"baseline_ok"` // within 4.4.0-baseline..master
+	BaselineOK    bool   `json:"baseline_ok"` // within 4.4.0-baseline (4.5.11)..master
 	Source        string `json:"source"`
 	// SecretsStripped is true on a runtime document produced by
 	// StripSecrets: it can no longer drive the map phase.
