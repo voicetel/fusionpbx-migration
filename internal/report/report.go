@@ -284,7 +284,12 @@ func speechSetting(language, dialect, voice string) string {
 // the hand-over list.
 func (b *builder) codes(now time.Time) {
 	list := b.ledger.Handovers(b.cfg, now)
-	expired := len(b.ledger.Codes) - len(list)
+	expired := 0
+	for _, c := range b.ledger.Codes {
+		if !c.ExpiresAt.After(now) {
+			expired++
+		}
+	}
 	if len(list) > 0 {
 		first := slices.MinFunc(list, func(x, y mapping.Handover) int { return x.ExpiresAt.Compare(y.ExpiresAt) }).ExpiresAt
 		b.add("softphone activation", "", StatusManualFollowUp,
