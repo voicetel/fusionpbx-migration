@@ -162,6 +162,9 @@ attached by the Release workflow.
   server's clock on FusionPBX, and `strftime_tz` without a zone is GMT. The
   warning at start and the report name such rooms, and conditions on
   `${strftime}` (#351).
+- The report names conference centers whose moderators FusionPBX asks for an
+  account code (`conference_center/account_code_enabled`); `fusion-runtime` does
+  not ask (#352).
 
 ## v0.4.2 — 2026-12-28
 
