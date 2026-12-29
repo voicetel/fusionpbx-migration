@@ -299,6 +299,19 @@ func reload(o *options, tenants []*tenant) {
 		}
 		tenants[i].in.Reload(next)
 		log.Printf("fusion-runtime: config %s reloaded (%d domains, %d dialplans)", logSafe(path), len(next.Domains), len(next.Dialplans)) // #nosec G706 -- flag-derived path, CR/LF-escaped via logSafe
+		warnServerZone(path, o.defaultTZ, next)
+	}
+}
+
+// warnServerZone tells the operator that date-time and dst conditions need
+// the old FreeSWITCH server's zone, which --default-tz supplies.
+func warnServerZone(path, defaultTZ string, cfg *model.Config) {
+	if defaultTZ != "" {
+		return
+	}
+	if names := runtime.ServerZoneDialplans(cfg); len(names) > 0 {
+		log.Printf("fusion-runtime: WARNING: %s has date-time/dst conditions in dialplan(s) %s; FreeSWITCH reads them in its server's time zone, and without --default-tz the runtime uses each call's zone (pass --default-tz <IANA zone of the FusionPBX server, e.g. from date +%%Z>)", // #nosec G706 -- values are CR/LF-escaped via logSafe
+			logSafe(path), logSafe(strings.Join(names, ", ")))
 	}
 }
 
@@ -329,6 +342,7 @@ func buildTenants(o *options, tokens []string, storeDSN string) (tenants []*tena
 			}
 			in.DefaultLocation = loc
 		}
+		warnServerZone(path, o.defaultTZ, cfg)
 		label := labels[i]
 		switch {
 		case storeDSN != "":

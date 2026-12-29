@@ -336,3 +336,76 @@ func TestTimeFieldDST(t *testing.T) {
 		t.Error("dst does not follow the change of the clocks in Sydney")
 	}
 }
+
+// FreeSWITCH reads date-time (holiday) and dst attributes in the server's
+// zone, which --default-tz stands in for; other fields follow the call's.
+func TestDateTimeUsesServerZone(t *testing.T) {
+	if _, err := time.LoadLocation("America/New_York"); err != nil {
+		t.Skipf("no tzdata: %v", err)
+	}
+	cfg := rcfg(dp("holiday", "public", "10",
+		detail("0", "condition", "destination_number", "^500$", ""),
+		detail("0", "condition", "date-time", "2026-12-25 05:00:00~2026-12-26 05:00:00", ""),
+		detail("0", "action", "playback", "http://cdn/holiday.wav", "")))
+	cfg.Domains[0].Settings = map[string]string{"domain/time_zone/name": "America/New_York"}
+	run := func(now time.Time, server *time.Location) bool {
+		in := rinterp(cfg)
+		in.DefaultLocation = server
+		c := destCall("500")
+		c.Now = now
+		return strings.Contains(body(in.RunVoice(c, "")), "holiday.wav")
+	}
+	// 06:00Z is 01:00 in New York on the 25th: inside the holiday as written
+	// in UTC (FusionPBX saved it converted to the server's zone), outside it
+	// when the call's New York zone is used.
+	morning := time.Date(2026, time.December, 25, 6, 0, 0, 0, time.UTC)
+	if !run(morning, time.UTC) {
+		t.Error("--default-tz UTC: 2026-12-25T06:00Z should match the UTC holiday")
+	}
+	if run(morning, nil) {
+		t.Error("without --default-tz the call's New York zone must stay in use")
+	}
+	// 06:00Z on the 26th is 01:00 on the 26th in New York: outside in UTC,
+	// inside when the call's New York zone is used.
+	next := time.Date(2026, time.December, 26, 6, 0, 0, 0, time.UTC)
+	if run(next, time.UTC) {
+		t.Error("--default-tz UTC: 2026-12-26T06:00Z should not match the UTC holiday")
+	}
+	if !run(next, nil) {
+		t.Error("without --default-tz the call's New York zone should match the holiday on the 26th at 01:00")
+	}
+}
+
+func TestDSTUsesServerZone(t *testing.T) {
+	cfg := rcfg(dp("dst", "public", "10",
+		detail("0", "condition", "destination_number", "^500$", ""),
+		detail("0", "condition", "dst", "true", ""),
+		detail("0", "action", "playback", "http://cdn/dst.wav", "")))
+	cfg.Domains[0].Settings = map[string]string{"domain/time_zone/name": "America/New_York"}
+	c := destCall("500")
+	c.Now = time.Date(2026, time.July, 1, 12, 0, 0, 0, time.UTC)
+	in := rinterp(cfg)
+	// New York is on DST in July; UTC is not. With --default-tz UTC the
+	// server's zone says no DST.
+	in.DefaultLocation = time.UTC
+	if strings.Contains(body(in.RunVoice(c, "")), "dst.wav") {
+		t.Error("--default-tz UTC: New York's July DST must not match")
+	}
+	in2 := rinterp(cfg)
+	in2.DefaultLocation = nil
+	if !strings.Contains(body(in2.RunVoice(c, "")), "dst.wav") {
+		t.Error("without --default-tz the call's New York zone should match")
+	}
+}
+
+func TestServerZoneDialplans(t *testing.T) {
+	cfg := rcfg(
+		dp("holiday", "public", "10", detail("0", "condition", "date-time", "x", "")),
+		dp("legacy-dst", "public", "20", detail("0", "condition", "dst", "true", "")),
+		dp("hours", "public", "30", detail("0", "condition", "hour", "9-17", "")),
+		dp("off", "public", "40", detail("0", "condition", "date-time", "x", "")))
+	cfg.Dialplans[3].Enabled = false
+	if got := ServerZoneDialplans(cfg); len(got) != 2 || got[0] != "holiday" || got[1] != "legacy-dst" {
+		t.Errorf("ServerZoneDialplans = %v", got)
+	}
+}
