@@ -990,6 +990,16 @@ func TestMailboxTutorialFollowUp(t *testing.T) {
 	}
 }
 
+func TestIVRInterDigitTimeoutReported(t *testing.T) {
+	cfg := testConfig()
+	cfg.IVRMenus = []model.IVRMenu{{UUID: "i1", Name: "main", InterDigitMS: "1500"}}
+	r := Build(cfg, nil, now)
+	got := find(t, r, "ivr_menus", StatusApproximated)
+	if len(got) != 1 || !strings.Contains(got[0].Detail, "separate inter-digit timeout") {
+		t.Fatalf("IVR approximation = %+v", got)
+	}
+}
+
 func TestIVRLanguageReported(t *testing.T) {
 	cfg := testConfig()
 	cfg.IVRMenus = []model.IVRMenu{
