@@ -31,6 +31,9 @@ attached by the Release workflow.
 - An IVR option can use `{caller_id_number}`, `{caller_id_name}`, `{accountcode}` and
   `{uuid}`, as in FusionPBX. They were passed on as text (#378). Other variables, such
   as `${domain_name}`, are not filled in there, as FusionPBX drops the `$` (#382).
+- A second `devices --execute` leaves the provisioning credential alone on a SIP domain
+  that served phones before the migration. The first run did, but the next one replaced
+  it, which locked those phones out (#395).
 - An IVR option that matches digits with a regular expression fills in `{group.1}` to
   `{group.3}` like `$1` to `$3`, and keeps only the digit of `$0`, `$4` and higher, as
   in FusionPBX. `transfer 100$0` went to another extension than there (#393).

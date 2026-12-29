@@ -148,6 +148,7 @@ func (im *Importer) Run(cfg *model.Config, doc Document) ([]Result, error) {
 
 	existing := map[string]bool{}
 	foreign := map[string]bool{} // SIP domains with phones this ledger does not know
+	adopted := map[string]bool{} // SIP domains with phones that were there before the migration
 	if !im.DryRun {
 		remote, err := im.Client.list()
 		if err != nil {
@@ -155,15 +156,17 @@ func (im *Importer) Run(cfg *model.Config, doc Document) ([]Result, error) {
 		}
 		for _, r := range remote {
 			existing[r.MAC] = true
-			if _, ours := im.State.Devices[r.MAC]; !ours {
+			if d, ours := im.State.Devices[r.MAC]; !ours {
 				foreign[r.DomainSID] = true
+			} else if d.Adopted {
+				adopted[r.DomainSID] = true
 			}
 		}
 	}
 
 	// Access first: a phone's file must not be downloadable, not even for
 	// the seconds until the credential is set.
-	access, err := im.setAccess(cfg, payload.Devices, foreign)
+	access, err := im.setAccess(cfg, payload.Devices, foreign, adopted)
 	out = append(out, access...)
 	if err != nil {
 		return out, err
@@ -314,7 +317,7 @@ var (
 // setAccess gives every SIP domain that gets phones a provisioning
 // credential, once: a later run keeps the one in the ledger. VoiceML Apps has
 // it by the domain's sid, so a domain that was made again gets it again.
-func (im *Importer) setAccess(cfg *model.Config, phones []ImportDevice, foreign map[string]bool) ([]Result, error) {
+func (im *Importer) setAccess(cfg *model.Config, phones []ImportDevice, foreign, adopted map[string]bool) ([]Result, error) {
 	if im.Access == AccessNone {
 		return []Result{{"access", "skipped", "WARNING: --provisioning-access=none: unless the domain already has a credential, anyone who knows a phone's MAC address can download its SIP password"}}, nil
 	}
@@ -331,8 +334,11 @@ func (im *Importer) setAccess(cfg *model.Config, phones []ImportDevice, foreign 
 			out = append(out, Result{subject, "unchanged", "the credential in the ledger stays in force"})
 			continue
 		}
-		if foreign[sid] {
-			out = append(out, Result{subject, "skipped", "the domain already serves phones this migration did not import, and a new credential would lock them out; make sure it has one"})
+		// Phones that were there before are in the ledger after the first run,
+		// but they still have the credential of the domain, which is not. One
+		// that is in the ledger is known to them.
+		if foreign[sid] || adopted[sid] && !have {
+			out = append(out, Result{subject, "skipped", "the domain already served phones before this migration, and a new credential would lock them out; make sure it has one"})
 			continue
 		}
 		username, password := sourceAccess(d, cfg.Domains, settings[d.UUID])
