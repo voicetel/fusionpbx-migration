@@ -103,3 +103,26 @@ func TestSelectDomainsKeepsGatewayInUse(t *testing.T) {
 		t.Errorf("own gateways = %+v, %v", got.Gateways, err)
 	}
 }
+
+// A phone that was moved to another domain can still have its old profile.
+func TestSelectDomainsKeepsProfileInUse(t *testing.T) {
+	cfg := &Config{
+		Domains: []Domain{{UUID: "a", Name: "a"}, {UUID: "b", Name: "b"}},
+		DeviceProfiles: []DeviceProfile{
+			{UUID: "used", DomainUUID: "a"},
+			{UUID: "unused", DomainUUID: "a"},
+			{UUID: "own", DomainUUID: "b"},
+		},
+		Devices: []Device{
+			{UUID: "moved", DomainUUID: "b", ProfileUUID: "used"},
+			{UUID: "stayed", DomainUUID: "a", ProfileUUID: "unused"},
+		},
+	}
+	got, err := SelectDomains(cfg, []string{"b"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p := got.DeviceProfiles; len(p) != 2 || p[0].UUID != "used" || p[1].UUID != "own" {
+		t.Errorf("profiles = %+v, want used and own", p)
+	}
+}

@@ -449,9 +449,8 @@ func (t *translator) profile(d model.Device, mac string) (model.DeviceProfile, b
 			fmt.Sprintf("profile %s is disabled; its keys and settings are applied all the same, as in FusionPBX", d.ProfileUUID))
 	}
 	if prof.DomainUUID != "" && d.DomainUUID != "" && prof.DomainUUID != d.DomainUUID {
-		t.note(d, mac, "profile", "profile_domain_mismatch", d.ProfileUUID, LevelWarning,
-			fmt.Sprintf("profile %s belongs to domain %s, not device domain %s; profile not applied", d.ProfileUUID, prof.DomainUUID, d.DomainUUID))
-		return model.DeviceProfile{}, false
+		t.note(d, mac, "profile", "profile_domain_mismatch", d.ProfileUUID, LevelInfo,
+			fmt.Sprintf("profile %s belongs to domain %s, not device domain %s; its keys and settings are applied all the same, as in FusionPBX", d.ProfileUUID, prof.DomainUUID, d.DomainUUID))
 	}
 	return prof, true
 }
