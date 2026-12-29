@@ -53,9 +53,9 @@ attached by the Release workflow.
   name are refused, because VoiceML does not rename a domain (#385).
 - `codes` hands out no codes of disabled extensions, nor those of a login or a SIP
   domain that has been replaced, which no longer work (#386).
-- `report` counts the unexpired app codes that no longer work: those of a disabled
-  extension, or of a login or a SIP domain that has been replaced. It did not mention
-  them (#388).
+- `report` counts the app codes that no longer work because the login or the SIP domain
+  was replaced (#388), and those of extensions that are disabled or gone. The latter may
+  still sign an app in until `map --prune --execute` removes the login (#390).
 - A dialplan condition typed in the XML editor with both a field and a time, such as
   `destination_number` and `hour`, runs when either of them matches, as in FreeSWITCH.
   The runtime wanted both. `model` warns about such a condition, because its author
