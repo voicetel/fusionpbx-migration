@@ -415,7 +415,7 @@ func cmdMap(args []string) error {
 	tenant := addTenantFlags(fs, "actually provision (default: dry run, prints the plan and writes nothing)")
 	runtimeBase := fs.String("runtime-base-url", "", "public https base URL of fusion-runtime, e.g. https://fusion.example.com")
 	sipSuffix := fs.String("sip-domain-suffix", "", "VoiceML SIP domain suffix (default vml.voice.tel)")
-	domainLabels := fs.String("domain-label", "", "comma-separated name=label overrides for SIP domain labels")
+	domainLabels := fs.String("domain-label", "", "comma-separated name=label overrides for the labels of new SIP domains; later runs keep the name a domain has")
 	assignPhones := fs.String("assign-phone", "", "comma-separated E164=domainUUIDorName; point existing tenant DIDs at the runtime")
 	assignDests := fs.Bool("assign-destinations", false, "also point every inbound destination's DID (v_destinations) at the runtime")
 	clientDomain := fs.String("client-domain", "", "FusionPBX domain whose SIP domain is created first: VoiceML sends calls for Voice SDK clients (client:<identity>) to the account's first one")
@@ -508,6 +508,7 @@ func cmdMap(args []string) error {
 	}
 	state.GeneratePasswords(cfg, pwMode)
 	opts.Generated = state.Passwords
+	opts.SIPDomainNames = state.SIPDomainNames()
 
 	plan, err := mapping.Plan(cfg, opts)
 	if err != nil {

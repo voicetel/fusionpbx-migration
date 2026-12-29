@@ -274,8 +274,14 @@ func (e *Executor) execute(op Op) OpResult {
 		case err == nil:
 			next := created(op, path, prev.Sid)
 			next.Adopted, next.Domain = prev.Adopted, prev.Domain
+			note := ""
+			if name, _ := resp["domain_name"].(string); name != "" && !strings.EqualFold(name, next.Name) {
+				// Up to v0.4.4 a run with another label recorded that one.
+				note = fmt.Sprintf("the ledger had the name %s for the SIP domain %s; it is corrected, so give fusion-runtime the new runtime document", next.Name, name)
+				next.Name = name
+			}
 			e.State.Created[op.Key] = next
-			return OpResult{Op: op, Status: "updated", Sid: prev.Sid}
+			return OpResult{Op: op, Status: "updated", Sid: prev.Sid, Note: note}
 		case !isNotFound(err):
 			return OpResult{Op: op, Status: "failed", Sid: prev.Sid, Error: err.Error()}
 		}
@@ -323,8 +329,26 @@ func created(op Op, collection, sid string) Created {
 	return Created{Kind: op.Kind, Sid: sid, Name: op.Form.Get("DomainName"), Path: collection + "/" + sid}
 }
 
-// updateForm is the part of a create form an update of the kind accepts.
+// SIPDomainNames are the names of the SIP domains in the ledger, by FusionPBX
+// domain uuid.
+func (s *State) SIPDomainNames() map[string]string {
+	names := map[string]string{}
+	for key, c := range s.Created {
+		if uuid, ok := strings.CutPrefix(key, "sip_domain:"); ok && c.Name != "" {
+			names[uuid] = c.Name
+		}
+	}
+	return names
+}
+
+// updateForm is the part of a create form an update of the kind accepts. A SIP
+// domain keeps its name.
 func updateForm(kind string, form url.Values) url.Values {
+	if kind == "sip_domain" {
+		form = maps.Clone(form)
+		form.Del("DomainName")
+		return form
+	}
 	keep, ok := updateFields[kind]
 	if !ok {
 		return form
@@ -486,7 +510,7 @@ func fillProvisioned(cfg *model.Config, plan *PlanResult, state *State, t Target
 	p.AccountSid = t.AccountSid
 	p.APIBaseURL = t.BaseURL
 	p.RuntimeBaseURL = opts.RuntimeBaseURL
-	p.SIPDomains = plan.SIPDomains
+	p.SIPDomains = maps.Clone(plan.SIPDomains)
 	setSid := func(dst *map[string]string, key, sid string) {
 		if sid == "" {
 			return
@@ -503,6 +527,9 @@ func fillProvisioned(cfg *model.Config, plan *PlanResult, state *State, t Target
 		}
 	}
 	for _, d := range cfg.Domains {
+		if key := "sip_domain:" + d.UUID; byKey[key] != "" {
+			setSid(&p.SIPDomains, d.Name, state.Created[key].Name)
+		}
 		setSid(&p.SIPDomainSids, d.UUID, byKey["sip_domain:"+d.UUID])
 		setSid(&p.Applications, d.UUID, byKey["application:"+d.UUID])
 		setSid(&p.CredentialLists, d.UUID, byKey["credential_list:"+d.UUID])
