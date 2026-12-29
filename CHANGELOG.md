@@ -99,6 +99,9 @@ attached by the Release workflow.
   the `<Dial>` (#328).
 - `map` leaves out an ACL's allow node for every address (`0.0.0.0/0`) and says
   so. VoiceML would have admitted nobody by it (#330).
+- `devices` no longer says that phones only need the new address when FusionPBX
+  has a provisioning password but does not ask phones for it: it has to be
+  entered on them (#329).
 
 ## v0.4.2 — 2026-12-28
 
