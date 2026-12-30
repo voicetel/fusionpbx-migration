@@ -8,6 +8,8 @@ attached by the Release workflow.
 
 ### Fixed
 
+- The report, the mapping matrix and the cutover runbook say what becomes of the phone
+  book of desk phones: it lists extensions by number, without names or contacts (#432).
 - A conference PIN works at every conference center of the domain, as in FusionPBX.
   `fusion-runtime` refused it at any center but the room's own, so a site with two
   numbers for its conferences turned callers away (#431).

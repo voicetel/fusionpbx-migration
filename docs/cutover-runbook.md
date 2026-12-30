@@ -417,6 +417,11 @@ have no counterpart.
    A later release corrects it, and the phones have to fetch their files again
    after that. We have not seen what a phone does with it: with one of these
    models, make and take a call on the first phone before moving the others.
+
+   Tell the users that the phone book of a desk phone changes. FusionPBX fills
+   it with the names of the visible extensions and with the domain's contacts;
+   VoiceML Apps lists every extension of the account by its number only.
+
    ATAs and third-party
    softphones are configured by hand: server `<label>.vml.voice.tel` (the
    domain's SIP domain), port 7060 over UDP/TCP or 7061 over TLS, with the
