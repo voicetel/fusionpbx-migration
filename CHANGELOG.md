@@ -11,6 +11,12 @@ attached by the Release workflow.
 - The mapping matrix says that paging through the phone system (`*8`, `*724`, paging
   groups) is not carried out, and that the settings for multicast paging between the
   phones are (#425).
+- `devices` sends the shared line setting of lines 2 and up as FusionPBX has it. It was
+  read as yes or no: `shared`, which Polycom and Cisco phones need, came out private,
+  and the `1` of a Yealink or the `on` of a Snom came out as `shared`. For line 1, which
+  VoiceML never shares, the setting is now in the `line1_override` warning. If your
+  phones have shared lines, run `model`, `media` (if you uploaded audio), `map` and
+  `devices` again (#426).
 
 ## v0.4.6 — 2026-12-30
 

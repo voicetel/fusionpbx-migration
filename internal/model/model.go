@@ -199,23 +199,23 @@ type DeviceLine struct {
 	ServerAddress string `json:"server_address,omitempty"`
 	// DomainUUID is the domain that ServerAddress names, where the line
 	// registers; "" when it names none, which stands for the device's.
-	DomainUUID             string `json:"domain_uuid,omitempty"`
-	ServerAddressPrimary   string `json:"server_address_primary,omitempty"`
-	ServerAddressSecondary string `json:"server_address_secondary,omitempty"`
-	OutboundProxyPrimary   string `json:"outbound_proxy_primary,omitempty"`
-	OutboundProxySecondary string `json:"outbound_proxy_secondary,omitempty"`
-	Label                  string `json:"label,omitempty"`
-	DisplayName            string `json:"display_name,omitempty"`
-	UserID                 string `json:"user_id,omitempty"`
-	AuthID                 string `json:"auth_id,omitempty"`
-	Password               string `json:"password,omitempty"` // stripped from runtime documents
-	SIPPort                string `json:"sip_port,omitempty"`
-	SIPTransport           string `json:"sip_transport,omitempty"`
-	RegisterExpires        string `json:"register_expires,omitempty"`
-	SharedLine             bool   `json:"shared_line,omitempty"`
-	Enabled                bool   `json:"enabled"`
-	ExtensionUUID          string `json:"extension_uuid,omitempty"`
-	Extension              string `json:"extension,omitempty"`
+	DomainUUID             string     `json:"domain_uuid,omitempty"`
+	ServerAddressPrimary   string     `json:"server_address_primary,omitempty"`
+	ServerAddressSecondary string     `json:"server_address_secondary,omitempty"`
+	OutboundProxyPrimary   string     `json:"outbound_proxy_primary,omitempty"`
+	OutboundProxySecondary string     `json:"outbound_proxy_secondary,omitempty"`
+	Label                  string     `json:"label,omitempty"`
+	DisplayName            string     `json:"display_name,omitempty"`
+	UserID                 string     `json:"user_id,omitempty"`
+	AuthID                 string     `json:"auth_id,omitempty"`
+	Password               string     `json:"password,omitempty"` // stripped from runtime documents
+	SIPPort                string     `json:"sip_port,omitempty"`
+	SIPTransport           string     `json:"sip_transport,omitempty"`
+	RegisterExpires        string     `json:"register_expires,omitempty"`
+	SharedLine             SharedLine `json:"shared_line,omitempty"`
+	Enabled                bool       `json:"enabled"`
+	ExtensionUUID          string     `json:"extension_uuid,omitempty"`
+	Extension              string     `json:"extension,omitempty"`
 }
 
 // DeviceKey is one programmable key on a device or device profile. ID, Line

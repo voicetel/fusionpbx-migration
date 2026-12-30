@@ -523,6 +523,11 @@ func (t *translator) lineOne(d model.Device, mac string) (string, string) {
 		if port := strings.TrimSpace(line1.SIPPort); port != "" && port != sourceLinePort && port != defaultLinePort("tcp") {
 			msgs = append(msgs, fmt.Sprintf("sip_port=%q (target uses 7060)", line1.SIPPort))
 		}
+		switch shared := strings.TrimSpace(string(line1.SharedLine)); shared {
+		case "", "private", "0":
+		default:
+			msgs = append(msgs, fmt.Sprintf("shared_line=%q (target uses private)", shared))
+		}
 		for _, proxy := range []string{line1.OutboundProxyPrimary, line1.OutboundProxySecondary} {
 			if p := strings.TrimSpace(proxy); p != "" {
 				msgs = append(msgs, fmt.Sprintf("outbound_proxy=%q (not copied; target uses domain)", proxy))
@@ -603,10 +608,6 @@ func (t *translator) additionalLines(d model.Device, mac string) []AdditionalLin
 			continue
 		}
 
-		shared := ""
-		if l.SharedLine {
-			shared = "shared"
-		}
 		transport := strings.TrimSpace(t.opts.Transport)
 		port := strings.TrimSpace(t.opts.Port)
 		if port == "" {
@@ -642,7 +643,7 @@ func (t *translator) additionalLines(d model.Device, mac string) []AdditionalLin
 			Transport:       transport,
 			Port:            port,
 			RegisterExpires: l.RegisterExpires,
-			SharedLine:      shared,
+			SharedLine:      strings.TrimSpace(string(l.SharedLine)),
 			Enabled:         l.Enabled,
 		}
 		candidateLines := make([]AdditionalLine, len(out), len(out)+1)
