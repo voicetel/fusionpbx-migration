@@ -518,10 +518,21 @@ func callingCodeLen(number string) int {
 
 func (b *builder) dialplans() {
 	enabled, byContext := 0, map[string]int{}
-	for _, dp := range b.cfg.Dialplans {
+	seen := map[string]bool{}
+	for i, dp := range b.cfg.Dialplans {
 		if !dp.Enabled {
 			continue
 		}
+		// A dialplan_xml with several <extension> elements becomes several
+		// entries of one FusionPBX dialplan sharing its UUID.
+		key := dp.UUID
+		if key == "" {
+			key = fmt.Sprintf("\x00%d", i)
+		}
+		if seen[key] {
+			continue
+		}
+		seen[key] = true
 		enabled++
 		byContext[dp.Context]++
 	}
