@@ -381,7 +381,7 @@ func TestMACAndExtensionResolution(t *testing.T) {
 	// Duplicate line 1 rows and invalid line numbers reported.
 	d = baseDevice("001565aabb01", "yealink/t54w")
 	d.Lines = append(d.Lines,
-		model.DeviceLine{LineNumber: "1", ExtensionUUID: "ext-1"},
+		model.DeviceLine{LineNumber: "1", ExtensionUUID: "ext-1", Enabled: true},
 		model.DeviceLine{LineNumber: "abc", Enabled: true},
 		model.DeviceLine{LineNumber: "0", Enabled: true},
 		model.DeviceLine{LineNumber: "-2", Enabled: true},
@@ -399,7 +399,7 @@ func TestLineOneAndAdditionalLineRules(t *testing.T) {
 	d.Lines = []model.DeviceLine{
 		{LineNumber: "4", ExtensionUUID: "ext-1", Extension: "1001", UserID: "ext-1", SIPPort: "5060", Enabled: true},
 		{LineNumber: "1", ExtensionUUID: "ext-1", Extension: "1001", DisplayName: "1001", SIPTransport: "TCP", SIPPort: "5060", Enabled: true},
-		{LineNumber: "2", ExtensionUUID: "ext-1", Extension: "1001", SharedLine: "shared", Enabled: false, SIPTransport: "tls", SIPPort: "5061", OutboundProxyPrimary: "p.example"},
+		{LineNumber: "2", ExtensionUUID: "ext-1", Extension: "1001", SharedLine: "shared", Enabled: true, SIPTransport: "tls", SIPPort: "5061", OutboundProxyPrimary: "p.example"},
 		{LineNumber: "2", ExtensionUUID: "ext-1", Enabled: true}, // duplicate line 2
 	}
 	doc, err := Translate(singleIR(d), Options{})
@@ -422,7 +422,7 @@ func TestLineOneAndAdditionalLineRules(t *testing.T) {
 		t.Fatalf("additional lines order/count = %+v", rec.AdditionalLines)
 	}
 	l2 := rec.AdditionalLines[0]
-	if l2.Enabled || l2.SharedLine != "shared" || l2.Transport != "" || l2.Port != "7060" || l2.UserID != "1001" || !hasFinding(doc, "duplicate_line_number", "2") ||
+	if !l2.Enabled || l2.SharedLine != "shared" || l2.Transport != "" || l2.Port != "7060" || l2.UserID != "1001" || !hasFinding(doc, "duplicate_line_number", "2") ||
 		!hasFinding(doc, "line_transport_defaulted", "2") || !hasFinding(doc, "line_port_defaulted", "2") || !hasFinding(doc, "line_proxy_dropped", "2") {
 		t.Fatalf("line 2 translation = %+v findings %+v", l2, doc.Findings)
 	}

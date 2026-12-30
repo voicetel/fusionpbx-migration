@@ -482,9 +482,10 @@ func (t *translator) lineOne(d model.Device, mac string) (string, string) {
 			continue
 		}
 		if n == 1 {
-			if line1 == nil {
+			switch {
+			case line1 == nil || !line1.Enabled && l.Enabled: // FusionPBX does not read disabled rows
 				line1 = l
-			} else {
+			case l.Enabled:
 				t.note(d, mac, "line", "duplicate_line_number", "1", LevelWarning, "duplicate line 1 row ignored; first line 1 row used")
 			}
 		}
@@ -600,6 +601,11 @@ func (t *translator) additionalLines(d model.Device, mac string) []AdditionalLin
 	out := make([]AdditionalLine, 0, len(order))
 	for _, item := range order {
 		l := d.Lines[item.idx]
+		if !l.Enabled {
+			t.note(d, mac, "line", "line_disabled", strconv.Itoa(item.n), LevelInfo,
+				fmt.Sprintf("line %d (user_id %q) is disabled; not sent, as FusionPBX leaves it out of the phone's configuration", item.n, l.UserID))
+			continue
+		}
 		if seenNum[item.n] {
 			t.note(d, mac, "line", "duplicate_line_number", strconv.Itoa(item.n), LevelWarning,
 				fmt.Sprintf("duplicate line number %d skipped", item.n))

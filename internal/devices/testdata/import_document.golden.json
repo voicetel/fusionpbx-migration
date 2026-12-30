@@ -118,14 +118,6 @@
           "register_expires": "300",
           "shared_line": "shared",
           "enabled": true
-        },
-        {
-          "number": 4,
-          "extension_uuid": "ext-1003",
-          "user_id": "1003",
-          "label": "Line Four",
-          "port": "7060",
-          "enabled": false
         }
       ],
       "keys": {
@@ -343,6 +335,15 @@
       "ref": "1",
       "level": "warning",
       "message": "line 1 has FusionPBX overrides not applied (fixed target defaults): display_name=\"Custom Reception\" (target uses username \"1001\"); outbound_proxy=\"proxy.example.test\" (not copied; target uses domain); sip_port=\"5062\" (target uses 7060); sip_transport=\"udp\" (target uses tcp)"
+    },
+    {
+      "device_uuid": "dev-yealink-1",
+      "mac": "001565aa0001",
+      "scope": "line",
+      "kind": "line_disabled",
+      "ref": "4",
+      "level": "info",
+      "message": "line 4 (user_id \"ext-1003\") is disabled; not sent, as FusionPBX leaves it out of the phone's configuration"
     },
     {
       "device_uuid": "dev-yealink-1",

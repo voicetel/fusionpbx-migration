@@ -8,6 +8,10 @@ attached by the Release workflow.
 
 ### Fixed
 
+- `devices` does not send a phone's disabled lines any more. FusionPBX leaves them out of
+  the phone's configuration, VoiceML Apps writes them there, and the phone registered
+  them. A disabled row also pushed out an enabled one of the same line number. Run
+  `devices` again if your phones have disabled lines (#430).
 - `devices` takes over a phone's firmware version and location, which were lost without
   a word. Without the version a Grandstream phone was given no firmware server. If your
   phones have either, run `model`, `media` (if you uploaded audio), `map` and `devices`
