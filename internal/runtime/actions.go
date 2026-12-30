@@ -333,8 +333,9 @@ func stripVars(s, open string) (string, map[string]string) {
 			sep, list = rest[:1], rest[1:]
 		}
 		for _, kv := range splitOutside(list, sep) {
-			if n, v, ok := strings.Cut(kv, "="); ok {
-				vars[strings.TrimSpace(n)] = strings.Trim(v, "'")
+			// switch_event_create_brackets cleans the pair, then its halves.
+			if n, v, ok := strings.Cut(unquote(kv, sep[0]), "="); ok {
+				vars[unquote(n, '=')] = unquote(v, '=')
 			}
 		}
 		s = strings.TrimSpace(s[end+1:])
@@ -343,7 +344,8 @@ func stripVars(s, open string) (string, map[string]string) {
 }
 
 // splitOutside splits s on sep where sep is not inside {…}, […] or quotes.
-// An apostrophe that no other one follows is no quote, as in FreeSWITCH.
+// An apostrophe that no other one follows is no quote, as in FreeSWITCH, and
+// neither it nor sep has its meaning after a backslash.
 func splitOutside(s, sep string) []string {
 	var out []string
 	depth := 0
@@ -351,6 +353,10 @@ func splitOutside(s, sep string) []string {
 	start := 0
 	for i := 0; i < len(s); i++ {
 		switch s[i] {
+		case '\\':
+			if next := s[i+1:]; next != "" && (next[0] == '\\' || next[0] == '\'' || strings.HasPrefix(next, sep)) {
+				i++
+			}
 		case '\'':
 			quote = !quote && strings.IndexByte(s[i+1:], '\'') >= 0
 		case '{', '[':
