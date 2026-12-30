@@ -54,7 +54,8 @@ func TestPhonesGetTheClockOfTheirDomain(t *testing.T) {
 	newYork := map[string]string{"domain/time_zone/text": "America/New_York"}
 
 	got, _ := settings("polycom/vvx450", newYork)
-	if got["polycom_gmt_offset"] != "-18000" || got["daylight_savings_start_month"] != "03" || got["daylight_savings_start_day"] != "08" {
+	if got["polycom_gmt_offset"] != "-18000" || got["daylight_savings_start_month"] != "03" || got["daylight_savings_start_day"] != "08" ||
+		got["daylight_savings_start_time"] != "03" || got["daylight_savings_stop_month"] != "11" || got["daylight_savings_stop_day"] != "01" || got["daylight_savings_stop_time"] != "01" {
 		t.Errorf("calculated values must win over the stored ones: %v", got)
 	}
 	if got, _ = settings("polycom/vvx450", nil); got["polycom_gmt_offset"] != "0" || got["daylight_savings_start_day"] != "29" {
