@@ -60,12 +60,27 @@ func (e *Expression) FindStringSubmatch(subject string) []string {
 	return captures
 }
 
+// escapes finds the escapes of an expression; \Q...\E is one.
+var escapes = regexp.MustCompile(`(?s)\\(?:Q.*?(?:\\E|$)|.)`)
+
+// unknownEscape is the first escape that the fallback engine takes for the
+// letter itself, "" for none. To PCRE it is something else (\h, \K, \R, \g1) or
+// an error.
+func unknownEscape(expr string) string {
+	for _, esc := range escapes.FindAllString(expr, -1) {
+		if strings.Contains("CEFHIJKLMNORTUVXYghijlmoqvy", esc[1:2]) {
+			return esc
+		}
+	}
+	return ""
+}
+
 // CompileExpression compiles an expression as FreeSWITCH writes them
 // (switch_regex_perform): a regular expression, /expression/flags with the
 // flags i (caseless) and s (dotall), or _pattern, an Asterisk pattern.
 // FreeSWITCH ignores any other flag. Expressions RE2 cannot compile fall back to
-// a PCRE-compatible engine; both engines must reject an expression for an
-// error to be returned.
+// a PCRE-compatible engine; an error is returned for one that it does not
+// compile either or would misread.
 func CompileExpression(expr string) (*Expression, error) {
 	if pattern, ok := strings.CutPrefix(expr, "_"); ok {
 		expr = "^" + astPattern.Replace(pattern) + "$"
@@ -88,6 +103,9 @@ func CompileExpression(expr string) (*Expression, error) {
 	re2, re2Err := regexp.Compile(expr)
 	if re2Err == nil {
 		return &Expression{re2: re2}, nil
+	}
+	if esc := unknownEscape(expr); esc != "" {
+		return nil, fmt.Errorf("not valid RE2 (%v), and %s is not supported", re2Err, esc)
 	}
 	// Without RE2 the engine follows .NET: it misreads [[:digit:]] and numbers
 	// named groups after the others.

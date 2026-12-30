@@ -11,8 +11,8 @@ attached by the Release workflow.
 - A dialplan condition, IVR option, voicemail option or number translation whose
   expression uses PCRE features Go cannot compile (look-around, backreferences,
   possessive quantifiers) now matches as FreeSWITCH does instead of silently never
-  matching. Only expressions neither engine can compile are reported as warnings
-  (#403, #404).
+  matching. Expressions that neither engine can read, such as those with `\h` or
+  `\K`, are reported as warnings (#403, #404, #405).
 - `map` records what a phone number did before it changes the number. When the answer
   to that change was lost, the next run took the number for one that had always
   pointed at `fusion-runtime`, and `teardown` could not restore it (#370).
