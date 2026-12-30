@@ -8,6 +8,9 @@ attached by the Release workflow.
 
 ### Fixed
 
+- The mapping matrix says that `fail_on_single_reject` is not carried out: with a
+  dialplan from FusionPBX 5.0 or older, declining a call on one phone of an extension
+  ended the ringing of its other phones too (#414).
 - The report names the domains whose setting `domain/dial_string`, with which FusionPBX
   calls every extension, was changed. The runtime always rings the registered phones,
   so whatever else the setting did was lost without a word (#408, #410).
