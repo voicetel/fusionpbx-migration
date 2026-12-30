@@ -23,7 +23,7 @@ var serverOwnedSettings = func() map[string]bool {
 		"user_id", "auth_id", "password", "display_name",
 		"http_auth_enabled", "http_auth_type", "http_auth_username", "http_auth_password", "password_http_auth_length",
 		"enabled", "auto_insert_enabled", "cidr", "path", "project_path", "template", "template_dir", "template_engine",
-		"domain_name", "time", "microtime", "vt_config_server_path",
+		"domain_name", "time", "microtime", "daylight_savings_auto", "vt_config_server_path",
 		"contact_extensions", "contact_groups", "contact_permissions", "contact_users",
 	} {
 		out[name] = true
@@ -85,6 +85,10 @@ func (t *translator) inheritedFor(d model.Device, mac, templateID string) map[st
 	vendor, _, _ := strings.Cut(templateID, "/")
 	out := map[string]string{}
 	var refused []string
+	if zone, unknown := t.unknownZones[d.DomainUUID]; unknown {
+		t.note(d, mac, "setting", "clock_zone_unknown", zone, LevelWarning,
+			fmt.Sprintf("the domain's time zone %q is not known; the phone's clock settings were not worked out from it", zone))
+	}
 	for name, value := range t.inherited[d.DomainUUID] {
 		switch {
 		case serverOwnedSettings[name] || !forVendor(name, vendor):

@@ -6,6 +6,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"time"
 
 	"fusionpbx-migration/internal/model"
 )
@@ -42,6 +43,9 @@ type Options struct {
 	// copied from source lines.
 	Transport string
 	Port      string
+	// Now is the time whose year the daylight saving dates are for; zero means
+	// the current time.
+	Now time.Time
 }
 
 // Finding is one per-device translation observation. Level "error" findings
@@ -212,16 +216,23 @@ func Translate(cfg *model.Config, opts Options) (Document, error) {
 	if err != nil {
 		return Document{}, err
 	}
+	if opts.Now.IsZero() {
+		opts.Now = time.Now()
+	}
+	inherited := inheritedSettings(cfg)
+	clock, unknownZones := addClock(cfg, inherited, opts.Now)
 	t := &translator{
-		cat:       cat,
-		devices:   make(map[string]model.Device, len(cfg.Devices)),
-		profiles:  make(map[string]model.DeviceProfile, len(cfg.DeviceProfiles)),
-		exts:      make(map[string]model.Extension, len(cfg.Extensions)),
-		inherited: inheritedSettings(cfg),
-		extNums:   map[string]string{},
-		aliases:   map[string]string{},
-		opts:      opts,
-		seenMAC:   map[string]string{},
+		cat:          cat,
+		devices:      make(map[string]model.Device, len(cfg.Devices)),
+		profiles:     make(map[string]model.DeviceProfile, len(cfg.DeviceProfiles)),
+		exts:         make(map[string]model.Extension, len(cfg.Extensions)),
+		inherited:    inherited,
+		clock:        clock,
+		unknownZones: unknownZones,
+		extNums:      map[string]string{},
+		aliases:      map[string]string{},
+		opts:         opts,
+		seenMAC:      map[string]string{},
 	}
 	for _, p := range cfg.DeviceProfiles {
 		t.profiles[p.UUID] = p
@@ -273,17 +284,19 @@ func Translate(cfg *model.Config, opts Options) (Document, error) {
 }
 
 type translator struct {
-	cat       *targetCatalogue
-	devices   map[string]model.Device
-	profiles  map[string]model.DeviceProfile
-	exts      map[string]model.Extension
-	inherited map[string]map[string]string // domain uuid → provisioning settings
-	extNums   map[string]string            // domainUUID \x00 extension -> extension UUID
-	aliases   map[string]string            // domainUUID \x00 number alias -> extension UUID
-	opts      Options
-	seenMAC   map[string]string // canonical MAC -> device UUID emitted
-	records   []DeviceRecord
-	findings  []Finding
+	cat          *targetCatalogue
+	devices      map[string]model.Device
+	profiles     map[string]model.DeviceProfile
+	exts         map[string]model.Extension
+	inherited    map[string]map[string]string // domain uuid → provisioning settings
+	clock        map[string]map[string]string // calculated settings by domain; they win over profile and device
+	unknownZones map[string]string
+	extNums      map[string]string // domainUUID \x00 extension -> extension UUID
+	aliases      map[string]string // domainUUID \x00 number alias -> extension UUID
+	opts         Options
+	seenMAC      map[string]string // canonical MAC -> device UUID emitted
+	records      []DeviceRecord
+	findings     []Finding
 }
 
 func (t *translator) note(d model.Device, mac, scope, kind, ref, level, msg string) {
@@ -780,6 +793,7 @@ func (t *translator) flattenSettings(d model.Device, mac, templateID string, pro
 	apply := func(settings []model.DeviceSetting, origin string) {
 		for _, s := range settings {
 			name := settingEffectiveName(s)
+			_, calculated := t.clock[d.DomainUUID][name]
 			switch {
 			case !s.Enabled:
 				t.note(d, mac, "setting", "setting_dropped", name, LevelInfo,
@@ -787,6 +801,9 @@ func (t *translator) flattenSettings(d model.Device, mac, templateID string, pro
 			case serverOwnedSettings[name]:
 				t.note(d, mac, "setting", "setting_dropped", name, LevelInfo,
 					fmt.Sprintf("%s setting %q is decided by VoiceML; not applied", origin, name))
+			case calculated:
+				t.note(d, mac, "setting", "setting_dropped", name, LevelInfo,
+					fmt.Sprintf("%s setting %q is overridden by the value for the domain's time zone, as in FusionPBX", origin, name))
 			default:
 				merged[name] = s.Value
 			}
