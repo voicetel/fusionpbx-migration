@@ -597,6 +597,76 @@ func TestTogglesKeepTheLaterState(t *testing.T) {
 	}
 }
 
+// gatedStore blocks its first UpdateToggles until release, and reports whether
+// another UpdateToggles runs meanwhile.
+type gatedStore struct {
+	*memStore
+	gate      atomic.Bool
+	first     atomic.Bool
+	entered   chan struct{}
+	release   chan struct{}
+	overlap   chan struct{}
+	overlapDo sync.Once
+}
+
+func (g *gatedStore) UpdateToggles(edit func(*toggleState)) (*toggleState, string, error) {
+	if g.gate.Load() {
+		if g.first.CompareAndSwap(false, true) {
+			close(g.entered)
+			<-g.release
+		} else {
+			g.overlapDo.Do(func() { close(g.overlap) })
+		}
+	}
+	return g.memStore.UpdateToggles(edit)
+}
+
+// A refresh draining the queue and a concurrent change must not run two Store
+// updates at once, or the older queued edit can commit after the newer one.
+func TestTogglesQueueDrainIsSerialized(t *testing.T) {
+	set := func(value string) func(*toggleState) {
+		return func(ts *toggleState) { ts.CallFlow["a"] = value }
+	}
+	base := newMemStore()
+	st := &gatedStore{memStore: base, entered: make(chan struct{}), release: make(chan struct{}), overlap: make(chan struct{})}
+	ts := newToggleState()
+	if err := ts.useStore(st); err != nil {
+		t.Fatal(err)
+	}
+	base.setFails(true)
+	if err := ts.change(set("1")); err == nil {
+		t.Fatal("stored while the store was away")
+	}
+	base.setFails(false)
+	st.gate.Store(true)
+
+	refresh := make(chan struct{})
+	go func() { ts.refresh(); close(refresh) }()
+	<-st.entered
+	changed := make(chan error, 1)
+	go func() { changed <- ts.change(set("2")) }()
+	overlap := false
+	select {
+	case <-st.overlap:
+		overlap = true
+	case <-time.After(50 * time.Millisecond):
+	}
+	close(st.release)
+	<-refresh
+	if err := <-changed; err != nil {
+		t.Fatal(err)
+	}
+	if overlap {
+		t.Error("a Store update ran while the queue was being drained")
+	}
+	if ts.CallFlow["a"] != "2" {
+		t.Errorf("memory has a=%q, want 2", ts.CallFlow["a"])
+	}
+	if stored, _, err := st.LoadToggles(""); err != nil || stored.CallFlow["a"] != "2" {
+		t.Errorf("stored a=%q (%v), want 2", stored.CallFlow["a"], err)
+	}
+}
+
 // A change that finds the Store back sends those queued before it first: the
 // older one must not overwrite it later, nor be forgotten until then (#418).
 func TestTogglesSendQueuedChangesFirst(t *testing.T) {

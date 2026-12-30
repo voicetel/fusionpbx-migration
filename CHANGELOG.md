@@ -35,7 +35,8 @@ attached by the Release workflow.
   the state file or the database cannot be written. The change was in effect, but the
   caller heard only the hang-up, and dialing `*77` once more undid it (#417).
 - A change made by phone while the database was away no longer overwrites a newer one
-  that was made just as the database came back (#418).
+  that was made just as the database came back (#418), nor when another request makes
+  that newer change while the queued one is being sent (#420).
 
 ## v0.4.5 — 2026-12-29
 

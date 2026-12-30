@@ -489,9 +489,15 @@ func (t *toggleState) refresh() {
 	t.mu.Lock()
 	store, known, unsent := t.store, t.revision, t.unsent
 	t.unsent = nil
-	t.mu.Unlock()
 	if store == nil {
+		t.mu.Unlock()
 		return
+	}
+	// Keep other requests out while a queued edit is replayed, so that a
+	// newer change cannot commit before or overwrite it out of order.
+	held := len(unsent) > 0
+	if !held {
+		t.mu.Unlock()
 	}
 	var saved *toggleState
 	var revision string
@@ -505,7 +511,9 @@ func (t *toggleState) refresh() {
 	} else {
 		saved, revision, err = store.LoadToggles(known)
 	}
-	t.mu.Lock()
+	if !held {
+		t.mu.Lock()
+	}
 	defer t.mu.Unlock()
 	if err != nil {
 		t.unsent = append(unsent, t.unsent...)
@@ -550,7 +558,10 @@ func (t *toggleState) change(edit func(*toggleState)) error {
 	}
 	unsent := t.unsent
 	t.unsent = nil
-	t.mu.Unlock()
+	held := len(unsent) > 0
+	if !held {
+		t.mu.Unlock()
+	}
 
 	saved, revision, err := store.UpdateToggles(func(s *toggleState) {
 		for _, earlier := range unsent {
@@ -558,7 +569,9 @@ func (t *toggleState) change(edit func(*toggleState)) error {
 		}
 		edit(s)
 	})
-	t.mu.Lock()
+	if !held {
+		t.mu.Lock()
+	}
 	defer t.mu.Unlock()
 	if err != nil {
 		edit(t)
