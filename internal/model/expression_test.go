@@ -15,9 +15,10 @@ func TestCompileExpression(t *testing.T) {
 		{`/^sales$/`, "SALES", false},
 		{`/^a.b$/s`, "a\nb", true},
 		{`/^a/b$/`, "a/b", true},
-		{`/^b$/m`, "a\nb", true},
-		{`/^b$/`, "a\nb", false},
-		{`/^a b$/x`, "ab", true},
+		// FreeSWITCH ignores flags other than i and s.
+		{`/^b$/m`, "a\nb", false},
+		{`/^a b$/x`, "ab", false},
+		{`/^a b$/x`, "a b", true},
 		{`_1NXXNXXXXXX`, "18025550102", true},
 		{`_1NXXNXXXXXX`, "11025550102", false},
 		{`_1NXXNXXXXXX`, "180255501020", false},
@@ -30,7 +31,8 @@ func TestCompileExpression(t *testing.T) {
 		{`^a(?:b|c)*+$`, "abcb", true},
 		{`^(a)\1$`, "aa", true},
 		{`^(a)\1$`, "ab", false},
-		{`/^(a.+)b$/u`, "a1b2b", true},
+		{`^(?!911)[[:digit:]]+$`, "123", true},
+		{`^(?!911)\d+$`, "\u0661\u0662", false}, // Arabic digits
 	} {
 		re, err := CompileExpression(tc.expr)
 		if err != nil {
@@ -56,11 +58,18 @@ func TestCompileExpressionCaptures(t *testing.T) {
 	if got, want := re.FindStringSubmatch("aab"), []string{"aab", "a", "b"}; !reflect.DeepEqual(got, want) {
 		t.Fatalf("captures = %q, want %q", got, want)
 	}
-	ungreedy, err := CompileExpression(`/^(a.+)(b+)$/u`)
+	named, err := CompileExpression(`^(?!911)(?P<area>\d{3})(\d{7})$`)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got, want := ungreedy.FindStringSubmatch("a1b2bb"), []string{"a1b2bb", "a1b2", "bb"}; !reflect.DeepEqual(got, want) {
-		t.Fatalf("ungreedy captures = %q, want %q", got, want)
+	if got, want := named.FindStringSubmatch("2125550101"), []string{"2125550101", "212", "5550101"}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("named captures = %q, want %q", got, want)
+	}
+	greedy, err := CompileExpression(`/^(a.+?)(b+)$/u`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, want := greedy.FindStringSubmatch("a1bb"), []string{"a1bb", "a1", "bb"}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("captures with the ignored flag u = %q, want %q", got, want)
 	}
 }
