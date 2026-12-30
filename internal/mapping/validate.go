@@ -174,7 +174,7 @@ func planSIPNames(cfg *model.Config, opts Options) (names, problems map[string]s
 			haveSuffix = strings.ToLower(suffix)
 		}
 		if want := label + "." + haveSuffix; want != have {
-			return nil, nil, fmt.Errorf("mapping: %s has the SIP domain %s already, and VoiceML cannot rename it to %s: leave out --domain-label and --sip-domain-suffix for it, "+
+			return nil, nil, fmt.Errorf("mapping: %s has the SIP domain %s already, and map does not rename it to %s: leave out --domain-label and --sip-domain-suffix for it, "+
 				"or remove the migration with teardown and run map again; its phones and apps then need the new name", d.Name, have, want)
 		}
 		names[d.UUID], owner[have] = have, d.Name

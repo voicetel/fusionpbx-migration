@@ -8,6 +8,9 @@ attached by the Release workflow.
 
 ### Fixed
 
+- `devices` and the report name the phones whose keys park calls or show a lamp that
+  FusionPBX switches itself (call flow, do not disturb, forwarding, agent, voicemail).
+  They were imported without a word that they do not work, or stay dark (#433).
 - The report, the mapping matrix and the cutover runbook say what becomes of the phone
   book of desk phones: it lists extensions by number, without names or contacts (#432).
 - A conference PIN works at every conference center of the domain, as in FusionPBX.
