@@ -275,6 +275,36 @@ func TestVoicemailAlternateDestination(t *testing.T) {
 	}
 }
 
+func TestCallerIsToldThatThereIsNoMailbox(t *testing.T) {
+	const text = "there is no voicemail box set up"
+	config := func(global, own string, enabled bool) *model.Config {
+		return vmDepositConfig(func(c *model.Config) {
+			c.Voicemails[0].Enabled = enabled
+			withVars(c, "voicemail_action=save", "voicemail_id=1000")
+			details := c.Dialplans[1].Details
+			last := details[len(details)-1]
+			details[len(details)-1].Type, details[len(details)-1].Data = "lua", "app.lua voicemail"
+			last.Type, last.Data, last.Order = "playback", "say:next", "999"
+			c.Dialplans[1].Details = append(details, last)
+			c.Domains[0].Settings = map[string]string{"global.voicemail/not_found_message/boolean": global, "voicemail/not_found_message/boolean": own}
+		})
+	}
+	for name, tc := range map[string]struct {
+		cfg        *model.Config
+		told, goes bool
+	}{
+		"on":                {config("true", "", false), true, false},
+		"off":               {config("false", "", false), false, true},
+		"off in the domain": {config("true", "false", false), false, true},
+		"has a mailbox":     {config("true", "", true), false, false},
+	} {
+		got := body(vmInterp(t, tc.cfg).RunVoice(vmDepositCall(), ""))
+		if strings.Contains(got, text) != tc.told || strings.Contains(got, "next") != tc.goes || tc.told && !strings.Contains(got, "<Hangup") {
+			t.Errorf("%s: %s", name, got)
+		}
+	}
+}
+
 // checkMail opens mailbox 1000 and starts on its new messages.
 func checkMail(in *Interpreter) (press func(string) string, first string) {
 	c := vmCallerCall("*97", "1000")

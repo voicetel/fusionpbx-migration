@@ -809,6 +809,7 @@ var phraseText = map[string]string{
 	"ivr-hold_connect_call":                  "Please hold while I connect your call.",
 	"ivr-call_cannot_be_completed_as_dialed": "Your call cannot be completed as dialed.",
 	"ivr-call_being_transferred":             "Your call is being transferred.",
+	"vm-no_answer_no_vm":                     "The extension you have dialed does not answer and there is no voicemail box set up for this extension.",
 	"vm-goodbye":                             "Goodbye.",
 	"vm-not_available_no_voicemail":          "The person you are trying to reach is not available and does not have voicemail.",
 	"ivr-recording_started":                  "Recording started.",
