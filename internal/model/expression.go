@@ -62,8 +62,8 @@ func (e *Expression) FindStringSubmatch(subject string) []string {
 
 // CompileExpression compiles an expression as FreeSWITCH writes them
 // (switch_regex_perform): a regular expression, /expression/flags with the
-// flags i (caseless), s (dotall), m (multiline), x (extended) and u (unicode),
-// or _pattern, an Asterisk pattern. Expressions RE2 cannot compile fall back to
+// flags i (caseless) and s (dotall), or _pattern, an Asterisk pattern.
+// FreeSWITCH ignores any other flag. Expressions RE2 cannot compile fall back to
 // a PCRE-compatible engine; both engines must reject an expression for an
 // error to be returned.
 func CompileExpression(expr string) (*Expression, error) {
@@ -76,14 +76,10 @@ func CompileExpression(expr string) (*Expression, error) {
 			return nil, errors.New("the closing / is missing")
 		}
 		flags := ""
-		opts := rest[end+1:]
-		for _, f := range []string{"i", "m", "s", "x"} {
-			if strings.Contains(opts, f) {
+		for _, f := range []string{"i", "s"} {
+			if strings.Contains(rest[end+1:], f) {
 				flags += f
 			}
-		}
-		if strings.Contains(opts, "u") {
-			flags += "U"
 		}
 		if expr = rest[:end]; flags != "" {
 			expr = "(?" + flags + ")" + expr
@@ -93,7 +89,9 @@ func CompileExpression(expr string) (*Expression, error) {
 	if re2Err == nil {
 		return &Expression{re2: re2}, nil
 	}
-	pcre, pcreErr := regexp2.Compile(expr, regexp2.None)
+	// Without RE2 the engine follows .NET: it misreads [[:digit:]] and numbers
+	// named groups after the others.
+	pcre, pcreErr := regexp2.Compile(expr, regexp2.RE2, regexp2.OptionMaintainCaptureOrder())
 	if pcreErr != nil {
 		return nil, fmt.Errorf("not valid RE2 (%v) or PCRE (%v)", re2Err, pcreErr)
 	}
