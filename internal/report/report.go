@@ -1388,7 +1388,6 @@ var gapDescriptions = map[string]string{
 	"v_services":                fusionPortal,
 	"v_themes":                  fusionPortal,
 	"v_theme_settings":          fusionPortal,
-	"v_user_passkeys":           "portal user accounts: VoiceML has no per-extension user model",
 }
 
 // fusionPortal is for the tables behind FusionPBX's own web pages and server.
