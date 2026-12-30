@@ -63,6 +63,16 @@ func Snapshot(src Source, sourceDesc, outDir string) (*Meta, error) {
 		if rows == nil {
 			rows = []map[string]string{}
 		}
+		if len(rows) > 0 {
+			for _, c := range src.DroppedColumns(t) {
+				meta.DroppedMedia = append(meta.DroppedMedia, t+"."+c)
+			}
+			for _, c := range src.MediaColumns(t) {
+				if _, ok := rows[0][c]; !ok {
+					meta.MissingMedia = append(meta.MissingMedia, t+"."+c)
+				}
+			}
+		}
 		damaged, err := extractMedia(outDir, t, src.MediaColumns(t), rows)
 		if err != nil {
 			return nil, err

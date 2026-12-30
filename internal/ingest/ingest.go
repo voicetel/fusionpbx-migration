@@ -34,6 +34,13 @@ type Meta struct {
 	Unreadable []string `json:"unreadable,omitempty"`
 	// DamagedMedia names the audio that could not be decoded; it is missing.
 	DamagedMedia []string `json:"damaged_media,omitempty"`
+	// DroppedMedia are the base64 columns that captured tables with rows have
+	// and the policy does not know ("v_x.y_base64"); their content is not in
+	// the snapshot.
+	DroppedMedia []string `json:"dropped_media,omitempty"`
+	// MissingMedia are the audio columns the policy knows and such a table
+	// does not have: another FusionPBX version may keep the audio elsewhere.
+	MissingMedia []string `json:"missing_media,omitempty"`
 
 	CapturedAt time.Time `json:"captured_at"`
 	Source     string    `json:"source"` // dsn or file path (credentials redacted)
@@ -55,6 +62,8 @@ type Source interface {
 	// MediaColumns lists the base64 columns of a table that must be
 	// extracted to files rather than dropped (nil for most tables).
 	MediaColumns(table string) []string
+	// DroppedColumns lists the base64 columns Rows has left out of a table.
+	DroppedColumns(table string) []string
 	// Count returns a table's row count without reading its rows.
 	Count(table string) (int, error)
 	// DetectVersion reports the FusionPBX version from

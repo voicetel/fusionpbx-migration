@@ -15,6 +15,9 @@ attached by the Release workflow.
   hunted one extension after the other. The runtime took them for one, so only calls
   that matched the first got anywhere, and it ignored the first one's `continue`. Run
   `model` and `map` again if you have such a dialplan (#411).
+- `ingest` and the report say when the database has columns with files that this version
+  does not know, and when a column it reads audio from does not exist. After a change
+  in FusionPBX, that audio would have been left behind without a word (#412).
 - A caller's name of three characters, such as `}0,`, no longer adds a target to a
   `bridge` when the dialplan puts the name in a longer text. The runtime then dialled
   one digit of the caller's choice (#409).

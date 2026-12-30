@@ -56,6 +56,7 @@ func Build(sd *ingest.SnapshotDir) (*Config, error) {
 	b.numberTranslations()
 	b.acls()
 	b.unmappedTables()
+	b.mediaColumns()
 	b.validateRegexes()
 	return cfg, nil
 }
@@ -1699,6 +1700,19 @@ func (b *builder) unmappedTables() {
 			continue
 		}
 		b.unmapped(t, "", fmt.Sprintf("not snapshotted by the ingest capture policy (%d rows; history/media/credentials)", counts[t]), nil)
+	}
+}
+
+// mediaColumns warns of audio that ingest may have missed, because this
+// FusionPBX does not have the columns the capture policy knows.
+func (b *builder) mediaColumns() {
+	if dropped := b.sd.Meta.DroppedMedia; len(dropped) > 0 {
+		b.cfg.Warnings = append(b.cfg.Warnings, Warning{Feature: "media",
+			Detail: fmt.Sprintf("ingest left out the content of %s, columns this version does not know; if they hold recordings, greetings or messages, copy that audio from the old server before it is switched off", strings.Join(dropped, ", "))})
+	}
+	if missing := b.sd.Meta.MissingMedia; len(missing) > 0 {
+		b.cfg.Warnings = append(b.cfg.Warnings, Warning{Feature: "media",
+			Detail: fmt.Sprintf("the database has no %s, where FusionPBX keeps audio unless it is in files; if this site keeps it in the database, another column has it and it was not migrated", strings.Join(missing, ", "))})
 	}
 }
 

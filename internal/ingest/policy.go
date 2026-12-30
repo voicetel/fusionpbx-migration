@@ -132,6 +132,22 @@ func dropColumn(media []string, name string) bool {
 	return true
 }
 
+// droppedColumns records by table which columns were not captured.
+type droppedColumns map[string][]string
+
+// note sorts out the columns of a table.
+func (d droppedColumns) note(table string, media, columns []string) {
+	d[table] = nil
+	for _, c := range columns {
+		if dropColumn(media, c) {
+			d[table] = append(d[table], c)
+		}
+	}
+}
+
+// DroppedColumns implements Source.
+func (d droppedColumns) DroppedColumns(table string) []string { return d[table] }
+
 // pruneColumns removes dropped columns from a row in place. media lists the
 // table's extract-to-file base64 columns, which are kept.
 func pruneColumns(media []string, row map[string]string) map[string]string {

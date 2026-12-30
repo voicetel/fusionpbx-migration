@@ -19,6 +19,7 @@ type sqliteSource struct {
 	db     *sql.DB
 	path   string
 	policy Policy
+	droppedColumns
 }
 
 func openSQLite(path string, policy Policy) (Source, error) {
@@ -36,7 +37,7 @@ func openSQLite(path string, policy Policy) (Source, error) {
 		_ = db.Close()
 		return nil, fmt.Errorf("ingest: ping sqlite %s: %w", path, err)
 	}
-	return &sqliteSource{db: db, path: path, policy: policy}, nil
+	return &sqliteSource{db: db, path: path, policy: policy, droppedColumns: droppedColumns{}}, nil
 }
 
 func (s *sqliteSource) Backend() Backend { return BackendSQLite }
@@ -73,6 +74,11 @@ func (s *sqliteSource) Rows(table string) ([]map[string]string, error) {
 		return nil, fmt.Errorf("ingest: query %s: %w", table, err)
 	}
 	defer func() { _ = rows.Close() }()
+	cols, err := rows.Columns()
+	if err != nil {
+		return nil, fmt.Errorf("ingest: columns of %s: %w", table, err)
+	}
+	s.note(table, s.policy.mediaColumns(table), cols)
 	return scanRows(rows, table, s.policy.mediaColumns(table))
 }
 
