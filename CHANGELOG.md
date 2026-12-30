@@ -8,6 +8,8 @@ attached by the Release workflow.
 
 ### Fixed
 
+- The cutover runbook says that VoiceML Apps up to v0.22.4 turns line sharing on for
+  some Grandstream phones, and what to check (#427).
 - The mapping matrix says that paging through the phone system (`*8`, `*724`, paging
   groups) is not carried out, and that the settings for multicast paging between the
   phones are (#425).

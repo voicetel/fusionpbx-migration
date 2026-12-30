@@ -411,7 +411,13 @@ have no counterpart.
    closed on every node. VoiceML Apps writes 7060 for line 1 since its release
    v0.22.4 of 2026-12-29; before that it wrote 5060, and a phone with that port
    cannot register until it fetches its file again. Move one phone first and
-   look at the SIP port it was given. ATAs and third-party
+   look at the SIP port it was given. VoiceML Apps up to v0.22.4 also turns
+   line sharing on for every line of a Grandstream GXV3370, GXV3480 or GRP261x,
+   and gives several Yealink models the word `private` where a number belongs.
+   A later release corrects it, and the phones have to fetch their files again
+   after that. We have not seen what a phone does with it: with one of these
+   models, make and take a call on the first phone before moving the others.
+   ATAs and third-party
    softphones are configured by hand: server `<label>.vml.voice.tel` (the
    domain's SIP domain), port 7060 over UDP/TCP or 7061 over TLS, with the
    extension's credential username and password. Do not rely on DNS SRV: it
