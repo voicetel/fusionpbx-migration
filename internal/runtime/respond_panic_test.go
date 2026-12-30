@@ -23,6 +23,7 @@ func TestRespondEmptyDataDoesNotPanic(t *testing.T) {
 		{"rejected-404", "404", `reason="rejected"`},
 		{"rejected-503", "503 Service Unavailable", `reason="rejected"`},
 		{"no-code", "Decline", "<Hangup"},
+		{"redirect-302", "302 sip:100@example.com", "<Hangup"},
 		{"unmapped-500", "500", "<Hangup"},
 	}
 	for _, tc := range cases {
@@ -51,9 +52,9 @@ func TestRespondEmptyDataDoesNotPanic(t *testing.T) {
 	}
 }
 
-// FreeSWITCH sends a code below 300 and goes on with the next action.
-func TestRespondProvisionalGoesOn(t *testing.T) {
-	for _, data := range []string{"100", "180 Ringing", "183"} {
+// Below 400, FreeSWITCH goes on with the next action, and the call is not answered.
+func TestRespondBelow400GoesOn(t *testing.T) {
+	for _, data := range []string{"100", "180 Ringing", "183", "200 OK", "301", "399"} {
 		in := rinterp(rcfg(dp("a", "public", "1",
 			detail("0", "condition", "destination_number", "^1$", ""),
 			detail("0", "action", "respond", data, ""),
@@ -62,5 +63,18 @@ func TestRespondProvisionalGoesOn(t *testing.T) {
 		if got := body(in.RunVoice(destCall("1"), "")); !strings.Contains(got, "next.wav") || strings.Contains(got, "Reject") {
 			t.Errorf("respond %q: %s", data, got)
 		}
+	}
+}
+
+func TestRespond200DoesNotAnswer(t *testing.T) {
+	in := rinterp(rcfg(dp("a", "public", "1",
+		detail("0", "condition", "destination_number", "^1$", ""),
+		detail("0", "action", "respond", "200 OK", ""),
+		detail("0", "action", "bridge", "user/1001@pbx.example.com", ""),
+	)))
+	c := destCall("1")
+	c.Status = "ringing"
+	if got := body(in.RunVoice(c, "")); !strings.Contains(got, `answerOnBridge="true"`) {
+		t.Errorf("the call counts as answered: %s", got)
 	}
 }
