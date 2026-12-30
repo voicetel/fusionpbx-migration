@@ -418,6 +418,15 @@ have no counterpart.
    after that. We have not seen what a phone does with it: with one of these
    models, make and take a call on the first phone before moving the others.
 
+   Look at the clock of the first phone of every make. FusionPBX 5.4 and later
+   work out the time offset and the daylight saving dates from the domain's
+   time zone whenever a phone fetches its file. `devices` sends the values for
+   the year in which it runs. VoiceML Apps does not work them out again, so for
+   phones that need the dates run `devices` again each year. VoiceML Apps up to
+   v0.22.4 also refuses the date on which daylight saving ends (names with
+   `daylight_savings_stop_`); a phone that needs it from the file has to be set
+   by hand.
+
    Tell the users that the phone book of a desk phone changes. FusionPBX fills
    it with the names of the visible extensions and with the domain's contacts;
    VoiceML Apps lists every extension of the account by its number only.

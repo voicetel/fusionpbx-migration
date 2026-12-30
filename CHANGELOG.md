@@ -8,6 +8,10 @@ attached by the Release workflow.
 
 ### Fixed
 
+- `devices` works out the time offset and the daylight saving dates from the domain's time
+  zone, as FusionPBX 5.4 and later do. A Polycom phone was given no offset, so it could
+  show the wrong time. The dates are those of the current year. Run `devices` again if
+  you have imported phones already (#435).
 - A menu or mailbox option whose expression has a parenthesis but no capture group, such
   as `(?:2|3)`, kept a literal `$1` in what it dials. It becomes empty, as in FusionPBX
   (#434).
