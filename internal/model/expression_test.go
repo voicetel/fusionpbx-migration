@@ -33,6 +33,10 @@ func TestCompileExpression(t *testing.T) {
 		{`^(a)\1$`, "ab", false},
 		{`^(?!911)[[:digit:]]+$`, "123", true},
 		{`^(?!911)\d+$`, "\u0661\u0662", false}, // Arabic digits
+		// What looks like an escape the fallback engine does not know.
+		{`^(?!911)\Q\h\E\d$`, `\h1`, true},
+		{`^(?!911)\Q\h`, `\h`, true},
+		{`^(?!911)\\h$`, `\h`, true},
 	} {
 		re, err := CompileExpression(tc.expr)
 		if err != nil {
@@ -43,7 +47,8 @@ func TestCompileExpression(t *testing.T) {
 			t.Errorf("%s on %q: %v, want %v", tc.expr, tc.subject, got, tc.want)
 		}
 	}
-	for _, expr := range []string{`/^sales$`, `(`, `^(?!x)(`} {
+	for _, expr := range []string{`/^sales$`, `(`, `^(?!x)(`,
+		`^\h*\d$`, `^9\K(\d+)$`, `^(\d)\g1$`, `^(?!911)\Qa\E\R$`, `^(?!911)[\h]$`} {
 		if _, err := CompileExpression(expr); err == nil {
 			t.Errorf("%s compiles", expr)
 		}
