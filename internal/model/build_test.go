@@ -863,6 +863,55 @@ func TestBuildWarnsOfDroppedRouting(t *testing.T) {
 	}
 }
 
+func TestBuildWarnsOfChangedDomainDialString(t *testing.T) {
+	setting := func(kind, domain, value string, more ...string) map[string]string {
+		row := map[string]string{"domain_uuid": domain, kind + "_setting_category": "domain", kind + "_setting_subcategory": "dial_string",
+			kind + "_setting_name": "text", kind + "_setting_value": value, kind + "_setting_enabled": "true"}
+		for i := 0; i < len(more); i += 2 {
+			row[kind+more[i]] = more[i+1]
+		}
+		return row
+	}
+	const own = "{sip_auth_password=hunter2}sofia/gateway/g/100"
+	old := strings.Replace(shippedDialString, "*", `\*`, 1)
+	for _, tc := range []struct {
+		name           string
+		global, domain map[string]string
+		want           string // domains named
+	}{
+		{name: "no setting"},
+		{name: "shipped", global: setting("default", "", shippedDialString)},
+		{name: "shipped in 2017", global: setting("default", "", old)},
+		{name: "off", global: setting("default", "", own, "_setting_enabled", "false")},
+		{name: "global", global: setting("default", "", own), want: " in a.example.com, b.example.com;"},
+		{name: "one domain", global: setting("default", "", shippedDialString), domain: setting("domain", "d2", own), want: " in b.example.com;"},
+		{name: "one domain has the shipped one", global: setting("default", "", own), domain: setting("domain", "d1", shippedDialString), want: " in b.example.com;"},
+	} {
+		tables := map[string][]map[string]string{"v_domains": {
+			{"domain_uuid": "d1", "domain_name": "a.example.com"},
+			{"domain_uuid": "d2", "domain_name": "b.example.com"},
+		}}
+		if tc.global != nil {
+			tables["v_default_settings"] = []map[string]string{tc.global}
+		}
+		if tc.domain != nil {
+			tables["v_domain_settings"] = []map[string]string{tc.domain}
+		}
+		cfg, err := Build(snapshot(t, "5.0", tables))
+		if err != nil {
+			t.Fatal(err)
+		}
+		switch {
+		case tc.want == "" && len(cfg.Warnings) != 0,
+			tc.want != "" && (len(cfg.Warnings) != 1 || !strings.Contains(cfg.Warnings[0].Detail, tc.want)):
+			t.Errorf("%s: warnings %+v, want %q", tc.name, cfg.Warnings, tc.want)
+		}
+		if len(cfg.Warnings) > 0 && strings.Contains(cfg.Warnings[0].Detail, "hunter2") {
+			t.Errorf("%s: the dial string is repeated", tc.name)
+		}
+	}
+}
+
 func TestBuildVariables(t *testing.T) {
 	v := func(name, value string, more ...string) map[string]string {
 		row := map[string]string{"var_uuid": name, "var_name": name, "var_value": value, "var_category": "Defaults", "var_command": "set", "var_enabled": "true"}
