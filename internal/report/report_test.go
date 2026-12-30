@@ -553,6 +553,18 @@ func TestDisabledRulesAreNotCounted(t *testing.T) {
 	}
 }
 
+func TestMultiExtensionDialplanIsCountedOnce(t *testing.T) {
+	cfg := &model.Config{Dialplans: []model.Dialplan{
+		{UUID: "multi", Context: "public", Enabled: true},
+		{UUID: "multi", Context: "public", Enabled: true}, // second <extension> of the same dialplan
+		{UUID: "other", Context: "public", Enabled: true},
+	}}
+	dp := find(t, Build(cfg, nil, now), "dialplans", StatusApproximated)
+	if len(dp) != 1 || !strings.Contains(dp[0].Detail, "2 dialplan(s)") || !strings.Contains(dp[0].Detail, "public=2") {
+		t.Errorf("dialplans = %+v, want two dialplans and public=2", dp)
+	}
+}
+
 func TestDisabledDialplansAndTimeConditionsAreNotCounted(t *testing.T) {
 	cfg := &model.Config{
 		Dialplans: []model.Dialplan{
