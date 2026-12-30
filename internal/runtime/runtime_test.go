@@ -86,7 +86,9 @@ func TestMatchCondition(t *testing.T) {
 		{"${custom_flag}", "^yes$", true},
 		{"custom_flag", "^yes$", false}, // bare non-profile field tests "", not variables
 		{"destination_number", "", true},
-		{"destination_number", "(", false}, // invalid regex → no match
+		{"destination_number", "(", false},               // invalid regex → no match
+		{"destination_number", `^(?!2000)\d{4}$`, true},  // PCRE-only syntax
+		{"destination_number", `^(?!1000)\d{4}$`, false}, // PCRE-only syntax
 		{"no_such_var_anywhere", "^x$", false},
 	}
 	for _, tc := range cases {

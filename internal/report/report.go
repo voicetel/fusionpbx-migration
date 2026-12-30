@@ -1359,8 +1359,8 @@ var gapDescriptions = map[string]string{
 	"v_database_transactions":      "audit trail: not migrated",
 }
 
-// warnings lists the model-time findings (e.g. dialplan regexes RE2 cannot
-// compile) as follow-ups: each changes runtime behavior.
+// warnings lists the model-time findings (e.g. dialplan regexes neither
+// engine can compile) as follow-ups: each changes runtime behavior.
 func (b *builder) warnings() {
 	for _, w := range b.cfg.Warnings {
 		b.add(w.Feature, w.ObjectID, StatusManualFollowUp, w.Detail)

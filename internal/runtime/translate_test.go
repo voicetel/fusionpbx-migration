@@ -10,7 +10,7 @@ import (
 func translations() []model.NumberTranslation {
 	return []model.NumberTranslation{
 		{Name: "US", Enabled: true, Rules: []model.TranslationRule{
-			{Regex: `^(?=x)$`, Replace: "never"}, // PCRE only: skipped
+			{Regex: `^(?=x).$`, Replace: "matched"}, // PCRE lookahead
 			{Regex: `^(\d{7})$`, Replace: "1${areacode}$1"},
 			{Regex: `^(\d{3})(\d{7})$`, Replace: "1$1$2"},
 			{Regex: `^(\d+)$`, Replace: "last"},
@@ -29,6 +29,7 @@ func TestTranslateAPI(t *testing.T) {
 		"${translate 2165550101 US}":   "12165550101",
 		"${translate(5550101)}":        "12165550101", // US is the default profile
 		"${translate(911 US)}":         "last",
+		"${translate(x US)}":           "matched",
 		"x${translate(abc US)}":        "x", // no rule matches
 		"x${translate(5550101 off)}":   "x", // disabled
 		"x${translate(5550101 other)}": "x",

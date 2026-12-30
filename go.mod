@@ -8,6 +8,7 @@ require (
 	github.com/aws/aws-sdk-go-v2 v1.49.1
 	github.com/aws/aws-sdk-go-v2/config v1.33.28
 	github.com/aws/aws-sdk-go-v2/service/s3 v1.117.2
+	github.com/dlclark/regexp2/v2 v2.14.0
 	github.com/jackc/pgx/v5 v5.12.0
 	github.com/ncruces/go-strftime v1.1.0
 	modernc.org/sqlite v1.62.0

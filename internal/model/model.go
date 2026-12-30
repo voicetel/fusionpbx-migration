@@ -56,7 +56,7 @@ type Config struct {
 	Variables map[string]string `json:"variables,omitempty"`
 	Unmapped  []UnmappedRow     `json:"unmapped,omitempty"`
 	// Warnings are model-time findings that change runtime behavior, e.g.
-	// a dialplan regex FreeSWITCH (PCRE) accepts but Go (RE2) cannot
+	// a dialplan expression that neither RE2 nor the PCRE fallback can
 	// compile. The report lists every one.
 	Warnings []Warning `json:"warnings,omitempty"`
 

@@ -144,6 +144,22 @@ func TestBuild_ConferenceRoomsWithMeetingPins(t *testing.T) {
 func TestBuild_RegexWarnings(t *testing.T) {
 	sd := snapshot(t, "5.0", map[string][]map[string]string{
 		"v_domains": {{"domain_uuid": "d1", "domain_name": "pbx.example.com"}},
+		"v_dialplans": {{"dialplan_uuid": "p1", "domain_uuid": "d1", "dialplan_name": "invalid",
+			"dialplan_context": "pbx.example.com"}},
+		"v_dialplan_details": {{"dialplan_uuid": "p1", "dialplan_detail_uuid": "x1",
+			"dialplan_detail_tag": "condition", "dialplan_detail_type": "destination_number",
+			"dialplan_detail_data": `^(?!911)(\d+$`, "dialplan_detail_group": "0"}},
+	})
+	cfg, _ := Build(sd)
+	if len(cfg.Warnings) != 1 || !strings.Contains(cfg.Warnings[0].Detail, "not a valid regular expression") ||
+		!strings.Contains(cfg.Warnings[0].Detail, "(?!911)") {
+		t.Fatalf("warnings = %+v", cfg.Warnings)
+	}
+}
+
+func TestBuild_AcceptsPCREOnlyExpression(t *testing.T) {
+	sd := snapshot(t, "5.0", map[string][]map[string]string{
+		"v_domains": {{"domain_uuid": "d1", "domain_name": "pbx.example.com"}},
 		"v_dialplans": {{"dialplan_uuid": "p1", "domain_uuid": "d1", "dialplan_name": "lookahead",
 			"dialplan_context": "pbx.example.com"}},
 		"v_dialplan_details": {{"dialplan_uuid": "p1", "dialplan_detail_uuid": "x1",
@@ -151,8 +167,10 @@ func TestBuild_RegexWarnings(t *testing.T) {
 			"dialplan_detail_data": `^(?!911)(\d+)$`, "dialplan_detail_group": "0"}},
 	})
 	cfg, _ := Build(sd)
-	if len(cfg.Warnings) != 1 || !strings.Contains(cfg.Warnings[0].Detail, "lookahead") {
-		t.Fatalf("warnings = %+v", cfg.Warnings)
+	for _, w := range cfg.Warnings {
+		if w.Feature == "dialplans" {
+			t.Fatalf("PCRE-only expression warned: %+v", w)
+		}
 	}
 }
 

@@ -2,17 +2,71 @@ package model
 
 import (
 	"errors"
+	"fmt"
 	"regexp"
 	"strings"
+	"time"
+
+	regexp2 "github.com/dlclark/regexp2/v2"
 )
 
 // astPattern are the letters of an Asterisk pattern (switch_ast2regex).
 var astPattern = strings.NewReplacer("N", "[2-9]", "X", "[0-9]", "Z", "[1-9]", ".", ".*")
 
+// pcreMatchTimeout bounds a fallback backtracking match. FreeSWITCH evaluates
+// these with PCRE, which can take exponential time on a hostile expression;
+// dialplan conditions are small, and treating a timeout as no-match keeps a
+// call from hanging.
+const pcreMatchTimeout = 100 * time.Millisecond
+
+// Expression is a compiled dialplan expression. Expressions RE2 accepts use
+// Go's constant-time engine; PCRE-only syntax (look-around, backreferences,
+// possessive quantifiers) uses a pure-Go PCRE-compatible engine as fallback.
+type Expression struct {
+	re2  *regexp.Regexp
+	pcre *regexp2.Regexp
+}
+
+// MatchString reports whether the expression matches subject.
+func (e *Expression) MatchString(subject string) bool {
+	if e == nil {
+		return false
+	}
+	if e.re2 != nil {
+		return e.re2.MatchString(subject)
+	}
+	matched, err := e.pcre.MatchString(subject)
+	return err == nil && matched
+}
+
+// FindStringSubmatch returns the whole match and capture groups (index 0 is
+// the whole match), or nil when the expression does not match.
+func (e *Expression) FindStringSubmatch(subject string) []string {
+	if e == nil {
+		return nil
+	}
+	if e.re2 != nil {
+		return e.re2.FindStringSubmatch(subject)
+	}
+	match, err := e.pcre.FindStringMatch(subject)
+	if err != nil || match == nil {
+		return nil
+	}
+	groups := match.Groups()
+	captures := make([]string, len(groups))
+	for i := range groups {
+		captures[i] = groups[i].String()
+	}
+	return captures
+}
+
 // CompileExpression compiles an expression as FreeSWITCH writes them
 // (switch_regex_perform): a regular expression, /expression/flags with the
-// flags i and s, or _pattern, an Asterisk pattern.
-func CompileExpression(expr string) (*regexp.Regexp, error) {
+// flags i (caseless), s (dotall), m (multiline), x (extended) and u (unicode),
+// or _pattern, an Asterisk pattern. Expressions RE2 cannot compile fall back to
+// a PCRE-compatible engine; both engines must reject an expression for an
+// error to be returned.
+func CompileExpression(expr string) (*Expression, error) {
 	if pattern, ok := strings.CutPrefix(expr, "_"); ok {
 		expr = "^" + astPattern.Replace(pattern) + "$"
 	}
@@ -22,14 +76,27 @@ func CompileExpression(expr string) (*regexp.Regexp, error) {
 			return nil, errors.New("the closing / is missing")
 		}
 		flags := ""
-		for _, f := range []string{"i", "s"} {
-			if strings.Contains(rest[end+1:], f) {
+		opts := rest[end+1:]
+		for _, f := range []string{"i", "m", "s", "x"} {
+			if strings.Contains(opts, f) {
 				flags += f
 			}
+		}
+		if strings.Contains(opts, "u") {
+			flags += "U"
 		}
 		if expr = rest[:end]; flags != "" {
 			expr = "(?" + flags + ")" + expr
 		}
 	}
-	return regexp.Compile(expr)
+	re2, re2Err := regexp.Compile(expr)
+	if re2Err == nil {
+		return &Expression{re2: re2}, nil
+	}
+	pcre, pcreErr := regexp2.Compile(expr, regexp2.None)
+	if pcreErr != nil {
+		return nil, fmt.Errorf("not valid RE2 (%v) or PCRE (%v)", re2Err, pcreErr)
+	}
+	pcre.MatchTimeout = pcreMatchTimeout
+	return &Expression{pcre: pcre}, nil
 }
