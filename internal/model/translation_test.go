@@ -16,7 +16,7 @@ func TestNumberTranslations(t *testing.T) {
 		},
 		"v_number_translation_details": {
 			{"number_translation_uuid": "t1", "number_translation_detail_regex": "^(\\d{10})$", "number_translation_detail_replace": "1$1", "number_translation_detail_order": "10"},
-			{"number_translation_uuid": "t1", "number_translation_detail_regex": "^(?!1)$", "number_translation_detail_replace": "x", "number_translation_detail_order": "5"},
+			{"number_translation_uuid": "t1", "number_translation_detail_regex": "^(?!1)(", "number_translation_detail_replace": "x", "number_translation_detail_order": "5"},
 			{"number_translation_uuid": "t1", "number_translation_detail_regex": "", "number_translation_detail_order": "1"},
 			{"number_translation_uuid": "t2", "number_translation_detail_regex": "(?!1)", "number_translation_detail_order": "1"},
 		},
@@ -26,7 +26,7 @@ func TestNumberTranslations(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := []NumberTranslation{
-		{UUID: "t1", Name: "local", Enabled: true, Rules: []TranslationRule{{Regex: "^(?!1)$", Replace: "x"}, {Regex: `^(\d{10})$`, Replace: "1$1"}}},
+		{UUID: "t1", Name: "local", Enabled: true, Rules: []TranslationRule{{Regex: "^(?!1)(", Replace: "x"}, {Regex: `^(\d{10})$`, Replace: "1$1"}}},
 		{UUID: "t2", Name: "off", Rules: []TranslationRule{{Regex: "(?!1)"}}},
 	}
 	if !reflect.DeepEqual(cfg.NumberTranslations, want) {

@@ -8,6 +8,12 @@ attached by the Release workflow.
 
 ### Fixed
 
+- A dialplan condition, IVR option, voicemail option or number translation whose
+  expression uses PCRE features Go cannot compile (look-around, backreferences,
+  possessive quantifiers) now matches as FreeSWITCH does instead of silently never
+  matching. The `/expression/flags` form also applies `m`, `x` and `u` instead of
+  dropping them, and only expressions neither engine can compile are reported as
+  warnings (#403).
 - `map` records what a phone number did before it changes the number. When the answer
   to that change was lost, the next run took the number for one that had always
   pointed at `fusion-runtime`, and `teardown` could not restore it (#370).

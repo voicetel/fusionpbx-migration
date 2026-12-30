@@ -186,17 +186,17 @@ func substitutableCaps(cond model.DialplanDetail, cc []string, v *Vars) []string
 
 // regexCache memoizes compiled dialplan expressions (they are evaluated on
 // every call); a compile failure is cached as nil.
-var regexCache sync.Map // string → *regexp.Regexp (nil = invalid)
+var regexCache sync.Map // string → *model.Expression (nil = invalid)
 
-func compileRegex(expr string) *regexp.Regexp {
+func compileRegex(expr string) *model.Expression {
 	if re, ok := regexCache.Load(expr); ok {
-		r, _ := re.(*regexp.Regexp)
+		r, _ := re.(*model.Expression)
 		return r
 	}
 	re, err := model.CompileExpression(expr)
 	if err != nil {
 		logf("invalid regex %q (%v); treating as no-match (the migration report lists it)", expr, err)
-		regexCache.Store(expr, (*regexp.Regexp)(nil))
+		regexCache.Store(expr, (*model.Expression)(nil))
 		return nil
 	}
 	regexCache.Store(expr, re)
@@ -246,7 +246,7 @@ func matchCondition(field, expression string, c *Call, v *Vars, loc, serverLoc *
 	if expression == "" {
 		return true, nil
 	}
-	var re *regexp.Regexp
+	var re *model.Expression
 	if strings.Contains(expression, "${") {
 		// Variables in the expression (^\Q${caller_id_number}\E$) are expanded
 		// too. The result differs per call, so it stays out of the cache.

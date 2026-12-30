@@ -1574,7 +1574,7 @@ func (b *builder) numberTranslations() {
 				b.cfg.Warnings = append(b.cfg.Warnings, Warning{
 					Feature:  "number_translations",
 					ObjectID: t.UUID,
-					Detail:   fmt.Sprintf("number translation %q rule %q is not valid RE2 (%v); the runtime skips it — rewrite it before cutover", t.Name, regex, err),
+					Detail:   fmt.Sprintf("number translation %q rule %q is not a valid regular expression (%v); the runtime skips it — rewrite it before cutover", t.Name, regex, err),
 				})
 			}
 		}
@@ -1706,10 +1706,11 @@ func normalizeEditorRegexRows(ds []DialplanDetail) {
 	}
 }
 
-// validateRegexes compiles every dialplan condition expression with Go's RE2
-// engine. FreeSWITCH uses PCRE; an expression RE2 rejects (look-around,
-// backreferences, possessive quantifiers) would silently never match at
-// runtime, so each one becomes a model warning the report surfaces.
+// validateRegexes compiles every dialplan condition expression with the same
+// fallback as the runtime (RE2 first, then a PCRE-compatible engine).
+// FreeSWITCH uses PCRE; an expression neither engine can compile would silently
+// never match at runtime, so each one becomes a model warning the report
+// surfaces.
 func (b *builder) validateRegexes() {
 	for _, dp := range b.cfg.Dialplans {
 		if !dp.Enabled {
@@ -1727,7 +1728,7 @@ func (b *builder) validateRegexes() {
 				b.cfg.Warnings = append(b.cfg.Warnings, Warning{
 					Feature:  "dialplans",
 					ObjectID: dp.UUID,
-					Detail: fmt.Sprintf("dialplan %q condition %s=%q is not valid RE2 (%v); it will never match at runtime — rewrite it before cutover",
+					Detail: fmt.Sprintf("dialplan %q condition %s=%q is not a valid regular expression (%v); it will never match at runtime — rewrite it before cutover",
 						dp.Name, d.Type, d.Data, err),
 				})
 			}
@@ -1742,7 +1743,7 @@ func (b *builder) validateRegexes() {
 				b.cfg.Warnings = append(b.cfg.Warnings, Warning{
 					Feature:  "ivr_menus",
 					ObjectID: m.UUID,
-					Detail:   fmt.Sprintf("IVR %q option digits %q are not valid RE2 (%v); the option can never be selected", m.Name, o.Digits, err),
+					Detail:   fmt.Sprintf("IVR %q option digits %q are not a valid regular expression (%v); the option can never be selected", m.Name, o.Digits, err),
 				})
 			}
 		}
@@ -1759,7 +1760,7 @@ func (b *builder) validateRegexes() {
 				b.cfg.Warnings = append(b.cfg.Warnings, Warning{
 					Feature:  "voicemail",
 					ObjectID: box.UUID,
-					Detail:   fmt.Sprintf("voicemail %q option digits %q are not valid RE2 (%v); the option can never be selected", box.Extension, o.Digits, err),
+					Detail:   fmt.Sprintf("voicemail %q option digits %q are not a valid regular expression (%v); the option can never be selected", box.Extension, o.Digits, err),
 				})
 			}
 		}
