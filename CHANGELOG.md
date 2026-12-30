@@ -4,6 +4,14 @@ All notable changes to `fusionpbx-migration` are documented here. Releases are
 tagged `vMAJOR.MINOR.PATCH`; binaries for linux/amd64 and linux/arm64 plus `SHA256SUMS` are
 attached by the Release workflow.
 
+## Unreleased
+
+### Fixed
+
+- The report names the domains whose setting `domain/dial_string`, with which FusionPBX
+  calls every extension, was changed. The runtime always rings the registered phones,
+  so whatever else the setting did was lost without a word (#408).
+
 ## v0.4.5 — 2026-12-29
 
 **Security:** in v0.4.4 and earlier, when `map` had to make a SIP domain again after
