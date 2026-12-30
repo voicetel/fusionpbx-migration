@@ -18,6 +18,12 @@ attached by the Release workflow.
 - `ingest` and the report say when the database has columns with files that this version
   does not know, and when a column it reads audio from does not exist. After a change
   in FusionPBX, that audio would have been left behind without a word (#412).
+- `ingest` no longer copies text messages (`v_messages`, `v_message_media`), logins of
+  other databases (`v_databases`), the event socket password (`v_settings`) and passkeys
+  of portal users into the snapshot. Nothing used them. Delete old snapshots that are no
+  longer needed; they hold what the database had in these tables (#413).
+- The report says what the tables of FusionPBX's own portal and of paging groups are,
+  instead of only "table not modeled" (#413).
 - A caller's name of three characters, such as `}0,`, no longer adds a target to a
   `bridge` when the dialplan puts the name in a longer text. The runtime then dialled
   one digit of the caller's choice (#409).

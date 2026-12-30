@@ -97,6 +97,7 @@ drift baseline→master: 6 removed, 7 added; core call-handling tables unchanged
 | FusionPBX (tables) | VoiceML mechanism | Status |
 |---|---|---|
 | CDR (`v_xml_cdr`, 5.6: `v_xml_cdr_json/flow/logs/transcripts`) | None: the rows are counted, not captured. VoiceML keeps its own Calls/Usage/Alerts from the cutover on | GAP — keep an export if the history is needed |
+| Text messages (`v_messages`, `v_message_media`, old versions) | None: counted, not captured | GAP — keep an export if the history is needed |
 | Email logs / queue (`v_email_logs`, `v_emails` — pre-5.6) | None | GAP |
 | Notifications (`v_notifications`) | `/v1/Alerts` (new notifications only) | PARTIAL |
 

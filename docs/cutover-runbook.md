@@ -47,7 +47,7 @@ fusion-migrate ingest --source pbx.sql --out snapshot/
 fusion-migrate model  --snapshot snapshot/ --out ir.json
 ```
 
-`ingest` counts histories, logs and portal accounts but does not copy them.
+`ingest` counts histories, text messages, logs and portal accounts but does not copy them.
 `--include-table` captures such a table all the same, and `--exclude-table`
 leaves another one out (a name or `prefix*`, comma separated).
 
