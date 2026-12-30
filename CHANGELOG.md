@@ -17,7 +17,8 @@ attached by the Release workflow.
 - A dialplan with several `<extension>` elements in its XML, which FusionPBX allows, is
   hunted one extension after the other. The runtime took them for one, so only calls
   that matched the first got anywhere, and it ignored the first one's `continue`. Run
-  `model` and `map` again if you have such a dialplan (#411).
+  `model` and `map` again if you have such a dialplan. The report counts it once
+  (#411, #415).
 - `ingest` and the report say when the database has columns with files that this version
   does not know, and when a column it reads audio from does not exist. After a change
   in FusionPBX, that audio would have been left behind without a word (#412).
