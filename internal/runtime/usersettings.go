@@ -67,12 +67,11 @@ func (in *Interpreter) setExtensionVars(x *model.Extension, vars map[string]stri
 
 // changeSettings stores what the caller set, and tells them. The scripts
 // change the extension of the phone that calls; a caller who is no
-// extension is refused, as is a change that cannot be stored.
+// extension is refused. A change that cannot be stored is in effect all the
+// same (toggleState.change), so they are told.
 func (e *exec) changeSettings(vars map[string]string, sounds ...*Verb) {
 	if err := e.in.setExtensionVars(e.call.Caller, vars); err != nil {
 		e.note("settings of extension %q could not be stored: %v", e.call.Caller.Extension, err)
-		e.hangup()
-		return
 	}
 	e.note("extension %q set %v by phone", e.call.Caller.Extension, vars)
 	e.add(Pause(1))

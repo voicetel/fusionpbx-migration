@@ -90,8 +90,6 @@ func (e *exec) changeAgentStatus(pin string) {
 	}
 	if err := e.in.toggles.change(func(t *toggleState) { t.Agents[a.UUID] = want }); err != nil {
 		e.note("status of agent %q could not be stored: %v", a.Name, err)
-		e.hangup()
-		return
 	}
 	e.note("agent %q is now %q by phone", a.Name, want)
 	e.playMedia(&e.verbs, "phrase:"+sound)

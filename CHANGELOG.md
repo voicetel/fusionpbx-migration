@@ -31,6 +31,9 @@ attached by the Release workflow.
 - A caller's name of three characters, such as `}0,`, no longer adds a target to a
   `bridge` when the dialplan puts the name in a longer text. The runtime then dialled
   one digit of the caller's choice (#409).
+- `*72` to `*74`, `*77` to `*79` and the agent status say what they changed also when
+  the state file or the database cannot be written. The change was in effect, but the
+  caller heard only the hang-up, and dialing `*77` once more undid it (#417).
 
 ## v0.4.5 — 2026-12-29
 

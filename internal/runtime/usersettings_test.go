@@ -1,6 +1,7 @@
 package runtime
 
 import (
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -286,5 +287,38 @@ func TestRingGroupFollowsMembers(t *testing.T) {
 	fromPhone(in, live, "*721001")
 	if got := body(in.RunVoice(pstnCall("8300"), "")); !strings.Contains(got, "sip:1001@") || strings.Contains(got, "sip:1000@") {
 		t.Errorf("forwarded by phone: %s", got)
+	}
+}
+
+// unwritableState gives the runtime a state file that cannot be written.
+func unwritableState(t *testing.T, in *Interpreter) {
+	t.Helper()
+	dir := filepath.Join(t.TempDir(), "gone")
+	if err := os.Mkdir(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := in.UseStateFile(filepath.Join(dir, "state.json")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(dir); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// A change that cannot be stored is in effect, so the caller is told (#417).
+func TestSettingsByPhone_Unstored(t *testing.T) {
+	cfg := settingsConfig(t)
+	in := rinterp(cfg)
+	unwritableState(t, in)
+	for _, tt := range []struct{ dest, says, reaches string }{
+		{"*77", phraseText["ivr-dnd_activated"], "USER_BUSY"},
+		{"*79", phraseText["ivr-dnd_cancelled"], "sip:1000@"},
+		{"*721001", phraseText["ivr-call_forwarding_has_been_set"], "transfer_to=1001<"},
+		{"*73", phraseText["ivr-call_forwarding_has_been_cancelled"], "sip:1000@"},
+	} {
+		if got, _ := fromPhone(in, cfg, tt.dest); !strings.Contains(got, tt.says) {
+			t.Errorf("%s: %s, want %q", tt.dest, got, tt.says)
+		}
+		reaches(t, in, "after "+tt.dest, tt.reaches)
 	}
 }

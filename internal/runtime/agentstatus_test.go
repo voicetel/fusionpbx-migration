@@ -112,3 +112,13 @@ func TestAgentStatus_Refused(t *testing.T) {
 		})
 	}
 }
+
+func TestAgentStatus_Unstored(t *testing.T) {
+	cfg := agentConfig(t, "agent_id=alice", "agent_password=2580")
+	in := rinterp(cfg)
+	unwritableState(t, in)
+	got, _ := fromPhone(in, cfg, "*22")
+	if now := in.agentStatus(&cfg.Queues[1].Agents[0]); now != "Logged Out" || !strings.Contains(got, "logged out") || !strings.Contains(got, "after.wav") {
+		t.Errorf("now %q, %s", now, got)
+	}
+}
