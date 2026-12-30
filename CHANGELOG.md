@@ -6,6 +6,25 @@ attached by the Release workflow.
 
 ## Unreleased
 
+## v0.4.6 — 2026-12-30
+
+**Upgrading from v0.4.5:** replace both binaries and restart `fusion-runtime`; most
+fixes need no more than that. If the runtime uses `--store-dsn`, do it soon: it could
+stop storing changes and new voicemail messages without anybody noticing until the next
+restart lost them (#422, #423). If its log has had `unsupported Unicode escape sequence`
+since the last start, that has happened: what users changed by phone since then, and
+the messages in the voicemail list since then, have to be set or looked up again after
+the restart. The recordings themselves are in the VoiceML account.
+
+Some fixes need a further step:
+
+- Run `model`, `media` (if you uploaded audio) and `map` again if a dialplan has several
+  `<extension>` elements (#411). A new IR has no audio URLs, so without `media`
+  greetings and messages stop playing.
+- Run `model` and `report` again to see whether `domain/dial_string` was changed (#408),
+  and `ingest` before them to see whether audio was missed (#412).
+- Delete snapshots made by earlier versions once they are no longer needed (#413).
+
 ### Fixed
 
 - The mapping matrix says that `fail_on_single_reject` is not carried out: with a

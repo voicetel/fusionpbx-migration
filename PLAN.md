@@ -1,6 +1,6 @@
 # Project plan
 
-Status (reviewed 2026-12-29, after v0.4.5; see CHANGELOG.md):
+Status (reviewed 2026-12-30, after v0.4.6; see CHANGELOG.md):
 Phases 0–4 and the offline half of Phase 6 are shipped; Phase 5 covers
 database-held audio and leaves filesystem media to the runbook; the live
 reference-install run (Phase 1 input and Phase 6 live A/B) is still pending
