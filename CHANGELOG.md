@@ -8,6 +8,9 @@ attached by the Release workflow.
 
 ### Fixed
 
+- A menu or mailbox option whose expression has a parenthesis but no capture group, such
+  as `(?:2|3)`, kept a literal `$1` in what it dials. It becomes empty, as in FusionPBX
+  (#434).
 - `devices` and the report name the phones whose keys park calls or show a lamp that
   FusionPBX switches itself (call flow, do not disturb, forwarding, agent, voicemail).
   They were imported without a word that they do not work, or stay dark (#433).

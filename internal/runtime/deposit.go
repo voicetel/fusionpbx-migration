@@ -140,10 +140,7 @@ func vmOption(o model.VoicemailOption, digits string) (app, data string, ok bool
 	if m == nil {
 		return "", "", false
 	}
-	if len(m) > 1 {
-		data = strings.ReplaceAll(data, "$1", m[1])
-	}
-	return app, data, true
+	return app, optionCapture(data, expr, m), true
 }
 
 // vmOptionAction is the application a mailbox option runs, "" for none.
