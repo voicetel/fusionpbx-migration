@@ -19,6 +19,10 @@ attached by the Release workflow.
   VoiceML never shares, the setting is now in the `line1_override` warning. If your
   phones have shared lines, run `model`, `media` (if you uploaded audio), `map` and
   `devices` again (#426).
+- `devices` imports a phone whose line has the number alias of its extension as user ID,
+  as phones have it with `xml_handler.reg_as_number_alias`. It was left out with
+  `missing_extension`. `status --source-registrations` knows such a phone was online.
+  Run `devices` again if the report names phones without an extension (#428).
 
 ## v0.4.6 — 2026-12-30
 

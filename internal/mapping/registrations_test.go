@@ -11,8 +11,9 @@ import (
 const showRegistrations = `reg_user,realm,token,url,expires,network_ip,network_port,network_proto,hostname,metadata
 1002,PBX.example.com,abc,"sofia/internal/sip:1002@192.0.2.1:5060",1798300000,192.0.2.1,5060,udp,pbx,
 1001,pbx.example.com,def,sofia/internal/sip:1001@192.0.2.2:5060,1798300000,192.0.2.2,5060,udp,pbx,
+2003,pbx.example.com,ghi,sofia/internal/sip:2003@192.0.2.3:5060,1798300000,192.0.2.3,5060,udp,pbx,
 
-2 total.
+3 total.
 `
 
 func TestEndpoints(t *testing.T) {
@@ -35,7 +36,13 @@ func TestEndpoints(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	got, err := executor(srv.URL, codeState()).Endpoints(codeConfig(), source)
+	cfg := codeConfig()
+	for i := range cfg.Extensions {
+		if cfg.Extensions[i].Extension == "1003-desk" {
+			cfg.Extensions[i].NumberAlias = "2003"
+		}
+	}
+	got, err := executor(srv.URL, codeState()).Endpoints(cfg, source)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -50,7 +57,7 @@ func TestEndpoints(t *testing.T) {
 		}
 		lines = append(lines, line)
 	}
-	want := []string{"1001 registered was-online", "1002 expired was-online", "1003-desk not-seen", "1004 not-migrated", "intruder registered unexpected"}
+	want := []string{"1001 registered was-online", "1002 expired was-online", "1003-desk not-seen was-online", "1004 not-migrated", "intruder registered unexpected"}
 	if !slices.Equal(lines, want) {
 		t.Errorf("endpoints:\n got %q\nwant %q", lines, want)
 	}
