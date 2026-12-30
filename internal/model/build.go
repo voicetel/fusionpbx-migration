@@ -383,22 +383,19 @@ func (b *builder) domains() {
 // domain/dial_string: ring the phones registered as the extension.
 const shippedDialString = "{sip_invite_domain=${domain_name},leg_timeout=${call_timeout},presence_id=${dialed_user}@${dialed_domain}}${sofia_contact(*/${dialed_user}@${dialed_domain})}"
 
-// checkDialStrings warns of domains with another dial string than that, which
+// checkDialStrings warns of a domain with another dial string than that, which
 // FusionPBX dials for every extension without one of its own. The value is not
 // repeated: it can hold a password.
 func (b *builder) checkDialStrings() {
 	const key = "domain/dial_string/text"
-	var changed []string
 	for _, d := range b.cfg.Domains {
 		value := cmp.Or(d.Settings[key], b.cfg.Domains[0].Settings["global."+key])
 		// In 2017 the asterisk came with a backslash.
-		if value != "" && strings.ReplaceAll(value, `\*`, "*") != shippedDialString {
-			changed = append(changed, d.Name)
+		if value == "" || strings.ReplaceAll(value, `\*`, "*") == shippedDialString {
+			continue
 		}
-	}
-	if len(changed) > 0 {
-		b.cfg.Warnings = append(b.cfg.Warnings, Warning{Feature: "domains",
-			Detail: fmt.Sprintf("the setting domain/dial_string, with which FusionPBX calls the extensions, is not the one it ships with in %s; fusion-runtime always rings the phones registered as the extension — if the setting sent calls elsewhere too, or added headers or a time limit, set that up again", strings.Join(changed, ", "))})
+		b.cfg.Warnings = append(b.cfg.Warnings, Warning{Feature: "domains", ObjectID: d.UUID,
+			Detail: fmt.Sprintf("the setting domain/dial_string, with which FusionPBX calls the extensions, is not the one it ships with in %s; fusion-runtime always rings the phones registered as the extension — if the setting sent calls elsewhere too, or added headers or a time limit, set that up again", d.Name)})
 	}
 }
 
