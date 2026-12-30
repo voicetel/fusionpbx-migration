@@ -383,22 +383,19 @@ func (b *builder) domains() {
 // domain/dial_string: ring the phones registered as the extension.
 const shippedDialString = "{sip_invite_domain=${domain_name},leg_timeout=${call_timeout},presence_id=${dialed_user}@${dialed_domain}}${sofia_contact(*/${dialed_user}@${dialed_domain})}"
 
-// checkDialStrings warns of domains with another dial string than that, which
+// checkDialStrings warns of a domain with another dial string than that, which
 // FusionPBX dials for every extension without one of its own. The value is not
 // repeated: it can hold a password.
 func (b *builder) checkDialStrings() {
 	const key = "domain/dial_string/text"
-	var changed []string
 	for _, d := range b.cfg.Domains {
 		value := cmp.Or(d.Settings[key], b.cfg.Domains[0].Settings["global."+key])
 		// In 2017 the asterisk came with a backslash.
-		if value != "" && strings.ReplaceAll(value, `\*`, "*") != shippedDialString {
-			changed = append(changed, d.Name)
+		if value == "" || strings.ReplaceAll(value, `\*`, "*") == shippedDialString {
+			continue
 		}
-	}
-	if len(changed) > 0 {
-		b.cfg.Warnings = append(b.cfg.Warnings, Warning{Feature: "domains",
-			Detail: fmt.Sprintf("the setting domain/dial_string, with which FusionPBX calls the extensions, is not the one it ships with in %s; fusion-runtime always rings the phones registered as the extension — if the setting sent calls elsewhere too, or added headers or a time limit, set that up again", strings.Join(changed, ", "))})
+		b.cfg.Warnings = append(b.cfg.Warnings, Warning{Feature: "domains", ObjectID: d.UUID,
+			Detail: fmt.Sprintf("the setting domain/dial_string, with which FusionPBX calls the extensions, is not the one it ships with in %s; fusion-runtime always rings the phones registered as the extension — if the setting sent calls elsewhere too, or added headers or a time limit, set that up again", d.Name)})
 	}
 }
 
@@ -744,11 +741,13 @@ func (b *builder) dialplans() {
 		// rows on every save of the form, but its XML editor changes the
 		// column alone, so the rows can be out of date. They serve where the
 		// column is empty or broken.
+		var more []parsedExtension
 		if raw := strings.TrimSpace(s(row, "dialplan_xml")); raw != "" {
-			xmlDetails, cont, err := ParseDialplanXML(raw)
+			extensions, err := parseExtensions(raw)
 			switch {
 			case err == nil:
-				dp.Details, dp.Continue = xmlDetails, cont
+				dp.Details, dp.Continue = extensions[0].details, extensions[0].goesOn
+				more = extensions[1:]
 			case len(dp.Details) == 0:
 				b.unmapped("v_dialplans", uuid, "dialplan_xml parse error: "+err.Error(), row)
 				continue
@@ -760,11 +759,20 @@ func (b *builder) dialplans() {
 		// Snapshot rows carry no order column of their own beyond group; the
 		// stable sort above preserved the ingest order within (group, order).
 		b.cfg.Dialplans = append(b.cfg.Dialplans, dp)
+		// Each further <extension> is hunted next, as a dialplan of its own.
+		all := slices.Clone(dp.Details)
+		for _, x := range more {
+			next := dp
+			next.Details, next.Continue = x.details, x.goesOn
+			b.cfg.Dialplans = append(b.cfg.Dialplans, next)
+			all = append(all, x.details...)
+		}
 		if host := s(row, "hostname"); host != "" && dp.Enabled {
 			b.cfg.Warnings = append(b.cfg.Warnings, Warning{Feature: "dialplans", ObjectID: uuid,
 				Detail: fmt.Sprintf("dialplan %q ran on the server %q only; fusion-runtime runs it for every call — disable it if another dialplan did this work on the server being migrated", dp.Name, host)})
 		}
 		// The time-condition summary relies on the editor's group numbers.
+		dp.Details = all
 		if rows := detailsByDP[uuid]; len(rows) > 0 {
 			dp.Details = rows
 		}

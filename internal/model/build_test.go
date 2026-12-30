@@ -877,15 +877,15 @@ func TestBuildWarnsOfChangedDomainDialString(t *testing.T) {
 	for _, tc := range []struct {
 		name           string
 		global, domain map[string]string
-		want           string // domains named
+		want           string // uuids of the domains named
 	}{
 		{name: "no setting"},
 		{name: "shipped", global: setting("default", "", shippedDialString)},
 		{name: "shipped in 2017", global: setting("default", "", old)},
 		{name: "off", global: setting("default", "", own, "_setting_enabled", "false")},
-		{name: "global", global: setting("default", "", own), want: " in a.example.com, b.example.com;"},
-		{name: "one domain", global: setting("default", "", shippedDialString), domain: setting("domain", "d2", own), want: " in b.example.com;"},
-		{name: "one domain has the shipped one", global: setting("default", "", own), domain: setting("domain", "d1", shippedDialString), want: " in b.example.com;"},
+		{name: "global", global: setting("default", "", own), want: "d1 d2"},
+		{name: "one domain", global: setting("default", "", shippedDialString), domain: setting("domain", "d2", own), want: "d2"},
+		{name: "one domain has the shipped one", global: setting("default", "", own), domain: setting("domain", "d1", shippedDialString), want: "d2"},
 	} {
 		tables := map[string][]map[string]string{"v_domains": {
 			{"domain_uuid": "d1", "domain_name": "a.example.com"},
@@ -901,13 +901,25 @@ func TestBuildWarnsOfChangedDomainDialString(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		switch {
-		case tc.want == "" && len(cfg.Warnings) != 0,
-			tc.want != "" && (len(cfg.Warnings) != 1 || !strings.Contains(cfg.Warnings[0].Detail, tc.want)):
+		var got []string
+		for _, w := range cfg.Warnings {
+			got = append(got, w.ObjectID)
+			if strings.Contains(w.Detail, "hunter2") {
+				t.Errorf("%s: the dial string is repeated", tc.name)
+			}
+		}
+		if strings.Join(got, " ") != tc.want {
 			t.Errorf("%s: warnings %+v, want %q", tc.name, cfg.Warnings, tc.want)
 		}
-		if len(cfg.Warnings) > 0 && strings.Contains(cfg.Warnings[0].Detail, "hunter2") {
-			t.Errorf("%s: the dial string is repeated", tc.name)
+		// The IR of one customer does not name the domains of others.
+		one, err := SelectDomains(cfg, []string{"a.example.com"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, w := range one.Warnings {
+			if strings.Contains(w.Detail, "b.example.com") {
+				t.Errorf("%s: --domain a.example.com keeps %+v", tc.name, w)
+			}
 		}
 	}
 }

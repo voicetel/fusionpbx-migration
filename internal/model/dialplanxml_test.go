@@ -2,6 +2,7 @@ package model
 
 import (
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -216,6 +217,59 @@ func TestParseDialplanXML_Unsupported(t *testing.T) {
 	} {
 		if _, _, err := ParseDialplanXML(raw); err == nil {
 			t.Errorf("%s: the rows cannot hold it, want an error", raw)
+		}
+	}
+}
+
+func TestBuildSeveralExtensionsInOneDialplan(t *testing.T) {
+	const first = `<extension name="a" continue="true"><condition field="destination_number" expression="^1$"><action application="answer"/></condition></extension>`
+	const second = "\n<!-- <extension> --><extension name=\"é\"><condition field=\"destination_number\" expression=\"^2$\"><action application=\"hangup\"/></condition></extension>"
+	const never = `<extension name="none"/>`
+	for name, tc := range map[string]struct {
+		xml  string
+		want string // expression and continue of each dialplan
+	}{
+		"one":               {first, "^1$ true"},
+		"two":               {first + second, "^1$ true, ^2$ false"},
+		"wrapped":           {"<include>" + second + first + "</include>", "^2$ false, ^1$ true"},
+		"without condition": {never + second, "^2$ false"},
+	} {
+		cfg, err := Build(snapshot(t, "5.0", map[string][]map[string]string{
+			"v_domains": {{"domain_uuid": "d1", "domain_name": "example.com"}},
+			"v_dialplans": {
+				{"dialplan_uuid": "dp", "domain_uuid": "d1", "dialplan_name": "x", "dialplan_context": "example.com", "dialplan_order": "100", "hostname": "pbx1", "dialplan_xml": tc.xml},
+			},
+		}))
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got []string
+		for _, dp := range cfg.Dialplans {
+			if dp.UUID != "dp" || dp.Context != "example.com" || dp.Order != "100" || !dp.Enabled || len(dp.Details) != 2 {
+				t.Errorf("%s: %+v", name, dp)
+				continue
+			}
+			got = append(got, dp.Details[0].Data+" "+strconv.FormatBool(dp.Continue))
+		}
+		if s := strings.Join(got, ", "); s != tc.want {
+			t.Errorf("%s: %q, want %q", name, s, tc.want)
+		}
+		if len(cfg.Warnings) != 1 {
+			t.Errorf("%s: warnings %+v, want the one about the server", name, cfg.Warnings)
+		}
+	}
+
+	// Nothing that can match, or one that cannot be read, is no dialplan.
+	for _, raw := range []string{never + never, first + `<extension><action application="answer"/></extension>`, first + "<extension>"} {
+		cfg, err := Build(snapshot(t, "5.0", map[string][]map[string]string{
+			"v_domains":   {{"domain_uuid": "d1", "domain_name": "example.com"}},
+			"v_dialplans": {{"dialplan_uuid": "dp", "domain_uuid": "d1", "dialplan_xml": raw}},
+		}))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(cfg.Dialplans) != 0 || len(cfg.Unmapped) != 1 {
+			t.Errorf("%s: %+v, unmapped %+v", raw, cfg.Dialplans, cfg.Unmapped)
 		}
 	}
 }
