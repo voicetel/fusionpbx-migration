@@ -213,6 +213,20 @@ type ivrMatch struct {
 	app, data string
 }
 
+// optionCapture replaces $1 in the data of a matched menu or mailbox option, as
+// ivr_menu.lua and record_message.lua do for an expression with a parenthesis.
+// Without a capture group, as in (?:…), $1 becomes empty.
+func optionCapture(data, expr string, m []string) string {
+	if !strings.Contains(expr, "(") {
+		return data
+	}
+	group := ""
+	if len(m) > 1 {
+		group = m[1]
+	}
+	return strings.ReplaceAll(data, "$1", group)
+}
+
 // ivrOptions is ivr_menu.lua's menu_options().
 func (e *exec) ivrOptions(menu *model.IVRMenu, digits string) {
 	var matches []ivrMatch
@@ -242,10 +256,7 @@ func (e *exec) ivrOptions(menu *model.IVRMenu, digits string) {
 			e.note("ivr %q option %q: unsupported action %q", menu.Name, opt.Digits, opt.Action)
 			continue
 		}
-		if strings.Contains(opt.Digits, "(") && len(m) > 1 {
-			data = strings.ReplaceAll(data, "$1", m[1])
-		}
-		matches = append(matches, ivrMatch{app: app, data: data})
+		matches = append(matches, ivrMatch{app: app, data: optionCapture(data, opt.Digits, m)})
 	}
 
 	if len(matches) > 0 {
