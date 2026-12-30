@@ -6,6 +6,12 @@ attached by the Release workflow.
 
 ## Unreleased
 
+### Fixed
+
+- The mapping matrix says that paging through the phone system (`*8`, `*724`, paging
+  groups) is not carried out, and that the settings for multicast paging between the
+  phones are (#425).
+
 ## v0.4.6 — 2026-12-30
 
 **Upgrading from v0.4.5:** replace both binaries and restart `fusion-runtime`; most
