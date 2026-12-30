@@ -96,6 +96,20 @@ func TestPGDumpPolicyCountsExcludedTablesAndDropsBase64(t *testing.T) {
 	}
 }
 
+// Private data that the migration does not use stays out of the snapshot.
+func TestDefaultPolicyLeavesOutPrivateTables(t *testing.T) {
+	for _, table := range []string{"v_users", "v_user_passkeys", "v_databases", "v_settings", "v_messages", "v_message_media", "v_contact_phones"} {
+		if DefaultPolicy().Captures(table) {
+			t.Errorf("%s is captured", table)
+		}
+	}
+	for _, table := range []string{"v_domain_settings", "v_default_settings", "v_device_settings"} {
+		if !DefaultPolicy().Captures(table) {
+			t.Errorf("%s is not captured", table)
+		}
+	}
+}
+
 func TestPolicyIncludeOverride(t *testing.T) {
 	src, err := OpenWithPolicy(writeDump(t, policyDump), Policy{Exclude: DefaultExclude, Include: []string{"v_xml_cdr"}})
 	if err != nil {

@@ -44,6 +44,10 @@ var DefaultExclude = []string{
 	"v_call_center_logs",
 	"v_registrations",                          // live registration state
 	"v_users", "v_user_settings", "v_api_keys", // portal accounts (password hashes, API keys)
+	"v_user_passkeys",               // portal accounts (5.7)
+	"v_databases",                   // logins of other databases
+	"v_settings",                    // event socket and XML RPC passwords (old versions)
+	"v_messages", "v_message_media", // text messages of the customers (old versions)
 	"v_contact*", // address books (PII)
 	"v_notifications",
 }

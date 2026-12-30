@@ -727,6 +727,8 @@ func TestTablesWithoutEffectOnCalls(t *testing.T) {
 		"v_conference_room_users": "calls are not affected",
 		"v_conference_profiles":   "its own settings",
 		"v_conference_controls":   "keys that callers press",
+		"v_menu_items":            "calls are not affected",
+		"v_bridges":               "has a copy of it",
 	} {
 		cfg.Unmapped = []model.UnmappedRow{{Table: table, Reason: "table not modeled (2 rows)"}}
 		if got := find(t, Build(cfg, nil, now), table, StatusNotMigratable); len(got) != 1 || !strings.Contains(got[0].Detail, want) {

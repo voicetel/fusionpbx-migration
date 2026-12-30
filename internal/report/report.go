@@ -1357,7 +1357,42 @@ var gapDescriptions = map[string]string{
 	"v_call_recordings":            "call recording index: media follow-up (copy the files if history is needed)",
 	"v_api_keys":                   "portal API keys: not migrated (credentials)",
 	"v_database_transactions":      "audit trail: not migrated",
+	"v_messages":                   "text messages: history not imported; keep an export if it is needed",
+	"v_message_media":              "text messages: history not imported; keep an export if it is needed",
+	"v_paging_groups":              "paging groups (5.7): not carried out, VoiceML does not make several phones answer by themselves",
+	"v_paging_group_destinations":  "paging groups (5.7): not carried out, VoiceML does not make several phones answer by themselves",
+	"v_bridges":                    "list of dial strings to choose from as a destination: whatever uses one has a copy of it, which is migrated there",
+	"v_sofia_global_settings":      "SIP stack settings: platform-managed on VoiceML",
+	"v_settings":                   "how the FusionPBX server reaches FreeSWITCH: not needed on VoiceML",
+
+	"v_device_vendor_functions":       "vendor and function lists of the device editor: VoiceML Apps brings its own",
+	"v_device_vendor_function_groups": "vendor and function lists of the device editor: VoiceML Apps brings its own",
+
+	"v_apps":                    fusionPortal,
+	"v_countries":               fusionPortal,
+	"v_dashboard":               fusionPortal,
+	"v_dashboard_groups":        fusionPortal,
+	"v_dashboards":              fusionPortal,
+	"v_dashboard_widgets":       fusionPortal,
+	"v_dashboard_widget_groups": fusionPortal,
+	"v_databases":               fusionPortal,
+	"v_groups":                  fusionPortal,
+	"v_group_permissions":       fusionPortal,
+	"v_permissions":             fusionPortal,
+	"v_languages":               fusionPortal,
+	"v_menus":                   fusionPortal,
+	"v_menu_items":              fusionPortal,
+	"v_menu_item_groups":        fusionPortal,
+	"v_menu_languages":          fusionPortal,
+	"v_modules":                 fusionPortal,
+	"v_services":                fusionPortal,
+	"v_themes":                  fusionPortal,
+	"v_theme_settings":          fusionPortal,
+	"v_user_passkeys":           "portal user accounts: VoiceML has no per-extension user model",
 }
+
+// fusionPortal is for the tables behind FusionPBX's own web pages and server.
+const fusionPortal = "FusionPBX's own web portal and server: not needed on VoiceML; calls are not affected"
 
 // warnings lists the model-time findings (e.g. dialplan regexes neither
 // engine can compile) as follow-ups: each changes runtime behavior.
