@@ -753,6 +753,7 @@ func (t *translator) flattenKeys(d model.Device, mac, templateID string, prof mo
 	for cat := range out {
 		sort.SliceStable(out[cat], func(i, j int) bool { return keyIDLess(out[cat][i].ID, out[cat][j].ID) })
 	}
+	t.reportDeadKeys(d, mac, out)
 	return out
 }
 

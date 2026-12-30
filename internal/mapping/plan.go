@@ -55,8 +55,8 @@ type Options struct {
 	// domain name (key: FusionPBX domain name).
 	DomainLabels map[string]string
 	// SIPDomainNames are the names of the SIP domains made already, by
-	// FusionPBX domain uuid (State.SIPDomainNames). VoiceML does not rename a
-	// domain, so these stay, whatever label a run would derive.
+	// FusionPBX domain uuid (State.SIPDomainNames). map does not rename a
+	// domain, where phones register, so these stay, whatever label a run would derive.
 	SIPDomainNames map[string]string
 	// ClientDomain is the FusionPBX domain whose SIP domain is created first
 	// (default: the first in the IR). VoiceML sends calls for a Voice SDK

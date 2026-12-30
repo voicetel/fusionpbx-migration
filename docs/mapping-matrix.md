@@ -107,7 +107,7 @@ drift baseline→master: 6 removed, 7 added; core call-handling tables unchanged
 | FusionPBX | VoiceML | Status |
 |---|---|---|
 | BLF of extension calls (`v_device_keys` memory keys; `v_presentity`/watchers are runtime state) | VoiceML's SIP servers publish call state and answer `Event: dialog` subscriptions; `fusion-migrate devices` imports BLF keys | PARTIAL — works between SIP servers too; tested with test phones, not yet with a migrated phone. Check each migrated BLF key after cutover |
-| Operator panel, online/offline presence, feature lamps (`v_presentity`/`v_watchers`) | None; FusionPBX itself publishes call-flow, do-not-disturb, parking and agent-status lamps | GAP |
+| Operator panel, online/offline presence, feature lamps (`v_presentity`/`v_watchers`) | None; FusionPBX itself publishes call-flow, do-not-disturb, parking and agent-status lamps | GAP — `devices` and the report name the phones with such keys (#433) |
 | Call recording browser | Portal recordings view | FULL |
 | Active calls / active conferences views | Calls/Conferences resources | FULL |
 | Fax (`v_fax`, `v_fax_files`, `v_fax_users`) | None (Twilio Fax is deprecated platform-side too) | GAP |
