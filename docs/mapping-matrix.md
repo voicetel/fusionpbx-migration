@@ -11,9 +11,9 @@ Status legend:
   not-migratable (or as a candidate VoiceML feature request).
 - **MEDIA** — file/audio migration (to S3 / the platform media store).
 
-VoiceML side re-verified against the platform of 2026-12-26: the platform
-`331c71d0` (OpenAPI 0.9.21) and apps.voiceml.org `fc7635dc` (desk provisioning
-and provisioning codes). Platform capabilities added after
+VoiceML side re-verified against the platform of 2026-12-26 (OpenAPI
+0.9.21) and VoiceML Apps of the same date (desk provisioning and provisioning
+codes). Platform capabilities added after
 the original 2026-12-08 review are listed in the last section. FusionPBX side
 verified against the reference baseline `4.4.0-baseline` (2020-02-10, the install at
 pbx.example.com) and tags 5.0.1/5.6.5/master of FusionPBX (table
@@ -115,8 +115,8 @@ drift baseline→master: 6 removed, 7 added; core call-handling tables unchanged
 
 ## Platform capabilities added after the 2026-12-08 review
 
-Reviewed 2026-12-26 against the platform `331c71d0` (OpenAPI 0.9.21) and
-apps.voiceml.org `fc7635dc`:
+Reviewed 2026-12-26 against the platform (OpenAPI 0.9.21) and VoiceML Apps, both
+of that date:
 
 - **Provision codes** (`POST /2010-04-01/Accounts/{AccountSid}/SIP/CredentialLists/{Sid}/Credentials/{CredentialSid}/ProvisionCodes` with `Domain=<label>`): returns a single-use code for the VoiceML apps, valid 30 days, shown once; `DELETE …/ProvisionCodes/{ProvisionCodeSid}` revokes it; the credential must be registrable on a `<label>.vml.voice.tel` domain with `SipRegistration` and an `Auth/Registrations` mapping. Implemented by `fusion-migrate codes` (#6); `503 20500` means device provisioning is disabled platform-side.
 - **Per-SIP-domain recording** (`/SIP/Domains/{Sid}/Recording`): has no effect on a
@@ -124,10 +124,10 @@ apps.voiceml.org `fc7635dc`:
   recordings on `<Dial>` instead, so no call is recorded twice.
 - **Per-SIP-domain transfer settings** (`TransferMode`, `TransferCallerId`): left at
   their defaults; a `<Dial referUrl>` overrides them.
-- **Voice v2 Recording Configurations** (`/v2/Configurations/Recording`): offered (read in the platform's source of 2026-12-28, `d12b6fa7`) and not used: the runtime sets the recording on each verb. The other v2 configuration types and the account defaults answer 404.
+- **Voice v2 Recording Configurations** (`/v2/Configurations/Recording`): offered (as of 2026-12-28) and not used: the runtime sets the recording on each verb. The other v2 configuration types and the account defaults answer 404.
 - **Voice SDK client domains**: token-only clients register under `<account-sid-lower>.vml.voice.tel`; the first-created registration-enabled `*.vml.voice.tel` domain supplies the account's client domain and `client:<identity>` routing. Shipped as `map --client-domain` plus `model --domain` (#18).
 - **Multi-`<Sip>`/`<Number>`/`<Client>` dialling** with `<Dial sequential="true">` (2–10 children, one at a time, each with the full timeout) or simultaneous (default). fusion-runtime keeps FusionPBX's per-member timeouts and chunks groups over 10 nouns into rounds (#11 shipped).
-- **Desk-phone provisioning corpus** (apps.voiceml.org): 388 catalogue model IDs, FusionPBX-compatible `/app/provision/*` URL alias, MAC-keyed device records with lines/keys/settings, rate limit 30 requests/min/IP and 10-miss/10-min IP ban shared with the SIP edge. Imported by `fusion-migrate devices` (#1–#3 shipped; see docs/devices.md).
+- **Desk-phone provisioning corpus** (VoiceML Apps): 388 catalogue model IDs, FusionPBX-compatible `/app/provision/*` URL alias, MAC-keyed device records with lines/keys/settings, rate limit 30 requests/min/IP and 10-miss/10-min IP ban shared with the SIP edge. Imported by `fusion-migrate devices` (#1–#3 shipped; see docs/devices.md).
 - **BYOC trunks carry outbound calls**: `<Number byoc="…">`, `POST /Calls Byoc=`, conference participants, `/v1/ByocTrunks`, `/v1/ConnectionPolicies` + Targets. Shipped as `map --map-gateway` (#10).
 
 ## Coverage estimate
