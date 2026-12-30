@@ -2,8 +2,10 @@ package runtime
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -331,6 +333,57 @@ func TestPostgresStore_Live(t *testing.T) {
 	storeTakesNUL(t, other)
 }
 
+// A FusionPBX database has the encoding of the server's locale. One that is
+// not UTF-8 refuses non-ASCII characters written as escapes (#423).
+func TestPostgresStore_OtherEncodings(t *testing.T) {
+	dsn := os.Getenv("FUSION_RUNTIME_TEST_PG_DSN")
+	u, err := url.Parse(dsn)
+	if dsn == "" || err != nil || u.Scheme == "" {
+		t.Skip("FUSION_RUNTIME_TEST_PG_DSN is not set to a URL")
+	}
+	admin, err := sql.Open("pgx", dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = admin.Close() }()
+	for _, encoding := range []string{"LATIN1", "SQL_ASCII"} {
+		t.Run(encoding, func(t *testing.T) {
+			name := "fusion_store_test_" + strings.ToLower(encoding) + "_" + strconv.FormatInt(time.Now().UnixNano(), 36)
+			if _, err := admin.Exec("CREATE DATABASE " + name + " ENCODING '" + encoding + "' LC_COLLATE 'C' LC_CTYPE 'C' TEMPLATE template0"); err != nil {
+				t.Skipf("cannot create a database: %v", err)
+			}
+			defer func() {
+				if _, err := admin.Exec("DROP DATABASE " + name + " WITH (FORCE)"); err != nil {
+					t.Error(err)
+				}
+			}()
+			there := *u
+			there.Path = "/" + name
+			pg, err := NewPostgresStore(context.Background(), there.String(), "t")
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer func() { _ = pg.Close() }()
+			tg := newToggleState()
+			if err := tg.useStore(pg); err != nil {
+				t.Fatal(err)
+			}
+			for value, want := range map[string]string{
+				"José Łukasz 田中 😀": "José Łukasz 田中 😀",
+				"a\u2028b\u2029":   "a\u2028b\u2029",
+				"a\xffb":           "a\ufffdb",
+			} {
+				if err := tg.change(func(s *toggleState) { s.Hash["k"] = value }); err != nil {
+					t.Errorf("change to %q: %v", value, err)
+				}
+				if saved, _, err := pg.LoadToggles(""); err != nil || saved == nil || saved.Hash["k"] != want {
+					t.Errorf("stored for %q: %+v, %v", value, saved, err)
+				}
+			}
+		})
+	}
+}
+
 // storeTakesNUL: PostgreSQL refuses a NUL in jsonb, and one refused change
 // would keep all later ones out of the store.
 func storeTakesNUL(t *testing.T, st Store) {
@@ -362,6 +415,9 @@ func TestJSONBText(t *testing.T) {
 		`\u0000`:                `"\\u0000"`, // text, not a NUL
 		"\\\x00\"\n":            `"\\\"\n"`,
 		`\u0000` + "\x00" + "é": `"\\u0000é"`,
+		"a\u2028\u2029b\xff":    "\"a\u2028\u2029b\ufffd\"",
+		`\u2028`:                `"\\u2028"`,
+		"\x01<":                 `"\u0001\u003c"`,
 	} {
 		if got, err := jsonbText(in); err != nil || got != want {
 			t.Errorf("jsonbText(%q) = %s, %v, want %s", in, got, err, want)
