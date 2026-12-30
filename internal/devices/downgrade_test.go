@@ -35,7 +35,7 @@ func TestImportWithoutTheEndOfDaylightSaving(t *testing.T) {
 	}
 
 	a, c = newApps(t)
-	a.old = true
+	a.refuses = slices.Concat(recentSettings...)
 	cfg, state := dstSite(), mapped()
 	doc, err := Translate(cfg, Options{})
 	if err != nil {
@@ -46,12 +46,27 @@ func TestImportWithoutTheEndOfDaylightSaving(t *testing.T) {
 		t.Fatal(err)
 	}
 	i := slices.IndexFunc(res, func(r Result) bool { return r.Subject == mac1 })
-	if res[i].Status != "created" || !strings.Contains(res[i].Detail, "daylight saving") {
+	if res[i].Status != "created" || !strings.Contains(res[i].Detail, "sent without daylight_savings_stop_month,") {
 		t.Errorf("result = %+v", res[i])
 	}
 	got := a.phones[mac1].Settings
 	if _, has := got["daylight_savings_stop_month"]; has || got["admin_name"] != "a" || imports(a) != 2 || len(state.Devices) != 2 {
 		t.Errorf("settings %v, %d imports, ledger %v", got, imports(a), state.Devices)
+	}
+
+	// One that knows the daylight saving names, not the later ones, gets them.
+	for _, tc := range []struct {
+		refuses       []string
+		imports, left int
+	}{{recentSettings[0], 2, 2}, {slices.Concat(recentSettings...), 3, 1}, {nil, 1, 3}} {
+		a, c = newApps(t)
+		a.refuses = tc.refuses
+		cfg := dstSite()
+		cfg.Devices[0].Settings = append(cfg.Devices[0].Settings, model.DeviceSetting{Subcategory: "ldap_host", Value: "ldap.example.com", Enabled: true})
+		run(t, importer(c, mapped()), cfg)
+		if got := a.phones[mac1].Settings; len(got) != tc.left || imports(a) != tc.imports {
+			t.Errorf("refusing %v: %v after %d imports", tc.refuses, got, imports(a))
+		}
 	}
 
 	// A refusal for another reason stays one.
@@ -66,7 +81,7 @@ func TestImportWithoutTheEndOfDaylightSaving(t *testing.T) {
 	// keeps it. A refused request made none.
 	for status, kept := range map[int]int{503: 2, 403: 1} {
 		a, c = newApps(t)
-		a.old, a.failNext = true, status
+		a.refuses, a.failNext = slices.Concat(recentSettings...), status
 		a.fail = map[string][]int{}
 		state = mapped()
 		if got := run(t, importer(c, state), dstSite()); !strings.Contains(got, mac1+"=failed") || !strings.Contains(got, mac2+"=created") || len(state.Devices) != kept {
