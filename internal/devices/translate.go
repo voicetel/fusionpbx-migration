@@ -359,10 +359,10 @@ func (t *translator) translateDevice(d model.Device) *DeviceRecord {
 // borrowed returns the phone as provision.php serves it while a user of
 // another device is logged in on it (provision.php:769-805): only an enabled
 // phone borrows, and it gets that device's lines, device keys and settings.
-// When the alternate device is enabled it also gives its label, profile and
-// user, and its model template when the vendors match; otherwise the phone
-// keeps its own template (and, when the alternate is disabled, its own label,
-// profile and user too).
+// When the alternate device is enabled it also gives its label, location,
+// firmware version, profile and user, and its model template when the vendors
+// match; otherwise the phone keeps its own template (and, when the alternate is
+// disabled, all the others too).
 func (t *translator) borrowed(d model.Device, mac string) model.Device {
 	if !d.Enabled || d.AlternateUUID == "" || d.AlternateUUID == d.UUID {
 		return d
@@ -381,6 +381,7 @@ func (t *translator) borrowed(d model.Device, mac string) model.Device {
 	if !alt.Enabled {
 		out.Label, out.Description, out.ProfileUUID = d.Label, d.Description, d.ProfileUUID
 		out.UserUUID, out.Username = d.UserUUID, d.Username
+		out.Location, out.Firmware = d.Location, d.Firmware
 	}
 	t.note(d, mac, "device", "alternate_applied", alt.UUID, LevelWarning,
 		fmt.Sprintf("the phone (%q) is lent to the user of device %q and is imported with that device's lines, keys and settings; VoiceML has no hot desking, so give it back in FusionPBX before the export if it should have its own", d.Label, alt.Label))
@@ -788,9 +789,12 @@ func (t *translator) flattenSettings(d model.Device, mac, templateID string, pro
 		apply(prof.Settings, "profile")
 	}
 	apply(d.Settings, "device")
-	if d.Label != "" {
-		if _, exists := merged["device_label"]; !exists {
-			merged["device_label"] = d.Label
+	// provision.php assigns these columns first and the settings after them.
+	for name, value := range map[string]string{
+		"device_label": d.Label, "device_location": d.Location, "firmware_version": d.Firmware,
+	} {
+		if _, exists := merged[name]; !exists && value != "" {
+			merged[name] = value
 		}
 	}
 	if strings.TrimSpace(d.Description) != "" {

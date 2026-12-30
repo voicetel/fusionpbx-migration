@@ -114,6 +114,8 @@ func (b *builder) deviceInventory() {
 			Vendor:        firstValue(row, "device_vendor", "phone_vendor"),
 			Label:         firstValue(row, "device_label", "phone_label"),
 			Description:   firstValue(row, "device_description", "phone_description"),
+			Location:      s(row, "device_location"),
+			Firmware:      firstValue(row, "device_firmware_version", "phone_firmware_version"),
 			Enabled:       deviceBool(row, true, "device_enabled", "device_provision_enable"),
 			ProfileUUID:   s(row, "device_profile_uuid"),
 			AlternateUUID: s(row, "device_uuid_alternate"),

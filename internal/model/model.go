@@ -176,6 +176,8 @@ type Device struct {
 	Vendor      string `json:"vendor,omitempty"`
 	Label       string `json:"label,omitempty"`
 	Description string `json:"description,omitempty"`
+	Location    string `json:"location,omitempty"`
+	Firmware    string `json:"firmware_version,omitempty"`
 	Enabled     bool   `json:"enabled"`
 	ProfileUUID string `json:"profile_uuid,omitempty"`
 	// AlternateUUID is the device whose lines, keys and settings this phone
