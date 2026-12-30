@@ -68,8 +68,11 @@ func TestPostgresLogin(t *testing.T) {
 	if err != nil || !slices.Equal(meta.Tables, []string{"v_domains"}) || !slices.Equal(meta.Unreadable, []string{"v_ring_groups", "v_users"}) || len(meta.Skipped) != 0 {
 		t.Fatalf("left out on purpose: %+v, %v", meta, err)
 	}
-	exec(`grant select on v_ring_groups to ingest_test`)
+	exec(`grant select on v_ring_groups to ingest_test; alter table v_domains add logo_base64 text`)
 	if meta, err = snapshot(DefaultPolicy()); err != nil || !slices.Equal(meta.Tables, []string{"v_domains", "v_ring_groups"}) {
 		t.Fatalf("with permission: %+v, %v", meta, err)
+	}
+	if !slices.Equal(meta.DroppedMedia, []string{"v_domains.logo_base64"}) {
+		t.Errorf("dropped columns: %q", meta.DroppedMedia)
 	}
 }

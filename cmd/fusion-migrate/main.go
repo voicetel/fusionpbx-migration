@@ -227,6 +227,12 @@ func cmdIngest(args []string) error {
 	for _, m := range meta.DamagedMedia {
 		fmt.Printf("ingest: WARNING: audio left out, it is not valid base64: %s\n", m)
 	}
+	if len(meta.DroppedMedia) > 0 {
+		fmt.Printf("ingest: WARNING: left out, columns with files that this version does not know: %s\n", strings.Join(meta.DroppedMedia, ", "))
+	}
+	if len(meta.MissingMedia) > 0 {
+		fmt.Printf("ingest: WARNING: the database has no such audio columns: %s\n", strings.Join(meta.MissingMedia, ", "))
+	}
 	fmt.Printf("ingest: the snapshot contains SIP credentials — keep %s private and delete it after cutover\n", *out)
 	if meta.Domains == 0 {
 		return fmt.Errorf("ingest: the source has no FusionPBX domain, so there is nothing to migrate — " +

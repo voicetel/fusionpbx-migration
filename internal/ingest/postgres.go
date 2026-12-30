@@ -27,6 +27,7 @@ type postgresSource struct {
 	source string // redacted
 	policy Policy
 	denied map[string]bool // tables the role may not read
+	droppedColumns
 }
 
 // statementTimeout bounds every query of the ingest transaction.
@@ -59,7 +60,7 @@ func openPostgres(dsn string, policy Policy) (Source, error) {
 		_ = db.Close()
 		return nil, fmt.Errorf("ingest: set statement_timeout: %w", err)
 	}
-	return &postgresSource{db: db, tx: tx, ctx: ctx, cancel: cancel, source: RedactDSN(dsn), policy: policy}, nil
+	return &postgresSource{db: db, tx: tx, ctx: ctx, cancel: cancel, source: RedactDSN(dsn), policy: policy, droppedColumns: droppedColumns{}}, nil
 }
 
 func (p *postgresSource) Backend() Backend { return BackendPostgres }
@@ -130,6 +131,7 @@ func (p *postgresSource) Rows(table string) ([]map[string]string, error) {
 	if err != nil {
 		return nil, err
 	}
+	p.note(table, p.policy.mediaColumns(table), cols)
 	casted := make([]string, 0, len(cols))
 	for _, c := range cols {
 		if !isSafeTableName(c) {

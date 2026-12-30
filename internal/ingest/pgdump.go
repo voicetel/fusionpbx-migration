@@ -22,6 +22,7 @@ type pgdumpSource struct {
 	boolCols map[string]map[string]bool     // table → boolean columns (from CREATE TABLE)
 	data     map[string][]map[string]string // table → rows (captured tables only)
 	counts   map[string]int                 // table → row count (every table)
+	droppedColumns
 }
 
 var (
@@ -96,6 +97,8 @@ func openPGDump(path string, policy Policy) (Source, error) {
 		boolCols: map[string]map[string]bool{},
 		data:     map[string][]map[string]string{},
 		counts:   map[string]int{},
+
+		droppedColumns: droppedColumns{},
 	}
 	if err := src.parse(); err != nil {
 		return nil, err
@@ -202,7 +205,9 @@ func (p *pgdumpSource) parse() error {
 			if _, ok := p.columns[table]; !ok {
 				p.columns[table] = cols
 			}
-			capture = p.policy.Captures(table)
+			if capture = p.policy.Captures(table); capture {
+				p.note(table, p.policy.mediaColumns(table), cols)
+			}
 			if _, ok := p.data[table]; !ok && capture {
 				p.data[table] = nil
 			}

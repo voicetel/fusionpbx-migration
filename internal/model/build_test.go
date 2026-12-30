@@ -1428,3 +1428,16 @@ func TestBuildWarnsOfGatewayOfOneServer(t *testing.T) {
 		t.Errorf("warnings = %+v, want one for g1", got)
 	}
 }
+
+func TestBuildWarnsOfAudioIngestDoesNotKnow(t *testing.T) {
+	sd := snapshot(t, "5.0", map[string][]map[string]string{"v_domains": {{"domain_uuid": "d1", "domain_name": "example.com"}}})
+	sd.Meta.DroppedMedia = []string{"v_voicemail_messages.message_data_base64"}
+	sd.Meta.MissingMedia = []string{"v_voicemail_messages.message_base64"}
+	cfg, err := Build(sd)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(cfg.Warnings) != 2 || !strings.Contains(cfg.Warnings[0].Detail, "message_data_base64") || !strings.Contains(cfg.Warnings[1].Detail, "has no v_voicemail_messages.message_base64") {
+		t.Errorf("warnings: %+v", cfg.Warnings)
+	}
+}
