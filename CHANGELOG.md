@@ -8,6 +8,9 @@ attached by the Release workflow.
 
 ### Fixed
 
+- `devices` sends a site's own settings for an LDAP directory, headsets and port VLANs,
+  which VoiceML Apps accepts after v0.22.4. An older one gets the phone without them, and
+  the phone's result names what was left out (#438).
 - With the setting `voicemail/not_found_message` on, a caller to an extension without a
   mailbox hears that it does not answer and has no voicemail, as in FusionPBX.
   `fusion-runtime` ignored the setting (#437).

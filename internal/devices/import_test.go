@@ -25,8 +25,8 @@ type apps struct {
 	fail     map[string][]int // request → statuses to answer first
 	reverse  bool             // answer import results in reverse order
 	warning  string           // top-level warning the answers carry
-	old      bool             // refuses recentSettings, as up to v0.22.4
-	failNext int              // status of the import after a refusal of old
+	refuses  []string         // setting names it does not know
+	failNext int              // status of the import after such a refusal
 }
 
 func (a *apps) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -62,7 +62,7 @@ func (a *apps) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 				results = append(results, map[string]any{"mac": d.MAC, "result": "refused", "reason": "That MAC address is already assigned."})
 				continue
 			}
-			if a.old && slices.ContainsFunc(recentSettings, func(name string) bool { _, has := d.Settings[name]; return has }) {
+			if slices.ContainsFunc(a.refuses, func(name string) bool { _, has := d.Settings[name]; return has }) {
 				results = append(results, map[string]any{"mac": d.MAC, "result": "refused", "reason": "Invalid settings."})
 				if a.failNext != 0 {
 					a.fail[req] = slices.Repeat([]int{a.failNext}, maxAttempts)
