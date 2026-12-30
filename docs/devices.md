@@ -109,6 +109,7 @@ Profiles do not exist on the target, so a profile is flattened into each referen
   - Of the inherited settings only those for the template's vendor are taken; names without a counterpart are listed once per phone (`inherited_settings_dropped`).
   - Settings that describe the old server or belong to the line (`server_address`, `outbound_proxy*`, `sip_*`, `http_auth_*`, `contact_*`, …) are never taken over; see `serverOwnedSettings`.
   - `Device.Label` populates `settings["device_label"]` only when no explicit `device_label` setting exists.
+  - The device's location and firmware version become the settings `device_location` and `firmware_version` in the same way. Grandstream templates name a firmware server only when both `grandstream_firmware_path` and the version are there; the path is taken over as it is, so check it when it points at the old server.
   - `device_description` has no target setting home: never placed in settings, always reported via `description_dropped` when non-blank so nothing is lost silently.
   - Each setting name must be ≤ 160 characters and in target's exact `allowed_settings` set (`line1_display_name` and `device_description` are **not** accepted by target); string values containing `{` or `}` and values deeper than JSON depth 8 are dropped and listed per device.
   - Settings are accumulated in sorted name order under the **64 KiB** marshaled target limit: any setting that would exceed the budget is dropped with a size-specific `setting_dropped` finding while smaller settings remain.

@@ -8,6 +8,10 @@ attached by the Release workflow.
 
 ### Fixed
 
+- `devices` takes over a phone's firmware version and location, which were lost without
+  a word. Without the version a Grandstream phone was given no firmware server. If your
+  phones have either, run `model`, `media` (if you uploaded audio), `map` and `devices`
+  again (#429).
 - The cutover runbook says that VoiceML Apps up to v0.22.4 turns line sharing on for
   some Grandstream phones, and what to check (#427).
 - The mapping matrix says that paging through the phone system (`*8`, `*724`, paging
