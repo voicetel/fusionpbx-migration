@@ -81,9 +81,79 @@ func ParseDialplanXML(raw string) (details []DialplanDetail, continueFlag bool, 
 		}
 	}
 	if p.groups == 0 {
-		return nil, false, fmt.Errorf("no <condition> element found")
+		return nil, false, errNoCondition
 	}
 	return p.details, p.cont, nil
+}
+
+var errNoCondition = errors.New("no <condition> element found")
+
+// parsedExtension is what ParseDialplanXML returns for an <extension>.
+type parsedExtension struct {
+	details []DialplanDetail
+	goesOn  bool
+}
+
+// parseExtensions reads each <extension> of a dialplan_xml, of which FusionPBX
+// allows several. FreeSWITCH hunts them one after the other. One without a
+// condition never matches, so it is left out unless it is the only one.
+func parseExtensions(raw string) ([]parsedExtension, error) {
+	parts := splitExtensions(raw)
+	var out []parsedExtension
+	for _, part := range parts {
+		details, goesOn, err := ParseDialplanXML(part)
+		if err == errNoCondition && len(parts) > 1 {
+			continue
+		}
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, parsedExtension{details, goesOn})
+	}
+	if len(out) == 0 {
+		return nil, errNoCondition
+	}
+	return out, nil
+}
+
+// splitExtensions cuts raw into its <extension> elements. What has fewer than
+// two of them, or is not well-formed, comes back whole.
+func splitExtensions(raw string) []string {
+	dec := xml.NewDecoder(strings.NewReader(raw))
+	var parts []string
+	depth := 0 // within an <extension>
+	var start int64
+	for {
+		before := dec.InputOffset()
+		tok, err := dec.Token()
+		if err == io.EOF {
+			break
+		}
+		if err != nil {
+			return []string{raw}
+		}
+		switch t := tok.(type) {
+		case xml.StartElement:
+			if t.Name.Local != "extension" {
+				continue
+			}
+			if depth == 0 {
+				start = before
+			}
+			depth++
+		case xml.EndElement:
+			if t.Name.Local != "extension" {
+				continue
+			}
+			if depth--; depth == 0 {
+				parts = append(parts, raw[start:dec.InputOffset()])
+			}
+		}
+	}
+	if len(parts) < 2 {
+		return []string{raw}
+	}
+	return parts
 }
 
 // openCondition is a <condition> that is being read.

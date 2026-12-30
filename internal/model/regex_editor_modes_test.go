@@ -134,3 +134,24 @@ func TestEditorRegexMatchesXMLCanonicalDetails(t *testing.T) {
 		}
 	}
 }
+
+// Each extension of a dialplan is hunted by itself, with its own continue.
+func TestSeveralExtensionsAreHuntedOneByOne(t *testing.T) {
+	extension := func(goesOn, number, file string) string {
+		return `<extension name="x" continue="` + goesOn + `"><condition field="destination_number" expression="` + number +
+			`"><action application="playback" data="https://cdn.example/` + file + `.wav"/></condition></extension>`
+	}
+	cfg := buildEditorRegexConfig(t, extension("true", "^1$", "a")+extension("false", "^[12]$", "b")+extension("false", "^[123]$", "c"), nil)
+	for dest, want := range map[string]string{"1": "a b", "2": "b", "3": "c", "4": ""} {
+		out := runRegexConfig(cfg, dest, "+15559990000")
+		var got []string
+		for _, file := range []string{"a", "b", "c"} {
+			if strings.Contains(out, "/"+file+".wav") {
+				got = append(got, file)
+			}
+		}
+		if s := strings.Join(got, " "); s != want {
+			t.Errorf("%s: played %q, want %q (%s)", dest, s, want, out)
+		}
+	}
+}

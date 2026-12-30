@@ -10,12 +10,11 @@ attached by the Release workflow.
 
 - The report names the domains whose setting `domain/dial_string`, with which FusionPBX
   calls every extension, was changed. The runtime always rings the registered phones,
-  so whatever else the setting did was lost without a word (#408).
-
-## Unreleased
-
-### Fixed
-
+  so whatever else the setting did was lost without a word (#408, #410).
+- A dialplan with several `<extension>` elements in its XML, which FusionPBX allows, is
+  hunted one extension after the other. The runtime took them for one, so only calls
+  that matched the first got anywhere, and it ignored the first one's `continue`. Run
+  `model` and `map` again if you have such a dialplan (#411).
 - A caller's name of three characters, such as `}0,`, no longer adds a target to a
   `bridge` when the dialplan puts the name in a longer text. The runtime then dialled
   one digit of the caller's choice (#409).
