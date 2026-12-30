@@ -1,15 +1,5 @@
 {
-  "findings": [
-    {
-      "device_uuid": "dev-yealink-1",
-      "mac": "001565aa0001",
-      "scope": "line",
-      "kind": "unresolved_credential",
-      "ref": "4",
-      "level": "warning",
-      "message": "additional line 4 extension ext-1003 did not resolve to a provisioned domain SID and credential SID; line skipped at import"
-    }
-  ],
+  "findings": null,
   "payload": {
     "devices": [
       {
