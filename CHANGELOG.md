@@ -71,6 +71,9 @@ attached by the Release workflow.
   `destination_number` and `hour`, runs when either of them matches, as in FreeSWITCH.
   The runtime wanted both. `model` warns about such a condition, because its author
   most likely meant both as well (#391). Run `model` and `map` again to see it.
+- The variables of a `bridge` are read as FreeSWITCH reads them. A comma after a backslash,
+  as in `Joe\, Jr`, belongs to the value (#400); a single apostrophe at either end of a
+  value stays, and pairs of them inside it go (#401).
 
 ## v0.4.4 — 2026-12-29
 

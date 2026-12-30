@@ -26,3 +26,36 @@ func TestBridgeWithApostropheInName(t *testing.T) {
 		}
 	}
 }
+
+// cleanup_separated_string: a backslash takes the meaning from a separator, an
+// apostrophe and a backslash; of the apostrophes only pairs are dropped.
+func TestBridgeVariableEscapesAndQuotes(t *testing.T) {
+	for list, want := range map[string]string{
+		`{n=Joe\, Jr,x=1}`:        `Joe, Jr`,
+		`[n=Joe\, Jr,x=1]`:        `Joe, Jr`,
+		`[^^:n=Joe\: Jr:x=1]`:     `Joe: Jr`,
+		`[n=Joe\'s, m=Al's,x=1]`:  `Joe's`,
+		`{n='Joe\'s, Al',x=1}`:    `Joe's, Al`,
+		`{n=a\\\\b,x=1}`:          `a\b`,
+		`{n=^\d+$,x=1}`:           `^\d+$`,
+		`{n='Joe,x=1}`:            `'Joe`,
+		`{n=O''Brien,x=1}`:        `OBrien`,
+		`{n='Joe, Jr' , x = '1'}`: `Joe, Jr`,
+		`{n=,x=1}`:                ``,
+	} {
+		rest, vars := stripVars(list+"user/1000", "{[")
+		if rest != "user/1000" || vars["n"] != want || vars["x"] != "1" {
+			t.Errorf("%s: %q, %q", list, rest, vars)
+		}
+	}
+	for data, want := range map[string]int{
+		`[n=Joe\, Jr]user/1000`:             1,
+		`[n=Joe\'s]user/1000,[n=\'x]user/1`: 2,
+		`[n=a\\],user/1000`:                 2,
+		`[n=a\]user/1000,user/1001`:         2,
+	} {
+		if got := splitLegs(data); len(got) != want {
+			t.Errorf("%s: %q, want %d targets", data, got, want)
+		}
+	}
+}
