@@ -44,7 +44,7 @@ func TestBuildDevicesProfilesAndLineResolution(t *testing.T) {
 			{"device_line_uuid": "l1", "device_uuid": "d-yealink", "line_number": "1", "server_address": "old.example",
 				"outbound_proxy": "proxy.example", "display_name": "Alice", "user_id": "1000", "auth_id": "1000",
 				"password": "line-secret", "sip_port": "5060", "sip_transport": "tcp", "register_expires": "120",
-				"shared_line": "true", "enabled": "true"},
+				"shared_line": "shared", "enabled": "true"},
 			{"device_line_uuid": "l2", "device_uuid": "d-yealink", "line_number": "2", "user_id": "e1", "password": "second-secret"},
 			{"device_line_uuid": "l3", "device_uuid": "d-yealink", "line_number": "3", "user_id": "9999"},
 			{"device_line_uuid": "l4", "device_uuid": "d-poly", "line_number": "1", "user_id": "2000"},
@@ -86,7 +86,7 @@ func TestBuildDevicesProfilesAndLineResolution(t *testing.T) {
 		t.Errorf("Yealink children = %d lines, %d keys, %d settings", len(yealink.Lines), len(yealink.Keys), len(yealink.Settings))
 	}
 	line := yealink.Lines[0]
-	if line.OutboundProxyPrimary != "proxy.example" || !line.SharedLine || line.ExtensionUUID != "e1" || line.Extension != "1000" {
+	if line.OutboundProxyPrimary != "proxy.example" || line.SharedLine != "shared" || line.ExtensionUUID != "e1" || line.Extension != "1000" {
 		t.Errorf("first line not built/resolved correctly: %+v", line)
 	}
 	if yealink.Lines[1].ExtensionUUID != "e1" {
@@ -256,8 +256,8 @@ func TestDeviceBoolReadsPostgresTF(t *testing.T) {
 			{"device_uuid": "d-prov-off", "domain_uuid": "d1", "device_address": "001565aabb03", "device_provision_enable": "f"},
 		},
 		"v_device_lines": {
-			{"device_line_uuid": "l1", "device_uuid": "d-on", "line_number": "1", "enabled": "f", "shared_line": "t"},
-			{"device_line_uuid": "l2", "device_uuid": "d-on", "line_number": "2", "enabled": "t", "shared_line": "f"},
+			{"device_line_uuid": "l1", "device_uuid": "d-on", "line_number": "1", "enabled": "f", "shared_line": "1"},
+			{"device_line_uuid": "l2", "device_uuid": "d-on", "line_number": "2", "enabled": "t", "shared_line": ""},
 		},
 		"v_device_keys": {
 			{"device_key_uuid": "k1", "device_uuid": "d-on", "device_key_id": "1", "device_key_category": "line", "device_key_protected": "f"},
@@ -284,7 +284,7 @@ func TestDeviceBoolReadsPostgresTF(t *testing.T) {
 		t.Errorf("device Enabled = %+v, want false, true, false", cfg.Devices)
 	}
 	d := cfg.Devices[1]
-	if len(d.Lines) != 2 || d.Lines[0].Enabled || !d.Lines[0].SharedLine || !d.Lines[1].Enabled || d.Lines[1].SharedLine {
+	if len(d.Lines) != 2 || d.Lines[0].Enabled || d.Lines[0].SharedLine != "1" || !d.Lines[1].Enabled || d.Lines[1].SharedLine != "" {
 		t.Errorf("line booleans: %+v", d.Lines)
 	}
 	if len(d.Keys) != 2 || d.Keys[0].Protected || !d.Keys[1].Protected {

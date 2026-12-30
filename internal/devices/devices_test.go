@@ -399,7 +399,7 @@ func TestLineOneAndAdditionalLineRules(t *testing.T) {
 	d.Lines = []model.DeviceLine{
 		{LineNumber: "4", ExtensionUUID: "ext-1", Extension: "1001", UserID: "ext-1", SIPPort: "5060", Enabled: true},
 		{LineNumber: "1", ExtensionUUID: "ext-1", Extension: "1001", DisplayName: "1001", SIPTransport: "TCP", SIPPort: "5060", Enabled: true},
-		{LineNumber: "2", ExtensionUUID: "ext-1", Extension: "1001", SharedLine: true, Enabled: false, SIPTransport: "tls", SIPPort: "5061", OutboundProxyPrimary: "p.example"},
+		{LineNumber: "2", ExtensionUUID: "ext-1", Extension: "1001", SharedLine: "shared", Enabled: false, SIPTransport: "tls", SIPPort: "5061", OutboundProxyPrimary: "p.example"},
 		{LineNumber: "2", ExtensionUUID: "ext-1", Enabled: true}, // duplicate line 2
 	}
 	doc, err := Translate(singleIR(d), Options{})

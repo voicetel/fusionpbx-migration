@@ -1,6 +1,7 @@
 package model
 
 import (
+	"encoding/json"
 	"fmt"
 	"strings"
 )
@@ -35,6 +36,25 @@ func deviceBool(row map[string]string, def bool, keys ...string) bool {
 	default:
 		return def
 	}
+}
+
+// SharedLine is v_device_lines.shared_line as it is typed into FusionPBX and
+// printed by the phone's template: "shared" for Polycom and Cisco, "on" for
+// Snom, a number for Yealink. "" is a line that is not shared.
+type SharedLine string
+
+// UnmarshalJSON also reads the true and false that v0.4.6 and
+// earlier wrote, where true was sent as "shared".
+func (l *SharedLine) UnmarshalJSON(b []byte) error {
+	switch string(b) {
+	case "true":
+		*l = "shared"
+		return nil
+	case "false":
+		*l = ""
+		return nil
+	}
+	return json.Unmarshal(b, (*string)(l))
 }
 
 // deviceInventory builds profiles first, then devices and their child rows.
@@ -127,7 +147,7 @@ func (b *builder) deviceInventory() {
 			SIPPort:                s(row, "sip_port"),
 			SIPTransport:           s(row, "sip_transport"),
 			RegisterExpires:        s(row, "register_expires"),
-			SharedLine:             deviceBool(row, false, "shared_line"),
+			SharedLine:             SharedLine(s(row, "shared_line")),
 			Enabled:                deviceBool(row, true, "enabled"),
 		})
 	}
