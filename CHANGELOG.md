@@ -4,7 +4,24 @@ All notable changes to `fusionpbx-migration` are documented here. Releases are
 tagged `vMAJOR.MINOR.PATCH`; binaries for linux/amd64 and linux/arm64 plus `SHA256SUMS` are
 attached by the Release workflow.
 
-## Unreleased
+## v0.4.5 — 2026-12-29
+
+**Security:** in v0.4.4 and earlier, when `map` had to make a SIP domain again after
+`devices` had run, the new domain had no provisioning password, and `devices` did not
+say so. Whoever knew a phone's MAC address could download its SIP passwords. If that
+may have happened, run `devices --execute` with this version at once (#384).
+
+**Upgrading from v0.4.4:** replace both binaries and restart `fusion-runtime`; most
+fixes need no more than that. Some need a further step:
+
+- Run `model`, `media` (if you uploaded audio) and `map` again for the settings that
+  `model` read wrongly (#375) and for conditions with both a field and a time (#391).
+  A new IR has no audio URLs, so without `media` greetings and messages stop playing.
+- Run `devices` again as well if phones have lines in another domain of the
+  installation (#381).
+- If `ingest` read the database with `sslpassword` in the URL, delete the old
+  snapshot and configuration files or change that password (#376).
+- If `map` ran again without the `--domain-label` of the first run, see #385 below.
 
 ### Fixed
 
