@@ -84,6 +84,10 @@ func TestCallerTextInDialStrings(t *testing.T) {
 	if got := inDialString("[a=b]user/1001,user/1000", "SMITH, JOHN"); got != "[a=b]user/1001,user/1000" {
 		t.Errorf("a name changed the dial string: %q", got)
 	}
+	// Three characters are enough to add a target of one digit.
+	if got := inDialString("Sales }0, (1)", "}0,"); got != "Sales 0 (1)" {
+		t.Errorf("a name of three characters stays: %q", got)
+	}
 	// Outside a dial string the name is as it was sent.
 	in := rinterp(rcfg(dp("p", "pbx.example.com", "10", actions("set effective_caller_id_name=${caller_id_name}", "bridge user/1001@pbx.example.com")...)))
 	c := pstnCall("700")

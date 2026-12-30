@@ -12,6 +12,14 @@ attached by the Release workflow.
   calls every extension, was changed. The runtime always rings the registered phones,
   so whatever else the setting did was lost without a word (#408).
 
+## Unreleased
+
+### Fixed
+
+- A caller's name of three characters, such as `}0,`, no longer adds a target to a
+  `bridge` when the dialplan puts the name in a longer text. The runtime then dialled
+  one digit of the caller's choice (#409).
+
 ## v0.4.5 — 2026-12-29
 
 **Security:** in v0.4.4 and earlier, when `map` had to make a SIP domain again after

@@ -33,7 +33,7 @@ func callerNumber(number string) string {
 // minNamePart is the length from which text that a value shares with the
 // caller's name counts as a part of it. Less is too short to add a target, and
 // may be the dialplan's own.
-const minNamePart = 4
+const minNamePart = 3
 
 // inDialString makes a value fit for a dial string where it has the caller's
 // name or a part of that name in it.
