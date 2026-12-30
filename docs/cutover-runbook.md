@@ -423,9 +423,9 @@ have no counterpart.
    time zone whenever a phone fetches its file. `devices` sends the values for
    the year in which it runs. VoiceML Apps does not work them out again, so for
    phones that need the dates run `devices` again each year. VoiceML Apps up to
-   v0.22.4 also refuses the date on which daylight saving ends (names with
-   `daylight_savings_stop_`); a phone that needs it from the file has to be set
-   by hand.
+   v0.22.4 refuses the date on which daylight saving ends. `devices` then sends
+   the phone without it and says so in the phone's result; run `devices` again
+   after VoiceML Apps has been updated.
 
    Tell the users that the phone book of a desk phone changes. FusionPBX fills
    it with the names of the visible extensions and with the domain's contacts;

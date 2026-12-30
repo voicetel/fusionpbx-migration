@@ -8,6 +8,9 @@ attached by the Release workflow.
 
 ### Fixed
 
+- `devices` sends the hour and weekday on which daylight saving starts, and the date on
+  which it ends, which VoiceML Apps accepts after v0.22.4. An older one refuses a phone
+  with them; `devices` then sends the phone again without them and says so (#436).
 - `devices` works out the time offset and the daylight saving dates from the domain's time
   zone, as FusionPBX 5.4 and later do. A Polycom phone was given no offset, so it could
   show the wrong time. The dates are those of the current year. Run `devices` again if

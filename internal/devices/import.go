@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"net/http"
 	"net/netip"
 	"regexp"
 	"slices"
@@ -192,10 +191,9 @@ func (im *Importer) Run(cfg *model.Config, doc Document) ([]Result, error) {
 		if err != nil {
 			return out, err
 		}
-		results, warning, err := im.Client.importDevices(batch)
+		results, warning, err := im.Client.importOrDowngrade(batch)
 		if err != nil {
-			var answer *apiFailure
-			if errors.As(err, &answer) && answer.status < 500 && answer.status != http.StatusTooManyRequests {
+			if refusal(err) {
 				for mac := range added { // refused: none was made
 					delete(im.State.Devices, mac)
 				}
@@ -236,7 +234,7 @@ func (im *Importer) Run(cfg *model.Config, doc Document) ([]Result, error) {
 			}
 			detail := strings.Join(append([]string{d.TemplateID}, r.Warnings...), "; ")
 			if r.Result != "created" && r.Result != "updated" {
-				if added[d.MAC] {
+				if added[d.MAC] && r.Result != resultUnknown {
 					delete(im.State.Devices, d.MAC)
 				}
 				out = append(out, Result{d.MAC, "failed", r.Reason})

@@ -17,15 +17,15 @@ Why vendored:
 
 What `catalogue.json` pins, and provenance recorded inside it:
 - `source_repo`: `VoiceML Apps`
-- `source_commit`: `fc7635dc8b699e7e4ef471d8f2a24590720767c1`
+- `source_commit`: `3963a1a8163ab5644c10a20abdd409b700b90c3b`
 - `manifest_path`: `internal/deskprovision/fusionpbx/manifest.json`
 - `manifest_sha256`: SHA-256 of that exact manifest file
 - `models`: all 388 case-sensitive stock `vendor/family` model IDs (the same set `catalog.IDs()` returns)
 - `disabled_models`: the 7 `ModelUnsupported` IDs → upstream refusal reasons (models that exist in the manifest but **never render**)
-- `allowed_settings`: the exact 1,786 names accepted by target `ValidSettingName` (global allowlist ∪ vendor-prefixed `$name` occurrences in the stock templates)
+- `allowed_settings`: the exact 1,792 names accepted by target `ValidSettingName` (global allowlist ∪ vendor-prefixed and daylight saving `$name` occurrences in the stock templates)
 - `legacy_targets`: retired manufacturer format IDs → target's documented model-specific fallback IDs
 
-To refresh the vendored catalogue when the upstream template corpus changes, extract those fields from the target commit's `manifest.json`, `catalog.go` (`ModelUnsupported`), `values.go` (`globalSettingNames`, `settingVendorPrefixes`, and `$name` matches under `fusionpbx/provision`) and `legacy_models.go` (`LegacyTemplateFallbacks`), update `source_commit` and `manifest_sha256`, and review the golden diff.
+To refresh the vendored catalogue when the upstream template corpus changes, extract those fields from the target commit's `manifest.json`, `catalog.go` (`ModelUnsupported`), `values.go` (`globalSettingNames`, `settingPrefixes`, and `$name` matches under `fusionpbx/provision`) and `legacy_models.go` (`LegacyTemplateFallbacks`), update `source_commit` and `manifest_sha256`, and review the golden diff.
 
 Translation and import use the vendored catalogue only; the tool does not perform a live template-availability check before sending (that cross-check is not implemented).
 
@@ -109,7 +109,7 @@ Profiles do not exist on the target, so a profile is flattened into each referen
 - **Settings**:
   - Merged as FusionPBX's `provision.php` does, each level overriding the one before: enabled settings of category `provision` (installation default, then domain), profile, device. In `v_device_settings` the name is the **subcategory** (`device_setting_name` holds the type); profile settings only have a name. A **disabled row does not count at all**: it does not hide the same setting of a lower level.
   - Of the inherited settings only those for the template's vendor are taken; names without a counterpart are listed once per phone (`inherited_settings_dropped`).
-  - **Clock**: with `daylight_savings_auto` on (FusionPBX 5.4 and later, on by default) `provision.php` works out `polycom_gmt_offset` and `daylight_savings_start_*`/`_stop_*` from `domain/time_zone` on every fetch, over the values of the profile and the device, and `yealink_time_zone_start_time`/`_end_time` when they are not set. `devices` does the same for the year in which it runs. The target up to v0.22.4 refuses the `_stop_*` names, which are then listed in `inherited_settings_dropped`. A time zone that is not known gives `clock_zone_unknown` (`warning`) and leaves the stored values. In the southern hemisphere FusionPBX has January 1 as the start of daylight saving; `devices` sends the real date.
+  - **Clock**: with `daylight_savings_auto` on (FusionPBX 5.4 and later, on by default) `provision.php` works out `polycom_gmt_offset` and `daylight_savings_start_*`/`_stop_*` from `domain/time_zone` on every fetch, over the values of the profile and the device, and `yealink_time_zone_start_time`/`_end_time` when they are not set. `devices` does the same for the year in which it runs. The target up to v0.22.4 refuses a whole phone for `daylight_savings_start_time`, `_start_weekday` or a `_stop_*` name; the importer then sends that phone once more without them, and its result says so. A time zone that is not known gives `clock_zone_unknown` (`warning`) and leaves the stored values. In the southern hemisphere FusionPBX has January 1 as the start of daylight saving; `devices` sends the real date.
   - Settings that describe the old server or belong to the line (`server_address`, `outbound_proxy*`, `sip_*`, `http_auth_*`, `contact_*`, …) are never taken over; see `serverOwnedSettings`. `contact_extensions` is among them: VoiceML Apps always writes a phone book, with every extension of the account by its number, without names.
   - `Device.Label` populates `settings["device_label"]` only when no explicit `device_label` setting exists.
   - The device's location and firmware version become the settings `device_location` and `firmware_version` in the same way. Grandstream templates name a firmware server only when both `grandstream_firmware_path` and the version are there; the path is taken over as it is, so check it when it points at the old server.

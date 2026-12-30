@@ -70,7 +70,13 @@
     "daylight_savings_start_hour",
     "daylight_savings_start_minute",
     "daylight_savings_start_month",
+    "daylight_savings_start_time",
     "daylight_savings_start_week",
+    "daylight_savings_start_weekday",
+    "daylight_savings_stop_day",
+    "daylight_savings_stop_month",
+    "daylight_savings_stop_time",
+    "daylight_savings_stop_weekday",
     "device_label",
     "device_location",
     "device_password",
@@ -2201,6 +2207,6 @@
     "yeastar/ta800",
     "zoiper/5.x"
   ],
-  "source_commit": "fc7635dc8b699e7e4ef471d8f2a24590720767c1",
+  "source_commit": "3963a1a8163ab5644c10a20abdd409b700b90c3b",
   "source_repo": "VoiceML Apps"
 }
