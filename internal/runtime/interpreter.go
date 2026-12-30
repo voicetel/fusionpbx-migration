@@ -674,6 +674,7 @@ func (in *Interpreter) voice(sn *snapshot, sess *Session, c *Call, transferTo, c
 		// A repeated initial fetch for a live call (platform retry): start
 		// over rather than mixing two hunts.
 		sess.Plan, sess.Cursor, sess.Pending = nil, 0, nil
+		sess.DirectoryVars = false
 	}
 	e := in.newExec(sn, sess, c, true)
 
@@ -769,9 +770,10 @@ func callEnded(verbs []*Verb) bool {
 // destination_number); everything else a dialplan set persists.
 func (in *Interpreter) buildVars(sn *snapshot, c *Call, sess *Session, fresh bool) *Vars {
 	channel := map[string]string{}
-	if c.Caller != nil {
+	if c.Caller != nil && !sess.DirectoryVars {
 		// FreeSWITCH copies the authenticated user's directory variables
-		// onto the channel.
+		// onto the channel, once: what a dialplan removes stays removed.
+		sess.DirectoryVars = true
 		for k, val := range in.directoryEntry(c.Caller).Vars {
 			channel[k] = val
 		}

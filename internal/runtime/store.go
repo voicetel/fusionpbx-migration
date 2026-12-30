@@ -51,6 +51,9 @@ type sessionState struct {
 	CallSid  string            `json:"call_sid"`
 	LastSeen time.Time         `json:"last_seen"`
 	Vars     map[string]string `json:"vars"` // channel variables surviving across webhooks
+	// DirectoryVars is set when Vars has the calling phone's directory
+	// variables, less those the dialplan removed.
+	DirectoryVars bool `json:"directory_vars,omitempty"`
 
 	// The active dialplan execution: the context and destination the plan
 	// was hunted for, the collected action list and the next action to run.

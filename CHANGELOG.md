@@ -37,6 +37,10 @@ attached by the Release workflow.
 - A change made by phone while the database was away no longer overwrites a newer one
   that was made just as the database came back (#418), nor when another request makes
   that newer change while the queued one is being sent (#420).
+- A variable of the calling extension that the dialplan removes, such as the ring time
+  with `unset call_timeout`, stays removed. After the next unanswered `bridge` or
+  transfer, the extension's own value was back: the phones rang for a shorter time, or
+  a caller ID was shown that the dialplan had taken away (#421).
 
 ## v0.4.5 — 2026-12-29
 
