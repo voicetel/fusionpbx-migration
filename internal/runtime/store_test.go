@@ -597,6 +597,38 @@ func TestTogglesKeepTheLaterState(t *testing.T) {
 	}
 }
 
+// A change that finds the Store back sends those queued before it first: the
+// older one must not overwrite it later, nor be forgotten until then (#418).
+func TestTogglesSendQueuedChangesFirst(t *testing.T) {
+	set := func(key, value string) func(*toggleState) {
+		return func(ts *toggleState) { ts.CallFlow[key] = value }
+	}
+	st := newMemStore()
+	ts := newToggleState()
+	if err := ts.useStore(st); err != nil {
+		t.Fatal(err)
+	}
+	st.setFails(true)
+	for _, edit := range []func(*toggleState){set("a", "1"), set("b", "1"), set("a", "2")} {
+		if err := ts.change(edit); err == nil {
+			t.Fatal("stored while the store was away")
+		}
+	}
+	st.setFails(false)
+	if err := ts.change(set("a", "3")); err != nil {
+		t.Fatal(err)
+	}
+	for _, when := range []string{"after the change", "after the next request"} {
+		if ts.CallFlow["a"] != "3" || ts.CallFlow["b"] != "1" {
+			t.Errorf("%s: %v, want a=3 b=1", when, ts.CallFlow)
+		}
+		ts.refresh()
+	}
+	if stored, _, err := st.LoadToggles(""); err != nil || stored.CallFlow["a"] != "3" || stored.CallFlow["b"] != "1" {
+		t.Errorf("stored %+v (%v), want a=3 b=1", stored, err)
+	}
+}
+
 // A dial that ended after a conversation is not placed again when the state is
 // lost; one that nobody answered is.
 func TestLostStateAfterDial(t *testing.T) {
