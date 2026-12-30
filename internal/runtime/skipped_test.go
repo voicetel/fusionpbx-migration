@@ -188,3 +188,18 @@ func TestLostHeaders(t *testing.T) {
 		t.Errorf("got  %q\nwant %q", got, want)
 	}
 }
+
+// FusionPBX's page-extension dialplan (*8 and an extension): the runtime
+// cannot page, and the call ends. docs/mapping-matrix.md says so.
+func TestPagingEndsTheCall(t *testing.T) {
+	cfg := rcfg(dp("p", "pbx.example.com", "250",
+		detail("0", "condition", "destination_number", `^\*8(\d{2,7})$`, ""),
+		detail("0", "action", "set", "destinations=$1", ""),
+		detail("0", "action", "set", "mute=true", ""),
+		detail("0", "action", "lua", "page.lua", "")))
+	c := destCall("*81001")
+	c.Context = "pbx.example.com"
+	if got := body(rinterp(cfg).RunVoice(c, "")); got != "<Response><Hangup/></Response>" {
+		t.Errorf("*8: %s", got)
+	}
+}
