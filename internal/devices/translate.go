@@ -219,6 +219,7 @@ func Translate(cfg *model.Config, opts Options) (Document, error) {
 		exts:      make(map[string]model.Extension, len(cfg.Extensions)),
 		inherited: inheritedSettings(cfg),
 		extNums:   map[string]string{},
+		aliases:   map[string]string{},
 		opts:      opts,
 		seenMAC:   map[string]string{},
 	}
@@ -228,6 +229,9 @@ func Translate(cfg *model.Config, opts Options) (Document, error) {
 	for _, e := range cfg.Extensions {
 		t.exts[e.UUID] = e
 		t.extNums[e.DomainUUID+"\x00"+e.Extension] = e.UUID
+		if key := e.DomainUUID + "\x00" + e.NumberAlias; e.Enabled && e.NumberAlias != "" && t.aliases[key] == "" {
+			t.aliases[key] = e.UUID
+		}
 	}
 
 	for _, d := range cfg.Devices {
@@ -275,6 +279,7 @@ type translator struct {
 	exts      map[string]model.Extension
 	inherited map[string]map[string]string // domain uuid → provisioning settings
 	extNums   map[string]string            // domainUUID \x00 extension -> extension UUID
+	aliases   map[string]string            // domainUUID \x00 number alias -> extension UUID
 	opts      Options
 	seenMAC   map[string]string // canonical MAC -> device UUID emitted
 	records   []DeviceRecord
@@ -557,6 +562,7 @@ func (t *translator) resolveLineExtUUID(d model.Device, l model.DeviceLine) stri
 		if id, ok := t.extNums[domain+"\x00"+l.UserID]; ok {
 			return id
 		}
+		return t.aliases[domain+"\x00"+l.UserID]
 	}
 	return ""
 }

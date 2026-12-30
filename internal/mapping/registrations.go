@@ -69,7 +69,8 @@ func (e *Executor) Endpoints(cfg *model.Config, source map[string]bool) ([]Endpo
 		}
 		p := Endpoint{Extension: x.Extension, Domain: domains[x.DomainUUID],
 			SIPDomain: e.State.Created["sip_domain:"+x.DomainUUID].Name, Status: EndpointNever}
-		p.WasOnline = source[strings.ToLower(p.Name())]
+		p.WasOnline = source[strings.ToLower(p.Name())] ||
+			x.NumberAlias != "" && source[strings.ToLower(x.NumberAlias+"@"+p.Domain)] // xml_handler.reg_as_number_alias
 		aor := strings.ToLower(x.Extension + "@" + p.SIPDomain)
 		switch row, ok := seen[aor]; {
 		case p.SIPDomain == "" || e.State.Created["credential:"+x.UUID].Sid == "":

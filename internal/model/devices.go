@@ -236,8 +236,9 @@ func deviceSettingFromRow(row map[string]string, uuidKey, prefix string) DeviceS
 
 // resolveDeviceLines links a line's user_id to the extension it registers as.
 // FusionPBX installations contain both extension numbers and UUIDs in this
-// field depending on version, so accept either within the line's domain. That
-// is the one server_address names, which can be another than the device's.
+// field depending on version, so accept either within the line's domain, and the
+// number alias, which directory.lua takes for the extension. The domain is the
+// one server_address names, which can be another than the device's.
 func (b *builder) resolveDeviceLines() {
 	byDomainNumber := map[string]int{}
 	byUUID := map[string]int{}
@@ -246,6 +247,13 @@ func (b *builder) resolveDeviceLines() {
 		byUUID[extension.UUID] = i
 		byDomainNumber[extension.DomainUUID+"|"+extension.Extension] = i
 		numbers[extension.Extension] = true
+	}
+	for i, extension := range b.cfg.Extensions {
+		if key := extension.DomainUUID + "|" + extension.NumberAlias; extension.Enabled && extension.NumberAlias != "" {
+			if _, taken := byDomainNumber[key]; !taken {
+				byDomainNumber[key] = i
+			}
+		}
 	}
 	domains := map[string]string{}
 	for _, d := range b.cfg.Domains {

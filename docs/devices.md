@@ -77,7 +77,7 @@ A device with the MAC `000000000000` is no phone but only lent to others; it is 
 - **MAC**: normalized like target `NormalizeMAC` (lowercase 12 hex; colons, hyphens, dots and spaces removed). Invalid MACs are omitted with `invalid_mac`. Devices sharing a canonical MAC after normalization are refused after the first emitted device with `duplicate_mac` naming the device that owns the MAC in this document.
 - **Line 1 credential binding**: target synthesizes line 1 from the device's domain and credential. The translator records line 1's `extension_uuid` by:
   1. line 1's resolved `ExtensionUUID` (checked to belong to the line's domain, see below), else
-  2. line 1's `user_id` matched in the domain as extension UUID or extension number, else
+  2. line 1's `user_id` matched in the domain as extension UUID, extension number or number alias (of an enabled extension), else
   3. device `user_uuid` (same domain) or device `username` (extension number in domain).
   Without a line 1 row only the third applies. If line 1 resolves to no extension in its domain, the device cannot be bound to a credential and is omitted with `missing_extension`.
   - If the device has **no line 1 row** at all, fallback resolution still runs and a `line1_missing_row` warning is recorded.
