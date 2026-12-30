@@ -8,6 +8,9 @@ attached by the Release workflow.
 
 ### Fixed
 
+- A conference PIN works at every conference center of the domain, as in FusionPBX.
+  `fusion-runtime` refused it at any center but the room's own, so a site with two
+  numbers for its conferences turned callers away (#431).
 - `devices` does not send a phone's disabled lines any more. FusionPBX leaves them out of
   the phone's configuration, VoiceML Apps writes them there, and the phone registered
   them. A disabled row also pushed out an enabled one of the same line number. Run

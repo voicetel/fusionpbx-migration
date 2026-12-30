@@ -2,6 +2,7 @@ package runtime
 
 import (
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -105,6 +106,20 @@ func (e *exec) resumeConferencePIN(centerUUID, seq, digits string) {
 	e.conferencePINPrompt(center)
 }
 
+// domainRooms are the rooms a PIN can open: the center's, then those of the
+// domain's other centers. The script looks a PIN up in the whole domain, and
+// FusionPBX keeps PINs unique there. It then joins a room of another center
+// without the room's options; here they apply.
+func (e *exec) domainRooms(center *model.Conference) []model.ConferenceRoom {
+	rooms := slices.Clone(center.Rooms)
+	for i := range e.sn.cfg.Conferences {
+		if c := &e.sn.cfg.Conferences[i]; c.DomainUUID == center.DomainUUID && c.UUID != center.UUID {
+			rooms = append(rooms, c.Rooms...)
+		}
+	}
+	return rooms
+}
+
 // joinRoom looks the PIN up and, on a match, joins the room. It reports
 // whether the caller was placed.
 func (e *exec) joinRoom(center *model.Conference, pin string) bool {
@@ -112,8 +127,7 @@ func (e *exec) joinRoom(center *model.Conference, pin string) bool {
 		return false
 	}
 	now := e.call.Now.In(e.serverLocation()).Format("2006-01-02 15:04:05")
-	for i := range center.Rooms {
-		r := &center.Rooms[i]
+	for _, r := range e.domainRooms(center) {
 		if !r.Enabled || (pin != r.ModeratorPIN && pin != r.ParticipantPIN) {
 			continue
 		}
