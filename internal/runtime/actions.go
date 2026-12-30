@@ -672,16 +672,17 @@ func (e *exec) actTransfer(data string) {
 }
 
 // actRespond maps a SIP response code to <Reject> or <Hangup>. TwiML's
-// <Reject reason> accepts only "busy" and "rejected". A code below 300, such as
-// 180, does not end the call on FreeSWITCH; the platform sends its own.
+// <Reject reason> accepts only "busy" and "rejected". FreeSWITCH refuses to send a
+// code below 400 for this application ("Cannot respond" in mod_sofia.c), except
+// 100 and 302, and goes on: 200 does not answer the call either.
 func (e *exec) actRespond(data string) {
 	fields := strings.Fields(data)
 	code := ""
 	if len(fields) > 0 {
 		code = fields[0]
 	}
-	if n, _ := strtolPrefix(code); n > 0 && n < 300 {
-		e.note("respond %q: VoiceML sends its own provisional answers; skipped", data)
+	if n, _ := strtolPrefix(code); n > 0 && n < 400 && n != 302 {
+		e.note("respond %q: neither ends nor answers the call; skipped", data)
 		return
 	}
 	switch code {

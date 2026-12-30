@@ -34,8 +34,8 @@ attached by the Release workflow.
 - A second `devices --execute` leaves the provisioning credential alone on a SIP domain
   that served phones before the migration. The first run did, but the next one replaced
   it, which locked those phones out (#395).
-- The dialplan goes on after `respond` with a code below 300, such as `180 Ringing`, as
-  on FreeSWITCH. The call was ended (#396).
+- The dialplan goes on after `respond` with a code below 400, such as `180 Ringing`, as
+  on FreeSWITCH; only `302` ends the call. Every such code ended it (#396, #399).
 - A name with an apostrophe in the variables of a `bridge`, such as `Joe's`, no longer
   swallows what comes after it: the other variables, and the next targets, which did not
   ring (#398).
