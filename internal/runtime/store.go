@@ -538,6 +538,8 @@ func (t *toggleState) takeLocked(known string, saved *toggleState, revision stri
 // change applies edit and persists the result. edit may run more than once,
 // each time on another copy of the state; it must replace what the maps
 // hold, not change it in place, because readers keep it after unlocking.
+// Edits the Store has not taken yet go ahead of it, so that they do not
+// overwrite it later.
 func (t *toggleState) change(edit func(*toggleState)) error {
 	t.mu.Lock()
 	store, known := t.store, t.revision
@@ -546,14 +548,21 @@ func (t *toggleState) change(edit func(*toggleState)) error {
 		edit(t)
 		return t.writeFileLocked()
 	}
+	unsent := t.unsent
+	t.unsent = nil
 	t.mu.Unlock()
 
-	saved, revision, err := store.UpdateToggles(edit)
+	saved, revision, err := store.UpdateToggles(func(s *toggleState) {
+		for _, earlier := range unsent {
+			earlier(s)
+		}
+		edit(s)
+	})
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	if err != nil {
 		edit(t)
-		t.unsent = append(t.unsent, edit)
+		t.unsent = append(append(unsent, t.unsent...), edit)
 		return err
 	}
 	t.takeLocked(known, saved, revision)
