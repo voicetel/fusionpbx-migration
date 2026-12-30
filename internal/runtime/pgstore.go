@@ -8,8 +8,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strconv"
 	"sync/atomic"
 	"time"
+	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -190,28 +192,41 @@ func (p *PostgresStore) LoadSession(callSid string) (*sessionState, error) {
 	return &st, nil
 }
 
-// jsonbText is v as JSON that a jsonb column takes. It refuses the NUL
-// character, and a change that is refused would be queued ahead of all later
-// ones, so NULs are left out. It is a string because without prepared
-// statements bytes would go out as bytea.
+// jsonbText is v as JSON that a jsonb column takes, whatever the database's
+// encoding. A change that is refused would be queued ahead of all later ones.
+// PostgreSQL refuses the NUL character, which is left out, and, unless its
+// encoding is UTF-8, escapes of characters beyond ASCII, which go out as
+// themselves; json.Marshal escapes U+2028, U+2029 and U+FFFD. It is a string
+// because without prepared statements bytes would go out as bytea.
 func jsonbText(v any) (string, error) {
-	const nul = `\u0000`
 	raw, err := json.Marshal(v)
-	if err != nil || !bytes.Contains(raw, []byte(nul)) {
+	if err != nil || !bytes.Contains(raw, []byte(`\u`)) {
 		return string(raw), err
 	}
 	out := make([]byte, 0, len(raw))
 	for i := 0; i < len(raw); {
-		switch {
-		case raw[i] != '\\':
+		if raw[i] != '\\' {
 			out = append(out, raw[i])
 			i++
-		case bytes.HasPrefix(raw[i:], []byte(nul)):
-			i += len(nul)
-		default: // another escape, such as that of a backslash before "u0000"
-			out = append(out, raw[i], raw[i+1])
-			i += 2
+			continue
 		}
+		size := 2 // another escape, such as that of a backslash before "u0000"
+		if raw[i+1] == 'u' {
+			size = 6
+			r, err := strconv.ParseUint(string(raw[i+2:i+size]), 16, 16)
+			if err != nil {
+				return "", err
+			}
+			if r == 0 || r >= utf8.RuneSelf {
+				if r != 0 {
+					out = utf8.AppendRune(out, rune(r))
+				}
+				i += size
+				continue
+			}
+		}
+		out = append(out, raw[i:i+size]...)
+		i += size
 	}
 	return string(out), nil
 }

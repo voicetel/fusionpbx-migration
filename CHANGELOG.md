@@ -45,6 +45,8 @@ attached by the Release workflow.
   (`%00`) in it could stop the runtime from storing anything until it was restarted:
   changes made by phone and the list of new voicemail messages were in memory only,
   and the restart lost them (#422).
+  In a database whose encoding is not UTF-8, some rare characters in a caller's name
+  or number had the same effect (#423).
 
 ## v0.4.5 — 2026-12-29
 
