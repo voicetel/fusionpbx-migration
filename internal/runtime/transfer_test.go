@@ -19,6 +19,8 @@ func TestReferUser(t *testing.T) {
 		"<sip:+18025550102@a.example:5061>":      "+18025550102",
 		"tel:+18025550102":                       "+18025550102",
 		"200":                                    "200",
+		"<sip:20%000@a.example>":                 "20",
+		"<sip:%00200@a.example>":                 "",
 		"<sip:a.example>":                        "a.example",
 		"":                                       "",
 		"<>":                                     "",

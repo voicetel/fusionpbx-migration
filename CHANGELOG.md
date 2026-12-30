@@ -41,6 +41,10 @@ attached by the Release workflow.
   with `unset call_timeout`, stays removed. After the next unanswered `bridge` or
   transfer, the extension's own value was back: the phones rang for a shorter time, or
   a caller ID was shown that the dialplan had taken away (#421).
+- With `--store-dsn`, a phone that transferred a call to a number with a NUL character
+  (`%00`) in it could stop the runtime from storing anything until it was restarted:
+  changes made by phone and the list of new voicemail messages were in memory only,
+  and the restart lost them (#422).
 
 ## v0.4.5 — 2026-12-29
 
