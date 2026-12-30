@@ -8,6 +8,9 @@ attached by the Release workflow.
 
 ### Fixed
 
+- With the setting `voicemail/not_found_message` on, a caller to an extension without a
+  mailbox hears that it does not answer and has no voicemail, as in FusionPBX.
+  `fusion-runtime` ignored the setting (#437).
 - `devices` sends the hour and weekday on which daylight saving starts, and the date on
   which it ends, which VoiceML Apps accepts after v0.22.4. An older one refuses a phone
   with them; `devices` then sends the phone again without them and says so (#436).

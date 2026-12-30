@@ -45,8 +45,14 @@ func (e *exec) actVoicemailApp(data string) {
 	case action == "save":
 		box := e.enabledVoicemail(id)
 		if box == nil {
-			// index.lua takes no message either; the dialplan goes on.
+			// index.lua takes no message either; the dialplan goes on unless
+			// the caller is to be told.
 			e.note("voicemail: %q has no enabled mailbox; no message taken", id)
+			if isTrue(e.setting("voicemail/not_found_message/boolean")) {
+				e.add(Pause(1))
+				e.add(Say(phraseText["vm-no_answer_no_vm"], "", ""))
+				e.hangup()
+			}
 			return
 		}
 		if e.vmDivert(box) {
