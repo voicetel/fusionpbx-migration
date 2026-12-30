@@ -328,6 +328,69 @@ func TestPostgresStore_Live(t *testing.T) {
 		t.Errorf("another tenant's toggles: %v, %v", tg, err)
 	}
 	storeTakesOverStateFile(t, other)
+	storeTakesNUL(t, other)
+}
+
+// storeTakesNUL: PostgreSQL refuses a NUL in jsonb, and one refused change
+// would keep all later ones out of the store.
+func storeTakesNUL(t *testing.T, st Store) {
+	t.Helper()
+	if err := st.SaveSession(&sessionState{CallSid: "CAnul", Vars: map[string]string{"a\x00b": "c\x00"}}, sessionTTL); err != nil {
+		t.Errorf("session with a NUL: %v", err)
+	} else if s, err := st.LoadSession("CAnul"); err != nil || s == nil || s.Vars["ab"] != "c" {
+		t.Errorf("session with a NUL: %+v, %v", s, err)
+	}
+	tg := newToggleState()
+	if err := tg.useStore(st); err != nil {
+		t.Fatal(err)
+	}
+	for _, value := range []string{"6\x0001", "2"} {
+		if err := tg.change(func(s *toggleState) { s.Hash["nul"] = value }); err != nil {
+			t.Errorf("change to %q: %v", value, err)
+		}
+	}
+	if saved, _, err := st.LoadToggles(""); err != nil || saved == nil || saved.Hash["nul"] != "2" {
+		t.Errorf("stored: %+v, %v", saved, err)
+	}
+}
+
+func TestJSONBText(t *testing.T) {
+	for in, want := range map[string]string{
+		"plain":                 `"plain"`,
+		"a\x00b\x00":            `"ab"`,
+		"\x00":                  `""`,
+		`\u0000`:                `"\\u0000"`, // text, not a NUL
+		"\\\x00\"\n":            `"\\\"\n"`,
+		`\u0000` + "\x00" + "é": `"\\u0000é"`,
+	} {
+		if got, err := jsonbText(in); err != nil || got != want {
+			t.Errorf("jsonbText(%q) = %s, %v, want %s", in, got, err, want)
+		}
+	}
+}
+
+// The store can carry out a queued transcript in another request while the
+// one that brought it goes on. For the race detector.
+func TestQueuedTranscriptIsReplayedElsewhere(t *testing.T) {
+	st := newMemStore()
+	in := rinterp(rcfg())
+	if err := in.UseStore(st); err != nil {
+		t.Fatal(err)
+	}
+	for range 50 {
+		st.setFails(true)
+		var wg sync.WaitGroup
+		wg.Go(func() {
+			in.vmTranscript(in.snap(), destCall("1"), Request{RecordingSid: "RE1", TranscriptionStatus: "completed", TranscriptionText: "x"})
+		})
+		wg.Go(func() {
+			st.setFails(false)
+			for range 20 {
+				in.toggles.refresh()
+			}
+		})
+		wg.Wait()
+	}
 }
 
 func TestMemStoreContract(t *testing.T) {

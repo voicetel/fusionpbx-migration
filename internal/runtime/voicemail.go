@@ -7,6 +7,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"fusionpbx-migration/internal/model"
@@ -690,12 +691,12 @@ func (in *Interpreter) vmTranscript(sn *snapshot, c *Call, r Request) []byte {
 	if r.TranscriptionStatus != "completed" {
 		return Render(Response())
 	}
-	found := false
+	var found atomic.Bool // the store can repeat the edit later
 	err := in.toggles.change(func(t *toggleState) {
-		found = false
+		found.Store(false)
 		for key, entry := range t.VoicemailIndex {
 			if entry != nil && entry.SID == r.RecordingSid {
-				found = true
+				found.Store(true)
 				cp := *entry
 				cp.Transcription = strings.TrimSpace(r.TranscriptionText)
 				t.VoicemailIndex[key] = &cp
@@ -705,7 +706,7 @@ func (in *Interpreter) vmTranscript(sn *snapshot, c *Call, r Request) []byte {
 	if err != nil {
 		logf("vmtranscript: persist %s: %v", r.RecordingSid, err)
 	}
-	if !found {
+	if !found.Load() {
 		logf("vmtranscript: no index entry for recording %s; ignored", r.RecordingSid)
 	}
 	return Render(Response())

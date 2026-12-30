@@ -1,6 +1,7 @@
 package runtime
 
 import (
+	"bytes"
 	"context"
 	"database/sql"
 	"database/sql/driver"
@@ -189,10 +190,35 @@ func (p *PostgresStore) LoadSession(callSid string) (*sessionState, error) {
 	return &st, nil
 }
 
+// jsonbText is v as JSON that a jsonb column takes. It refuses the NUL
+// character, and a change that is refused would be queued ahead of all later
+// ones, so NULs are left out. It is a string because without prepared
+// statements bytes would go out as bytea.
+func jsonbText(v any) (string, error) {
+	const nul = `\u0000`
+	raw, err := json.Marshal(v)
+	if err != nil || !bytes.Contains(raw, []byte(nul)) {
+		return string(raw), err
+	}
+	out := make([]byte, 0, len(raw))
+	for i := 0; i < len(raw); {
+		switch {
+		case raw[i] != '\\':
+			out = append(out, raw[i])
+			i++
+		case bytes.HasPrefix(raw[i:], []byte(nul)):
+			i += len(nul)
+		default: // another escape, such as that of a backslash before "u0000"
+			out = append(out, raw[i], raw[i+1])
+			i += 2
+		}
+	}
+	return string(out), nil
+}
+
 // SaveSession implements Store.
 func (p *PostgresStore) SaveSession(s *sessionState, ttl time.Duration) error {
-	// As a string: without prepared statements bytes would go out as bytea.
-	raw, err := json.Marshal(s)
+	raw, err := jsonbText(s)
 	if err != nil {
 		return err
 	}
@@ -201,7 +227,7 @@ func (p *PostgresStore) SaveSession(s *sessionState, ttl time.Duration) error {
 		 VALUES ($1, $2, $3, now() + make_interval(secs => $4), now())
 		 ON CONFLICT (tenant, scope) DO UPDATE
 		 SET state = EXCLUDED.state, expires_at = EXCLUDED.expires_at, updated_at = now()`,
-		p.tenant, pgSessionScope(s.CallSid), string(raw), int(ttl.Seconds()))
+		p.tenant, pgSessionScope(s.CallSid), raw, int(ttl.Seconds()))
 }
 
 func (p *PostgresStore) exec(query string, args ...any) error {
@@ -288,7 +314,8 @@ func (p *PostgresStore) UpdateToggles(edit func(*toggleState)) (t *toggleState, 
 			return err
 		}
 		edit(t)
-		if raw, err = json.Marshal(t); err != nil {
+		state, err := jsonbText(t)
+		if err != nil {
 			return err
 		}
 		if err := tx.QueryRowContext(ctx,
@@ -297,7 +324,7 @@ func (p *PostgresStore) UpdateToggles(edit func(*toggleState)) (t *toggleState, 
 			 ON CONFLICT (tenant, scope) DO UPDATE
 			 SET state = EXCLUDED.state, updated_at = now()
 			 RETURNING xmin::text`,
-			p.tenant, pgScopeToggles, string(raw)).Scan(&revision); err != nil {
+			p.tenant, pgScopeToggles, state).Scan(&revision); err != nil {
 			return err
 		}
 		return tx.Commit()

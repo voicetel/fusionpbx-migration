@@ -110,7 +110,7 @@ func referUser(target string) string {
 		t = t[:i]
 	}
 	if u, err := url.PathUnescape(t); err == nil { // %2A99200, %23
-		t = u
+		t, _, _ = strings.Cut(u, "\x00") // where a C string ends
 	}
 	return strings.TrimSpace(t)
 }
