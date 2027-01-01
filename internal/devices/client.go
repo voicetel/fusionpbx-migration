@@ -140,18 +140,83 @@ type importResult struct {
 	Warnings []string `json:"warnings"`
 }
 
-func (c *Client) importDevices(devices []ImportDevice) ([]importResult, string, error) {
-	var out struct {
-		Results []importResult `json:"results"`
-		Warning string         `json:"warning"`
+type importExtensionResult struct {
+	DomainSID string `json:"domain_sid"`
+	Username  string `json:"username"`
+	Result    string `json:"result"` // saved, unchanged, refused
+	Reason    string `json:"reason"`
+}
+
+type importPhoneBookResult struct {
+	DomainSID string `json:"domain_sid"`
+	Result    string `json:"result"` // saved, unchanged, refused
+	Reason    string `json:"reason"`
+}
+
+type importResponse struct {
+	Results    []importResult           `json:"results"`
+	Extensions *[]importExtensionResult `json:"extensions"`
+	PhoneBooks *[]importPhoneBookResult `json:"phone_books"`
+	Warning    string                   `json:"warning"`
+}
+
+type importLists struct {
+	extensions []ImportExtension
+	phoneBooks []ImportPhoneBook
+}
+
+// importListAnswer is the phone book part of an import response.
+type importListAnswer struct {
+	extensions        []importExtensionResult
+	phoneBooks        []importPhoneBookResult
+	extensionsPresent bool
+	phoneBooksPresent bool
+	unsupported       bool // the server refused the list fields as unknown
+}
+
+func listAnswerFrom(out importResponse) importListAnswer {
+	answer := importListAnswer{}
+	if out.Extensions != nil {
+		answer.extensionsPresent = true
+		answer.extensions = *out.Extensions
 	}
-	if err := c.do("POST", "desk-phones/import", ImportPayload{Devices: devices}, &out); err != nil {
+	if out.PhoneBooks != nil {
+		answer.phoneBooksPresent = true
+		answer.phoneBooks = *out.PhoneBooks
+	}
+	return answer
+}
+
+func (c *Client) postImport(in ImportPayload) (importResponse, error) {
+	var out importResponse
+	err := c.do("POST", "desk-phones/import", in, &out)
+	return out, err
+}
+
+func (c *Client) importDevices(devices []ImportDevice) ([]importResult, string, error) {
+	out, err := c.postImport(ImportPayload{Devices: devices})
+	if err != nil {
 		return nil, "", err
 	}
 	if len(out.Results) != len(devices) {
 		return nil, "", fmt.Errorf("import of %d phones answered %d results", len(devices), len(out.Results))
 	}
 	return out.Results, out.Warning, nil
+}
+
+// importLists sends a phone-book-only import request. A VoiceML Apps that
+// ignores the lists answers without them; an older one refuses the unknown
+// fields with HTTP 400. Both leave the lists unapplied and are reported.
+func (c *Client) importLists(extensions []ImportExtension, phoneBooks []ImportPhoneBook) (importListAnswer, string, error) {
+	out, err := c.postImport(ImportPayload{Extensions: extensions, PhoneBooks: phoneBooks})
+	if err != nil {
+		var f *apiFailure
+		if errors.As(err, &f) && f.status == http.StatusBadRequest {
+			return importListAnswer{unsupported: true}, "", nil
+		}
+		return importListAnswer{}, "", err
+	}
+	return listAnswerFrom(out), out.Warning, nil
 }
 
 func (c *Client) remove(mac string) error {

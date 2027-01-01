@@ -182,6 +182,46 @@
       }
     }
   ],
+  "extensions": [
+    {
+      "extension_uuid": "ext-1001",
+      "domain_uuid": "dom-1",
+      "username": "1001",
+      "name": "",
+      "hidden": true
+    },
+    {
+      "extension_uuid": "ext-1002",
+      "domain_uuid": "dom-1",
+      "username": "1002",
+      "name": "",
+      "hidden": true
+    },
+    {
+      "extension_uuid": "ext-1003",
+      "domain_uuid": "dom-1",
+      "username": "1003",
+      "name": "",
+      "hidden": true
+    },
+    {
+      "extension_uuid": "ext-2001",
+      "domain_uuid": "dom-2",
+      "username": "2001",
+      "name": "",
+      "hidden": true
+    }
+  ],
+  "phone_books": [
+    {
+      "domain_uuid": "dom-1",
+      "enabled": true
+    },
+    {
+      "domain_uuid": "dom-2",
+      "enabled": true
+    }
+  ],
   "findings": [
     {
       "device_uuid": "dev-atcom-disabled",

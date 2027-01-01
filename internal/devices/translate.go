@@ -66,10 +66,29 @@ type Finding struct {
 // per-device findings. Devices are sorted by canonical MAC; additional lines
 // by line number; keys by category and ID; findings by stable keys.
 type Document struct {
-	CatalogueCommit string         `json:"catalogue_commit"`
-	CatalogueSHA256 string         `json:"catalogue_sha256"`
-	Devices         []DeviceRecord `json:"devices"`
-	Findings        []Finding      `json:"findings,omitempty"`
+	CatalogueCommit string            `json:"catalogue_commit"`
+	CatalogueSHA256 string            `json:"catalogue_sha256"`
+	Devices         []DeviceRecord    `json:"devices"`
+	Extensions      []ExtensionRecord `json:"extensions,omitempty"`
+	PhoneBooks      []PhoneBookRecord `json:"phone_books,omitempty"`
+	Findings        []Finding         `json:"findings,omitempty"`
+}
+
+// ExtensionRecord is one extension's desk-phone phone book entry in the
+// offline document: its directory name and whether FusionPBX hides it from
+// the phone book. The domain and credential SIDs are resolved at import time.
+type ExtensionRecord struct {
+	ExtensionUUID string `json:"extension_uuid"`
+	DomainUUID    string `json:"domain_uuid"`
+	Username      string `json:"username"`
+	Name          string `json:"name"`
+	Hidden        bool   `json:"hidden"`
+}
+
+// PhoneBookRecord is one domain's phone book switch in the offline document.
+type PhoneBookRecord struct {
+	DomainUUID string `json:"domain_uuid"`
+	Enabled    bool   `json:"enabled"`
 }
 
 // DeviceRecord is one translated device before VoiceML domain/credential SIDs
@@ -122,7 +141,23 @@ type Key struct {
 // ImportPayload is the exact JSON body accepted by the machine import API
 // (POST /api/provisioning/desk-phones/import in apps.voiceml.org).
 type ImportPayload struct {
-	Devices []ImportDevice `json:"devices"`
+	Devices    []ImportDevice    `json:"devices"`
+	Extensions []ImportExtension `json:"extensions,omitempty"`
+	PhoneBooks []ImportPhoneBook `json:"phone_books,omitempty"`
+}
+
+// ImportExtension is one extension's phone book entry in the import API.
+type ImportExtension struct {
+	DomainSID string  `json:"domain_sid"`
+	Username  string  `json:"username"`
+	Name      *string `json:"name,omitempty"`
+	Hidden    *bool   `json:"hidden,omitempty"`
+}
+
+// ImportPhoneBook is one domain's phone book switch in the import API.
+type ImportPhoneBook struct {
+	DomainSID string `json:"domain_sid"`
+	Enabled   *bool  `json:"enabled"`
 }
 
 // ImportDevice carries only fields accepted by the import API (unknown fields
@@ -263,6 +298,35 @@ func Translate(cfg *model.Config, opts Options) (Document, error) {
 	if doc.Devices == nil {
 		doc.Devices = []DeviceRecord{}
 	}
+	for _, e := range cfg.Extensions {
+		if e.Extension == "" || !e.Enabled || e.Virtual {
+			continue
+		}
+		doc.Extensions = append(doc.Extensions, ExtensionRecord{
+			ExtensionUUID: e.UUID,
+			DomainUUID:    e.DomainUUID,
+			Username:      e.Extension,
+			Name:          extensionDirectoryName(e),
+			Hidden:        !e.DirectoryVisible,
+		})
+	}
+	sort.SliceStable(doc.Extensions, func(i, j int) bool {
+		a, b := doc.Extensions[i], doc.Extensions[j]
+		if a.DomainUUID != b.DomainUUID {
+			return a.DomainUUID < b.DomainUUID
+		}
+		if a.Username != b.Username {
+			return a.Username < b.Username
+		}
+		return a.ExtensionUUID < b.ExtensionUUID
+	})
+	for _, d := range cfg.Domains {
+		doc.PhoneBooks = append(doc.PhoneBooks, PhoneBookRecord{
+			DomainUUID: d.UUID,
+			Enabled:    phoneBookEnabled(inherited[d.UUID]),
+		})
+	}
+	sort.SliceStable(doc.PhoneBooks, func(i, j int) bool { return doc.PhoneBooks[i].DomainUUID < doc.PhoneBooks[j].DomainUUID })
 	sort.SliceStable(doc.Devices, func(i, j int) bool { return doc.Devices[i].MAC < doc.Devices[j].MAC })
 	sort.SliceStable(doc.Findings, func(i, j int) bool {
 		a, b := doc.Findings[i], doc.Findings[j]
@@ -281,6 +345,33 @@ func Translate(cfg *model.Config, opts Options) (Document, error) {
 		return a.Message < b.Message
 	})
 	return doc, nil
+}
+
+// extensionDirectoryName is the name FusionPBX's phone book shows for an
+// extension. Older IR documents carry it only in the runtime variables.
+func extensionDirectoryName(e model.Extension) string {
+	if name := strings.TrimSpace(e.DirectoryName); name != "" {
+		return name
+	}
+	if name := strings.TrimSpace(e.Vars["directory_full_name"]); name != "" {
+		return name
+	}
+	return strings.Join(strings.Fields(e.EffectiveCIDName), " ")
+}
+
+// phoneBookEnabled reads FusionPBX's provision/contact_extensions boolean;
+// FusionPBX ships it on, and a domain setting turns it off.
+func phoneBookEnabled(settings map[string]string) bool {
+	value, ok := settings["contact_extensions"]
+	if !ok {
+		return true
+	}
+	switch strings.ToLower(strings.TrimSpace(value)) {
+	case "true", "t", "1", "yes", "on":
+		return true
+	default:
+		return false
+	}
 }
 
 type translator struct {
@@ -982,6 +1073,31 @@ func BuildImportPayload(doc Document, resolve func(extensionUUID string) (domain
 			MAC: rec.MAC, TemplateID: rec.TemplateID, DomainSID: domainSID, CredentialSID: credSID,
 			Enabled: &enabled, AdditionalLines: lines, Keys: keys, Settings: settings,
 		})
+	}
+	domainSIDs := map[string]string{}
+	for _, rec := range doc.Extensions {
+		domainSID, credSID, ok := "", "", false
+		if resolve != nil {
+			domainSID, credSID, ok = resolve(rec.ExtensionUUID)
+		}
+		if !ok || domainSID == "" || credSID == "" || rec.Username == "" {
+			continue
+		}
+		name, hidden := rec.Name, rec.Hidden
+		out.Extensions = append(out.Extensions, ImportExtension{
+			DomainSID: domainSID, Username: rec.Username, Name: &name, Hidden: &hidden,
+		})
+		if _, known := domainSIDs[rec.DomainUUID]; !known {
+			domainSIDs[rec.DomainUUID] = domainSID
+		}
+	}
+	for _, rec := range doc.PhoneBooks {
+		domainSID := domainSIDs[rec.DomainUUID]
+		if domainSID == "" {
+			continue
+		}
+		enabled := rec.Enabled
+		out.PhoneBooks = append(out.PhoneBooks, ImportPhoneBook{DomainSID: domainSID, Enabled: &enabled})
 	}
 	if len(findings) == 0 {
 		return out, nil

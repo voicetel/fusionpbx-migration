@@ -427,9 +427,11 @@ have no counterpart.
    the phone without it and says so in the phone's result; run `devices` again
    after VoiceML Apps has been updated.
 
-   Tell the users that the phone book of a desk phone changes. FusionPBX fills
-   it with the names of the visible extensions and with the domain's contacts;
-   VoiceML Apps lists every extension of the account by its number only.
+   Tell the users that the phone book of a desk phone changes only when the
+   phone fetches it again. `devices` carries over the names of the extensions
+   FusionPBX shows, its hidden flags and a domain's phone-book off switch; the
+   domain's personal contacts (`v_contacts`) are not imported, as the migration
+   report says.
 
    ATAs and third-party
    softphones are configured by hand: server `<label>.vml.voice.tel` (the

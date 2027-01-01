@@ -8,6 +8,9 @@ attached by the Release workflow.
 
 ### Fixed
 
+- `devices` sends the name and hidden flag of each extension and turns a domain's
+  desk-phone phone book off where FusionPBX had it off, through the VoiceML Apps import
+  API (#439).
 - `devices` sends a site's own settings for an LDAP directory, headsets and port VLANs,
   which VoiceML Apps accepts after v0.22.4. An older one gets the phone without them, and
   the phone's result names what was left out (#438).

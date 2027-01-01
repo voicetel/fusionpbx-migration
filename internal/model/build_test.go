@@ -1275,7 +1275,8 @@ func TestExtensionDirectoryNameAndVisibilityVariables(t *testing.T) {
 			{"extension_uuid": "e2", "domain_uuid": "d1", "extension": "1001",
 				"directory_first_name": "Bob", "directory_visible": "false"},
 			{"extension_uuid": "e3", "domain_uuid": "d1", "extension": "1002",
-				"directory_last_name": "Doe", "directory_exten_visible": "true"},
+				"directory_last_name": "Doe", "effective_caller_id_name": "  Carol  Jones  ",
+				"directory_exten_visible": "true"},
 		},
 	})
 	cfg, err := Build(sd)
@@ -1285,12 +1286,12 @@ func TestExtensionDirectoryNameAndVisibilityVariables(t *testing.T) {
 	for _, x := range cfg.Extensions {
 		switch x.Extension {
 		case "1000":
-			if x.Vars["directory_full_name"] != "Alice Smith" || x.Vars["directory-visible"] != "true" || x.Vars["directory-exten-visible"] != "true" {
-				t.Errorf("1000 vars = %v", x.Vars)
+			if x.Vars["directory_full_name"] != "Alice Smith" || x.DirectoryName != "Alice Smith" || x.Vars["directory-visible"] != "true" || x.Vars["directory-exten-visible"] != "true" {
+				t.Errorf("1000 vars = %v name = %q", x.Vars, x.DirectoryName)
 			}
 		case "1001":
-			if x.Vars["directory_full_name"] != "Bob" {
-				t.Errorf("1001 directory_full_name = %q", x.Vars["directory_full_name"])
+			if x.Vars["directory_full_name"] != "Bob" || x.DirectoryName != "Bob" {
+				t.Errorf("1001 directory_full_name = %q name = %q", x.Vars["directory_full_name"], x.DirectoryName)
 			}
 			for _, k := range []string{"directory-visible", "directory-exten-visible"} {
 				if _, ok := x.Vars[k]; ok {
@@ -1300,6 +1301,9 @@ func TestExtensionDirectoryNameAndVisibilityVariables(t *testing.T) {
 		case "1002":
 			if _, ok := x.Vars["directory_full_name"]; ok {
 				t.Errorf("1002 directory_full_name should be absent: %v", x.Vars)
+			}
+			if x.DirectoryName != "Carol Jones" {
+				t.Errorf("1002 directory name = %q, want effective_caller_id_name fallback", x.DirectoryName)
 			}
 			if x.Vars["directory-exten-visible"] != "true" {
 				t.Errorf("1002 directory-exten-visible = %q", x.Vars["directory-exten-visible"])

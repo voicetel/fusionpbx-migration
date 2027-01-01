@@ -176,6 +176,26 @@
           "ntp_server_primary": "pool.ntp.org"
         }
       }
+    ],
+    "extensions": [
+      {
+        "domain_sid": "SD-dom1",
+        "username": "1001",
+        "name": "",
+        "hidden": true
+      },
+      {
+        "domain_sid": "SD-dom1",
+        "username": "1002",
+        "name": "",
+        "hidden": true
+      }
+    ],
+    "phone_books": [
+      {
+        "domain_sid": "SD-dom1",
+        "enabled": true
+      }
     ]
   }
 }
