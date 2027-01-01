@@ -35,14 +35,60 @@ func refusal(err error) bool {
 	return errors.As(err, &answer) && answer.status < 500 && answer.status != http.StatusTooManyRequests
 }
 
+// unknownListField reports whether an old VoiceML Apps refused the telephone
+// book lists in an import because it does not know their fields.
+func unknownListField(err error) bool {
+	var answer *apiFailure
+	if !errors.As(err, &answer) || answer.status != http.StatusBadRequest {
+		return false
+	}
+	message := strings.ToLower(answer.message)
+	if !strings.Contains(message, "unknown field") {
+		return false
+	}
+	return strings.Contains(message, "extensions") || strings.Contains(message, "phone_books")
+}
+
 // importOrDowngrade imports the phones, and those that are refused again
 // without the recent settings they have, step by step: VoiceML Apps refuses a
 // phone for one name it does not know, and does not say which. A phone refused
-// for another reason is refused again, with that reason.
-func (c *Client) importOrDowngrade(devices []ImportDevice) ([]importResult, string, error) {
-	results, warning, err := c.importDevices(devices)
+// for another reason is refused again, with that reason. The phone book lists
+// are sent with the first request only, and an older server that refuses
+// their fields is retried without them.
+func (c *Client) importOrDowngrade(devices []ImportDevice, lists *importLists) ([]importResult, string, importListAnswer, error) {
+	first := true
+	sentLists := lists != nil && (len(lists.extensions) > 0 || len(lists.phoneBooks) > 0)
+	var listAnswer importListAnswer
+	post := func(ds []ImportDevice) ([]importResult, string, error) {
+		payload := ImportPayload{Devices: ds}
+		include := first && sentLists
+		first = false
+		if include {
+			payload.Extensions = lists.extensions
+			payload.PhoneBooks = lists.phoneBooks
+		}
+		out, err := c.postImport(payload)
+		if err != nil {
+			if include && unknownListField(err) {
+				listAnswer.unsupported = true
+				out, err = c.postImport(ImportPayload{Devices: ds})
+				if err != nil {
+					return nil, "", err
+				}
+			} else {
+				return nil, "", err
+			}
+		} else if include {
+			listAnswer = listAnswerFrom(out)
+		}
+		if len(out.Results) != len(ds) {
+			return nil, "", fmt.Errorf("import of %d phones answered %d results", len(ds), len(out.Results))
+		}
+		return out.Results, out.Warning, nil
+	}
+	results, warning, err := post(devices)
 	if err != nil {
-		return nil, "", err
+		return nil, "", listAnswer, err
 	}
 	position := map[string]int{}
 	for i, r := range results {
@@ -71,7 +117,7 @@ func (c *Client) importOrDowngrade(devices []ImportDevice) ([]importResult, stri
 		if len(again) == 0 {
 			continue
 		}
-		next, nextWarning, err := c.importDevices(again)
+		next, nextWarning, err := post(again)
 		if err != nil {
 			// The earlier answer stands for the other phones of the batch.
 			for _, d := range again {
@@ -81,7 +127,7 @@ func (c *Client) importOrDowngrade(devices []ImportDevice) ([]importResult, stri
 				}
 				r.Reason += fmt.Sprintf(" (sent again without %s: %v)", strings.Join(left[d.MAC], ", "), err)
 			}
-			return results, warning, nil
+			return results, warning, listAnswer, nil
 		}
 		for _, r := range next {
 			mac := strings.ToLower(strings.TrimSpace(r.MAC))
@@ -98,5 +144,5 @@ func (c *Client) importOrDowngrade(devices []ImportDevice) ([]importResult, stri
 			warning = nextWarning
 		}
 	}
-	return results, warning, nil
+	return results, warning, listAnswer, nil
 }

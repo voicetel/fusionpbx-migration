@@ -27,6 +27,14 @@ type apps struct {
 	warning  string           // top-level warning the answers carry
 	refuses  []string         // setting names it does not know
 	failNext int              // status of the import after such a refusal
+	// Phone book state and older-dashboard behaviour.
+	extensions      map[string]ImportExtension // domain_sid \x00 username
+	phoneBooks      map[string]ImportPhoneBook // domain_sid
+	receivedExt     []ImportExtension          // every extension row received, refused or not
+	refuseExtension map[string]string          // key → reason
+	refusePhoneBook map[string]string          // domain_sid → reason
+	ignoreLists     bool                       // like an older dashboard that ignores the lists
+	rejectLists     bool                       // like one whose strict decoder refuses them
 }
 
 func (a *apps) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -56,6 +64,11 @@ func (a *apps) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
 			a.t.Error(err)
 		}
+		if a.rejectLists && (len(in.Extensions) > 0 || len(in.PhoneBooks) > 0) {
+			w.WriteHeader(http.StatusBadRequest)
+			_, _ = w.Write([]byte(`{"error":"invalid JSON request body: json: unknown field \"extensions\""}`))
+			return
+		}
 		results := []map[string]any{}
 		for _, d := range in.Devices {
 			if slices.Contains(a.other, d.MAC) {
@@ -83,6 +96,41 @@ func (a *apps) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		if a.warning != "" {
 			out["warning"] = a.warning
 		}
+		if !a.ignoreLists {
+			if len(in.Extensions) > 0 {
+				a.receivedExt = append(a.receivedExt, in.Extensions...)
+				extResults := make([]map[string]any, 0, len(in.Extensions))
+				for _, ext := range in.Extensions {
+					key := ext.DomainSID + "\x00" + ext.Username
+					reason := a.refuseExtension[key]
+					if reason == "" && ext.Name != nil && len([]rune(*ext.Name)) > 64 {
+						reason = "Enter a name of at most 64 characters, without control characters, line breaks or braces, or leave it empty to show the number."
+					}
+					if reason != "" {
+						extResults = append(extResults, map[string]any{
+							"domain_sid": ext.DomainSID, "username": ext.Username, "result": "refused", "reason": reason})
+						continue
+					}
+					a.extensions[key] = ext
+					extResults = append(extResults, map[string]any{
+						"domain_sid": ext.DomainSID, "username": ext.Username, "result": "saved"})
+				}
+				out["extensions"] = extResults
+			}
+			if len(in.PhoneBooks) > 0 {
+				bookResults := make([]map[string]any, 0, len(in.PhoneBooks))
+				for _, book := range in.PhoneBooks {
+					if reason := a.refusePhoneBook[book.DomainSID]; reason != "" {
+						bookResults = append(bookResults, map[string]any{
+							"domain_sid": book.DomainSID, "result": "refused", "reason": reason})
+						continue
+					}
+					a.phoneBooks[book.DomainSID] = book
+					bookResults = append(bookResults, map[string]any{"domain_sid": book.DomainSID, "result": "saved"})
+				}
+				out["phone_books"] = bookResults
+			}
+		}
 		reply(out)
 	case r.Method == "PUT":
 		var in map[string]string
@@ -108,7 +156,9 @@ func (a *apps) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 func newApps(t *testing.T) (*apps, *Client) {
 	t.Helper()
-	a := &apps{t: t, phones: map[string]ImportDevice{}, access: map[string]map[string]string{}, fail: map[string][]int{}}
+	a := &apps{t: t, phones: map[string]ImportDevice{}, access: map[string]map[string]string{}, fail: map[string][]int{},
+		extensions: map[string]ImportExtension{}, phoneBooks: map[string]ImportPhoneBook{},
+		refuseExtension: map[string]string{}, refusePhoneBook: map[string]string{}}
 	srv := httptest.NewServer(a)
 	t.Cleanup(srv.Close)
 	return a, &Client{BaseURL: srv.URL + "/", AccountSid: "ACtest", APIKey: "key", Sleep: func(time.Duration) {}}
@@ -443,6 +493,158 @@ func TestClientRetriesAndGivesUp(t *testing.T) {
 	a.fail["GET desk-phones"], slept = []int{401}, nil
 	if _, err := c.list(); err == nil || len(slept) != 0 {
 		t.Errorf("a refusal was retried: %v %v", err, slept)
+	}
+}
+
+func TestImportSendsPhoneBookNamesHiddenAndSwitch(t *testing.T) {
+	a, c := newApps(t)
+	state, cfg := mapped(), site(mac1)
+	state.Created["credential:ext-2"] = mapping.Created{Sid: "CR2", Kind: "credential"}
+	cfg.Extensions[0].DirectoryName = "Alice Smith"
+	cfg.Extensions[0].DirectoryVisible = true
+	cfg.Extensions[1].DirectoryName = "Bob"
+	cfg.Extensions[1].DirectoryVisible = false
+	cfg.Domains[0].Settings["provision/contact_extensions/boolean"] = "false"
+
+	res, err := importer(c, state).Run(cfg, func() Document {
+		doc, err := Translate(cfg, Options{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return doc
+	}())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, r := range res {
+		if r.Status == "failed" || r.Status == "warning" {
+			t.Errorf("unexpected result %+v", r)
+		}
+	}
+	first := a.extensions["SD1\x001001"]
+	if first.Name == nil || *first.Name != "Alice Smith" || first.Hidden == nil || *first.Hidden {
+		t.Errorf("1001 entry = %+v", first)
+	}
+	second := a.extensions["SD1\x001002"]
+	if second.Name == nil || *second.Name != "Bob" || second.Hidden == nil || !*second.Hidden {
+		t.Errorf("1002 entry = %+v", second)
+	}
+	if book := a.phoneBooks["SD1"]; book.Enabled == nil || *book.Enabled {
+		t.Errorf("phone book switch = %+v, want off", book)
+	}
+	if a.phones[mac1].MAC != mac1 {
+		t.Error("phone not imported")
+	}
+}
+
+func TestImportReportsLongNameAndRefusedPhoneBookRows(t *testing.T) {
+	a, c := newApps(t)
+	state, cfg := mapped(), site(mac1)
+	longName := strings.Repeat("A", 65)
+	cfg.Extensions[0].DirectoryName = longName
+	cfg.Extensions[0].DirectoryVisible = true
+	a.refusePhoneBook["SD1"] = "That domain is not one of this account's SIP domains that map for registration."
+	doc, err := Translate(cfg, Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	res, err := importer(c, state).Run(cfg, doc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(a.receivedExt) != 1 || a.receivedExt[0].Name == nil || *a.receivedExt[0].Name != longName {
+		t.Fatalf("received extension = %+v, want the full 65-character name", a.receivedExt)
+	}
+	var extFailed, bookFailed bool
+	for _, r := range res {
+		if r.Subject == "phone book entry 1001@pbx.example.com" && r.Status == "failed" {
+			extFailed = strings.Contains(r.Detail, "64 characters")
+		}
+		if r.Subject == "phone book pbx.example.com" && r.Status == "failed" {
+			bookFailed = r.Detail == "That domain is not one of this account's SIP domains that map for registration."
+		}
+	}
+	if !extFailed || !bookFailed {
+		t.Fatalf("results = %+v, want refused extension row and phone book row", res)
+	}
+	if _, ok := a.phones[mac1]; !ok {
+		t.Error("one refused phone book row must not block the phone import")
+	}
+}
+
+func TestImportOlderDashboardIgnoresOrRejectsLists(t *testing.T) {
+	for name, old := range map[string]func(*apps){
+		"ignores lists": func(a *apps) { a.ignoreLists = true },
+		"rejects lists": func(a *apps) { a.rejectLists = true },
+	} {
+		t.Run(name, func(t *testing.T) {
+			a, c := newApps(t)
+			state, cfg := mapped(), site(mac1)
+			old(a)
+			doc, err := Translate(cfg, Options{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			res, err := importer(c, state).Run(cfg, doc)
+			if err != nil {
+				t.Fatalf("older dashboard stopped the import: %v", err)
+			}
+			var warned bool
+			for _, r := range res {
+				if r.Status == "warning" && r.Subject == "phone book" {
+					warned = true
+				}
+				if r.Status == "failed" {
+					t.Errorf("unexpected failure %+v", r)
+				}
+			}
+			if !warned {
+				t.Fatalf("results = %+v, want a warning that the lists were not applied", res)
+			}
+			if _, ok := a.phones[mac1]; !ok || len(state.Devices) != 1 {
+				t.Errorf("phones = %+v, ledger = %+v, want the phone imported", a.phones, state.Devices)
+			}
+			if len(a.extensions) != 0 || len(a.phoneBooks) != 0 {
+				t.Errorf("lists were applied: extensions %+v, phone books %+v", a.extensions, a.phoneBooks)
+			}
+		})
+	}
+}
+
+func TestImportSendsPhoneBookWithoutPhones(t *testing.T) {
+	a, c := newApps(t)
+	state := mapped()
+	cfg := &model.Config{
+		Domains:    []model.Domain{{UUID: "dom-1", Name: "pbx.example.com"}},
+		Extensions: []model.Extension{{UUID: "ext-1", DomainUUID: "dom-1", Extension: "1001", Enabled: true, DirectoryVisible: true, DirectoryName: "Alice"}},
+	}
+	doc, err := Translate(cfg, Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := importer(c, state).Run(cfg, doc); err != nil {
+		t.Fatal(err)
+	}
+	if ext := a.extensions["SD1\x001001"]; ext.Name == nil || *ext.Name != "Alice" {
+		t.Errorf("extension = %+v", ext)
+	}
+	if len(a.phones) != 0 {
+		t.Errorf("phones = %+v, want none", a.phones)
+	}
+}
+
+func TestImportListChunksRespectsAPILimit(t *testing.T) {
+	exts := make([]ImportExtension, 1001)
+	for i := range exts {
+		exts[i] = ImportExtension{DomainSID: "SD1", Username: fmt.Sprint(i)}
+	}
+	books := []ImportPhoneBook{{DomainSID: "SD1"}, {DomainSID: "SD2"}}
+	chunks := importListChunks(ImportPayload{Extensions: exts, PhoneBooks: books})
+	if len(chunks) != 2 || len(chunks[0].extensions) != 1000 || len(chunks[0].phoneBooks) != 2 || len(chunks[1].extensions) != 1 || len(chunks[1].phoneBooks) != 0 {
+		t.Fatalf("chunks = %d %d/%d %d/%d", len(chunks), len(chunks[0].extensions), len(chunks[0].phoneBooks), len(chunks[1].extensions), len(chunks[1].phoneBooks))
+	}
+	if got := importListChunks(ImportPayload{Devices: []ImportDevice{{MAC: mac1}}}); len(got) != 0 {
+		t.Fatalf("chunks without lists = %+v", got)
 	}
 }
 

@@ -516,12 +516,18 @@ func (b *builder) extensions() {
 		}
 		// directory.lua derives directory_full_name from the first and last name
 		// and emits the visibility variables only when the flags are true.
+		// The desk-phone phone book uses the directory name, falling back to
+		// effective_caller_id_name when directory_first_name is empty.
 		first, last := strings.TrimSpace(s(row, "directory_first_name")), strings.TrimSpace(s(row, "directory_last_name"))
 		if first != "" {
 			ext.Vars["directory_full_name"] = first
+			ext.DirectoryName = first
 			if last != "" {
 				ext.Vars["directory_full_name"] = first + " " + last
+				ext.DirectoryName = first + " " + last
 			}
+		} else {
+			ext.DirectoryName = strings.Join(strings.Fields(ext.EffectiveCIDName), " ")
 		}
 		if ext.DirectoryVisible {
 			ext.Vars["directory-visible"] = "true"

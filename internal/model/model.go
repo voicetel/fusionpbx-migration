@@ -121,6 +121,10 @@ type Extension struct {
 	ForwardDest      string `json:"forward_destination,omitempty"`
 	Enabled          bool   `json:"enabled"`
 	DirectoryVisible bool   `json:"directory_visible,omitempty"`
+	// DirectoryName is the name FusionPBX's desk-phone phone book shows for
+	// the extension: directory_first_name plus directory_last_name, or
+	// effective_caller_id_name when the directory name is empty.
+	DirectoryName string `json:"directory_name,omitempty"`
 	// Language, Dialect and Voice are the per-extension prompt language and
 	// voice (v_extensions.extension_language/dialect/voice); directory.lua
 	// exposes them as default_language, default_dialect and default_voice.

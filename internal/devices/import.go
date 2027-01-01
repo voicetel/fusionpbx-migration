@@ -141,7 +141,27 @@ func (im *Importer) Run(cfg *model.Config, doc Document) ([]Result, error) {
 			payload.Devices[i].AllowedCIDRs = raw
 		}
 	}
+	chunks := importListChunks(payload)
 	if len(payload.Devices) == 0 {
+		if im.DryRun || len(chunks) == 0 {
+			return out, nil
+		}
+		domains := domainNamesBySID(cfg, im.State)
+		for _, chunk := range chunks {
+			answer, warning, err := im.Client.importLists(chunk.extensions, chunk.phoneBooks)
+			if err != nil {
+				out = append(out, Result{"phone book", "failed", err.Error()})
+				return out, err
+			}
+			if warning != "" {
+				out = append(out, Result{"zero-touch", "warning", warning})
+			}
+			var done bool
+			out, done = appendListResults(out, domains, chunk, answer)
+			if done {
+				break
+			}
+		}
 		return out, nil
 	}
 
@@ -176,6 +196,8 @@ func (im *Importer) Run(cfg *model.Config, doc Document) ([]Result, error) {
 		}
 	}
 
+	domains := domainNamesBySID(cfg, im.State)
+	nextChunk, listsDone := 0, false
 	for _, batch := range batches(payload.Devices) {
 		if im.DryRun {
 			for _, d := range batch {
@@ -191,7 +213,12 @@ func (im *Importer) Run(cfg *model.Config, doc Document) ([]Result, error) {
 		if err != nil {
 			return out, err
 		}
-		results, warning, err := im.Client.importOrDowngrade(batch)
+		var lists *importLists
+		if nextChunk < len(chunks) && !listsDone {
+			lists = &chunks[nextChunk]
+			nextChunk++
+		}
+		results, warning, listAnswer, err := im.Client.importOrDowngrade(batch, lists)
 		if err != nil {
 			if refusal(err) {
 				for mac := range added { // refused: none was made
@@ -203,6 +230,13 @@ func (im *Importer) Run(cfg *model.Config, doc Document) ([]Result, error) {
 		}
 		if warning != "" {
 			out = append(out, Result{"zero-touch", "warning", warning})
+		}
+		if lists != nil {
+			var done bool
+			out, done = appendListResults(out, domains, *lists, listAnswer)
+			if done {
+				listsDone = true
+			}
 		}
 		// Match results to the requested phones by MAC, never by position:
 		// the API returns the MAC of every result, and an unexpected order
@@ -247,7 +281,181 @@ func (im *Importer) Run(cfg *model.Config, doc Document) ([]Result, error) {
 			return out, err
 		}
 	}
+	if im.DryRun || listsDone {
+		return out, nil
+	}
+	for ; nextChunk < len(chunks); nextChunk++ {
+		chunk := chunks[nextChunk]
+		answer, warning, err := im.Client.importLists(chunk.extensions, chunk.phoneBooks)
+		if err != nil {
+			out = append(out, Result{"phone book", "failed", err.Error()})
+			return out, err
+		}
+		if warning != "" {
+			out = append(out, Result{"zero-touch", "warning", warning})
+		}
+		var done bool
+		out, done = appendListResults(out, domains, chunk, answer)
+		if done {
+			break
+		}
+	}
 	return out, nil
+}
+
+const maxImportListItems = 1000
+
+// importListChunks splits the phone book lists into requests the import API
+// accepts: at most 1000 extensions and 1000 phone books per request.
+func importListChunks(payload ImportPayload) []importLists {
+	n := max((len(payload.Extensions)+maxImportListItems-1)/maxImportListItems,
+		(len(payload.PhoneBooks)+maxImportListItems-1)/maxImportListItems)
+	chunks := make([]importLists, 0, n)
+	for i := 0; i < n; i++ {
+		var chunk importLists
+		start := i * maxImportListItems
+		if start < len(payload.Extensions) {
+			chunk.extensions = payload.Extensions[start:min(start+maxImportListItems, len(payload.Extensions))]
+		}
+		if start < len(payload.PhoneBooks) {
+			chunk.phoneBooks = payload.PhoneBooks[start:min(start+maxImportListItems, len(payload.PhoneBooks))]
+		}
+		chunks = append(chunks, chunk)
+	}
+	return chunks
+}
+
+func domainNamesBySID(cfg *model.Config, state *mapping.State) map[string]string {
+	names := map[string]string{}
+	for _, d := range cfg.Domains {
+		names[d.UUID] = d.Name
+	}
+	out := map[string]string{}
+	if state == nil {
+		return out
+	}
+	for key, c := range state.Created {
+		uuid, ok := strings.CutPrefix(key, "sip_domain:")
+		if !ok || c.Sid == "" {
+			continue
+		}
+		if name := names[uuid]; name != "" {
+			out[c.Sid] = name
+		}
+	}
+	return out
+}
+
+func extensionEntrySubject(domains map[string]string, domainSID, username string) string {
+	name := domains[domainSID]
+	if name == "" {
+		name = domainSID
+	}
+	return "phone book entry " + username + "@" + name
+}
+
+func phoneBookSubject(domains map[string]string, domainSID string) string {
+	name := domains[domainSID]
+	if name == "" {
+		name = domainSID
+	}
+	return "phone book " + name
+}
+
+// appendListResults reports refused or unconfirmed phone book rows. Saved and
+// unchanged rows stay quiet, as a site can have many extensions; done is true
+// when this VoiceML Apps ignores the lists, so further chunks are not sent.
+func appendListResults(out []Result, domains map[string]string, sent importLists, answer importListAnswer) ([]Result, bool) {
+	if answer.unsupported {
+		out = append(out, Result{"phone book", "warning",
+			"this VoiceML Apps version does not import extension names or phone book switches; run devices again after its update"})
+		return out, true
+	}
+	ignored := false
+	if len(sent.extensions) > 0 {
+		if !answer.extensionsPresent {
+			ignored = true
+		} else {
+			requested := map[string]bool{}
+			for _, item := range sent.extensions {
+				requested[item.DomainSID+"\x00"+item.Username] = true
+			}
+			byKey := map[string]importExtensionResult{}
+			for _, r := range answer.extensions {
+				key := r.DomainSID + "\x00" + r.Username
+				if !requested[key] {
+					out = append(out, Result{extensionEntrySubject(domains, r.DomainSID, r.Username), "failed",
+						"the import API returned a result for an extension that was not requested"})
+					continue
+				}
+				if _, dup := byKey[key]; dup {
+					out = append(out, Result{extensionEntrySubject(domains, r.DomainSID, r.Username), "failed",
+						"the import API returned more than one result for this phone book entry"})
+					continue
+				}
+				byKey[key] = r
+			}
+			for _, item := range sent.extensions {
+				subject := extensionEntrySubject(domains, item.DomainSID, item.Username)
+				r, ok := byKey[item.DomainSID+"\x00"+item.Username]
+				if !ok {
+					out = append(out, Result{subject, "failed", "the import API returned no result for this phone book entry"})
+					continue
+				}
+				switch r.Result {
+				case "saved", "unchanged":
+				case "refused":
+					out = append(out, Result{subject, "failed", r.Reason})
+				default:
+					out = append(out, Result{subject, "failed", fmt.Sprintf("unexpected import result %q", r.Result)})
+				}
+			}
+		}
+	}
+	if len(sent.phoneBooks) > 0 {
+		if !answer.phoneBooksPresent {
+			ignored = true
+		} else {
+			requested := map[string]bool{}
+			for _, item := range sent.phoneBooks {
+				requested[item.DomainSID] = true
+			}
+			bySID := map[string]importPhoneBookResult{}
+			for _, r := range answer.phoneBooks {
+				if !requested[r.DomainSID] {
+					out = append(out, Result{phoneBookSubject(domains, r.DomainSID), "failed",
+						"the import API returned a result for a phone book that was not requested"})
+					continue
+				}
+				if _, dup := bySID[r.DomainSID]; dup {
+					out = append(out, Result{phoneBookSubject(domains, r.DomainSID), "failed",
+						"the import API returned more than one result for this phone book"})
+					continue
+				}
+				bySID[r.DomainSID] = r
+			}
+			for _, item := range sent.phoneBooks {
+				subject := phoneBookSubject(domains, item.DomainSID)
+				r, ok := bySID[item.DomainSID]
+				if !ok {
+					out = append(out, Result{subject, "failed", "the import API returned no result for this phone book"})
+					continue
+				}
+				switch r.Result {
+				case "saved", "unchanged":
+				case "refused":
+					out = append(out, Result{subject, "failed", r.Reason})
+				default:
+					out = append(out, Result{subject, "failed", fmt.Sprintf("unexpected import result %q", r.Result)})
+				}
+			}
+		}
+	}
+	if ignored {
+		out = append(out, Result{"phone book", "warning",
+			"this VoiceML Apps ignored the extension names or phone book switches; run devices again after its update"})
+	}
+	return out, ignored
 }
 
 // record puts the phones of a batch that the ledger does not have into it, and

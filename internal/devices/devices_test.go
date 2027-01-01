@@ -211,14 +211,61 @@ func assertTargetSchemaCompatible(t *testing.T, payload ImportPayload) {
 		Settings        json.RawMessage `json:"settings"`
 	}
 
+	type mirrorExtension struct {
+		DomainSID string  `json:"domain_sid"`
+		Username  string  `json:"username"`
+		Name      *string `json:"name"`
+		Hidden    *bool   `json:"hidden"`
+	}
+	type mirrorPhoneBook struct {
+		DomainSID string `json:"domain_sid"`
+		Enabled   *bool  `json:"enabled"`
+	}
+
 	raw := mustJSON(t, payload)
 	var envelope struct {
-		Devices json.RawMessage `json:"devices"`
+		Devices    json.RawMessage `json:"devices"`
+		Extensions json.RawMessage `json:"extensions"`
+		PhoneBooks json.RawMessage `json:"phone_books"`
 	}
 	dec := json.NewDecoder(bytes.NewReader(raw))
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(&envelope); err != nil {
 		t.Fatalf("envelope strict decode: %v", err)
+	}
+	if len(envelope.Extensions) > 0 {
+		var rawExtensions []json.RawMessage
+		if err := json.Unmarshal(envelope.Extensions, &rawExtensions); err != nil {
+			t.Fatalf("extension items: %v", err)
+		}
+		for i, itemRaw := range rawExtensions {
+			var me mirrorExtension
+			ed := json.NewDecoder(bytes.NewReader(itemRaw))
+			ed.DisallowUnknownFields()
+			if err := ed.Decode(&me); err != nil {
+				t.Fatalf("extension %d strict decode: %v", i, err)
+			}
+			if me.DomainSID == "" || me.Username == "" {
+				t.Fatalf("extension %d missing SID or username", i)
+			}
+		}
+	}
+	if len(envelope.PhoneBooks) > 0 {
+		var rawBooks []json.RawMessage
+		if err := json.Unmarshal(envelope.PhoneBooks, &rawBooks); err != nil {
+			t.Fatalf("phone book items: %v", err)
+		}
+		for i, itemRaw := range rawBooks {
+			var mp mirrorPhoneBook
+			pd := json.NewDecoder(bytes.NewReader(itemRaw))
+			pd.DisallowUnknownFields()
+			if err := pd.Decode(&mp); err != nil {
+				t.Fatalf("phone book %d strict decode: %v", i, err)
+			}
+			if mp.DomainSID == "" || mp.Enabled == nil {
+				t.Fatalf("phone book %d missing SID or enabled", i)
+			}
+		}
 	}
 	var items []json.RawMessage
 	if err := json.Unmarshal(envelope.Devices, &items); err != nil {
@@ -831,6 +878,126 @@ func TestBuildImportPayloadEdgeCases(t *testing.T) {
 	emptyPayload, emptyFindings := BuildImportPayload(Document{}, resolver)
 	if emptyPayload.Devices == nil || len(emptyPayload.Devices) != 0 || emptyFindings != nil {
 		t.Fatalf("empty doc payload = %+v findings %+v", emptyPayload, emptyFindings)
+	}
+}
+
+func TestPhoneBookEntriesAndSwitches(t *testing.T) {
+	cfg := &model.Config{
+		Domains: []model.Domain{
+			{UUID: "dom-1", Name: "pbx.example.com", Settings: map[string]string{
+				"global.provision/contact_extensions/boolean": "false",
+				"provision/contact_extensions/boolean":        "0",
+			}},
+			{UUID: "dom-2", Name: "office.example.com", Settings: map[string]string{
+				"provision/contact_extensions/boolean": "On",
+			}},
+			{UUID: "dom-3", Name: "branch.example.com"},
+		},
+		Extensions: []model.Extension{
+			{UUID: "ext-1", DomainUUID: "dom-1", Extension: "1001", Enabled: true, DirectoryName: "Alice Smith", DirectoryVisible: true},
+			{UUID: "ext-2", DomainUUID: "dom-1", Extension: "1002", Enabled: true, DirectoryName: "Bob", DirectoryVisible: false},
+			{UUID: "ext-3", DomainUUID: "dom-1", Extension: "1003", Enabled: true, EffectiveCIDName: "  Carol  Jones  "},
+			{UUID: "ext-4", DomainUUID: "dom-2", Extension: "2001", Enabled: true, DirectoryVisible: true},
+			{UUID: "ext-5", DomainUUID: "dom-3", Extension: "3001", Enabled: true, DirectoryName: "Zed", DirectoryVisible: true},
+			{UUID: "ext-virtual", DomainUUID: "dom-2", Extension: "2999", Enabled: true, Virtual: true},
+			{UUID: "ext-off", DomainUUID: "dom-2", Extension: "2002", Enabled: false},
+		},
+	}
+	doc, err := Translate(cfg, Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(doc.Extensions) != 5 {
+		t.Fatalf("extensions = %+v, want five enabled non-virtual entries", doc.Extensions)
+	}
+	byUser := map[string]ExtensionRecord{}
+	for _, e := range doc.Extensions {
+		byUser[e.Username] = e
+	}
+	if e := byUser["1001"]; e.Name != "Alice Smith" || e.Hidden {
+		t.Errorf("1001 = %+v", e)
+	}
+	if e := byUser["1002"]; e.Name != "Bob" || !e.Hidden {
+		t.Errorf("1002 = %+v", e)
+	}
+	if e := byUser["1003"]; e.Name != "Carol Jones" || !e.Hidden {
+		t.Errorf("1003 fallback name/hidden = %+v", e)
+	}
+	if e := byUser["2001"]; e.Name != "" || e.Hidden {
+		t.Errorf("2001 = %+v", e)
+	}
+	if _, ok := byUser["2999"]; ok {
+		t.Error("virtual extension listed in phone book entries")
+	}
+	if _, ok := byUser["2002"]; ok {
+		t.Error("disabled extension listed in phone book entries")
+	}
+	wantBooks := []PhoneBookRecord{
+		{DomainUUID: "dom-1", Enabled: false},
+		{DomainUUID: "dom-2", Enabled: true},
+		{DomainUUID: "dom-3", Enabled: false}, // inherits the global default
+	}
+	if len(doc.PhoneBooks) != len(wantBooks) {
+		t.Fatalf("phone books = %+v", doc.PhoneBooks)
+	}
+	for i, want := range wantBooks {
+		if doc.PhoneBooks[i] != want {
+			t.Errorf("phone book %d = %+v, want %+v", i, doc.PhoneBooks[i], want)
+		}
+	}
+
+	resolver := func(id string) (string, string, bool) {
+		switch id {
+		case "ext-1", "ext-2":
+			return "SD1", "CR-" + id, true
+		case "ext-4":
+			return "SD2", "CR-4", true
+		case "ext-5":
+			return "SD3", "CR-5", true
+		default:
+			return "", "", false
+		}
+	}
+	payload, _ := BuildImportPayload(doc, resolver)
+	if len(payload.Extensions) != 4 {
+		t.Fatalf("payload extensions = %+v, want unresolved ext-3 omitted", payload.Extensions)
+	}
+	gotExt := map[string]ImportExtension{}
+	for _, e := range payload.Extensions {
+		gotExt[e.DomainSID+"/"+e.Username] = e
+	}
+	for key, want := range map[string]struct {
+		name   string
+		hidden bool
+	}{
+		"SD1/1001": {"Alice Smith", false},
+		"SD1/1002": {"Bob", true},
+		"SD2/2001": {"", false},
+		"SD3/3001": {"Zed", false},
+	} {
+		got, ok := gotExt[key]
+		if !ok || got.Name == nil || *got.Name != want.name || got.Hidden == nil || *got.Hidden != want.hidden {
+			t.Errorf("payload extension %s = %+v, want name=%q hidden=%v", key, got, want.name, want.hidden)
+		}
+	}
+	if len(payload.PhoneBooks) != 3 {
+		t.Fatalf("payload phone books = %+v", payload.PhoneBooks)
+	}
+	for i, want := range []bool{false, true, false} {
+		got := payload.PhoneBooks[i]
+		if got.DomainSID != []string{"SD1", "SD2", "SD3"}[i] || got.Enabled == nil || *got.Enabled != want {
+			t.Errorf("payload phone book %d = %+v, want enabled %v", i, got, want)
+		}
+	}
+
+	// An IR made before DirectoryName existed still carries the name in Vars.
+	old := &model.Config{
+		Extensions: []model.Extension{{UUID: "ext-1", DomainUUID: "dom-1", Extension: "1001", Enabled: true,
+			DirectoryVisible: true, Vars: map[string]string{"directory_full_name": "Legacy Name"}}},
+	}
+	oldDoc, err := Translate(old, Options{})
+	if err != nil || len(oldDoc.Extensions) != 1 || oldDoc.Extensions[0].Name != "Legacy Name" {
+		t.Fatalf("legacy IR extension = %+v, err %v", oldDoc.Extensions, err)
 	}
 }
 
